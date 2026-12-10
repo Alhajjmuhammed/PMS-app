@@ -1,180 +1,263 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, Card, Chip } from 'react-native-paper';
+import { Text, TextInput, Button, Card, Chip, SegmentedButtons, HelperText, List } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { reservationsApi, guestsApi, roomsApi } from '../../services/apiServices';
-import { Loading } from '../../components';
 import { validators, sanitizeInput } from '../../utils/validation';
+import { guestName, money, toNumber } from '../../utils/format';
+
+type GuestMode = 'existing' | 'new';
+
+const nightsBetween = (a: string, b: string) => {
+  const ms = new Date(b).getTime() - new Date(a).getTime();
+  return Number.isFinite(ms) ? Math.round(ms / 86400000) : 0;
+};
 
 export default function CreateReservationScreen({ navigation }: any) {
   const queryClient = useQueryClient();
-  const [formData, setFormData] = useState({
-    guest_id: '',
+  const [guestMode, setGuestMode] = useState<GuestMode>('existing');
+  const [guestSearch, setGuestSearch] = useState('');
+  const [guest, setGuest] = useState<any>(null);
+  const [newGuest, setNewGuest] = useState({ first_name: '', last_name: '', email: '', phone: '' });
+  const [roomTypeId, setRoomTypeId] = useState<number | null>(null);
+  const [form, setForm] = useState({
     check_in_date: '',
     check_out_date: '',
     adults: '2',
     children: '0',
     special_requests: '',
   });
-  const [availabilityChecked, setAvailabilityChecked] = useState(false);
-  const [estimatedPrice, setEstimatedPrice] = useState<number | null>(null);
+  const [availability, setAvailability] = useState<{ count: number } | null>(null);
+  const [price, setPrice] = useState<number | null>(null);
 
-  const { data: guests } = useQuery({
-    queryKey: ['guests'],
-    queryFn: () => guestsApi.list(),
+  const set = (patch: Partial<typeof form>) => {
+    setForm({ ...form, ...patch });
+    // Dates/guests changed: earlier availability/price no longer apply
+    setAvailability(null);
+    setPrice(null);
+  };
+
+  const { data: roomTypesResp } = useQuery({
+    queryKey: ['roomTypes'],
+    queryFn: () => roomsApi.types.list(),
   });
+  const roomTypes: any[] = (Array.isArray(roomTypesResp?.data) ? roomTypesResp!.data : []).filter(
+    (t: any) => t.is_active !== false
+  );
+  const roomType = roomTypes.find((t) => t.id === roomTypeId);
+
+  const { data: guestResults, isFetching: searching } = useQuery({
+    queryKey: ['guests', 'search', guestSearch],
+    queryFn: () => guestsApi.search(guestSearch),
+    enabled: guestMode === 'existing' && !guest && guestSearch.trim().length >= 2,
+  });
+  const guestsFound: any[] = Array.isArray(guestResults?.data) ? guestResults!.data.slice(0, 8) : [];
+
+  const nights = useMemo(
+    () => (form.check_in_date && form.check_out_date ? nightsBetween(form.check_in_date, form.check_out_date) : 0),
+    [form.check_in_date, form.check_out_date]
+  );
 
   const createMutation = useMutation({
     mutationFn: (data: any) => reservationsApi.create(data),
-    onSuccess: () => {
+    onSuccess: (resp: any) => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
-      Alert.alert('Success', 'Reservation created successfully');
+      queryClient.invalidateQueries({ queryKey: ['guests'] });
+      const conf = resp?.data?.confirmation_number;
+      Alert.alert('Reservation created', conf ? `Confirmation #${conf}` : 'The reservation was created.');
       navigation.goBack();
     },
     onError: (error: any) => {
-      Alert.alert('Error', error?.response?.data?.message || 'Failed to create reservation');
+      Alert.alert('Could not create reservation', error?.message || 'Please try again.');
     },
   });
 
-  const checkAvailability = async () => {
-    // Validate check-in date
-    const checkInValidation = validators.dateFormat(formData.check_in_date, 'Check-in date');
-    if (!checkInValidation.isValid) {
-      Alert.alert('Validation Error', checkInValidation.error);
-      return;
-    }
-
-    // Validate check-out date
-    const checkOutValidation = validators.dateFormat(formData.check_out_date, 'Check-out date');
-    if (!checkOutValidation.isValid) {
-      Alert.alert('Validation Error', checkOutValidation.error);
-      return;
-    }
-
-    // Validate date range
-    const dateRangeValidation = validators.dateRange(formData.check_in_date, formData.check_out_date);
-    if (!dateRangeValidation.isValid) {
-      Alert.alert('Validation Error', dateRangeValidation.error);
-      return;
-    }
-
-    try {
-      const result = await reservationsApi.checkAvailability({
-        check_in_date: formData.check_in_date,
-        check_out_date: formData.check_out_date,
-        adults: parseInt(formData.adults),
-        children: parseInt(formData.children),
-      });
-      
-      if (result.data.available) {
-        setAvailabilityChecked(true);
-        Alert.alert('Available', `${result.data.available_rooms?.length || 0} rooms available`);
-      } else {
-        Alert.alert('Not Available', 'No rooms available for selected dates');
+  const validDates = (): boolean => {
+    for (const check of [
+      validators.dateFormat(form.check_in_date, 'Check-in date'),
+      validators.dateFormat(form.check_out_date, 'Check-out date'),
+      validators.dateRange(form.check_in_date, form.check_out_date),
+    ]) {
+      if (!check.isValid) {
+        Alert.alert('Validation Error', check.error);
+        return false;
       }
-    } catch (error: any) {
-      Alert.alert('Error', 'Failed to check availability');
     }
+    return true;
   };
 
-  const calculatePrice = async () => {
-    // Validate dates before calculating
-    const checkInValidation = validators.dateFormat(formData.check_in_date, 'Check-in date');
-    const checkOutValidation = validators.dateFormat(formData.check_out_date, 'Check-out date');
-    
-    if (!checkInValidation.isValid || !checkOutValidation.isValid) {
-      Alert.alert('Error', 'Please enter valid dates');
+  const checkAvailability = async () => {
+    if (!roomTypeId) {
+      Alert.alert('Validation Error', 'Choose a room type first');
       return;
     }
-
+    if (!validDates()) return;
     try {
-      const result = await reservationsApi.calculatePrice({
-        check_in_date: formData.check_in_date,
-        check_out_date: formData.check_out_date,
-        adults: parseInt(formData.adults),
-        children: parseInt(formData.children),
+      const result = await reservationsApi.checkAvailability({
+        room_type_id: roomTypeId,
+        check_in_date: form.check_in_date,
+        check_out_date: form.check_out_date,
       });
-      
-      setEstimatedPrice(result.data.total_amount);
+      const count = toNumber(result.data?.count);
+      setAvailability({ count });
+      if (!result.data?.available) {
+        Alert.alert('Not available', 'No rooms of this type are free for these dates.');
+      }
+      try {
+        const p = await reservationsApi.calculatePrice({
+          room_type_id: roomTypeId,
+          check_in_date: form.check_in_date,
+          check_out_date: form.check_out_date,
+          adults: parseInt(form.adults, 10) || 1,
+          children: parseInt(form.children, 10) || 0,
+        });
+        setPrice(toNumber(p.data?.total_amount));
+      } catch {
+        // No rate plan set up: fall back to the room type's base rate
+        setPrice(roomType ? toNumber(roomType.base_rate) * nights : null);
+      }
     } catch (error: any) {
-      Alert.alert('Error', 'Failed to calculate price');
+      Alert.alert('Error', error?.message || 'Failed to check availability');
     }
   };
 
   const handleSubmit = () => {
-    // Validate guest ID
-    const guestIdValidation = validators.required(formData.guest_id, 'Guest');
-    if (!guestIdValidation.isValid) {
-      Alert.alert('Validation Error', guestIdValidation.error);
+    if (guestMode === 'existing' && !guest) {
+      Alert.alert('Validation Error', 'Search for and select a guest, or add a new guest');
+      return;
+    }
+    if (guestMode === 'new') {
+      for (const check of [
+        validators.required(newGuest.first_name, 'First name'),
+        validators.required(newGuest.last_name, 'Last name'),
+        validators.email(newGuest.email),
+      ]) {
+        if (!check.isValid) {
+          Alert.alert('Validation Error', check.error);
+          return;
+        }
+      }
+    }
+    if (!roomTypeId) {
+      Alert.alert('Validation Error', 'Choose a room type');
+      return;
+    }
+    if (!validDates()) return;
+    const adults = parseInt(form.adults, 10);
+    const children = parseInt(form.children, 10) || 0;
+    const adultsCheck = validators.range(adults, 1, 10, 'Adults');
+    if (!adultsCheck.isValid) {
+      Alert.alert('Validation Error', adultsCheck.error);
+      return;
+    }
+    if (availability && availability.count === 0) {
+      Alert.alert('Not available', 'No rooms of this type are free for these dates.');
       return;
     }
 
-    // Validate check-in date
-    const checkInValidation = validators.dateFormat(formData.check_in_date, 'Check-in date');
-    if (!checkInValidation.isValid) {
-      Alert.alert('Validation Error', checkInValidation.error);
-      return;
-    }
-
-    // Validate check-out date
-    const checkOutValidation = validators.dateFormat(formData.check_out_date, 'Check-out date');
-    if (!checkOutValidation.isValid) {
-      Alert.alert('Validation Error', checkOutValidation.error);
-      return;
-    }
-
-    // Validate date range
-    const dateRangeValidation = validators.dateRange(formData.check_in_date, formData.check_out_date);
-    if (!dateRangeValidation.isValid) {
-      Alert.alert('Validation Error', dateRangeValidation.error);
-      return;
-    }
-
-    // Validate adults count
-    const adultsValidation = validators.range(parseInt(formData.adults), 1, 10, 'Adults');
-    if (!adultsValidation.isValid) {
-      Alert.alert('Validation Error', adultsValidation.error);
-      return;
-    }
-
-    // Validate children count
-    const childrenValidation = validators.range(parseInt(formData.children), 0, 10, 'Children');
-    if (!childrenValidation.isValid) {
-      Alert.alert('Validation Error', childrenValidation.error);
-      return;
-    }
-
-    if (!availabilityChecked) {
-      Alert.alert('Warning', 'Please check availability before creating reservation');
-      return;
-    }
+    const guestFields =
+      guestMode === 'existing'
+        ? { guest_id: guest.id }
+        : {
+            guest_first_name: sanitizeInput.trim(newGuest.first_name),
+            guest_last_name: sanitizeInput.trim(newGuest.last_name),
+            guest_email: sanitizeInput.trim(newGuest.email),
+            ...(newGuest.phone.trim() ? { guest_phone: sanitizeInput.trim(newGuest.phone) } : {}),
+          };
 
     createMutation.mutate({
-      guest_id: parseInt(formData.guest_id),
-      check_in_date: formData.check_in_date,
-      check_out_date: formData.check_out_date,
-      adults: parseInt(formData.adults),
-      children: parseInt(formData.children),
-      special_requests: sanitizeInput.trim(formData.special_requests),
+      ...guestFields,
+      room_type_id: roomTypeId,
+      check_in_date: form.check_in_date,
+      check_out_date: form.check_out_date,
+      adults,
+      children,
+      special_requests: sanitizeInput.trim(form.special_requests),
     });
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <Card style={styles.card}>
-        <Card.Title title="Guest Information" />
+        <Card.Title title="Guest" />
         <Card.Content>
-          <TextInput
-            label="Guest ID *"
-            value={formData.guest_id}
-            onChangeText={(text) => setFormData({ ...formData, guest_id: text })}
-            keyboardType="numeric"
-            mode="outlined"
+          <SegmentedButtons
+            value={guestMode}
+            onValueChange={(v) => setGuestMode(v as GuestMode)}
+            buttons={[
+              { value: 'existing', label: 'Existing guest' },
+              { value: 'new', label: 'New guest' },
+            ]}
             style={styles.input}
           />
-          <Button mode="text" onPress={() => navigation.navigate('GuestList')}>
-            Search Guests
-          </Button>
+          {guestMode === 'existing' ? (
+            guest ? (
+              <Chip icon="account" onClose={() => setGuest(null)} style={styles.input}>
+                {guestName(guest)}{guest.email ? ` · ${guest.email}` : ''}
+              </Chip>
+            ) : (
+              <>
+                <TextInput
+                  label="Search by name, email or phone"
+                  value={guestSearch}
+                  onChangeText={setGuestSearch}
+                  mode="outlined"
+                  style={styles.input}
+                />
+                {searching && <HelperText type="info" visible>Searching...</HelperText>}
+                {guestsFound.map((g: any) => (
+                  <List.Item
+                    key={g.id}
+                    title={guestName(g)}
+                    description={[g.email, g.phone].filter(Boolean).join(' · ') || undefined}
+                    left={(props) => <List.Icon {...props} icon="account" />}
+                    onPress={() => setGuest(g)}
+                  />
+                ))}
+                {guestSearch.trim().length >= 2 && !searching && guestsFound.length === 0 && (
+                  <HelperText type="info" visible>No guests found. Use "New guest" to add one.</HelperText>
+                )}
+              </>
+            )
+          ) : (
+            <>
+              <TextInput label="First name *" value={newGuest.first_name} mode="outlined" style={styles.input}
+                onChangeText={(t) => setNewGuest({ ...newGuest, first_name: t })} />
+              <TextInput label="Last name *" value={newGuest.last_name} mode="outlined" style={styles.input}
+                onChangeText={(t) => setNewGuest({ ...newGuest, last_name: t })} />
+              <TextInput label="Email *" value={newGuest.email} mode="outlined" style={styles.input}
+                keyboardType="email-address" autoCapitalize="none"
+                onChangeText={(t) => setNewGuest({ ...newGuest, email: t })} />
+              <TextInput label="Phone" value={newGuest.phone} mode="outlined" style={styles.input}
+                keyboardType="phone-pad" onChangeText={(t) => setNewGuest({ ...newGuest, phone: t })} />
+            </>
+          )}
+        </Card.Content>
+      </Card>
+
+      <Card style={styles.card}>
+        <Card.Title title="Room Type *" />
+        <Card.Content>
+          {roomTypes.length === 0 ? (
+            <HelperText type="info" visible>No room types set up for this property.</HelperText>
+          ) : (
+            <View style={styles.chipWrap}>
+              {roomTypes.map((t: any) => (
+                <Chip
+                  key={t.id}
+                  selected={t.id === roomTypeId}
+                  onPress={() => {
+                    setRoomTypeId(t.id);
+                    setAvailability(null);
+                    setPrice(null);
+                  }}
+                  style={styles.typeChip}
+                >
+                  {t.name} · ${money(t.base_rate)}
+                </Chip>
+              ))}
+            </View>
+          )}
         </Card.Content>
       </Card>
 
@@ -183,51 +266,41 @@ export default function CreateReservationScreen({ navigation }: any) {
         <Card.Content>
           <TextInput
             label="Check-in Date (YYYY-MM-DD) *"
-            value={formData.check_in_date}
-            onChangeText={(text) => setFormData({ ...formData, check_in_date: text })}
-            placeholder="2026-01-15"
+            value={form.check_in_date}
+            onChangeText={(text) => set({ check_in_date: text.trim() })}
+            placeholder="2027-01-15"
             mode="outlined"
             style={styles.input}
           />
           <TextInput
             label="Check-out Date (YYYY-MM-DD) *"
-            value={formData.check_out_date}
-            onChangeText={(text) => setFormData({ ...formData, check_out_date: text })}
-            placeholder="2026-01-17"
+            value={form.check_out_date}
+            onChangeText={(text) => set({ check_out_date: text.trim() })}
+            placeholder="2027-01-17"
             mode="outlined"
             style={styles.input}
           />
-          
-          <View style={styles.buttonRow}>
-            <Button 
-              mode="outlined" 
-              onPress={checkAvailability}
-              style={styles.halfButton}
-            >
-              Check Availability
-            </Button>
-            <Button 
-              mode="outlined" 
-              onPress={calculatePrice}
-              style={styles.halfButton}
-            >
-              Calculate Price
-            </Button>
-          </View>
+          {nights > 0 && <HelperText type="info" visible>{nights} night(s)</HelperText>}
 
-          {availabilityChecked && (
-            <Chip icon="check-circle" style={styles.chip}>
-              Availability Confirmed
+          <Button mode="outlined" onPress={checkAvailability} style={styles.input}>
+            Check Availability & Price
+          </Button>
+
+          {availability !== null && (
+            <Chip
+              icon={availability.count > 0 ? 'check-circle' : 'close-circle'}
+              style={availability.count > 0 ? styles.okChip : styles.badChip}
+            >
+              {availability.count > 0 ? `${availability.count} room(s) available` : 'Fully booked'}
             </Chip>
           )}
 
-          {estimatedPrice && (
+          {price !== null && (
             <Card style={styles.priceCard}>
               <Card.Content>
                 <Text variant="titleMedium">Estimated Price</Text>
-                <Text variant="headlineMedium" style={styles.price}>
-                  ${estimatedPrice.toFixed(2)}
-                </Text>
+                <Text variant="headlineMedium" style={styles.price}>${money(price)}</Text>
+                <Text variant="bodySmall">The final amount is calculated by the hotel system.</Text>
               </Card.Content>
             </Card>
           )}
@@ -235,20 +308,20 @@ export default function CreateReservationScreen({ navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Guest Details" />
+        <Card.Title title="Guests" />
         <Card.Content>
           <TextInput
             label="Adults *"
-            value={formData.adults}
-            onChangeText={(text) => setFormData({ ...formData, adults: text })}
+            value={form.adults}
+            onChangeText={(text) => set({ adults: text.replace(/[^0-9]/g, '') })}
             keyboardType="numeric"
             mode="outlined"
             style={styles.input}
           />
           <TextInput
             label="Children"
-            value={formData.children}
-            onChangeText={(text) => setFormData({ ...formData, children: text })}
+            value={form.children}
+            onChangeText={(text) => set({ children: text.replace(/[^0-9]/g, '') })}
             keyboardType="numeric"
             mode="outlined"
             style={styles.input}
@@ -261,8 +334,8 @@ export default function CreateReservationScreen({ navigation }: any) {
         <Card.Content>
           <TextInput
             label="Special Requests"
-            value={formData.special_requests}
-            onChangeText={(text) => setFormData({ ...formData, special_requests: text })}
+            value={form.special_requests}
+            onChangeText={(text) => setForm({ ...form, special_requests: text })}
             multiline
             numberOfLines={4}
             mode="outlined"
@@ -272,8 +345,8 @@ export default function CreateReservationScreen({ navigation }: any) {
       </Card>
 
       <View style={styles.actions}>
-        <Button 
-          mode="contained" 
+        <Button
+          mode="contained"
           onPress={handleSubmit}
           loading={createMutation.isPending}
           disabled={createMutation.isPending}
@@ -281,11 +354,7 @@ export default function CreateReservationScreen({ navigation }: any) {
         >
           Create Reservation
         </Button>
-        <Button 
-          mode="outlined" 
-          onPress={() => navigation.goBack()}
-          style={styles.cancelButton}
-        >
+        <Button mode="outlined" onPress={() => navigation.goBack()} style={styles.cancelButton}>
           Cancel
         </Button>
       </View>
@@ -305,17 +374,21 @@ const styles = StyleSheet.create({
   input: {
     marginBottom: 12,
   },
-  buttonRow: {
+  chipWrap: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
-    marginTop: 8,
   },
-  halfButton: {
-    flex: 1,
+  typeChip: {
+    marginBottom: 4,
   },
-  chip: {
-    marginTop: 12,
-    backgroundColor: '#4caf50',
+  okChip: {
+    marginTop: 4,
+    backgroundColor: '#e8f5e9',
+  },
+  badChip: {
+    marginTop: 4,
+    backgroundColor: '#ffebee',
   },
   priceCard: {
     marginTop: 12,

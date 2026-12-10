@@ -9,38 +9,44 @@ export default function PaymentScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const queryClient = useQueryClient();
-  const { invoiceId } = route.params;
+  const invoiceId = route.params?.invoiceId;
+  const balance = Number(route.params?.balance);
 
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(
+    Number.isFinite(balance) && balance > 0 ? balance.toFixed(2) : ''
+  );
   const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
 
   const paymentMutation = useMutation({
     mutationFn: (data: any) => billingApi.recordPayment(invoiceId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['folio'] });
       Alert.alert('Success', 'Payment recorded successfully!', [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     },
     onError: (error: any) => {
-      Alert.alert('Error', error.response?.data?.message || 'Failed to record payment');
+      Alert.alert('Error', error?.message || 'Failed to record payment');
     },
   });
 
   const handleSubmit = () => {
-    if (!amount || parseFloat(amount) <= 0) {
+    if (!invoiceId) {
+      Alert.alert('Error', 'No invoice selected');
+      return;
+    }
+    if (!amount || !(parseFloat(amount) > 0)) {
       Alert.alert('Error', 'Please enter a valid payment amount');
       return;
     }
 
     paymentMutation.mutate({
       payment_method: paymentMethod,
-      amount: parseFloat(amount),
-      reference,
-      notes,
+      amount: parseFloat(amount).toFixed(2),
+      reference_number: reference.trim(),
     });
   };
 
@@ -95,12 +101,12 @@ export default function PaymentScreen() {
                 <Text>Bank Transfer</Text>
               </View>
               <View style={styles.radioItem}>
-                <RadioButton value="CHECK" />
-                <Text>Check</Text>
+                <RadioButton value="CITY_LEDGER" />
+                <Text>City Ledger</Text>
               </View>
               <View style={styles.radioItem}>
-                <RadioButton value="MOBILE_PAYMENT" />
-                <Text>Mobile Payment</Text>
+                <RadioButton value="VOUCHER" />
+                <Text>Voucher</Text>
               </View>
             </RadioButton.Group>
           </View>
@@ -117,19 +123,6 @@ export default function PaymentScreen() {
             />
           </View>
 
-          {/* Notes */}
-          <View style={styles.section}>
-            <TextInput
-              mode="outlined"
-              label="Notes (Optional)"
-              placeholder="Additional notes..."
-              multiline
-              numberOfLines={3}
-              value={notes}
-              onChangeText={setNotes}
-              style={styles.input}
-            />
-          </View>
         </Card.Content>
       </Card>
 
@@ -146,7 +139,7 @@ export default function PaymentScreen() {
           mode="contained"
           onPress={handleSubmit}
           loading={paymentMutation.isPending}
-          disabled={!amount || parseFloat(amount) <= 0}
+          disabled={!amount || !(parseFloat(amount) > 0) || paymentMutation.isPending}
           icon="check"
           style={styles.button}
         >

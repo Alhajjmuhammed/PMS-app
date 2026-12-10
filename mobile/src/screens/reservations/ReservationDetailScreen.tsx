@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Card, Button, Chip, Divider } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { guestName, roomTypeName, roomNumber, money } from '../../utils/format';
 
 export default function ReservationDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -20,12 +21,27 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       navigation.goBack();
     },
+    onError: (e: any) => Alert.alert('Could not cancel', e?.message || 'Please try again.'),
   });
 
-  if (isLoading) return <Loading message="Loading reservation..." />;
-  if (error) return <ErrorMessage message="Failed to load reservation" onRetry={refetch} />;
+  const confirmMutation = useMutation({
+    mutationFn: () => reservationsApi.confirm(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reservations'] });
+    },
+    onError: (e: any) => Alert.alert('Could not confirm', e?.message || 'Please try again.'),
+  });
 
-  const res = reservation?.data;
+  const askCancel = () =>
+    Alert.alert('Cancel reservation?', 'This cannot be undone.', [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Cancel Reservation', style: 'destructive', onPress: () => cancelMutation.mutate('Cancelled from mobile app') },
+    ]);
+
+  if (isLoading) return <Loading message="Loading reservation..." />;
+  if (error || !reservation?.data) return <ErrorMessage message="Failed to load reservation" onRetry={refetch} />;
+
+  const res = reservation.data;
   const getStatusColor = (status: string) => {
     const colors: any = {
       PENDING: '#ff9800',
@@ -43,7 +59,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Text variant="headlineSmall">{res.guest_name}</Text>
+            <Text variant="headlineSmall">{guestName(res)}</Text>
             <Chip 
               style={{ backgroundColor: getStatusColor(res.status) }}
               textStyle={{ color: 'white' }}
@@ -85,45 +101,75 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
         </Card.Content>
       </Card>
 
-      {res.room_type_name && (
+      {!!roomTypeName(res) && (
         <Card style={styles.card}>
           <Card.Title title="Room Information" />
           <Card.Content>
             <View style={styles.row}>
               <Text variant="bodyMedium">Room Type:</Text>
-              <Text variant="bodyMedium" style={styles.value}>{res.room_type_name}</Text>
+              <Text variant="bodyMedium" style={styles.value}>{roomTypeName(res)}</Text>
             </View>
-            {res.room_number && (
+            {!!roomNumber(res) && (
               <View style={styles.row}>
                 <Text variant="bodyMedium">Room Number:</Text>
-                <Text variant="bodyMedium" style={styles.value}>{res.room_number}</Text>
+                <Text variant="bodyMedium" style={styles.value}>{roomNumber(res)}</Text>
               </View>
             )}
           </Card.Content>
         </Card>
       )}
 
-      {res.total_amount && (
+      {!!res.total_amount && (
         <Card style={styles.card}>
           <Card.Title title="Pricing" />
           <Card.Content>
             <View style={styles.row}>
               <Text variant="titleMedium">Total Amount:</Text>
               <Text variant="titleLarge" style={styles.totalAmount}>
-                ${parseFloat(res.total_amount).toFixed(2)}
+                ${money(res.total_amount)}
               </Text>
             </View>
           </Card.Content>
         </Card>
       )}
 
-      {res.special_requests && (
+      {!!res.special_requests && (
         <Card style={styles.card}>
           <Card.Title title="Special Requests" />
           <Card.Content>
             <Text variant="bodyMedium">{res.special_requests}</Text>
           </Card.Content>
         </Card>
+      )}
+
+      {res.status === 'PENDING' && (
+        <View style={styles.actions}>
+          <Button
+            mode="contained"
+            onPress={() => confirmMutation.mutate()}
+            loading={confirmMutation.isPending}
+            disabled={confirmMutation.isPending}
+            style={styles.button}
+          >
+            Confirm Reservation
+          </Button>
+          <Button
+            mode="outlined"
+            onPress={() => navigation.navigate('ReservationEdit', { id })}
+            style={styles.button}
+          >
+            Edit Reservation
+          </Button>
+          <Button
+            mode="outlined"
+            onPress={askCancel}
+            style={styles.button}
+            buttonColor="#f44336"
+            textColor="white"
+          >
+            Cancel Reservation
+          </Button>
+        </View>
       )}
 
       {res.status === 'CONFIRMED' && (
@@ -144,7 +190,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
           </Button>
           <Button 
             mode="outlined" 
-            onPress={() => cancelMutation.mutate('User requested cancellation')}
+            onPress={askCancel}
             style={styles.button}
             buttonColor="#f44336"
             textColor="white"

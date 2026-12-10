@@ -5,38 +5,40 @@ import { useQuery } from '@tanstack/react-query';
 import { posApi } from '../../services/apiServices';
 import { useNavigation } from '@react-navigation/native';
 import { format } from 'date-fns';
+import { money } from '../../utils/format';
+
+const safeDate = (value: any) => {
+  if (!value) return '-';
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? '-' : format(d, 'MMM dd, yyyy HH:mm');
+};
 
 export default function OrderHistoryScreen() {
   const navigation = useNavigation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isRefetching, error, refetch } = useQuery({
     queryKey: ['posOrders', searchQuery, statusFilter],
     queryFn: async () => {
       const params: any = {};
       if (searchQuery) params.search = searchQuery;
       if (statusFilter !== 'all') params.status = statusFilter;
       const response = await posApi.listOrders(params);
-      return response.data;
+      const body = response.data;
+      return Array.isArray(body) ? body : body?.results || [];
     },
   });
 
-  const orders = data?.results || [];
+  const orders: any[] = data || [];
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'PENDING':
+      case 'OPEN':
         return '#ff9800';
-      case 'CONFIRMED':
-        return '#2196f3';
-      case 'PREPARING':
-        return '#9c27b0';
-      case 'READY':
+      case 'CLOSED':
         return '#4caf50';
-      case 'DELIVERED':
-        return '#4caf50';
-      case 'CANCELLED':
+      case 'VOIDED':
         return '#f44336';
       default:
         return '#9e9e9e';
@@ -53,7 +55,7 @@ export default function OrderHistoryScreen() {
           <View style={styles.orderInfo}>
             <Text variant="titleMedium">{item.order_number}</Text>
             <Text variant="bodySmall" style={styles.orderDate}>
-              {format(new Date(item.created_at), 'MMM dd, yyyy HH:mm')}
+              {safeDate(item.created_at)}
             </Text>
           </View>
           <Chip
@@ -64,18 +66,20 @@ export default function OrderHistoryScreen() {
           </Chip>
         </View>
 
-        {item.guest_name && (
+        {!!(item.guest_name || item.room_number) && (
           <Text variant="bodyMedium" style={styles.guestName}>
-            {item.guest_name} - Room {item.room_number}
+            {[item.guest_name, item.room_number ? `Room ${item.room_number}` : null]
+              .filter(Boolean)
+              .join(' - ')}
           </Text>
         )}
 
         <View style={styles.orderDetails}>
           <Text variant="bodySmall" style={styles.itemCount}>
-            {item.items_count || 0} items
+            {`${Number(item.items_count) || 0} items`}
           </Text>
           <Text variant="titleMedium" style={styles.totalAmount}>
-            ${item.total_amount?.toFixed(2) || '0.00'}
+            ${money(item.total)}
           </Text>
         </View>
       </Card.Content>
@@ -108,39 +112,39 @@ export default function OrderHistoryScreen() {
           All
         </Chip>
         <Chip
-          selected={statusFilter === 'PENDING'}
-          onPress={() => setStatusFilter('PENDING')}
+          selected={statusFilter === 'OPEN'}
+          onPress={() => setStatusFilter('OPEN')}
           style={styles.filterChip}
         >
-          Pending
+          Open
         </Chip>
         <Chip
-          selected={statusFilter === 'PREPARING'}
-          onPress={() => setStatusFilter('PREPARING')}
+          selected={statusFilter === 'CLOSED'}
+          onPress={() => setStatusFilter('CLOSED')}
           style={styles.filterChip}
         >
-          Preparing
+          Closed
         </Chip>
         <Chip
-          selected={statusFilter === 'DELIVERED'}
-          onPress={() => setStatusFilter('DELIVERED')}
+          selected={statusFilter === 'VOIDED'}
+          onPress={() => setStatusFilter('VOIDED')}
           style={styles.filterChip}
         >
-          Delivered
+          Voided
         </Chip>
       </View>
 
       <FlatList
         data={orders}
         renderItem={renderOrder}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item, index) => String(item.id ?? index)}
         contentContainerStyle={styles.listContent}
-        refreshing={isLoading}
+        refreshing={isRefetching}
         onRefresh={refetch}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge" style={styles.emptyText}>
-              No orders found
+              {error ? (error as any)?.message || 'Failed to load orders' : 'No orders found'}
             </Text>
           </View>
         }

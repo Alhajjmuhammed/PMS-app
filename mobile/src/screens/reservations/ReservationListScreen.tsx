@@ -4,6 +4,7 @@ import { Text, Card, Searchbar, Chip, FAB, Button, SegmentedButtons } from 'reac
 import { useQuery } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { guestName, money } from '../../utils/format';
 
 export default function ReservationListScreen({ navigation }: any) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -22,7 +23,7 @@ export default function ReservationListScreen({ navigation }: any) {
   };
 
   const filteredReservations = reservations?.data?.filter((res: any) =>
-    res.guest_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    guestName(res).toLowerCase().includes(searchQuery.toLowerCase()) ||
     res.confirmation_number?.toLowerCase().includes(searchQuery.toLowerCase())
   ) || [];
 
@@ -48,7 +49,7 @@ export default function ReservationListScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.cardHeader}>
-          <Text variant="titleMedium">{item.guest_name || 'Guest'}</Text>
+          <Text variant="titleMedium">{guestName(item)}</Text>
           <Chip 
             style={{ backgroundColor: getStatusColor(item.status) }}
             textStyle={{ color: 'white' }}
@@ -76,9 +77,9 @@ export default function ReservationListScreen({ navigation }: any) {
           <Text variant="bodySmall">Nights: {item.nights || 0}</Text>
         </View>
 
-        {item.total_amount && (
+        {!!item.total_amount && (
           <Text variant="titleSmall" style={styles.amount}>
-            ${parseFloat(item.total_amount).toFixed(2)}
+            ${money(item.total_amount)}
           </Text>
         )}
       </Card.Content>
@@ -108,7 +109,7 @@ export default function ReservationListScreen({ navigation }: any) {
       <FlatList
         data={filteredReservations}
         renderItem={renderReservation}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item: any) => String(item.id)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

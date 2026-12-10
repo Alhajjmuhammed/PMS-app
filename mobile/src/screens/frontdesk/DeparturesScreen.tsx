@@ -4,6 +4,7 @@ import { Text, Card, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { guestName, roomNumber, money } from '../../utils/format';
 
 export default function DeparturesScreen({ navigation }: any) {
   const today = new Date().toISOString().split('T')[0];
@@ -25,7 +26,7 @@ export default function DeparturesScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleMedium">{item.guest_name}</Text>
+          <Text variant="titleMedium">{guestName(item)}</Text>
           <Chip 
             icon={item.status === 'CHECKED_OUT' ? 'check' : 'clock'}
             style={{ backgroundColor: item.status === 'CHECKED_OUT' ? '#9e9e9e' : '#4caf50' }}
@@ -41,12 +42,12 @@ export default function DeparturesScreen({ navigation }: any) {
         
         <View style={styles.row}>
           <Text variant="bodySmall">Check-out: {item.check_out_date}</Text>
-          {item.room_number && <Text variant="bodySmall">Room: {item.room_number}</Text>}
+          {!!roomNumber(item) && <Text variant="bodySmall">Room: {roomNumber(item)}</Text>}
         </View>
         
-        {item.total_amount && (
+        {!!item.total_amount && (
           <Text variant="titleSmall" style={styles.amount}>
-            Balance: ${parseFloat(item.total_amount).toFixed(2)}
+            Total: ${money(item.total_amount)}
           </Text>
         )}
       </Card.Content>
@@ -66,7 +67,7 @@ export default function DeparturesScreen({ navigation }: any) {
       <FlatList
         data={departuresList}
         renderItem={renderDeparture}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item: any) => String(item.id)}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge">No departures today</Text>

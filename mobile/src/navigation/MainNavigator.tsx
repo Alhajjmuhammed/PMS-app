@@ -33,6 +33,8 @@ import GuestEditScreen from '../screens/guests/GuestEditScreen';
 import ArrivalsScreen from '../screens/frontdesk/ArrivalsScreen';
 import DeparturesScreen from '../screens/frontdesk/DeparturesScreen';
 import InHouseScreen from '../screens/frontdesk/InHouseScreen';
+import CheckInScreen from '../screens/frontdesk/CheckInScreen';
+import CheckOutScreen from '../screens/frontdesk/CheckOutScreen';
 
 // Rooms
 import RoomListScreen from '../screens/rooms/RoomListScreen';
@@ -42,6 +44,7 @@ import RoomDetailScreen from '../screens/rooms/RoomDetailScreen';
 import HousekeepingListScreen from '../screens/housekeeping/HousekeepingListScreen';
 import HousekeepingTaskScreen from '../screens/housekeeping/HousekeepingTaskScreen';
 import RoomStatusScreen from '../screens/housekeeping/RoomStatusScreen';
+import TaskListScreen from '../screens/housekeeping/TaskListScreen';
 
 // Maintenance
 import MaintenanceListScreen from '../screens/maintenance/MaintenanceListScreen';
@@ -49,12 +52,14 @@ import MaintenanceRequestScreen from '../screens/maintenance/MaintenanceRequestS
 import CreateMaintenanceScreen from '../screens/maintenance/CreateMaintenanceScreen';
 
 // Billing
+import InvoiceListScreen from '../screens/billing/InvoiceListScreen';
 import InvoiceDetailScreen from '../screens/billing/InvoiceDetailScreen';
 import PaymentScreen from '../screens/billing/PaymentScreen';
 
 // POS
 import OrderHistoryScreen from '../screens/pos/OrderHistoryScreen';
 import OrderDetailScreen from '../screens/pos/OrderDetailScreen';
+import POSScreen from '../screens/POSScreen';
 
 // Reports
 import ReportsScreen from '../screens/reports/ReportsScreen';
@@ -103,6 +108,16 @@ function ReservationsNavigator() {
         name="CreateReservation"
         component={CreateReservationScreen}
         options={{ title: 'New Reservation' }}
+      />
+      <ReservationsStack.Screen
+        name="CheckIn"
+        component={CheckInScreen}
+        options={{ title: 'Check In' }}
+      />
+      <ReservationsStack.Screen
+        name="CheckOut"
+        component={CheckOutScreen}
+        options={{ title: 'Check Out' }}
       />
     </ReservationsStack.Navigator>
   );
@@ -153,6 +168,26 @@ function FrontDeskNavigator() {
         component={InHouseScreen}
         options={{ title: 'In-House' }}
       />
+      <FrontDeskStack.Screen
+        name="ReservationDetail"
+        component={ReservationDetailScreen}
+        options={{ title: 'Reservation Details' }}
+      />
+      <FrontDeskStack.Screen
+        name="ReservationEdit"
+        component={ReservationEditScreen}
+        options={{ title: 'Edit Reservation' }}
+      />
+      <FrontDeskStack.Screen
+        name="CheckIn"
+        component={CheckInScreen}
+        options={{ title: 'Check In' }}
+      />
+      <FrontDeskStack.Screen
+        name="CheckOut"
+        component={CheckOutScreen}
+        options={{ title: 'Check Out' }}
+      />
     </FrontDeskStack.Navigator>
   );
 }
@@ -192,6 +227,11 @@ function HousekeepingNavigator() {
         component={RoomStatusScreen}
         options={{ title: 'Room Status' }}
       />
+      <HousekeepingStack.Screen
+        name="MyTasks"
+        component={TaskListScreen}
+        options={{ title: 'My Tasks' }}
+      />
     </HousekeepingStack.Navigator>
   );
 }
@@ -222,6 +262,11 @@ function BillingNavigator() {
   return (
     <BillingStack.Navigator>
       <BillingStack.Screen
+        name="InvoiceList"
+        component={InvoiceListScreen}
+        options={{ title: 'Invoices' }}
+      />
+      <BillingStack.Screen
         name="InvoiceDetail"
         component={InvoiceDetailScreen}
         options={{ title: 'Invoice Details' }}
@@ -247,6 +292,11 @@ function POSNavigator() {
         name="OrderDetailScreen"
         component={OrderDetailScreen}
         options={{ title: 'Order Details' }}
+      />
+      <POSStack.Screen
+        name="POSScreen"
+        component={POSScreen}
+        options={{ title: 'New Order' }}
       />
     </POSStack.Navigator>
   );
@@ -292,7 +342,8 @@ export default function MainNavigator() {
       reservations: isFrontDeskOrAbove(user as User),
       guests: isFrontDeskOrAbove(user as User),
       frontDesk: isFrontDeskOrAbove(user as User),
-      rooms: true, // All users
+      // Room list is open to front desk, housekeeping and maintenance on the backend
+      rooms: isFrontDeskOrAbove(user as User) || isHousekeepingStaff(user as User) || isMaintenanceStaff(user as User),
       housekeeping: isHousekeepingStaff(user as User),
       maintenance: isMaintenanceStaff(user as User),
       billing: isAccountantOrAbove(user as User),

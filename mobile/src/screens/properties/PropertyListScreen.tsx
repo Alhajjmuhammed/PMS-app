@@ -1,11 +1,12 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Chip, FAB } from 'react-native-paper';
+import { Text, Card, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 
-export default function PropertyListScreen({ navigation }: any) {
+// Properties are managed on the web; the mobile app only lists them.
+export default function PropertyListScreen() {
   const { data: properties, isLoading, error, refetch } = useQuery({
     queryKey: ['properties'],
     queryFn: () => propertiesApi.list(),
@@ -14,13 +15,10 @@ export default function PropertyListScreen({ navigation }: any) {
   if (isLoading) return <Loading message="Loading properties..." />;
   if (error) return <ErrorMessage message="Failed to load properties" onRetry={refetch} />;
 
-  const propertiesList = properties?.data || [];
+  const propertiesList: any[] = Array.isArray(properties?.data) ? properties.data : [];
 
   const renderProperty = ({ item }: any) => (
-    <Card 
-      style={styles.card}
-      onPress={() => navigation.navigate('PropertyDetail', { id: item.id })}
-    >
+    <Card style={styles.card}>
       <Card.Content>
         <View style={styles.header}>
           <Text variant="titleLarge">{item.name}</Text>
@@ -33,24 +31,24 @@ export default function PropertyListScreen({ navigation }: any) {
           </Chip>
         </View>
         
-        {item.code && (
+        {!!item.code && (
           <Text variant="bodyMedium" style={styles.code}>
             Code: {item.code}
           </Text>
         )}
         
-        {item.address && (
+        {!!(item.address || item.city || item.country) && (
           <Text variant="bodySmall" style={styles.address}>
-            {item.address}, {item.city}, {item.country}
+            {[item.address, item.city, item.country].filter(Boolean).join(', ')}
           </Text>
         )}
         
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text variant="titleMedium">{item.total_rooms || 0}</Text>
+            <Text variant="titleMedium">{Number(item.total_rooms ?? 0)}</Text>
             <Text variant="bodySmall">Rooms</Text>
           </View>
-          {item.phone && (
+          {!!item.phone && (
             <View style={styles.stat}>
               <Text variant="bodySmall">{item.phone}</Text>
             </View>
@@ -72,18 +70,12 @@ export default function PropertyListScreen({ navigation }: any) {
       <FlatList
         data={propertiesList}
         renderItem={renderProperty}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item) => String(item.id)}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge">No properties found</Text>
           </View>
         }
-      />
-
-      <FAB
-        icon="plus"
-        style={styles.fab}
-        onPress={() => navigation.navigate('CreateProperty')}
       />
     </View>
   );

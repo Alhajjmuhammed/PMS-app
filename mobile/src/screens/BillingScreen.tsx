@@ -4,15 +4,26 @@ import { Text, Card, Button, Chip, DataTable, Portal, Modal } from 'react-native
 import { useQuery } from '@tanstack/react-query';
 import { billingApi } from '../services/apiServices';
 import { Loading, ErrorMessage } from '../components';
+import { money, toNumber } from '../utils/format';
+import { useNavigation } from '@react-navigation/native';
 
 export default function BillingScreen() {
+  const navigation = useNavigation();
   const [refreshing, setRefreshing] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   
-  const { data: invoices, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['invoices'],
-    queryFn: () => billingApi.invoices.list(),
+    queryFn: async () => {
+      const body = (await billingApi.invoices.list()).data;
+      return Array.isArray(body) ? body : body?.results || [];
+    },
   });
+  const invoices: any[] = data || [];
+  // Invoices that are not paid/cancelled are still due
+  const totalDue = invoices
+    .filter((inv) => inv.status !== 'PAID' && inv.status !== 'CANCELLED')
+    .reduce((sum, inv) => sum + toNumber(inv.total), 0);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -45,8 +56,7 @@ export default function BillingScreen() {
             <Card.Content>
               <Text variant="titleSmall">Total Due</Text>
               <Text variant="headlineMedium" style={styles.amount}>
-                ${invoices?.data?.reduce((sum: number, inv: any) => 
-                  sum + parseFloat(inv.balance || 0), 0).toFixed(2)}
+                ${money(totalDue)}
               </Text>
             </Card.Content>
           </Card>
@@ -73,14 +83,14 @@ export default function BillingScreen() {
                 <DataTable.Title>Status</DataTable.Title>
               </DataTable.Header>
 
-              {invoices?.data?.results?.slice(0, 10).map((invoice: any) => (
+              {invoices.slice(0, 10).map((invoice: any) => (
                 <DataTable.Row 
                   key={invoice.id}
                   onPress={() => setSelectedInvoice(invoice)}
                 >
                   <DataTable.Cell>{invoice.invoice_number}</DataTable.Cell>
-                  <DataTable.Cell>{invoice.guest_name}</DataTable.Cell>
-                  <DataTable.Cell numeric>${invoice.total_amount}</DataTable.Cell>
+                  <DataTable.Cell>{invoice.bill_to_name || '-'}</DataTable.Cell>
+                  <DataTable.Cell numeric>${money(invoice.total)}</DataTable.Cell>
                   <DataTable.Cell>
                     <Chip 
                       style={{ backgroundColor: getStatusColor(invoice.status) }}
@@ -107,19 +117,32 @@ export default function BillingScreen() {
             <Card>
               <Card.Title title={`Invoice ${selectedInvoice.invoice_number}`} />
               <Card.Content>
-                <Text variant="bodyLarge">Guest: {selectedInvoice.guest_name}</Text>
-                <Text>Issue Date: {selectedInvoice.issue_date}</Text>
-                <Text>Due Date: {selectedInvoice.due_date}</Text>
+                <Text variant="bodyLarge">Bill To: {selectedInvoice.bill_to_name || '-'}</Text>
+                <Text>Invoice Date: {selectedInvoice.invoice_date || '-'}</Text>
+                <Text>Due Date: {selectedInvoice.due_date || '-'}</Text>
                 <View style={styles.divider} />
-                <Text variant="titleMedium">Amount: ${selectedInvoice.total_amount}</Text>
-                <Text>Paid: ${selectedInvoice.paid_amount}</Text>
+                <Text variant="titleMedium">Subtotal: ${money(selectedInvoice.subtotal)}</Text>
+                <Text>Tax: ${money(selectedInvoice.tax_amount)}</Text>
                 <Text style={styles.balanceText}>
-                  Balance: ${selectedInvoice.balance}
+                  Total: ${money(selectedInvoice.total)}
                 </Text>
               </Card.Content>
               <Card.Actions>
                 <Button onPress={() => setSelectedInvoice(null)}>Close</Button>
-                <Button mode="contained">Process Payment</Button>
+                <Button
+                  mode="contained"
+                  disabled={selectedInvoice.status === 'PAID' || selectedInvoice.status === 'CANCELLED'}
+                  onPress={() => {
+                    const invoiceId = selectedInvoice.id;
+                    setSelectedInvoice(null);
+                    (navigation as any).navigate('PaymentScreen', {
+                      invoiceId,
+                      balance: toNumber(selectedInvoice.total),
+                    });
+                  }}
+                >
+                  Process Payment
+                </Button>
               </Card.Actions>
             </Card>
           )}

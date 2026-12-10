@@ -9,6 +9,7 @@ export default function MaintenanceScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
+  const [resolutionNotes, setResolutionNotes] = useState('');
   const queryClient = useQueryClient();
 
   const { data: requests, isLoading, error, refetch } = useQuery({
@@ -22,6 +23,7 @@ export default function MaintenanceScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenance'] });
       setSelectedRequest(null);
+      setResolutionNotes('');
     },
   });
 
@@ -33,7 +35,7 @@ export default function MaintenanceScreen() {
 
   const getPriorityColor = (priority: string) => {
     const colors: any = {
-      URGENT: '#f44336',
+      EMERGENCY: '#f44336',
       HIGH: '#ff9800',
       MEDIUM: '#2196f3',
       LOW: '#4caf50',
@@ -43,10 +45,12 @@ export default function MaintenanceScreen() {
 
   const getStatusColor = (status: string) => {
     const colors: any = {
-      REPORTED: '#f44336',
+      PENDING: '#f44336',
+      ASSIGNED: '#9c27b0',
       IN_PROGRESS: '#ff9800',
-      RESOLVED: '#4caf50',
-      CLOSED: '#9e9e9e',
+      ON_HOLD: '#795548',
+      COMPLETED: '#4caf50',
+      CANCELLED: '#9e9e9e',
     };
     return colors[status] || '#9e9e9e';
   };
@@ -54,10 +58,12 @@ export default function MaintenanceScreen() {
   if (isLoading) return <Loading message="Loading maintenance requests..." />;
   if (error) return <ErrorMessage message="Failed to load requests" onRetry={refetch} />;
 
+  const list: any[] = Array.isArray(requests?.data) ? requests.data : [];
+  const isOpen = (r: any) => r.status !== 'COMPLETED' && r.status !== 'CANCELLED';
   const stats = {
-    urgent: requests?.data?.results?.filter((r: any) => r.priority === 'URGENT').length || 0,
-    inProgress: requests?.data?.results?.filter((r: any) => r.status === 'IN_PROGRESS').length || 0,
-    resolved: requests?.data?.results?.filter((r: any) => r.status === 'RESOLVED').length || 0,
+    urgent: list.filter((r: any) => r.priority === 'EMERGENCY').length,
+    inProgress: list.filter((r: any) => r.status === 'IN_PROGRESS').length,
+    resolved: list.filter((r: any) => r.status === 'COMPLETED').length,
   };
 
   return (
@@ -88,7 +94,7 @@ export default function MaintenanceScreen() {
         </View>
 
         {/* Requests List */}
-        {requests?.data?.results?.map((request: any) => (
+        {list.map((request: any) => (
           <Card
             key={request.id}
             style={styles.requestCard}
@@ -96,7 +102,7 @@ export default function MaintenanceScreen() {
           >
             <Card.Content>
               <View style={styles.requestHeader}>
-                <Text variant="titleMedium">{request.issue_type}</Text>
+                <Text variant="titleMedium">{request.title || request.request_type || ''}</Text>
                 <View style={styles.badges}>
                   <Chip
                     style={{ backgroundColor: getPriorityColor(request.priority) }}
@@ -114,7 +120,7 @@ export default function MaintenanceScreen() {
               </View>
               
               <Text variant="bodyMedium" style={styles.description}>
-                {request.description}
+                {request.description || ''}
               </Text>
               
               <View style={styles.requestFooter}>
@@ -122,7 +128,7 @@ export default function MaintenanceScreen() {
                   {request.room_number ? `Room ${request.room_number}` : 'General'}
                 </Text>
                 <Text variant="bodySmall" style={styles.date}>
-                  {new Date(request.created_at).toLocaleDateString()}
+                  {request.created_at ? new Date(request.created_at).toLocaleDateString() : ''}
                 </Text>
               </View>
             </Card.Content>
@@ -140,7 +146,7 @@ export default function MaintenanceScreen() {
           {selectedRequest && (
             <Card>
               <Card.Title
-                title={selectedRequest.issue_type}
+                title={selectedRequest.title || selectedRequest.request_type || ''}
                 subtitle={`Room ${selectedRequest.room_number || 'N/A'}`}
               />
               <Card.Content>
@@ -154,17 +160,19 @@ export default function MaintenanceScreen() {
                 </View>
                 
                 <Text variant="titleSmall" style={styles.sectionTitle}>Description:</Text>
-                <Text variant="bodyMedium">{selectedRequest.description}</Text>
+                <Text variant="bodyMedium">{selectedRequest.description || ''}</Text>
                 
                 <Text variant="titleSmall" style={styles.sectionTitle}>Reported:</Text>
                 <Text variant="bodyMedium">
-                  {new Date(selectedRequest.created_at).toLocaleString()}
+                  {selectedRequest.created_at ? new Date(selectedRequest.created_at).toLocaleString() : ''}
                 </Text>
                 
-                {selectedRequest.status !== 'RESOLVED' && (
+                {isOpen(selectedRequest) && (
                   <TextInput
                     label="Resolution Notes"
                     mode="outlined"
+                    value={resolutionNotes}
+                    onChangeText={setResolutionNotes}
                     multiline
                     numberOfLines={3}
                     style={styles.input}
@@ -173,10 +181,10 @@ export default function MaintenanceScreen() {
               </Card.Content>
               <Card.Actions>
                 <Button onPress={() => setSelectedRequest(null)}>Close</Button>
-                {selectedRequest.status !== 'RESOLVED' && (
+                {isOpen(selectedRequest) && (
                   <Button
                     mode="contained"
-                    onPress={() => resolveRequest.mutate({ id: selectedRequest.id, notes: '' })}
+                    onPress={() => resolveRequest.mutate({ id: selectedRequest.id, notes: resolutionNotes })}
                     loading={resolveRequest.isPending}
                   >
                     Mark Resolved

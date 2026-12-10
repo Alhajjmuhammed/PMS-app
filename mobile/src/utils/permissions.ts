@@ -67,7 +67,8 @@ export const isMaintenanceStaff = (user: User | null): boolean => {
  */
 export const isAccountantOrAbove = (user: User | null): boolean => {
   if (!user) return false;
-  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'FRONT_DESK'].includes(user.role);
+  // Matches the backend: invoices and payments are Admin / Manager / Accountant only
+  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'ACCOUNTANT'].includes(user.role);
 };
 
 /**

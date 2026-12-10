@@ -3,6 +3,7 @@ import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { TextInput, Button, SegmentedButtons, Text } from 'react-native-paper';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
+import { roomsApi } from '../../services/apiServices';
 import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
 
@@ -17,16 +18,30 @@ export default function CreateMaintenanceScreen() {
   const [category, setCategory] = React.useState('GENERAL');
   const [priority, setPriority] = React.useState('MEDIUM');
 
+  // The backend expects the room's id, not its number: look it up first
+  const resolveRoomId = async (number: string): Promise<number> => {
+    const response = await roomsApi.list({ search: number });
+    const rooms: any[] = Array.isArray(response.data) ? response.data : [];
+    const room = rooms.find((r: any) => String(r.room_number) === number);
+    if (!room) {
+      throw new Error(`Room ${number} was not found`);
+    }
+    return room.id;
+  };
+
   const createMutation = useMutation({
-    mutationFn: () =>
-      maintenanceApi.createRequest({
+    mutationFn: async () => {
+      const number = roomNumber.trim();
+      const roomId = number ? await resolveRoomId(number) : null;
+      return maintenanceApi.createRequest({
         title: sanitizeInput.trim(title),
         description: sanitizeInput.trim(description),
-        location: roomNumber ? '' : sanitizeInput.trim(location),
-        room: roomNumber || null,
-        category,
+        location: roomId ? `Room ${number}` : sanitizeInput.trim(location),
+        room: roomId,
+        request_type: category,
         priority,
-      }),
+      });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
       Alert.alert('Success', 'Maintenance request created!', [
@@ -34,7 +49,7 @@ export default function CreateMaintenanceScreen() {
       ]);
     },
     onError: (error: any) => {
-      Alert.alert('Error', error.response?.data?.error || 'Failed to create request');
+      Alert.alert('Error', error?.message || error?.response?.data?.error || 'Failed to create request');
     },
   });
 
@@ -127,7 +142,7 @@ export default function CreateMaintenanceScreen() {
             { value: 'LOW', label: 'Low' },
             { value: 'MEDIUM', label: 'Medium' },
             { value: 'HIGH', label: 'High' },
-            { value: 'CRITICAL', label: 'Critical' },
+            { value: 'EMERGENCY', label: 'Urgent' },
           ]}
           style={styles.segments}
         />

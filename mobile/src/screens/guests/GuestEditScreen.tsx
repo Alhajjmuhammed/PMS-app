@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, Switch } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
@@ -47,7 +47,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         id_type: g.id_type || '',
         id_number: g.id_number || '',
         nationality: g.nationality || '',
-        vip_status: g.vip_status || false,
+        vip_status: Number(g.vip_level) > 0,
         notes: g.notes || '',
       });
     }
@@ -60,10 +60,19 @@ export default function GuestEditScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       navigation.goBack();
     },
+    onError: (error: any) => {
+      Alert.alert('Error', error?.message || 'Failed to update guest');
+    },
   });
 
   const handleSubmit = () => {
-    updateMutation.mutate(formData);
+    // The API stores VIP as a numeric level
+    const { vip_status, ...rest } = formData;
+    const currentLevel = Number(guest?.data?.vip_level ?? 0);
+    updateMutation.mutate({
+      ...rest,
+      vip_level: vip_status ? Math.max(currentLevel, 1) : 0,
+    });
   };
 
   if (isLoading) return <Loading message="Loading guest..." />;

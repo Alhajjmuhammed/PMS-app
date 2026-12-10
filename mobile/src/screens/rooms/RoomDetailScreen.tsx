@@ -20,8 +20,8 @@ export default function RoomDetailScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
       Alert.alert('Success', 'Room status updated');
     },
-    onError: () => {
-      Alert.alert('Error', 'Failed to update room status');
+    onError: (err: any) => {
+      Alert.alert('Error', err?.message || 'Failed to update room status');
     },
   });
 
@@ -29,15 +29,26 @@ export default function RoomDetailScreen({ route, navigation }: any) {
   if (error) return <ErrorMessage message="Failed to load room" onRetry={refetch} />;
 
   const r = room?.data;
+  if (!r) return <ErrorMessage message="Room not found" onRetry={refetch} />;
+
+  const STATUS_LABELS: Record<string, string> = {
+    VC: 'Vacant Clean',
+    VD: 'Vacant Dirty',
+    OC: 'Occupied Clean',
+    OD: 'Occupied Dirty',
+    OOO: 'Out of Order',
+    OOS: 'Out of Service',
+  };
+  const occupied = r.fo_status === 'OCCUPIED' || r.status === 'OC' || r.status === 'OD';
   
   const getStatusColor = (status: string) => {
     const colors: any = {
-      VACANT_CLEAN: '#4caf50',
-      VACANT_DIRTY: '#ff9800',
-      OCCUPIED_CLEAN: '#2196f3',
-      OCCUPIED_DIRTY: '#9c27b0',
-      OUT_OF_ORDER: '#f44336',
-      OUT_OF_SERVICE: '#e91e63',
+      VC: '#4caf50',
+      VD: '#ff9800',
+      OC: '#2196f3',
+      OD: '#9c27b0',
+      OOO: '#f44336',
+      OOS: '#e91e63',
     };
     return colors[status] || '#9e9e9e';
   };
@@ -47,12 +58,12 @@ export default function RoomDetailScreen({ route, navigation }: any) {
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Text variant="headlineLarge">{r.number}</Text>
+            <Text variant="headlineLarge">{r.room_number}</Text>
             <Chip 
               style={{ backgroundColor: getStatusColor(r.status) }}
               textStyle={{ color: 'white', fontSize: 16 }}
             >
-              {r.status?.replace(/_/g, ' ')}
+              {STATUS_LABELS[r.status] || r.status || ''}
             </Chip>
           </View>
         </Card.Content>
@@ -69,31 +80,31 @@ export default function RoomDetailScreen({ route, navigation }: any) {
           </View>
           <View style={styles.row}>
             <Text variant="bodyMedium">Floor:</Text>
-            <Text variant="bodyMedium" style={styles.value}>{r.floor || 'N/A'}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{r.floor_name || 'N/A'}</Text>
           </View>
           <View style={styles.row}>
             <Text variant="bodyMedium">Max Occupancy:</Text>
-            <Text variant="bodyMedium" style={styles.value}>{r.max_occupancy || 0}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{Number(r.room_type_detail?.max_occupancy ?? 0)}</Text>
           </View>
-          {r.fo_status && (
+          {!!r.fo_status && (
             <View style={styles.row}>
               <Text variant="bodyMedium">Front Office Status:</Text>
               <Text variant="bodyMedium" style={styles.value}>
-                {r.fo_status.replace(/_/g, ' ')}
+                {String(r.fo_status).replace(/_/g, ' ')}
               </Text>
             </View>
           )}
         </Card.Content>
       </Card>
 
-      {r.features && r.features.length > 0 && (
+      {Array.isArray(r.features) && r.features.length > 0 && (
         <Card style={styles.card}>
           <Card.Title title="Features & Amenities" />
           <Card.Content>
             <View style={styles.featureContainer}>
               {r.features.map((feature: string, index: number) => (
                 <Chip key={index} icon="check" style={styles.featureChip}>
-                  {feature}
+                  {String(feature)}
                 </Chip>
               ))}
             </View>
@@ -101,7 +112,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
         </Card>
       )}
 
-      {r.description && (
+      {!!r.description && (
         <Card style={styles.card}>
           <Card.Title title="Description" />
           <Card.Content>
@@ -117,7 +128,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             <Button 
               mode="contained" 
               icon="broom"
-              onPress={() => updateStatusMutation.mutate('VACANT_CLEAN')}
+              onPress={() => updateStatusMutation.mutate(occupied ? 'OC' : 'VC')}
               style={[styles.button, { backgroundColor: '#4caf50' }]}
             >
               Mark Clean
@@ -125,7 +136,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             <Button 
               mode="contained" 
               icon="alert"
-              onPress={() => updateStatusMutation.mutate('VACANT_DIRTY')}
+              onPress={() => updateStatusMutation.mutate(occupied ? 'OD' : 'VD')}
               style={[styles.button, { backgroundColor: '#ff9800' }]}
             >
               Mark Dirty
@@ -133,7 +144,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             <Button 
               mode="contained" 
               icon="wrench"
-              onPress={() => updateStatusMutation.mutate('OUT_OF_ORDER')}
+              onPress={() => updateStatusMutation.mutate('OOO')}
               style={[styles.button, { backgroundColor: '#f44336' }]}
             >
               Out of Order
@@ -141,7 +152,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             <Button 
               mode="outlined" 
               icon="calendar-check"
-              onPress={() => navigation.navigate('CreateReservation', { roomId: id })}
+              onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { roomId: id } })}
               style={styles.button}
             >
               Create Reservation

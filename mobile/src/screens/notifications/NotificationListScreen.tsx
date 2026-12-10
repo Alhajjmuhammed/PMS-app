@@ -33,8 +33,10 @@ export default function NotificationListScreen({ navigation }: any) {
     setRefreshing(false);
   };
 
-  const notificationsList = notifications?.data || [];
-  const unreadCount = unreadData?.data?.length || 0;
+  const notificationsList: any[] = Array.isArray(notifications?.data) ? notifications.data : [];
+  const unreadCount = Array.isArray(unreadData?.data)
+    ? unreadData.data.length
+    : notificationsList.filter((n: any) => !n.is_read).length;
 
   const filteredNotifications = notificationsList.filter((notif: any) => {
     if (filter === 'unread') return !notif.is_read;
@@ -53,6 +55,7 @@ export default function NotificationListScreen({ navigation }: any) {
   };
 
   const getTimeSince = (timestamp: string) => {
+    if (!timestamp) return '';
     const now = new Date();
     const created = new Date(timestamp);
     const diff = Math.floor((now.getTime() - created.getTime()) / 1000);
@@ -85,24 +88,24 @@ export default function NotificationListScreen({ navigation }: any) {
             </Text>
           </View>
           <Chip 
-            style={{ backgroundColor: getPriorityColor(item.priority) }}
+            style={{ backgroundColor: getPriorityColor(item.priority || 'NORMAL') }}
             textStyle={{ color: 'white', fontSize: 10 }}
           >
-            {item.priority}
+            {item.priority || 'NORMAL'}
           </Chip>
         </View>
         
         <Text variant="bodyMedium" numberOfLines={2} style={styles.message}>
-          {item.message}
+          {item.message || ''}
         </Text>
         
         <View style={styles.footer}>
           <Text variant="bodySmall" style={styles.time}>
             {getTimeSince(item.created_at)}
           </Text>
-          {item.notification_type && (
+          {!!item.notification_type && (
             <Chip icon="label" style={styles.typeChip}>
-              {item.notification_type}
+              {String(item.notification_type)}
             </Chip>
           )}
         </View>
@@ -140,7 +143,7 @@ export default function NotificationListScreen({ navigation }: any) {
       <FlatList
         data={filteredNotifications}
         renderItem={renderNotification}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item) => String(item.id)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

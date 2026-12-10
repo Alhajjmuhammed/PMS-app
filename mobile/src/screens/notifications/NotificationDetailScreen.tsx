@@ -32,6 +32,8 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
   if (error) return <ErrorMessage message="Failed to load notification" onRetry={refetch} />;
 
   const notif = notification?.data;
+  if (!notif) return <ErrorMessage message="Notification not found" onRetry={refetch} />;
+  const priority = notif.priority || 'NORMAL';
 
   const getPriorityColor = (priority: string) => {
     const colors: any = {
@@ -44,6 +46,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
   };
 
   const formatDate = (timestamp: string) => {
+    if (!timestamp) return '';
     const date = new Date(timestamp);
     return date.toLocaleString('en-US', {
       year: 'numeric',
@@ -60,12 +63,12 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
         <Card.Content>
           <View style={styles.header}>
             <Chip 
-              style={{ backgroundColor: getPriorityColor(notif.priority) }}
+              style={{ backgroundColor: getPriorityColor(priority) }}
               textStyle={{ color: 'white' }}
             >
-              {notif.priority} PRIORITY
+              {priority} PRIORITY
             </Chip>
-            {notif.is_read && (
+            {!!notif.is_read && (
               <Chip icon="check" style={styles.readChip}>
                 Read
               </Chip>
@@ -76,9 +79,9 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
             {notif.title || 'Notification'}
           </Text>
 
-          {notif.notification_type && (
+          {!!notif.notification_type && (
             <Chip icon="label" style={styles.typeChip}>
-              {notif.notification_type}
+              {String(notif.notification_type)}
             </Chip>
           )}
         </Card.Content>
@@ -87,11 +90,11 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
       <Card style={styles.card}>
         <Card.Title title="Message" />
         <Card.Content>
-          <Text variant="bodyLarge">{notif.message}</Text>
+          <Text variant="bodyLarge">{notif.message || ''}</Text>
         </Card.Content>
       </Card>
 
-      {notif.action_url && (
+      {!!notif.action_url && (
         <Card style={styles.card}>
           <Card.Title title="Action Required" />
           <Card.Content>
@@ -119,7 +122,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
             </Text>
           </View>
           
-          {notif.read_at && (
+          {!!notif.read_at && (
             <View style={styles.row}>
               <Text variant="bodyMedium">Read:</Text>
               <Text variant="bodyMedium" style={styles.value}>
@@ -128,7 +131,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
             </View>
           )}
 
-          {notif.sender_name && (
+          {!!notif.sender_name && (
             <View style={styles.row}>
               <Text variant="bodyMedium">From:</Text>
               <Text variant="bodyMedium" style={styles.value}>
@@ -139,12 +142,15 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
         </Card.Content>
       </Card>
 
-      {notif.related_reservation_id && (
+      {!!notif.related_reservation_id && (
         <View style={styles.actions}>
           <Button 
             mode="outlined" 
             icon="calendar"
-            onPress={() => navigation.navigate('ReservationDetail', { id: notif.related_reservation_id })}
+            onPress={() => navigation.navigate('Reservations', {
+              screen: 'ReservationDetail',
+              params: { id: notif.related_reservation_id },
+            })}
           >
             View Related Reservation
           </Button>

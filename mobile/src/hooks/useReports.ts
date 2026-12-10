@@ -12,19 +12,25 @@ export const useDashboardStats = () => {
 
 // Occupancy report
 export const useOccupancyReport = (params: any) => {
+  // Backend reads `start` / `end`; accept start_date / end_date too
+  const start = params?.start ?? params?.start_date;
+  const end = params?.end ?? params?.end_date;
   return useQuery({
-    queryKey: ['reports', 'occupancy', params],
-    queryFn: () => reportsApi.occupancy(params),
-    enabled: !!params.start_date && !!params.end_date,
+    queryKey: ['reports', 'occupancy', start, end],
+    queryFn: () => reportsApi.occupancy({ start, end }),
+    enabled: !!start && !!end,
   });
 };
 
 // Revenue report
 export const useRevenueReport = (params: any) => {
+  // Backend reads `start` / `end`; accept start_date / end_date too
+  const start = params?.start ?? params?.start_date;
+  const end = params?.end ?? params?.end_date;
   return useQuery({
-    queryKey: ['reports', 'revenue', params],
-    queryFn: () => reportsApi.revenue(params),
-    enabled: !!params.start_date && !!params.end_date,
+    queryKey: ['reports', 'revenue', start, end],
+    queryFn: () => reportsApi.revenue({ start, end }),
+    enabled: !!start && !!end,
   });
 };
 

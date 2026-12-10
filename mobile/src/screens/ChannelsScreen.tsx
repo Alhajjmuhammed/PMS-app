@@ -30,6 +30,11 @@ export default function ChannelsScreen() {
     setRefreshing(false);
   };
 
+  const asList = (res: any): any[] => (Array.isArray(res?.data) ? res.data : []);
+  const channelList = asList(channels);
+  const connectionList = asList(propertyChannels);
+  const mappingList = asList(mappings);
+
   const isLoading = loadingChannels || loadingProperty || loadingMappings;
   const error = errorChannels || errorProperty || errorMappings;
 
@@ -65,7 +70,7 @@ export default function ChannelsScreen() {
       >
         {view === 'channels' && (
           <View style={styles.content}>
-            {channels?.data?.results?.map((channel: any) => (
+            {channelList.map((channel: any) => (
               <Card key={channel.id} style={styles.channelCard}>
                 <Card.Content>
                   <View style={styles.channelHeader}>
@@ -78,9 +83,9 @@ export default function ChannelsScreen() {
                         style={{ backgroundColor: getChannelTypeColor(channel.channel_type) }}
                         textStyle={{ color: 'white' }}
                       >
-                        {channel.channel_type}
+                        {channel.channel_type || ''}
                       </Chip>
-                      {channel.is_active && (
+                      {!!channel.is_active && (
                         <Badge style={styles.activeBadge}>Active</Badge>
                       )}
                     </View>
@@ -89,7 +94,7 @@ export default function ChannelsScreen() {
                   <View style={styles.channelInfo}>
                     <View style={styles.infoItem}>
                       <Text variant="bodySmall" style={styles.infoLabel}>Commission</Text>
-                      <Text variant="titleMedium">{channel.commission_percent}%</Text>
+                      <Text variant="titleMedium">{Number(channel.commission_percent ?? 0).toFixed(1)}%</Text>
                     </View>
                   </View>
                 </Card.Content>
@@ -102,7 +107,7 @@ export default function ChannelsScreen() {
           <Card style={styles.card}>
             <Card.Title
               title="Property Connections"
-              subtitle={`${propertyChannels?.data?.results?.length || 0} connections`}
+              subtitle={`${connectionList.length} connections`}
             />
             <Card.Content>
               <DataTable>
@@ -113,20 +118,20 @@ export default function ChannelsScreen() {
                   <DataTable.Title>Last Sync</DataTable.Title>
                 </DataTable.Header>
 
-                {propertyChannels?.data?.results?.map((conn: any) => (
+                {connectionList.map((conn: any) => (
                   <DataTable.Row key={conn.id}>
-                    <DataTable.Cell>{conn.channel_name}</DataTable.Cell>
-                    <DataTable.Cell>{conn.property_code}</DataTable.Cell>
+                    <DataTable.Cell>{conn.channel_name || ''}</DataTable.Cell>
+                    <DataTable.Cell>{conn.property_code || ''}</DataTable.Cell>
                     <DataTable.Cell>
                       <View style={styles.syncChips}>
-                        {conn.sync_rates && <Chip style={styles.smallChip}>Rates</Chip>}
-                        {conn.sync_availability && <Chip style={styles.smallChip}>Avail</Chip>}
-                        {conn.sync_reservations && <Chip style={styles.smallChip}>Res</Chip>}
+                        {!!conn.sync_rates && <Chip style={styles.smallChip}>Rates</Chip>}
+                        {!!conn.sync_availability && <Chip style={styles.smallChip}>Avail</Chip>}
+                        {!!conn.sync_restrictions && <Chip style={styles.smallChip}>Restr</Chip>}
                       </View>
                     </DataTable.Cell>
                     <DataTable.Cell>
-                      {conn.last_sync_at
-                        ? new Date(conn.last_sync_at).toLocaleString()
+                      {conn.last_sync
+                        ? new Date(conn.last_sync).toLocaleString()
                         : 'Never'}
                     </DataTable.Cell>
                   </DataTable.Row>
@@ -140,7 +145,7 @@ export default function ChannelsScreen() {
           <Card style={styles.card}>
             <Card.Title
               title="Room Type Mappings"
-              subtitle={`${mappings?.data?.results?.length || 0} mappings`}
+              subtitle={`${mappingList.length} mappings`}
             />
             <Card.Content>
               <DataTable>
@@ -151,11 +156,11 @@ export default function ChannelsScreen() {
                   <DataTable.Title>Status</DataTable.Title>
                 </DataTable.Header>
 
-                {mappings?.data?.results?.map((mapping: any) => (
+                {mappingList.map((mapping: any) => (
                   <DataTable.Row key={mapping.id}>
-                    <DataTable.Cell>{mapping.room_type_name}</DataTable.Cell>
-                    <DataTable.Cell>{mapping.channel_room_code}</DataTable.Cell>
-                    <DataTable.Cell>{mapping.channel_room_name}</DataTable.Cell>
+                    <DataTable.Cell>{mapping.room_type_name || ''}</DataTable.Cell>
+                    <DataTable.Cell>{mapping.channel_room_code || ''}</DataTable.Cell>
+                    <DataTable.Cell>{mapping.channel_room_name || ''}</DataTable.Cell>
                     <DataTable.Cell>
                       <Chip
                         icon={mapping.is_active ? 'check' : 'close'}

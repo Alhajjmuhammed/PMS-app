@@ -27,13 +27,16 @@ export default function MaintenanceRequestScreen() {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequest', requestId] });
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
     },
+    onError: (error: any) => {
+      Alert.alert('Error', error?.message || 'Failed to start request');
+    },
   });
 
   const completeMutation = useMutation({
     mutationFn: () =>
       maintenanceApi.completeRequest(requestId, {
-        notes,
-        actual_cost: cost ? parseFloat(cost) : undefined,
+        resolution_notes: notes.trim(),
+        parts_cost: cost ? cost : undefined,
         photos,
       }),
     onSuccess: () => {
@@ -43,10 +46,14 @@ export default function MaintenanceRequestScreen() {
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     },
+    onError: (error: any) => {
+      Alert.alert('Error', error?.message || 'Failed to complete request');
+    },
   });
 
-  const request = data?.data?.request;
-  const logs = data?.data?.logs || [];
+  // Detail endpoint returns the request itself, with its logs nested
+  const request = data?.data;
+  const logs: any[] = Array.isArray(request?.logs) ? request.logs : [];
 
   if (isLoading || !request) {
     return (
@@ -58,7 +65,7 @@ export default function MaintenanceRequestScreen() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'CRITICAL':
+      case 'EMERGENCY':
         return '#d32f2f';
       case 'HIGH':
         return '#f44336';
@@ -94,13 +101,13 @@ export default function MaintenanceRequestScreen() {
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>Location:</Text>
             <Text variant="bodyMedium">
-              {request.room_number ? `Room ${request.room_number}` : request.location}
+              {request.room_number ? `Room ${request.room_number}` : request.location || '-'}
             </Text>
           </View>
 
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>Category:</Text>
-            <Chip compact>{request.category}</Chip>
+            <Chip compact>{request.request_type || request.category || 'GENERAL'}</Chip>
           </View>
 
           <View style={styles.detailRow}>
@@ -110,10 +117,10 @@ export default function MaintenanceRequestScreen() {
 
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>Reported by:</Text>
-            <Text variant="bodyMedium">{request.reported_by_name}</Text>
+            <Text variant="bodyMedium">{request.reported_by_name || '-'}</Text>
           </View>
 
-          {request.assigned_to_name && (
+          {!!request.assigned_to_name && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>Assigned to:</Text>
               <Text variant="bodyMedium">{request.assigned_to_name}</Text>
@@ -124,7 +131,7 @@ export default function MaintenanceRequestScreen() {
 
           <Text variant="bodyMedium" style={styles.label}>Description:</Text>
           <Text variant="bodyMedium" style={styles.description}>
-            {request.description}
+            {request.description || ''}
           </Text>
         </Card.Content>
       </Card>
@@ -141,16 +148,16 @@ export default function MaintenanceRequestScreen() {
                     {log.action}
                   </Text>
                   <Text variant="bodySmall" style={styles.logTime}>
-                    {new Date(log.created_at).toLocaleString()}
+                    {log.timestamp ? new Date(log.timestamp).toLocaleString() : ''}
                   </Text>
                 </View>
-                {log.notes && (
+                {!!log.notes && (
                   <Text variant="bodySmall" style={styles.logNotes}>
                     {log.notes}
                   </Text>
                 )}
                 <Text variant="bodySmall" style={styles.logBy}>
-                  By: {log.performed_by_name}
+                  By: {log.user_name || log.performed_by_name || '-'}
                 </Text>
               </View>
             ))}
@@ -177,7 +184,7 @@ export default function MaintenanceRequestScreen() {
             />
             <TextInput
               mode="outlined"
-              label="Actual Cost (optional)"
+              label="Parts Cost (optional)"
               keyboardType="decimal-pad"
               value={cost}
               onChangeText={setCost}
@@ -194,7 +201,7 @@ export default function MaintenanceRequestScreen() {
       )}
 
       <View style={styles.actions}>
-        {(request.status === 'OPEN' || request.status === 'ASSIGNED') && (
+        {(request.status === 'PENDING' || request.status === 'ASSIGNED') && (
           <Button
             mode="contained"
             onPress={() => startMutation.mutate()}
@@ -209,7 +216,13 @@ export default function MaintenanceRequestScreen() {
         {request.status === 'IN_PROGRESS' && (
           <Button
             mode="contained"
-            onPress={() => completeMutation.mutate()}
+            onPress={() => {
+              if (!notes.trim()) {
+                Alert.alert('Resolution notes required', 'Describe the work done before completing.');
+                return;
+              }
+              completeMutation.mutate();
+            }}
             loading={completeMutation.isPending}
             icon="check"
             style={styles.button}

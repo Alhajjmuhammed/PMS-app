@@ -4,6 +4,7 @@ import { Text, Card, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { guestName, roomTypeName, roomNumber } from '../../utils/format';
 
 export default function InHouseScreen({ navigation }: any) {
   const { data: inHouseGuests, isLoading, error, refetch } = useQuery({
@@ -23,7 +24,7 @@ export default function InHouseScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleMedium">{item.guest_name}</Text>
+          <Text variant="titleMedium">{guestName(item)}</Text>
           <Chip 
             icon="bed"
             style={{ backgroundColor: '#4caf50' }}
@@ -34,7 +35,7 @@ export default function InHouseScreen({ navigation }: any) {
         </View>
         
         <View style={styles.row}>
-          <Text variant="bodyMedium">Room: {item.room_number || 'TBA'}</Text>
+          <Text variant="bodyMedium">Room: {roomNumber(item) || 'TBA'}</Text>
           <Text variant="bodyMedium">#{item.confirmation_number}</Text>
         </View>
         
@@ -49,9 +50,9 @@ export default function InHouseScreen({ navigation }: any) {
           <Text variant="bodySmall">Nights: {item.nights || 0}</Text>
         </View>
 
-        {item.room_type_name && (
+        {!!roomTypeName(item) && (
           <Text variant="bodySmall" style={styles.roomType}>
-            {item.room_type_name}
+            {roomTypeName(item)}
           </Text>
         )}
       </Card.Content>
@@ -71,7 +72,7 @@ export default function InHouseScreen({ navigation }: any) {
       <FlatList
         data={guestsList}
         renderItem={renderGuest}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item: any) => String(item.id)}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge">No guests in-house</Text>

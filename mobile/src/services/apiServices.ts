@@ -10,11 +10,11 @@ export const propertiesApi = {
   
   // Companies
   companies: {
-    list: () => api.get('/properties/companies/'),
-    get: (id: number) => api.get(`/properties/companies/${id}/`),
-    create: (data: any) => api.post('/properties/companies/', data),
-    update: (id: number, data: any) => api.patch(`/properties/companies/${id}/`, data),
-    delete: (id: number) => api.delete(`/properties/companies/${id}/`),
+    list: () => api.get('/guests/companies/'),
+    get: (id: number) => api.get(`/guests/companies/${id}/`),
+    create: (data: any) => api.post('/guests/companies/', data),
+    update: (id: number, data: any) => api.patch(`/guests/companies/${id}/`, data),
+    delete: (id: number) => api.delete(`/guests/companies/${id}/`),
   },
   
   // Buildings
@@ -40,7 +40,7 @@ export const propertiesApi = {
 export const roomsApi = {
   list: (params?: any) => api.get('/rooms/', { params }),
   get: (id: number) => api.get(`/rooms/${id}/`),
-  create: (data: any) => api.post('/rooms/', data),
+  create: (data: any) => api.post('/rooms/create/', data),
   update: (id: number, data: any) => api.patch(`/rooms/${id}/`, data),
   delete: (id: number) => api.delete(`/rooms/${id}/`),
   getAvailable: (params: any) => api.get('/rooms/available/', { params }),
@@ -72,6 +72,7 @@ export const reservationsApi = {
   create: (data: any) => api.post('/reservations/', data),
   update: (id: number, data: any) => api.patch(`/reservations/${id}/`, data),
   cancel: (id: number, reason: string) => api.post(`/reservations/${id}/cancel/`, { reason }),
+  confirm: (id: number) => api.post(`/reservations/${id}/confirm/`),
   
   checkAvailability: (data: any) => api.post('/reservations/check-availability/', data),
   calculatePrice: (data: any) => api.post('/reservations/calculate-price/', data),
@@ -86,12 +87,23 @@ export const guestsApi = {
   search: (query: string) => api.get('/guests/', { params: { search: query } }),
 };
 
+// Account API
+export const accountApi = {
+  changePassword: (data: { old_password: string; new_password: string; confirm_password: string }) =>
+    api.post('/auth/change-password/', data),
+};
+
 // Front Desk API
 export const frontdeskApi = {
   dashboard: () => api.get('/frontdesk/dashboard/'),
   
   checkIn: (data: any) => api.post('/frontdesk/check-in/', data),
   checkOut: (data: any) => api.post('/frontdesk/check-out/', data),
+  // Check-in / check-out by reservation ID (same rules as above)
+  checkInReservation: (reservationId: number, data: { room_id: number; key_cards_issued?: number }) =>
+    api.post(`/frontdesk/check-in/${reservationId}/`, data),
+  checkOutReservation: (reservationId: number, data?: { key_cards_returned?: number }) =>
+    api.post(`/frontdesk/check-out/${reservationId}/`, data || {}),
   
   arrivals: (date?: string) => 
     api.get('/frontdesk/arrivals/', { params: { date } }),
@@ -111,10 +123,10 @@ export const housekeepingApi = {
   },
   
   rooms: {
-    list: (status?: string) => 
-      api.get('/housekeeping/rooms/', { params: { status } }),
-    updateStatus: (roomId: number, status: string) => 
-      api.post(`/housekeeping/rooms/${roomId}/status/`, { status }),
+    list: (status?: string) =>
+      api.get('/housekeeping/room-status/', { params: { status } }),
+    updateStatus: (roomId: number, status: string) =>
+      api.post(`/housekeeping/room-status/${roomId}/update/`, { status }),
   },
 };
 
@@ -149,7 +161,7 @@ export const billingApi = {
     create: (data: any) => api.post('/billing/folios/', data),
     close: (id: number) => api.post(`/billing/folios/${id}/close/`),
     addCharge: (folioId: number, data: any) => 
-      api.post(`/billing/folios/${folioId}/charges/`, data),
+      api.post(`/billing/folios/${folioId}/add-charge/`, data),
   },
   
   chargeCodes: {
@@ -182,6 +194,7 @@ export const posApi = {
     create: (data: any) => api.post('/pos/orders/create/', data),
     addItem: (id: number, data: any) => api.post(`/pos/orders/${id}/add-item/`, data),
     postToRoom: (id: number, data: any) => api.post(`/pos/orders/${id}/post-to-room/`, data),
+    close: (id: number) => api.post(`/pos/orders/${id}/close/`),
   },
   
   // Additional methods for new screens

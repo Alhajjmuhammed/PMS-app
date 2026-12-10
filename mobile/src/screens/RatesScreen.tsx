@@ -30,6 +30,11 @@ export default function RatesScreen() {
     setRefreshing(false);
   };
 
+  const asList = (res: any): any[] => (Array.isArray(res?.data) ? res.data : []);
+  const planList = asList(ratePlans);
+  const seasonList = asList(seasons);
+  const rateList = asList(roomRates);
+
   const isLoading = loadingPlans || loadingSeasons || loadingRates;
   const error = errorPlans || errorSeasons || errorRates;
 
@@ -54,9 +59,9 @@ export default function RatesScreen() {
       >
         {view === 'plans' && (
           <Card style={styles.card}>
-            <Card.Title title="Rate Plans" subtitle={`${ratePlans?.data?.results?.length || 0} plans`} />
+            <Card.Title title="Rate Plans" subtitle={`${planList.length} plans`} />
             <Card.Content>
-              {ratePlans?.data?.results?.map((plan: any) => (
+              {planList.map((plan: any) => (
                 <Card key={plan.id} style={styles.itemCard}>
                   <Card.Content>
                     <View style={styles.itemHeader}>
@@ -65,21 +70,21 @@ export default function RatesScreen() {
                         <Text variant="bodySmall" style={styles.code}>Code: {plan.code}</Text>
                       </View>
                       <Chip mode="outlined" style={styles.typeChip}>
-                        {plan.rate_type}
+                        {plan.rate_type || ''}
                       </Chip>
                     </View>
                     
-                    {plan.description && (
+                    {!!plan.description && (
                       <Text variant="bodyMedium" style={styles.description}>
                         {plan.description}
                       </Text>
                     )}
                     
                     <View style={styles.details}>
-                      {plan.min_nights && (
+                      {Number(plan.min_nights) > 0 && (
                         <Text variant="bodySmall">Min nights: {plan.min_nights}</Text>
                       )}
-                      {plan.max_nights && (
+                      {Number(plan.max_nights) > 0 && (
                         <Text variant="bodySmall">Max nights: {plan.max_nights}</Text>
                       )}
                       <Chip
@@ -98,7 +103,7 @@ export default function RatesScreen() {
 
         {view === 'seasons' && (
           <Card style={styles.card}>
-            <Card.Title title="Seasons" subtitle={`${seasons?.data?.results?.length || 0} seasons`} />
+            <Card.Title title="Seasons" subtitle={`${seasonList.length} seasons`} />
             <Card.Content>
               <DataTable>
                 <DataTable.Header>
@@ -108,12 +113,12 @@ export default function RatesScreen() {
                   <DataTable.Title numeric>Priority</DataTable.Title>
                 </DataTable.Header>
 
-                {seasons?.data?.results?.map((season: any) => (
+                {seasonList.map((season: any) => (
                   <DataTable.Row key={season.id}>
                     <DataTable.Cell>{season.name}</DataTable.Cell>
                     <DataTable.Cell>{season.start_date}</DataTable.Cell>
                     <DataTable.Cell>{season.end_date}</DataTable.Cell>
-                    <DataTable.Cell numeric>{season.priority}</DataTable.Cell>
+                    <DataTable.Cell numeric>{Number(season.priority ?? 0)}</DataTable.Cell>
                   </DataTable.Row>
                 ))}
               </DataTable>
@@ -123,7 +128,7 @@ export default function RatesScreen() {
 
         {view === 'rates' && (
           <Card style={styles.card}>
-            <Card.Title title="Room Rates" subtitle={`${roomRates?.data?.results?.length || 0} rates`} />
+            <Card.Title title="Room Rates" subtitle={`${rateList.length} rates`} />
             <Card.Content>
               <DataTable>
                 <DataTable.Header>
@@ -133,12 +138,12 @@ export default function RatesScreen() {
                   <DataTable.Title numeric>Double</DataTable.Title>
                 </DataTable.Header>
 
-                {roomRates?.data?.results?.map((rate: any) => (
+                {rateList.map((rate: any) => (
                   <DataTable.Row key={rate.id}>
-                    <DataTable.Cell>{rate.rate_plan_name}</DataTable.Cell>
-                    <DataTable.Cell>{rate.room_type_name}</DataTable.Cell>
-                    <DataTable.Cell numeric>${rate.single_rate}</DataTable.Cell>
-                    <DataTable.Cell numeric>${rate.double_rate}</DataTable.Cell>
+                    <DataTable.Cell>{rate.rate_plan_name || ''}</DataTable.Cell>
+                    <DataTable.Cell>{rate.room_type_name || ''}</DataTable.Cell>
+                    <DataTable.Cell numeric>${Number(rate.single_rate ?? 0).toFixed(2)}</DataTable.Cell>
+                    <DataTable.Cell numeric>${Number(rate.double_rate ?? 0).toFixed(2)}</DataTable.Cell>
                   </DataTable.Row>
                 ))}
               </DataTable>

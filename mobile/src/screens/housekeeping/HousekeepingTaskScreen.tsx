@@ -26,6 +26,7 @@ export default function HousekeepingTaskScreen() {
       queryClient.invalidateQueries({ queryKey: ['housekeepingTask', taskId] });
       queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
     },
+    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to start task'),
   });
 
   const completeMutation = useMutation({
@@ -37,6 +38,7 @@ export default function HousekeepingTaskScreen() {
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     },
+    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to complete task'),
   });
 
   const task = data?.data;
@@ -77,7 +79,7 @@ export default function HousekeepingTaskScreen() {
           </View>
 
           <Text variant="bodyLarge" style={styles.roomType}>
-            {task.room_type}
+            {task.room_type || ''}
           </Text>
 
           <Divider style={styles.divider} />
@@ -97,14 +99,14 @@ export default function HousekeepingTaskScreen() {
             <Text variant="bodyMedium">{task.assigned_to_name || 'Unassigned'}</Text>
           </View>
 
-          {task.scheduled_date && (
+          {!!task.scheduled_date && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>Scheduled:</Text>
               <Text variant="bodyMedium">{task.scheduled_date}</Text>
             </View>
           )}
 
-          {task.special_instructions && (
+          {!!task.special_instructions && (
             <>
               <Divider style={styles.divider} />
               <Text variant="bodyMedium" style={styles.label}>Special Instructions:</Text>

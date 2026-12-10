@@ -5,26 +5,53 @@ import { useQuery } from '@tanstack/react-query';
 import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
+import { ErrorMessage } from '../../components';
+import { money, toNumber } from '../../utils/format';
+
+const safeDate = (value: any, pattern: string) => {
+  if (!value) return '-';
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? '-' : format(d, pattern);
+};
 
 export default function InvoiceDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
-  const { invoiceId } = route.params;
+  const invoiceId = route.params?.invoiceId;
 
-  const { data, isLoading } = useQuery({
+  const { data: invoice, isLoading, error, refetch } = useQuery({
     queryKey: ['invoice', invoiceId],
-    queryFn: () => billingApi.getInvoiceDetail(invoiceId),
+    queryFn: async () => (await billingApi.getInvoiceDetail(invoiceId)).data,
+    enabled: !!invoiceId,
   });
 
-  if (isLoading || !data) {
+  // Line items and payments live on the invoice's folio
+  const folioId = invoice?.folio;
+  const { data: folio } = useQuery({
+    queryKey: ['folio', folioId],
+    queryFn: async () => (await billingApi.folios.get(folioId)).data,
+    enabled: !!folioId,
+  });
+
+  if (!invoiceId) {
+    return <ErrorMessage message="No invoice selected" />;
+  }
+  if (isLoading) {
     return (
       <View style={styles.loading}>
         <Text>Loading...</Text>
       </View>
     );
   }
+  if (error || !invoice) {
+    return <ErrorMessage message={(error as any)?.message || 'Failed to load invoice'} onRetry={refetch} />;
+  }
 
-  const invoice = data.data;
+  const total = toNumber(invoice.total);
+  const paid = toNumber(folio?.total_payments);
+  const balance = Math.max(total - paid, 0);
+  const charges: any[] = Array.isArray(folio?.charges) ? folio.charges : [];
+  const payments: any[] = Array.isArray(folio?.payments) ? folio.payments : [];
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -32,8 +59,6 @@ export default function InvoiceDetailScreen() {
         return '#4caf50';
       case 'ISSUED':
         return '#2196f3';
-      case 'OVERDUE':
-        return '#f44336';
       case 'DRAFT':
         return '#ff9800';
       case 'CANCELLED':
@@ -52,7 +77,7 @@ export default function InvoiceDetailScreen() {
             <View>
               <Text variant="headlineSmall">{invoice.invoice_number}</Text>
               <Text variant="bodySmall" style={styles.subtitle}>
-                {invoice.guest_name}
+                {invoice.bill_to_name || folio?.guest_name || ''}
               </Text>
             </View>
             <Chip
@@ -66,23 +91,26 @@ export default function InvoiceDetailScreen() {
           <Divider style={styles.divider} />
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Issue Date:</Text>
-            <Text variant="bodyMedium">
-              {format(new Date(invoice.issue_date), 'MMM dd, yyyy')}
-            </Text>
+            <Text variant="bodyMedium" style={styles.label}>Invoice Date:</Text>
+            <Text variant="bodyMedium">{safeDate(invoice.invoice_date, 'MMM dd, yyyy')}</Text>
           </View>
 
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>Due Date:</Text>
-            <Text variant="bodyMedium">
-              {format(new Date(invoice.due_date), 'MMM dd, yyyy')}
-            </Text>
+            <Text variant="bodyMedium">{safeDate(invoice.due_date, 'MMM dd, yyyy')}</Text>
           </View>
 
-          {invoice.reservation && (
+          {!!folio?.folio_number && (
             <View style={styles.detailRow}>
-              <Text variant="bodyMedium" style={styles.label}>Reservation:</Text>
-              <Text variant="bodyMedium">{invoice.reservation}</Text>
+              <Text variant="bodyMedium" style={styles.label}>Folio:</Text>
+              <Text variant="bodyMedium">{folio.folio_number}</Text>
+            </View>
+          )}
+
+          {!!folio?.room_number && (
+            <View style={styles.detailRow}>
+              <Text variant="bodyMedium" style={styles.label}>Room:</Text>
+              <Text variant="bodyMedium">{String(folio.room_number)}</Text>
             </View>
           )}
         </Card.Content>
@@ -101,11 +129,11 @@ export default function InvoiceDetailScreen() {
               <DataTable.Title numeric>Amount</DataTable.Title>
             </DataTable.Header>
 
-            {invoice.line_items?.map((item: any, index: number) => (
-              <DataTable.Row key={index}>
-                <DataTable.Cell>{item.description}</DataTable.Cell>
-                <DataTable.Cell numeric>{item.quantity}</DataTable.Cell>
-                <DataTable.Cell numeric>${item.amount.toFixed(2)}</DataTable.Cell>
+            {charges.map((item: any, index: number) => (
+              <DataTable.Row key={item.id ?? index}>
+                <DataTable.Cell>{item.description || item.charge_code_name || '-'}</DataTable.Cell>
+                <DataTable.Cell numeric>{String(item.quantity ?? 1)}</DataTable.Cell>
+                <DataTable.Cell numeric>${money(item.total ?? item.amount)}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -114,35 +142,35 @@ export default function InvoiceDetailScreen() {
 
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
-            <Text variant="bodyMedium">${invoice.subtotal?.toFixed(2)}</Text>
+            <Text variant="bodyMedium">${money(invoice.subtotal)}</Text>
           </View>
 
-          {invoice.tax_amount > 0 && (
+          {toNumber(invoice.tax_amount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Tax:</Text>
-              <Text variant="bodyMedium">${invoice.tax_amount.toFixed(2)}</Text>
+              <Text variant="bodyMedium">${money(invoice.tax_amount)}</Text>
             </View>
           )}
 
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>
             <Text variant="titleLarge" style={styles.totalAmount}>
-              ${invoice.total_amount.toFixed(2)}
+              ${money(total)}
             </Text>
           </View>
 
-          {invoice.paid_amount > 0 && (
+          {paid > 0 && (
             <>
               <View style={styles.totalRow}>
                 <Text variant="bodyMedium" style={styles.label}>Paid:</Text>
                 <Text variant="bodyMedium" style={styles.paidAmount}>
-                  ${invoice.paid_amount.toFixed(2)}
+                  ${money(paid)}
                 </Text>
               </View>
               <View style={styles.totalRow}>
                 <Text variant="titleMedium" style={styles.label}>Balance Due:</Text>
                 <Text variant="titleMedium" style={styles.balanceAmount}>
-                  ${(invoice.total_amount - invoice.paid_amount).toFixed(2)}
+                  ${money(balance)}
                 </Text>
               </View>
             </>
@@ -151,24 +179,24 @@ export default function InvoiceDetailScreen() {
       </Card>
 
       {/* Payment History */}
-      {invoice.payments && invoice.payments.length > 0 && (
+      {payments.length > 0 && (
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
               Payment History
             </Text>
-            {invoice.payments.map((payment: any, index: number) => (
-              <View key={index} style={styles.paymentItem}>
+            {payments.map((payment: any, index: number) => (
+              <View key={payment.id ?? index} style={styles.paymentItem}>
                 <View style={styles.paymentHeader}>
                   <Text variant="bodyMedium">{payment.payment_method}</Text>
                   <Text variant="bodyMedium" style={styles.paymentAmount}>
-                    ${payment.amount.toFixed(2)}
+                    ${money(payment.amount)}
                   </Text>
                 </View>
                 <Text variant="bodySmall" style={styles.paymentDate}>
-                  {format(new Date(payment.payment_date), 'MMM dd, yyyy HH:mm')}
+                  {safeDate(payment.payment_date, 'MMM dd, yyyy HH:mm')}
                 </Text>
-                {payment.reference && (
+                {!!payment.reference && (
                   <Text variant="bodySmall" style={styles.paymentRef}>
                     Ref: {payment.reference}
                   </Text>
@@ -184,21 +212,18 @@ export default function InvoiceDetailScreen() {
         {invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && (
           <Button
             mode="contained"
-            onPress={() => (navigation as any).navigate('PaymentScreen', { invoiceId })}
+            onPress={() =>
+              (navigation as any).navigate('PaymentScreen', {
+                invoiceId,
+                balance: folio ? balance : total,
+              })
+            }
             icon="credit-card"
             style={styles.button}
           >
             Record Payment
           </Button>
         )}
-        <Button
-          mode="outlined"
-          onPress={() => {/* Download/Share PDF */}}
-          icon="download"
-          style={styles.button}
-        >
-          Download PDF
-        </Button>
       </View>
     </ScrollView>
   );

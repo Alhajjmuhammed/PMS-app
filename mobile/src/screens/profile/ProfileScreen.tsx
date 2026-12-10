@@ -1,10 +1,50 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Divider, Avatar, List } from 'react-native-paper';
+import { Card, Text, Button, Divider, Avatar, List, Portal, Dialog, TextInput, HelperText } from 'react-native-paper';
+import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
+import { accountApi } from '../../services/apiServices';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
+  const navigation = useNavigation<any>();
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pw, setPw] = useState({ old_password: '', new_password: '', confirm_password: '' });
+  const [pwError, setPwError] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+
+  const closePw = () => {
+    setPwOpen(false);
+    setPw({ old_password: '', new_password: '', confirm_password: '' });
+    setPwError('');
+  };
+
+  const changePassword = async () => {
+    if (!pw.old_password || !pw.new_password) {
+      setPwError('Fill in all fields.');
+      return;
+    }
+    if (pw.new_password.length < 8) {
+      setPwError('The new password must be at least 8 characters.');
+      return;
+    }
+    if (pw.new_password !== pw.confirm_password) {
+      setPwError('The new passwords do not match.');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await accountApi.changePassword(pw);
+      closePw();
+      // The server signs this device out after a password change
+      Alert.alert('Password changed', 'Please log in with your new password.');
+      await logout();
+    } catch (e: any) {
+      setPwError(e?.message || 'Could not change the password.');
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
@@ -94,10 +134,10 @@ export default function ProfileScreen() {
             
             <List.Item
               title="Notifications"
-              description="Manage push notifications"
+              description="View your notifications"
               left={props => <List.Icon {...props} icon="bell" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
-              onPress={() => {}}
+              onPress={() => navigation.navigate('Notifications')}
             />
             
             <Divider />
@@ -107,7 +147,7 @@ export default function ProfileScreen() {
               description="Update your password"
               left={props => <List.Icon {...props} icon="lock" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
-              onPress={() => {}}
+              onPress={() => setPwOpen(true)}
             />
           </List.Section>
         </Card.Content>
@@ -128,11 +168,32 @@ export default function ProfileScreen() {
       <Text variant="bodySmall" style={styles.version}>
         Hotel PMS Mobile v1.0.0
       </Text>
+      <Portal>
+        <Dialog visible={pwOpen} onDismiss={closePw}>
+          <Dialog.Title>Change Password</Dialog.Title>
+          <Dialog.Content>
+            <TextInput label="Current password" secureTextEntry mode="outlined" value={pw.old_password}
+              onChangeText={(t) => setPw({ ...pw, old_password: t })} style={styles.pwInput} />
+            <TextInput label="New password" secureTextEntry mode="outlined" value={pw.new_password}
+              onChangeText={(t) => setPw({ ...pw, new_password: t })} style={styles.pwInput} />
+            <TextInput label="Confirm new password" secureTextEntry mode="outlined" value={pw.confirm_password}
+              onChangeText={(t) => setPw({ ...pw, confirm_password: t })} style={styles.pwInput} />
+            {!!pwError && <HelperText type="error" visible>{pwError}</HelperText>}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={closePw} disabled={pwSaving}>Cancel</Button>
+            <Button onPress={changePassword} loading={pwSaving} disabled={pwSaving}>Save</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  pwInput: {
+    marginBottom: 8,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

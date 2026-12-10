@@ -11,8 +11,8 @@ export default function RoomListScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
 
   const { data: rooms, isLoading, error, refetch } = useQuery({
-    queryKey: ['rooms', statusFilter !== 'all' ? { status: statusFilter } : {}],
-    queryFn: () => roomsApi.list(statusFilter !== 'all' ? { status: statusFilter } : {}),
+    queryKey: ['rooms', {}],
+    queryFn: () => roomsApi.list({}),
   });
 
   const onRefresh = async () => {
@@ -21,19 +21,37 @@ export default function RoomListScreen({ navigation }: any) {
     setRefreshing(false);
   };
 
-  const filteredRooms = rooms?.data?.filter((room: any) =>
-    room.number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    room.room_type_name?.toLowerCase().includes(searchQuery.toLowerCase())
-  ) || [];
+  const isOccupied = (room: any) =>
+    room.fo_status === 'OCCUPIED' || room.status === 'OC' || room.status === 'OD';
+
+  const allRooms: any[] = Array.isArray(rooms?.data) ? rooms.data : [];
+  const term = searchQuery.toLowerCase();
+  const filteredRooms = allRooms.filter((room: any) => {
+    if (statusFilter === 'available' && (room.status !== 'VC' || isOccupied(room))) return false;
+    if (statusFilter === 'occupied' && !isOccupied(room)) return false;
+    return (
+      String(room.room_number ?? '').toLowerCase().includes(term) ||
+      String(room.room_type_name ?? '').toLowerCase().includes(term)
+    );
+  });
+
+  const STATUS_LABELS: Record<string, string> = {
+    VC: 'Vacant Clean',
+    VD: 'Vacant Dirty',
+    OC: 'Occupied Clean',
+    OD: 'Occupied Dirty',
+    OOO: 'Out of Order',
+    OOS: 'Out of Service',
+  };
 
   const getStatusColor = (status: string) => {
     const colors: any = {
-      VACANT_CLEAN: '#4caf50',
-      VACANT_DIRTY: '#ff9800',
-      OCCUPIED_CLEAN: '#2196f3',
-      OCCUPIED_DIRTY: '#9c27b0',
-      OUT_OF_ORDER: '#f44336',
-      OUT_OF_SERVICE: '#e91e63',
+      VC: '#4caf50',
+      VD: '#ff9800',
+      OC: '#2196f3',
+      OD: '#9c27b0',
+      OOO: '#f44336',
+      OOS: '#e91e63',
     };
     return colors[status] || '#9e9e9e';
   };
@@ -48,12 +66,12 @@ export default function RoomListScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleLarge">{item.number}</Text>
+          <Text variant="titleLarge">{item.room_number}</Text>
           <Chip 
             style={{ backgroundColor: getStatusColor(item.status) }}
             textStyle={{ color: 'white' }}
           >
-            {item.status?.replace(/_/g, ' ')}
+            {STATUS_LABELS[item.status] || item.status || ''}
           </Chip>
         </View>
         
@@ -62,17 +80,17 @@ export default function RoomListScreen({ navigation }: any) {
         </Text>
         
         <View style={styles.detailRow}>
-          <Text variant="bodySmall">Floor: {item.floor || 'N/A'}</Text>
-          <Text variant="bodySmall">Max: {item.max_occupancy || 0} guests</Text>
+          <Text variant="bodySmall">Floor: {item.floor_name || 'N/A'}</Text>
+          <Text variant="bodySmall">Max: {Number(item.room_type_detail?.max_occupancy ?? 0)} guests</Text>
         </View>
 
-        {item.fo_status && (
+        {!!item.fo_status && (
           <Chip 
             icon="information"
             style={styles.foChip}
             textStyle={{ fontSize: 12 }}
           >
-            FO: {item.fo_status.replace(/_/g, ' ')}
+            FO: {String(item.fo_status).replace(/_/g, ' ')}
           </Chip>
         )}
       </Card.Content>
@@ -93,8 +111,8 @@ export default function RoomListScreen({ navigation }: any) {
         onValueChange={setStatusFilter}
         buttons={[
           { value: 'all', label: 'All' },
-          { value: 'VACANT_CLEAN', label: 'Available' },
-          { value: 'OCCUPIED_CLEAN', label: 'Occupied' },
+          { value: 'available', label: 'Available' },
+          { value: 'occupied', label: 'Occupied' },
         ]}
         style={styles.segmented}
       />
@@ -102,7 +120,7 @@ export default function RoomListScreen({ navigation }: any) {
       <FlatList
         data={filteredRooms}
         renderItem={renderRoom}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item) => String(item.id)}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         numColumns={2}
         columnWrapperStyle={styles.row}

@@ -19,12 +19,14 @@ export const useRoom = (id: number) => {
   });
 };
 
-// Get available rooms
+// Get available rooms (backend query params: check_in, check_out)
 export const useAvailableRooms = (params: any) => {
+  const check_in = params?.check_in ?? params?.check_in_date;
+  const check_out = params?.check_out ?? params?.check_out_date;
   return useQuery({
-    queryKey: ['rooms', 'available', params],
-    queryFn: () => roomsApi.getAvailable(params),
-    enabled: !!params.check_in_date && !!params.check_out_date,
+    queryKey: ['rooms', 'available', check_in, check_out],
+    queryFn: () => roomsApi.getAvailable({ check_in, check_out }),
+    enabled: !!check_in && !!check_out,
   });
 };
 

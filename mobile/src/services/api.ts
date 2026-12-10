@@ -57,12 +57,32 @@ const refreshAccessToken = async (): Promise<string | null> => {
   }
 };
 
-// Request interceptor to add auth token
+const MAX_PAGES = 20;
+
+/**
+ * The backend paginates list endpoints as {count, next, previous, results}.
+ * Screens expect plain arrays, so list responses are unwrapped here into an
+ * array that also keeps `results` and `count` for screens that read those.
+ */
+const isPaginated = (data: any): boolean =>
+  !!data && typeof data === 'object' && !Array.isArray(data) &&
+  Array.isArray(data.results) && 'count' in data;
+
+const toList = (items: any[], count: number) =>
+  Object.assign(items, { results: items, count });
+
+// Request interceptor to add auth token and ask for large pages
 api.interceptors.request.use(
   async (config) => {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (token) {
       config.headers.Authorization = `Token ${token}`;
+    }
+    if ((config.method || 'get').toLowerCase() === 'get') {
+      const params = config.params || {};
+      if (params.page === undefined && params.page_size === undefined) {
+        config.params = { ...params, page_size: 1000 };
+      }
     }
     return config;
   },
@@ -73,7 +93,25 @@ api.interceptors.request.use(
 
 // Response interceptor to handle errors and token refresh
 api.interceptors.response.use(
-  (response) => response,
+  async (response) => {
+    const data = response.data;
+    if (!isPaginated(data)) return response;
+    const items = [...data.results];
+    // Follow further pages unless the caller asked for a specific page
+    let next: string | null = response.config.params?.page !== undefined ? null : data.next;
+    let pages = 1;
+    while (next && pages < MAX_PAGES) {
+      const page = await axios.get(next, {
+        headers: { Authorization: response.config.headers?.Authorization },
+        timeout: REQUEST_TIMEOUT,
+      });
+      items.push(...(page.data?.results || []));
+      next = page.data?.next || null;
+      pages += 1;
+    }
+    response.data = toList(items, data.count);
+    return response;
+  },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
     
@@ -113,8 +151,14 @@ api.interceptors.response.use(
     }
     
     // Format error message
-    const errorMessage = error.response?.data?.message 
-      || error.response?.data?.detail 
+    const respData: any = error.response?.data;
+    const firstFieldError = respData && typeof respData === 'object'
+      ? Object.values(respData).flat().find((v) => typeof v === 'string')
+      : undefined;
+    const errorMessage = respData?.message
+      || respData?.error
+      || respData?.detail
+      || firstFieldError 
       || error.message 
       || 'An unexpected error occurred';
     
@@ -142,13 +186,13 @@ export const authApi = {
 export const housekeepingApi = {
   getTasks: (params?: { status?: string; date?: string }) =>
     api.get('/housekeeping/tasks/', { params }),
-  getMyTasks: () => api.get('/housekeeping/my-tasks/'),
+  getMyTasks: () => api.get('/housekeeping/tasks/my-tasks/'),
   getTaskDetail: (id: number) => api.get(`/housekeeping/tasks/${id}/`),
   startTask: (id: number) => api.post(`/housekeeping/tasks/${id}/start/`),
   completeTask: (id: number, data?: { notes?: string; photos?: string[] }) =>
     api.post(`/housekeeping/tasks/${id}/complete/`, data),
   getRoomStatus: (floor?: number) =>
-    api.get('/housekeeping/rooms/', { params: { floor } }),
+    api.get('/housekeeping/room-status/', { params: { floor } }),
 };
 
 // Maintenance API

@@ -1,9 +1,10 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
-import { Text, Card, Chip } from 'react-native-paper';
+import { Text, Card, Chip, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { guestName, roomTypeName } from '../../utils/format';
 
 export default function ArrivalsScreen({ navigation }: any) {
   const today = new Date().toISOString().split('T')[0];
@@ -25,7 +26,7 @@ export default function ArrivalsScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleMedium">{item.guest_name}</Text>
+          <Text variant="titleMedium">{guestName(item)}</Text>
           <Chip 
             icon={item.status === 'CHECKED_IN' ? 'check' : 'clock'}
             style={{ backgroundColor: item.status === 'CHECKED_IN' ? '#4caf50' : '#ff9800' }}
@@ -44,13 +45,13 @@ export default function ArrivalsScreen({ navigation }: any) {
           <Text variant="bodySmall">Adults: {item.adults}</Text>
         </View>
         
-        {item.room_type_name && (
+        {!!roomTypeName(item) && (
           <Text variant="bodySmall" style={styles.roomType}>
-            Room Type: {item.room_type_name}
+            Room Type: {roomTypeName(item)}
           </Text>
         )}
         
-        {item.special_requests && (
+        {!!item.special_requests && (
           <Text variant="bodySmall" style={styles.requests}>
             Requests: {item.special_requests}
           </Text>
@@ -66,13 +67,21 @@ export default function ArrivalsScreen({ navigation }: any) {
           <Text variant="headlineSmall">Today's Arrivals</Text>
           <Text variant="titleLarge" style={styles.count}>{arrivalsList.length}</Text>
           <Text variant="bodyMedium">{today}</Text>
+          <View style={styles.navRow}>
+            <Button mode="outlined" compact icon="logout" onPress={() => navigation.navigate('Departures')}>
+              Departures
+            </Button>
+            <Button mode="outlined" compact icon="bed" onPress={() => navigation.navigate('InHouse')}>
+              In-House
+            </Button>
+          </View>
         </Card.Content>
       </Card>
 
       <FlatList
         data={arrivalsList}
         renderItem={renderArrival}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item: any) => String(item.id)}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge">No arrivals today</Text>
@@ -84,6 +93,11 @@ export default function ArrivalsScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  navRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

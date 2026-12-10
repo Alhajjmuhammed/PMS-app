@@ -7,7 +7,7 @@ import { useNavigation } from '@react-navigation/native';
 
 export default function MaintenanceListScreen() {
   const navigation = useNavigation<any>();
-  const [status, setStatus] = React.useState('OPEN');
+  const [status, setStatus] = React.useState('PENDING');
   const [search, setSearch] = React.useState('');
 
   const { data, isLoading, refetch } = useQuery({
@@ -15,17 +15,19 @@ export default function MaintenanceListScreen() {
     queryFn: () => maintenanceApi.getRequests({ status }),
   });
 
-  const requests = data?.data || [];
+  const requests: any[] = Array.isArray(data?.data) ? data.data : [];
 
+  const term = search.toLowerCase();
   const filteredRequests = requests.filter(
     (req: any) =>
-      req.title.toLowerCase().includes(search.toLowerCase()) ||
-      req.room_number?.toLowerCase().includes(search.toLowerCase())
+      String(req.title ?? '').toLowerCase().includes(term) ||
+      String(req.room_number ?? '').toLowerCase().includes(term) ||
+      String(req.request_number ?? '').toLowerCase().includes(term)
   );
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'CRITICAL':
+      case 'EMERGENCY':
         return '#d32f2f';
       case 'HIGH':
         return '#f44336';
@@ -40,12 +42,14 @@ export default function MaintenanceListScreen() {
 
   const getStatusColor = (reqStatus: string) => {
     switch (reqStatus) {
-      case 'OPEN':
+      case 'PENDING':
         return '#2196f3';
       case 'ASSIGNED':
         return '#9c27b0';
       case 'IN_PROGRESS':
         return '#ff9800';
+      case 'ON_HOLD':
+        return '#795548';
       case 'COMPLETED':
         return '#4caf50';
       default:
@@ -77,12 +81,12 @@ export default function MaintenanceListScreen() {
         </Text>
 
         <Text variant="bodyMedium" style={styles.location}>
-          {item.room_number ? `Room ${item.room_number}` : item.location}
+          {item.room_number ? `Room ${item.room_number}` : item.location || ''}
         </Text>
 
         <View style={styles.cardFooter}>
           <Chip icon="tag" compact>
-            {item.category}
+            {item.request_type || item.category || 'GENERAL'}
           </Chip>
           <Chip
             style={{ backgroundColor: getStatusColor(item.status) }}
@@ -93,7 +97,7 @@ export default function MaintenanceListScreen() {
           </Chip>
         </View>
 
-        {item.assigned_to_name && (
+        {!!item.assigned_to_name && (
           <Text variant="bodySmall" style={styles.assigned}>
             Assigned to: {item.assigned_to_name}
           </Text>
@@ -115,7 +119,7 @@ export default function MaintenanceListScreen() {
           value={status}
           onValueChange={setStatus}
           buttons={[
-            { value: 'OPEN', label: 'Open' },
+            { value: 'PENDING', label: 'Open' },
             { value: 'IN_PROGRESS', label: 'Active' },
             { value: 'COMPLETED', label: 'Done' },
           ]}
@@ -126,7 +130,7 @@ export default function MaintenanceListScreen() {
       <FlatList
         data={filteredRequests}
         renderItem={renderRequest}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl refreshing={isLoading} onRefresh={refetch} />

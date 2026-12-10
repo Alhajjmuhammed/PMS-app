@@ -25,20 +25,32 @@ export default function CreateGuestScreen({ navigation }: any) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: any) => guestsApi.create({
-      ...data,
-      first_name: sanitizeInput.trim(data.first_name),
-      last_name: sanitizeInput.trim(data.last_name),
-      email: sanitizeInput.toLowerCase(data.email),
-      phone: sanitizeInput.trim(data.phone),
-    }),
+    mutationFn: (data: any) => {
+      const payload: any = {
+        ...data,
+        first_name: sanitizeInput.trim(data.first_name),
+        last_name: sanitizeInput.trim(data.last_name),
+        email: sanitizeInput.toLowerCase(data.email),
+        phone: sanitizeInput.trim(data.phone),
+      };
+      // Blank dates are rejected by the API; leave them out instead
+      if (!payload.date_of_birth) delete payload.date_of_birth;
+      return guestsApi.create(payload);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       Alert.alert('Success', 'Guest created successfully');
       navigation.goBack();
     },
     onError: (error: any) => {
-      Alert.alert('Error', error?.response?.data?.message || 'Failed to create guest');
+      const body = error?.response?.data;
+      const fieldErrors =
+        body && typeof body === 'object' && !body.error && !body.detail
+          ? Object.entries(body)
+              .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(' ') : String(msgs)}`)
+              .join('\n')
+          : '';
+      Alert.alert('Error', fieldErrors || error?.message || 'Failed to create guest');
     },
   });
 

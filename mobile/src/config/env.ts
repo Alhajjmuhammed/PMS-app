@@ -1,34 +1,24 @@
 // Environment configuration
-// REQUIRED: Set EXPO_PUBLIC_API_BASE_URL in your .env file
-// Example .env file:
-//   Development: EXPO_PUBLIC_API_BASE_URL=http://localhost:8000
-//   Production:  EXPO_PUBLIC_API_BASE_URL=https://api.yourhotel.com
+// Optional: set EXPO_PUBLIC_API_BASE_URL in .env to point at another server,
+// e.g. a local backend: EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:8000
+// Without it the app uses the live EasyFix PMS API.
+
+// Live EasyFix PMS API, used when EXPO_PUBLIC_API_BASE_URL is not set
+const DEFAULT_API_BASE_URL = 'https://pmsapi.easyfixsoft.com';
 
 const getApiBaseUrl = (): string => {
-  const envApiBase = process.env.EXPO_PUBLIC_API_BASE_URL;
-  
+  const envApiBase = (process.env.EXPO_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
   if (envApiBase) {
-    // Enforce HTTPS in production
+    // Release builds must talk to the API over HTTPS
     if (!__DEV__ && !envApiBase.startsWith('https://')) {
-      throw new Error(
-        'Production API must use HTTPS. Update EXPO_PUBLIC_API_BASE_URL in your .env file.'
-      );
+      console.warn('EXPO_PUBLIC_API_BASE_URL is not HTTPS; using the default API instead.');
+      return DEFAULT_API_BASE_URL;
     }
     return envApiBase;
   }
-  
-  // Development fallback (only in dev mode)
-  if (__DEV__) {
-    console.warn(
-      'Using default API URL. Set EXPO_PUBLIC_API_BASE_URL in .env for your environment.'
-    );
-    return 'http://localhost:8000';
-  }
-  
-  // Production requires explicit configuration
-  throw new Error(
-    'API_BASE_URL not configured. Set EXPO_PUBLIC_API_BASE_URL environment variable before building.'
-  );
+
+  return DEFAULT_API_BASE_URL;
 };
 
 const API_BASE_URL = getApiBaseUrl();

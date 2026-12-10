@@ -1,43 +1,68 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Card, Text, Chip, Divider, DataTable, Button } from 'react-native-paper';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { posApi } from '../../services/apiServices';
 import { useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
+import { ErrorMessage } from '../../components';
+import { money, toNumber } from '../../utils/format';
+
+const safeDate = (value: any, pattern: string) => {
+  if (!value) return '-';
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? '-' : format(d, pattern);
+};
 
 export default function OrderDetailScreen() {
   const route = useRoute<any>();
-  const { orderId } = route.params;
+  const orderId = route.params?.orderId;
 
-  const { data, isLoading } = useQuery({
+  const { data: order, isLoading, error, refetch } = useQuery({
     queryKey: ['posOrder', orderId],
-    queryFn: () => posApi.getOrderDetail(orderId),
+    queryFn: async () => (await posApi.getOrderDetail(orderId)).data,
+    enabled: !!orderId,
   });
 
-  if (isLoading || !data) {
+  const queryClient = useQueryClient();
+  const closeOrder = useMutation({
+    mutationFn: () => posApi.orders.close(orderId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['posOrder', orderId] });
+      queryClient.invalidateQueries({ queryKey: ['posOrders'] });
+    },
+    onError: (e: any) => Alert.alert('Could not close order', e?.message || 'Please try again.'),
+  });
+
+  const askClose = () =>
+    Alert.alert('Close order?', 'Closed orders can no longer be changed.', [
+      { text: 'Keep Open', style: 'cancel' },
+      { text: 'Close Order', onPress: () => closeOrder.mutate() },
+    ]);
+
+  if (!orderId) {
+    return <ErrorMessage message="No order selected" />;
+  }
+  if (isLoading) {
     return (
       <View style={styles.loading}>
         <Text>Loading...</Text>
       </View>
     );
   }
+  if (error || !order) {
+    return <ErrorMessage message={(error as any)?.message || 'Failed to load order'} onRetry={refetch} />;
+  }
 
-  const order = data.data;
+  const items: any[] = (Array.isArray(order.items) ? order.items : []).filter((i: any) => !i.is_voided);
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'PENDING':
+      case 'OPEN':
         return '#ff9800';
-      case 'CONFIRMED':
-        return '#2196f3';
-      case 'PREPARING':
-        return '#9c27b0';
-      case 'READY':
+      case 'CLOSED':
         return '#4caf50';
-      case 'DELIVERED':
-        return '#4caf50';
-      case 'CANCELLED':
+      case 'VOIDED':
         return '#f44336';
       default:
         return '#9e9e9e';
@@ -53,7 +78,7 @@ export default function OrderDetailScreen() {
             <View>
               <Text variant="headlineSmall">{order.order_number}</Text>
               <Text variant="bodySmall" style={styles.subtitle}>
-                {format(new Date(order.created_at), 'MMM dd, yyyy HH:mm')}
+                {safeDate(order.created_at, 'MMM dd, yyyy HH:mm')}
               </Text>
             </View>
             <Chip
@@ -66,36 +91,38 @@ export default function OrderDetailScreen() {
 
           <Divider style={styles.divider} />
 
-          {order.guest_name && (
+          {!!order.guest_name && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>Guest:</Text>
               <Text variant="bodyMedium">{order.guest_name}</Text>
             </View>
           )}
 
-          {order.room_number && (
+          {!!order.room_number && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>Room:</Text>
               <Text variant="bodyMedium">{order.room_number}</Text>
             </View>
           )}
 
-          <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Order Type:</Text>
-            <Text variant="bodyMedium">{order.order_type || 'DINE_IN'}</Text>
-          </View>
+          {!!order.outlet_name && (
+            <View style={styles.detailRow}>
+              <Text variant="bodyMedium" style={styles.label}>Outlet:</Text>
+              <Text variant="bodyMedium">{order.outlet_name}</Text>
+            </View>
+          )}
 
-          {order.table_number && (
+          {!!order.table_number && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>Table:</Text>
               <Text variant="bodyMedium">{order.table_number}</Text>
             </View>
           )}
 
-          {order.staff_name && (
+          {!!order.server_name && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>Served By:</Text>
-              <Text variant="bodyMedium">{order.staff_name}</Text>
+              <Text variant="bodyMedium">{order.server_name}</Text>
             </View>
           )}
         </Card.Content>
@@ -114,20 +141,20 @@ export default function OrderDetailScreen() {
               <DataTable.Title numeric>Price</DataTable.Title>
             </DataTable.Header>
 
-            {order.items?.map((item: any, index: number) => (
-              <DataTable.Row key={index}>
+            {items.map((item: any, index: number) => (
+              <DataTable.Row key={item.id ?? index}>
                 <DataTable.Cell>
                   <View>
-                    <Text>{item.item_name}</Text>
-                    {item.notes && (
+                    <Text>{item.menu_item_name || item.item_name || '-'}</Text>
+                    {!!item.notes && (
                       <Text variant="bodySmall" style={styles.itemNotes}>
                         {item.notes}
                       </Text>
                     )}
                   </View>
                 </DataTable.Cell>
-                <DataTable.Cell numeric>{item.quantity}</DataTable.Cell>
-                <DataTable.Cell numeric>${item.price.toFixed(2)}</DataTable.Cell>
+                <DataTable.Cell numeric>{String(item.quantity ?? 0)}</DataTable.Cell>
+                <DataTable.Cell numeric>${money(item.amount ?? toNumber(item.unit_price) * toNumber(item.quantity))}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -136,28 +163,21 @@ export default function OrderDetailScreen() {
 
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
-            <Text variant="bodyMedium">${order.subtotal?.toFixed(2) || '0.00'}</Text>
+            <Text variant="bodyMedium">${money(order.subtotal)}</Text>
           </View>
 
-          {order.tax_amount > 0 && (
+          {toNumber(order.tax_amount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Tax:</Text>
-              <Text variant="bodyMedium">${order.tax_amount.toFixed(2)}</Text>
+              <Text variant="bodyMedium">${money(order.tax_amount)}</Text>
             </View>
           )}
 
-          {order.service_charge > 0 && (
-            <View style={styles.totalRow}>
-              <Text variant="bodyMedium" style={styles.label}>Service Charge:</Text>
-              <Text variant="bodyMedium">${order.service_charge.toFixed(2)}</Text>
-            </View>
-          )}
-
-          {order.discount_amount > 0 && (
+          {toNumber(order.discount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Discount:</Text>
               <Text variant="bodyMedium" style={styles.discountAmount}>
-                -${order.discount_amount.toFixed(2)}
+                -${money(order.discount)}
               </Text>
             </View>
           )}
@@ -165,34 +185,36 @@ export default function OrderDetailScreen() {
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>
             <Text variant="titleLarge" style={styles.totalAmount}>
-              ${order.total_amount?.toFixed(2) || '0.00'}
+              ${money(order.total)}
             </Text>
           </View>
         </Card.Content>
       </Card>
 
       {/* Special Instructions */}
-      {order.special_instructions && (
+      {!!order.notes && (
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
-              Special Instructions
+              Notes
             </Text>
-            <Text variant="bodyMedium">{order.special_instructions}</Text>
+            <Text variant="bodyMedium">{order.notes}</Text>
           </Card.Content>
         </Card>
       )}
 
       {/* Actions */}
-      {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
+      {order.status === 'OPEN' && (
         <View style={styles.actions}>
           <Button
-            mode="outlined"
-            onPress={() => {/* Print order */}}
-            icon="printer"
+            mode="contained"
+            onPress={askClose}
+            icon="check"
+            loading={closeOrder.isPending}
+            disabled={closeOrder.isPending}
             style={styles.button}
           >
-            Print
+            Close Order
           </Button>
         </View>
       )}

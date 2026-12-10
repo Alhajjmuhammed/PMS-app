@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, FlatList } from 'react-native';
+import { View, StyleSheet, ScrollView, FlatList, Alert } from 'react-native';
 import { Text, Card, Button, Chip, Searchbar, FAB } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { posApi } from '../services/apiServices';
 import { Loading, ErrorMessage } from '../components';
+import { money, toNumber } from '../utils/format';
 
 export default function POSScreen() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -23,11 +24,24 @@ export default function POSScreen() {
     enabled: !!selectedOutlet,
   });
 
+  // Backend creates an empty order (outlet_id), then items are added one by one
   const createOrder = useMutation({
-    mutationFn: (data: any) => posApi.orders.create(data),
-    onSuccess: () => {
+    mutationFn: async (lines: { menu_item_id: number; quantity: number }[]) => {
+      const order = (await posApi.orders.create({ outlet_id: selectedOutlet })).data;
+      let latest = order;
+      for (const line of lines) {
+        latest = (await posApi.orders.addItem(order.id, line)).data;
+      }
+      return latest;
+    },
+    onSuccess: (order: any) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['posOrders'] });
       setCart([]);
+      Alert.alert('Order Created', `Order ${order?.order_number ?? ''} total $${money(order?.total)}`);
+    },
+    onError: (err: any) => {
+      Alert.alert('Error', err?.message || 'Failed to create order');
     },
   });
 
@@ -59,26 +73,25 @@ export default function POSScreen() {
   };
 
   const calculateTotal = () => {
-    return cart.reduce((sum, item) => sum + (parseFloat(item.unit_price) * item.quantity), 0);
+    return cart.reduce((sum, item) => sum + toNumber(item.unit_price) * item.quantity, 0);
   };
 
   const handleCheckout = () => {
-    const orderData = {
-      outlet: selectedOutlet,
-      items: cart.map(item => ({
-        menu_item: item.product.id,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-      })),
-    };
-    createOrder.mutate(orderData);
+    if (!selectedOutlet || cart.length === 0) return;
+    createOrder.mutate(
+      cart.map(item => ({ menu_item_id: item.product.id, quantity: item.quantity }))
+    );
   };
 
-  const menuItems = menu?.data?.items || [];
-  const categories = menu?.data?.categories || [];
+  // Menu endpoint returns { outlet, categories: [{ ..., items: [...] }] }
+  const categories: any[] = Array.isArray(menu?.data?.categories) ? menu.data.categories : [];
+  const menuItems: any[] = categories.flatMap((cat: any) =>
+    (Array.isArray(cat.items) ? cat.items : []).filter((i: any) => i.is_available !== false)
+  );
+  const outletList: any[] = Array.isArray(outlets?.data) ? outlets.data : outlets?.data?.results || [];
 
   const filteredProducts = menuItems.filter((p: any) => {
-    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = String(p.name ?? '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory = !selectedCategory || p.category === selectedCategory;
     return matchesSearch && matchesCategory;
   });
@@ -88,9 +101,9 @@ export default function POSScreen() {
       <View style={styles.container}>
         <Text variant="headlineSmall" style={styles.title}>Select an Outlet</Text>
         <ScrollView>
-          {outlets?.data?.map((outlet: any) => (
+          {outletList.map((outlet: any) => (
             <Card key={outlet.id} style={styles.outletCard} onPress={() => setSelectedOutlet(outlet.id)}>
-              <Card.Title title={outlet.name} subtitle={outlet.location} />
+              <Card.Title title={outlet.name} subtitle={outlet.location || outlet.outlet_type || ''} />
             </Card>
           ))}
         </ScrollView>
@@ -136,14 +149,15 @@ export default function POSScreen() {
         <FlatList
           data={filteredProducts}
           numColumns={2}
-          keyExtractor={(item) => item.id.toString()}
+          keyExtractor={(item, index) => String(item.id ?? index)}
           renderItem={({ item }) => (
             <Card style={styles.productCard} onPress={() => addToCart(item)}>
               <Card.Content>
                 <Text variant="titleMedium" numberOfLines={2}>{item.name}</Text>
-                <Text variant="bodySmall" style={styles.productCode}>{item.code}</Text>
-                <Text variant="titleLarge" style={styles.price}>${item.price}</Text>
-                <Text variant="bodySmall">Stock: {item.stock_quantity}</Text>
+                {!!item.category_name && (
+                  <Text variant="bodySmall" style={styles.productCode}>{item.category_name}</Text>
+                )}
+                <Text variant="titleLarge" style={styles.price}>${money(item.price)}</Text>
               </Card.Content>
             </Card>
           )}
@@ -161,19 +175,19 @@ export default function POSScreen() {
                 <View key={item.product.id} style={styles.cartItem}>
                   <View style={styles.cartItemInfo}>
                     <Text variant="bodyMedium">{item.product.name}</Text>
-                    <Text variant="bodySmall">${item.unit_price} × {item.quantity}</Text>
+                    <Text variant="bodySmall">{`$${money(item.unit_price)} × ${item.quantity}`}</Text>
                   </View>
                   <View style={styles.cartItemActions}>
                     <Button onPress={() => updateQuantity(item.product.id, item.quantity - 1)}>
                       -
                     </Button>
-                    <Text>{item.quantity}</Text>
+                    <Text>{String(item.quantity)}</Text>
                     <Button onPress={() => updateQuantity(item.product.id, item.quantity + 1)}>
                       +
                     </Button>
                   </View>
                   <Text variant="titleMedium" style={styles.itemTotal}>
-                    ${(parseFloat(item.unit_price) * item.quantity).toFixed(2)}
+                    ${money(toNumber(item.unit_price) * item.quantity)}
                   </Text>
                 </View>
               ))}

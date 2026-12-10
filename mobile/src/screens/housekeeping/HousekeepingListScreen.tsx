@@ -15,10 +15,10 @@ export default function HousekeepingListScreen() {
     queryFn: () => housekeepingApi.getTasks({ status }),
   });
 
-  const tasks = data?.data || [];
+  const tasks: any[] = Array.isArray(data?.data) ? data.data : [];
 
   const filteredTasks = tasks.filter((task: any) =>
-    task.room_number.toLowerCase().includes(search.toLowerCase())
+    String(task.room_number ?? '').toLowerCase().includes(search.toLowerCase())
   );
 
   const getStatusColor = (taskStatus: string) => {
@@ -38,7 +38,7 @@ export default function HousekeepingListScreen() {
     switch (priority) {
       case 'HIGH':
         return '#f44336';
-      case 'RUSH':
+      case 'URGENT':
         return '#ff5722';
       default:
         return undefined;
@@ -61,13 +61,13 @@ export default function HousekeepingListScreen() {
           </Chip>
         </View>
         <Text variant="bodyMedium" style={styles.roomType}>
-          {item.room_type}
+          {item.room_type || ''}
         </Text>
         <View style={styles.cardFooter}>
           <Chip icon="broom" compact>
             {item.task_type}
           </Chip>
-          {item.priority !== 'NORMAL' && (
+          {!!item.priority && item.priority !== 'NORMAL' && item.priority !== 'LOW' && (
             <Chip
               icon="alert"
               compact
@@ -78,7 +78,7 @@ export default function HousekeepingListScreen() {
             </Chip>
           )}
         </View>
-        {item.special_instructions && (
+        {!!item.special_instructions && (
           <Text variant="bodySmall" style={styles.instructions}>
             {item.special_instructions}
           </Text>
@@ -111,7 +111,7 @@ export default function HousekeepingListScreen() {
       <FlatList
         data={filteredTasks}
         renderItem={renderTask}
-        keyExtractor={(item) => item.id.toString()}
+        keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl refreshing={isLoading} onRefresh={refetch} />
@@ -121,6 +121,13 @@ export default function HousekeepingListScreen() {
             <Text>No tasks found</Text>
           </View>
         }
+      />
+
+      <FAB
+        icon="clipboard-account"
+        style={styles.fabSecondary}
+        onPress={() => navigation.navigate('MyTasks')}
+        label="My Tasks"
       />
 
       <FAB
@@ -134,6 +141,11 @@ export default function HousekeepingListScreen() {
 }
 
 const styles = StyleSheet.create({
+  fabSecondary: {
+    position: 'absolute',
+    right: 16,
+    bottom: 84,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

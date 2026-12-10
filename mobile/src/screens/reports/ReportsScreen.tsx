@@ -9,6 +9,9 @@ export default function ReportsScreen() {
   const [view, setView] = useState('daily');
   const [refreshing, setRefreshing] = useState(false);
   const today = new Date().toISOString().split('T')[0];
+  // Occupancy / revenue reports cover the last 30 days (backend params: start, end)
+  const monthAgo = new Date(Date.now() - 29 * 86400000).toISOString().split('T')[0];
+  const range = { start: monthAgo, end: today };
 
   const { data: dailyStats, isLoading: loadingDaily, error: errorDaily, refetch: refetchDaily } = useQuery({
     queryKey: ['dailyStats', today],
@@ -17,14 +20,15 @@ export default function ReportsScreen() {
   });
 
   const { data: occupancy, isLoading: loadingOccupancy, error: errorOccupancy, refetch: refetchOccupancy } = useQuery({
-    queryKey: ['occupancyReport', today],
-    queryFn: () => reportsApi.occupancy({ date: today }),
-    enabled: view === 'occupancy',
+    queryKey: ['occupancyReport', range.start, range.end],
+    queryFn: () => reportsApi.occupancy(range),
+    // Revenue view also uses the ADR / RevPAR averages from this report
+    enabled: view === 'occupancy' || view === 'revenue',
   });
 
   const { data: revenue, isLoading: loadingRevenue, error: errorRevenue, refetch: refetchRevenue } = useQuery({
-    queryKey: ['revenueReport', today],
-    queryFn: () => reportsApi.revenue({ date: today }),
+    queryKey: ['revenueReport', range.start, range.end],
+    queryFn: () => reportsApi.revenue(range),
     enabled: view === 'revenue',
   });
 
@@ -32,15 +36,19 @@ export default function ReportsScreen() {
     setRefreshing(true);
     if (view === 'daily') await refetchDaily();
     if (view === 'occupancy') await refetchOccupancy();
-    if (view === 'revenue') await refetchRevenue();
+    if (view === 'revenue') await Promise.all([refetchRevenue(), refetchOccupancy()]);
     setRefreshing(false);
   };
 
   const isLoading = loadingDaily || loadingOccupancy || loadingRevenue;
-  const error = errorDaily || errorOccupancy || errorRevenue;
+  const error =
+    (view === 'daily' && errorDaily) ||
+    (view === 'occupancy' && errorOccupancy) ||
+    (view === 'revenue' && errorRevenue);
 
   if (isLoading) return <Loading message="Loading reports..." />;
-  if (error) return <ErrorMessage message="Failed to load reports" onRetry={onRefresh} />;
+
+  const money = (value: any, digits = 2) => `$${Number(value ?? 0).toFixed(digits)}`;
 
   const renderDailyStats = () => {
     const stats = dailyStats?.data;
@@ -53,15 +61,17 @@ export default function ReportsScreen() {
           <Card.Content>
             <View style={styles.statRow}>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{stats.occupied_rooms || 0}</Text>
+                <Text variant="headlineMedium">{Number(stats.rooms_sold ?? 0)}</Text>
                 <Text variant="bodySmall">Occupied Rooms</Text>
               </View>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{stats.available_rooms || 0}</Text>
+                <Text variant="headlineMedium">
+                  {Math.max(Number(stats.total_rooms ?? 0) - Number(stats.rooms_sold ?? 0), 0)}
+                </Text>
                 <Text variant="bodySmall">Available Rooms</Text>
               </View>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{stats.occupancy_percent?.toFixed(1) || 0}%</Text>
+                <Text variant="headlineMedium">{Number(stats.occupancy_percent ?? 0).toFixed(1)}%</Text>
                 <Text variant="bodySmall">Occupancy Rate</Text>
               </View>
             </View>
@@ -74,28 +84,28 @@ export default function ReportsScreen() {
             <View style={styles.statRow}>
               <View style={styles.stat}>
                 <Text variant="headlineMedium" style={styles.revenue}>
-                  ${parseFloat(stats.room_revenue || 0).toFixed(0)}
+                  {money(stats.room_revenue, 0)}
                 </Text>
                 <Text variant="bodySmall">Room Revenue</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium" style={styles.revenue}>
-                  ${parseFloat(stats.total_revenue || 0).toFixed(0)}
+                  {money(stats.total_revenue, 0)}
                 </Text>
                 <Text variant="bodySmall">Total Revenue</Text>
               </View>
             </View>
-            
+
             <View style={styles.row}>
               <Text variant="bodyMedium">ADR:</Text>
               <Text variant="titleMedium" style={styles.revenue}>
-                ${parseFloat(stats.adr || 0).toFixed(2)}
+                {money(stats.adr)}
               </Text>
             </View>
             <View style={styles.row}>
               <Text variant="bodyMedium">RevPAR:</Text>
               <Text variant="titleMedium" style={styles.revenue}>
-                ${parseFloat(stats.revpar || 0).toFixed(2)}
+                {money(stats.revpar)}
               </Text>
             </View>
           </Card.Content>
@@ -106,16 +116,16 @@ export default function ReportsScreen() {
           <Card.Content>
             <View style={styles.statRow}>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{stats.arrivals || 0}</Text>
+                <Text variant="headlineMedium">{Number(stats.arrivals ?? 0)}</Text>
                 <Text variant="bodySmall">Arrivals</Text>
               </View>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{stats.departures || 0}</Text>
+                <Text variant="headlineMedium">{Number(stats.departures ?? 0)}</Text>
                 <Text variant="bodySmall">Departures</Text>
               </View>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{stats.no_shows || 0}</Text>
-                <Text variant="bodySmall">No Shows</Text>
+                <Text variant="headlineMedium">{Number(stats.in_house ?? 0)}</Text>
+                <Text variant="bodySmall">In House</Text>
               </View>
             </View>
           </Card.Content>
@@ -125,11 +135,15 @@ export default function ReportsScreen() {
   };
 
   const renderOccupancyReport = () => {
-    const data = occupancy?.data || {};
-    
+    const report = occupancy?.data || {};
+    const days: any[] = Array.isArray(report.data) ? report.data : [];
+    const averages = report.averages || {};
+    const latest = days.length > 0 ? days[days.length - 1] : {};
+    const peak = days.reduce((max: number, d: any) => Math.max(max, Number(d.rooms_sold ?? 0)), 0);
+
     return (
       <Card style={styles.card}>
-        <Card.Title title="Occupancy Report" />
+        <Card.Title title="Occupancy Report" subtitle={`${range.start} to ${range.end}`} />
         <Card.Content>
           <DataTable>
             <DataTable.Header>
@@ -138,28 +152,28 @@ export default function ReportsScreen() {
             </DataTable.Header>
 
             <DataTable.Row>
-              <DataTable.Cell>Total Rooms</DataTable.Cell>
-              <DataTable.Cell numeric>{data.total_rooms || 0}</DataTable.Cell>
+              <DataTable.Cell>Average Occupancy</DataTable.Cell>
+              <DataTable.Cell numeric>{Number(averages.occupancy ?? 0).toFixed(1)}%</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
-              <DataTable.Cell>Occupied</DataTable.Cell>
-              <DataTable.Cell numeric>{data.occupied_rooms || 0}</DataTable.Cell>
+              <DataTable.Cell>Rooms Sold (latest day)</DataTable.Cell>
+              <DataTable.Cell numeric>{Number(latest.rooms_sold ?? 0)}</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
-              <DataTable.Cell>Available</DataTable.Cell>
-              <DataTable.Cell numeric>{data.available_rooms || 0}</DataTable.Cell>
+              <DataTable.Cell>Peak Rooms Sold</DataTable.Cell>
+              <DataTable.Cell numeric>{peak}</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
-              <DataTable.Cell>Out of Order</DataTable.Cell>
-              <DataTable.Cell numeric>{data.out_of_order || 0}</DataTable.Cell>
+              <DataTable.Cell>Average ADR</DataTable.Cell>
+              <DataTable.Cell numeric>{money(averages.adr)}</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
-              <DataTable.Cell>Occupancy %</DataTable.Cell>
-              <DataTable.Cell numeric>{data.occupancy_percent?.toFixed(1) || 0}%</DataTable.Cell>
+              <DataTable.Cell>Average RevPAR</DataTable.Cell>
+              <DataTable.Cell numeric>{money(averages.revpar)}</DataTable.Cell>
             </DataTable.Row>
           </DataTable>
         </Card.Content>
@@ -168,12 +182,13 @@ export default function ReportsScreen() {
   };
 
   const renderRevenueReport = () => {
-    const data = revenue?.data || {};
-    
+    const data = revenue?.data?.totals || {};
+    const averages = occupancy?.data?.averages || {};
+
     return (
       <View>
         <Card style={styles.card}>
-          <Card.Title title="Revenue Breakdown" />
+          <Card.Title title="Revenue Breakdown" subtitle={`${range.start} to ${range.end}`} />
           <Card.Content>
             <DataTable>
               <DataTable.Header>
@@ -183,23 +198,23 @@ export default function ReportsScreen() {
 
               <DataTable.Row>
                 <DataTable.Cell>Room Revenue</DataTable.Cell>
-                <DataTable.Cell numeric>${parseFloat(data.room_revenue || 0).toFixed(2)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(data.room_revenue)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
                 <DataTable.Cell>F&B Revenue</DataTable.Cell>
-                <DataTable.Cell numeric>${parseFloat(data.fb_revenue || 0).toFixed(2)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(data.fb_revenue)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
                 <DataTable.Cell>Other Revenue</DataTable.Cell>
-                <DataTable.Cell numeric>${parseFloat(data.other_revenue || 0).toFixed(2)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(data.other_revenue)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
                 <DataTable.Cell><Text style={styles.totalLabel}>Total Revenue</Text></DataTable.Cell>
                 <DataTable.Cell numeric>
-                  <Text style={styles.totalValue}>${parseFloat(data.total_revenue || 0).toFixed(2)}</Text>
+                  <Text style={styles.totalValue}>{money(data.total ?? data.total_revenue)}</Text>
                 </DataTable.Cell>
               </DataTable.Row>
             </DataTable>
@@ -212,13 +227,13 @@ export default function ReportsScreen() {
             <View style={styles.row}>
               <Text variant="bodyMedium">Average Daily Rate (ADR):</Text>
               <Text variant="titleMedium" style={styles.revenue}>
-                ${parseFloat(data.adr || 0).toFixed(2)}
+                {money(averages.adr)}
               </Text>
             </View>
             <View style={styles.row}>
               <Text variant="bodyMedium">Revenue Per Available Room (RevPAR):</Text>
               <Text variant="titleMedium" style={styles.revenue}>
-                ${parseFloat(data.revpar || 0).toFixed(2)}
+                {money(averages.revpar)}
               </Text>
             </View>
           </Card.Content>
@@ -243,9 +258,15 @@ export default function ReportsScreen() {
       <ScrollView
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {view === 'daily' && renderDailyStats()}
-        {view === 'occupancy' && renderOccupancyReport()}
-        {view === 'revenue' && renderRevenueReport()}
+        {error ? (
+          <ErrorMessage message="Failed to load reports" onRetry={onRefresh} />
+        ) : (
+          <>
+            {view === 'daily' && renderDailyStats()}
+            {view === 'occupancy' && renderOccupancyReport()}
+            {view === 'revenue' && renderRevenueReport()}
+          </>
+        )}
       </ScrollView>
     </View>
   );

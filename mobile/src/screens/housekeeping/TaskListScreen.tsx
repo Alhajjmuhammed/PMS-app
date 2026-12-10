@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -6,8 +6,11 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { housekeepingApi } from '../../services/api';
 
 type TaskPriority = 'high' | 'normal' | 'low';
 type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -28,65 +31,66 @@ interface HousekeepingTask {
  * 
  * Features:
  * - Large touch targets for easy tapping
- * - Swipe gestures for quick actions
  * - Color-coded priority indicators
  * - Simple status updates
- * - Offline support ready
  */
 export default function TaskListScreen() {
-  const [refreshing, setRefreshing] = useState(false);
-  const [tasks, setTasks] = useState<HousekeepingTask[]>([
-    {
-      id: '1',
-      roomNumber: '305',
-      taskType: 'Deep Clean',
-      priority: 'high',
-      status: 'pending',
-      notes: 'Guest checkout - thorough cleaning required',
-      assignedAt: '09:00 AM',
-    },
-    {
-      id: '2',
-      roomNumber: '412',
-      taskType: 'Standard Clean',
-      priority: 'normal',
-      status: 'pending',
-      assignedAt: '09:15 AM',
-    },
-    {
-      id: '3',
-      roomNumber: '208',
-      taskType: 'Turn Down Service',
-      priority: 'normal',
-      status: 'pending',
-      assignedAt: '05:00 PM',
-    },
-    {
-      id: '4',
-      roomNumber: '501',
-      taskType: 'Linen Change',
-      priority: 'high',
-      status: 'in_progress',
-      assignedAt: '08:45 AM',
-    },
-    {
-      id: '5',
-      roomNumber: '201',
-      taskType: 'Standard Clean',
-      priority: 'normal',
-      status: 'completed',
-      assignedAt: '08:00 AM',
-      completedAt: '09:30 AM',
-    },
-  ]);
+  const queryClient = useQueryClient();
+
+  // Real tasks assigned to the current user (pending / in progress for today)
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ['myHousekeepingTasks'],
+    queryFn: () => housekeepingApi.getMyTasks(),
+  });
+
+  const formatTime = (value?: string | null) =>
+    value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+  const toPriority = (priority: string): TaskPriority => {
+    if (priority === 'HIGH' || priority === 'URGENT') return 'high';
+    if (priority === 'LOW') return 'low';
+    return 'normal';
+  };
+
+  const toStatus = (status: string): TaskStatus => {
+    if (status === 'IN_PROGRESS') return 'in_progress';
+    if (status === 'COMPLETED' || status === 'INSPECTED') return 'completed';
+    return 'pending';
+  };
+
+  const apiTasks: any[] = Array.isArray(data?.data) ? data.data : [];
+  const tasks: HousekeepingTask[] = apiTasks.map((t: any) => ({
+    id: String(t.id),
+    roomNumber: String(t.room_number ?? ''),
+    taskType: String(t.task_type ?? '').replace(/_/g, ' '),
+    priority: toPriority(t.priority),
+    status: toStatus(t.status),
+    notes: t.special_instructions || t.notes || undefined,
+    assignedAt: formatTime(t.started_at) || String(t.scheduled_date ?? ''),
+    completedAt: formatTime(t.completed_at) || undefined,
+  }));
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['myHousekeepingTasks'] });
+    queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
+  };
+  const onError = (error: any) => Alert.alert('Error', error?.message || 'Action failed');
+
+  const startMutation = useMutation({
+    mutationFn: (taskId: string) => housekeepingApi.startTask(Number(taskId)),
+    onSuccess: refresh,
+    onError,
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: (taskId: string) => housekeepingApi.completeTask(Number(taskId)),
+    onSuccess: refresh,
+    onError,
+  });
 
   const onRefresh = React.useCallback(() => {
-    setRefreshing(true);
-    // Simulate API call
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1500);
-  }, []);
+    refetch();
+  }, [refetch]);
 
   const getPriorityColor = (priority: TaskPriority) => {
     switch (priority) {
@@ -121,25 +125,9 @@ export default function TaskListScreen() {
     }
   };
 
-  const handleStartTask = (taskId: string) => {
-    setTasks(tasks.map(task => 
-      task.id === taskId 
-        ? { ...task, status: 'in_progress' as TaskStatus }
-        : task
-    ));
-  };
+  const handleStartTask = (taskId: string) => startMutation.mutate(taskId);
 
-  const handleCompleteTask = (taskId: string) => {
-    setTasks(tasks.map(task => 
-      task.id === taskId 
-        ? { 
-            ...task, 
-            status: 'completed' as TaskStatus, 
-            completedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }
-        : task
-    ));
-  };
+  const handleCompleteTask = (taskId: string) => completeMutation.mutate(taskId);
 
   const renderTask = ({ item }: { item: HousekeepingTask }) => (
     <View 
@@ -176,7 +164,7 @@ export default function TaskListScreen() {
         <Text style={styles.taskType}>{item.taskType}</Text>
 
         {/* Notes if available */}
-        {item.notes && (
+        {!!item.notes && (
           <Text style={styles.notes} numberOfLines={2}>
             {item.notes}
           </Text>
@@ -259,7 +247,7 @@ export default function TaskListScreen() {
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl refreshing={isFetching} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
           <View style={styles.emptyState}>

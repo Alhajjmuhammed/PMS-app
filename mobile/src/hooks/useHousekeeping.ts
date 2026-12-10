@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../services/apiServices';
+import { housekeepingApi as housekeepingStatusApi } from '../services/api';
 import { HousekeepingTask } from '../types/api';
 
 // List tasks
@@ -38,6 +39,18 @@ export const useUpdateHousekeepingTask = () => {
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: Partial<HousekeepingTask> }) =>
       housekeepingApi.tasks.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['housekeeping', 'tasks'] });
+    },
+  });
+};
+
+// Start task (status is read-only on PATCH; use the start action)
+export const useStartHousekeepingTask = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => housekeepingStatusApi.startTask(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['housekeeping', 'tasks'] });
     },

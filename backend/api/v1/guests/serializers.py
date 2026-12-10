@@ -73,7 +73,7 @@ class GuestSerializer(serializers.ModelSerializer):
             'date_of_birth', 'gender', 'nationality', 'id_type', 'id_number',
             'address', 'city', 'state', 'country', 'postal_code',
             'vip_level', 'is_blacklisted', 'total_stays', 'total_revenue',
-            'preferences', 'created_at'
+            'notes', 'preferences', 'created_at'
         ]
         # Stay/revenue history is computed by check-out and billing, not typed in
         read_only_fields = ['id', 'total_stays', 'total_revenue', 'created_at']

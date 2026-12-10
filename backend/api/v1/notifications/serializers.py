@@ -9,10 +9,10 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = [
-            'id', 'user', 'title', 'message',
-            'is_read', 'created_at'
+            'id', 'user', 'title', 'message', 'link', 'priority',
+            'is_read', 'read_at', 'created_at'
         ]
-        read_only_fields = ['id', 'user', 'created_at']
+        read_only_fields = ['id', 'user', 'read_at', 'created_at']
 
 
 class PushDeviceTokenSerializer(serializers.ModelSerializer):

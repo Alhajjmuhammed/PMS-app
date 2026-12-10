@@ -232,7 +232,8 @@ class Command(BaseCommand):
 
         from apps.properties.models import Floor, Building
 
-        statuses = ['VACANT_CLEAN'] * 6 + ['VACANT_DIRTY'] * 2 + ['OCCUPIED_CLEAN'] * 1 + ['OUT_OF_ORDER'] * 1
+        # Room.RoomStatus codes; occupied rooms come from the seeded check-ins
+        statuses = ['VC'] * 6 + ['VD'] * 2 + ['OOO'] * 1
         p1_fl   = {1: p1_std, 2: p1_std, 3: p1_std, 4: p1_dlx,
                    5: p1_dlx, 6: p1_dlx, 7: p1_ste, 8: p1_pnth}
         p2_fl   = {1: p2_std, 2: p2_std, 3: p2_ocn, 4: p2_ste}

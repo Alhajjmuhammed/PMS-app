@@ -196,14 +196,14 @@ class IsAccountantOrFrontDesk(BasePermission):
 
 class IsFrontDeskOrHousekeeping(BasePermission):
     """
-    Permission class for rooms listing.
-    ADMIN, MANAGER, FRONT_DESK can do all operations.
-    HOUSEKEEPING can read (list/retrieve) rooms.
+    Permission class for rooms listing (read-only list).
+    ADMIN, MANAGER, FRONT_DESK, HOUSEKEEPING and MAINTENANCE can list rooms
+    (maintenance staff report issues by room).
     """
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
             return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'FRONT_DESK', 'HOUSEKEEPING']
+        allowed_roles = ['ADMIN', 'MANAGER', 'FRONT_DESK', 'HOUSEKEEPING', 'MAINTENANCE']
         return request.user.is_superuser or request.user.role in allowed_roles
 
 

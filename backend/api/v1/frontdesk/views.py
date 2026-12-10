@@ -81,9 +81,12 @@ class DashboardView(APIView):
 class CheckInView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
-    @transaction.atomic
     def post(self, request):
-        serializer = CheckInRequestSerializer(data=request.data)
+        return self.perform_check_in(request, request.data)
+
+    @transaction.atomic
+    def perform_check_in(self, request, payload):
+        serializer = CheckInRequestSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         
@@ -222,9 +225,12 @@ class CheckInView(APIView):
 class CheckOutView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
-    @transaction.atomic
     def post(self, request):
-        serializer = CheckOutRequestSerializer(data=request.data)
+        return self.perform_check_out(request, request.data)
+
+    @transaction.atomic
+    def perform_check_out(self, request, payload):
+        serializer = CheckOutRequestSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         
@@ -347,108 +353,32 @@ class RoomMoveView(APIView):
         return Response({'message': 'Room move completed'})
 
 
-class CheckInWithIDView(APIView):
-    """Check-in view with reservation ID in URL."""
-    permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
-    
-    @transaction.atomic
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        try:
-            res_qs = Reservation.objects.all()
-            if prop:
-                res_qs = res_qs.filter(hotel=prop)
-            reservation = res_qs.get(pk=pk)
-        except Reservation.DoesNotExist:
-            return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        if reservation.status != 'CONFIRMED':
-            return Response({'error': 'Reservation must be confirmed'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        serializer = CheckInRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        # Resolve room from room_id, scoped to the user's property
-        room_id = serializer.validated_data.get('room_id')
-        try:
-            room_qs = Room.objects.all()
-            if prop:
-                room_qs = room_qs.filter(hotel=prop)
-            room = room_qs.get(pk=room_id)
-        except Room.DoesNotExist:
-            return Response({'error': 'Room not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        if room.status not in ['VC', 'VD']:
-            return Response({'error': 'Room is not available for check-in'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        if CheckIn.objects.filter(reservation=reservation).exists():
-            return Response({'error': 'Reservation has already been checked in'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        import uuid as _uuid
-        check_in = CheckIn.objects.create(
-            reservation=reservation,
-            room=room,
-            guest=reservation.guest,
-            checked_in_by=request.user,
-            expected_check_out=reservation.check_out_date,
-            registration_number=f"REG-{_uuid.uuid4().hex[:10].upper()}",
-        )
-        
-        reservation.status = 'CHECKED_IN'
-        reservation.save()
-        
-        room.status = 'OC'
-        room.fo_status = 'OCCUPIED'
-        room.save()
-        
-        return Response(CheckInSerializer(check_in).data, status=status.HTTP_201_CREATED)
+def _payload(request, **extra):
+    """Copy the request body into a plain dict and add the given fields."""
+    payload = {key: request.data.get(key) for key in request.data}
+    payload.update(extra)
+    return payload
 
 
-class CheckOutWithIDView(APIView):
-    """Check-out view with reservation ID in URL."""
-    permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
-    
-    @transaction.atomic
+class CheckInWithIDView(CheckInView):
+    """Check-in with the reservation ID in the URL; same rules as CheckInView."""
+
     def post(self, request, pk):
+        return self.perform_check_in(request, _payload(request, reservation_id=pk))
+
+
+class CheckOutWithIDView(CheckOutView):
+    """Check-out with the reservation ID in the URL; same rules as CheckOutView."""
+
+    def post(self, request, pk):
+        check_ins = CheckIn.objects.filter(reservation_id=pk)
         prop = request.user.assigned_property
-        try:
-            res_qs = Reservation.objects.all()
-            if prop:
-                res_qs = res_qs.filter(hotel=prop)
-            reservation = res_qs.get(pk=pk)
-        except Reservation.DoesNotExist:
-            return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        if reservation.status != 'CHECKED_IN':
-            return Response({'error': 'Reservation must be checked in'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        check_in = CheckIn.objects.filter(reservation=reservation).first()
+        if prop:
+            check_ins = check_ins.filter(reservation__hotel=prop)
+        check_in = check_ins.order_by('-id').first()
         if not check_in:
             return Response({'error': 'Check-in record not found'}, status=status.HTTP_404_NOT_FOUND)
-        if CheckOut.objects.filter(check_in=check_in).exists():
-            return Response({'error': 'Guest has already checked out'},
-                            status=status.HTTP_400_BAD_REQUEST)
-        
-        serializer = CheckOutRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        # Create check-out record
-        check_out = CheckOut.objects.create(
-            check_in=check_in,
-            check_out_time=timezone.now(),
-            checked_out_by=request.user,
-            keys_returned=serializer.validated_data.get('key_cards_returned', 0),
-        )
-        
-        reservation.status = 'CHECKED_OUT'
-        reservation.save()
-        
-        # Update room status to dirty for housekeeping
-        check_in.room.status = 'VD'
-        check_in.room.fo_status = 'VACANT'
-        check_in.room.save()
-        
-        return Response(CheckOutSerializer(check_out).data, status=status.HTTP_201_CREATED)
+        return self.perform_check_out(request, _payload(request, check_in_id=check_in.id))
 
 
 class ArrivalsView(APIView):

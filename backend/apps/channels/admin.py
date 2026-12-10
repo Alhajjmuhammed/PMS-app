@@ -7,8 +7,9 @@ from .models import (
 
 @admin.register(Channel)
 class ChannelAdmin(admin.ModelAdmin):
-    list_display = ('name', 'code', 'channel_type', 'commission_percent', 'is_active')
+    list_display = ('name', 'code', 'channel_type', 'commission_percent', 'connector_user', 'is_active')
     list_filter = ('channel_type', 'is_active')
+    raw_id_fields = ('connector_user',)
 
 
 class RoomTypeMappingInline(admin.TabularInline):

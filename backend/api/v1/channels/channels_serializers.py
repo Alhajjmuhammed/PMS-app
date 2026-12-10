@@ -95,13 +95,13 @@ class RoomTypeMappingSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
     
     def validate(self, data):
-        """Validate room type mapping uniqueness."""
-        property_channel = data.get('property_channel')
-        room_type = data.get('room_type')
+        """Room type and channel must belong to the same property (also on partial updates)."""
+        property_channel = data.get('property_channel', getattr(self.instance, 'property_channel', None))
+        room_type = data.get('room_type', getattr(self.instance, 'room_type', None))
         
         if property_channel and room_type:
-            # Check room type belongs to same property
-            if room_type.property_id != property_channel.property_id:
+            # Check room type belongs to same property (RoomType's FK is `hotel`)
+            if room_type.hotel_id != property_channel.property_id:
                 raise serializers.ValidationError(
                     "Room type must belong to the same property"
                 )
@@ -134,9 +134,9 @@ class RatePlanMappingSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
     
     def validate(self, data):
-        """Validate rate plan mapping uniqueness."""
-        property_channel = data.get('property_channel')
-        rate_plan = data.get('rate_plan')
+        """Rate plan and channel must belong to the same property (also on partial updates)."""
+        property_channel = data.get('property_channel', getattr(self.instance, 'property_channel', None))
+        rate_plan = data.get('rate_plan', getattr(self.instance, 'rate_plan', None))
         
         if property_channel and rate_plan:
             # Check rate plan belongs to same property
@@ -172,7 +172,8 @@ class AvailabilityUpdateSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'created_at', 'sent_at']
+        # status / error are set by the sync process, not by clients
+        read_only_fields = ['id', 'status', 'error_message', 'created_at', 'sent_at']
     
     def validate_availability(self, value):
         """Validate availability is non-negative."""
@@ -214,7 +215,8 @@ class RateUpdateSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'created_at', 'sent_at']
+        # status / error are set by the sync process, not by clients
+        read_only_fields = ['id', 'status', 'error_message', 'created_at', 'sent_at']
     
     def validate_rate(self, value):
         """Validate rate is positive."""

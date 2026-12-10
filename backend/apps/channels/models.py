@@ -29,9 +29,21 @@ class Channel(models.Model):
     api_secret = models.CharField(_('API secret'), max_length=255, blank=True)
     
     logo = models.ImageField(_('logo'), upload_to='channels/', blank=True, null=True)
-    
+
+    # API user an external connector (e.g. JamboGo) signs in as. Reservations
+    # created by this user are automatically tagged with this channel.
+    connector_user = models.ForeignKey(
+        'accounts.User',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='connector_channels',
+        verbose_name=_('connector user'),
+        help_text=_('Bookings created by this API user are tagged with this channel'),
+    )
+
     is_active = models.BooleanField(_('active'), default=True)
-    
+
     class Meta:
         verbose_name = _('channel')
         verbose_name_plural = _('channels')

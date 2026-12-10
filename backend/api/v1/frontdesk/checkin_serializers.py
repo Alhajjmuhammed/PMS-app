@@ -4,6 +4,45 @@ Serializers for Front Desk operations
 from rest_framework import serializers
 from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
 
+# Housekeeping codes (apps.rooms.models.Room.RoomStatus) that block putting a
+# guest in the room. VD (vacant dirty) is allowed, matching the main check-in flow.
+UNAVAILABLE_ROOM_STATUSES = {
+    'OC': 'Room is currently occupied.',
+    'OD': 'Room is currently occupied.',
+    'OOO': 'Room is out of order.',
+    'OOS': 'Room is out of service.',
+}
+
+
+def room_unavailable_reason(room):
+    """Return why ``room`` can't take a guest now, or None if it can."""
+    if room is None:
+        return None
+    if not room.is_active:
+        return 'Room is not active.'
+    if room.status in UNAVAILABLE_ROOM_STATUSES:
+        return UNAVAILABLE_ROOM_STATUSES[room.status]
+    if room.fo_status == 'OCCUPIED':
+        return 'Room is currently occupied.'
+    return None
+
+
+def _request_property(serializer):
+    request = serializer.context.get('request')
+    user = getattr(request, 'user', None)
+    if user is None or not user.is_authenticated or user.is_superuser:
+        return None
+    return getattr(user, 'assigned_property', None)
+
+
+def _immutable_on_update(serializer, data, names):
+    """Reject attempts to re-point the given relations of an existing record."""
+    if serializer.instance is None:
+        return
+    for name in names:
+        if name in data and data[name] != getattr(serializer.instance, name):
+            raise serializers.ValidationError({name: 'This cannot be changed after creation.'})
+
 
 class CheckInSerializer(serializers.ModelSerializer):
     """Serializer for check-in operations."""
@@ -40,23 +79,39 @@ class CheckInSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'registration_number', 'checked_in_by', 'created_at']
+        read_only_fields = ['id', 'registration_number', 'check_in_time', 'checked_in_by', 'created_at']
     
     def validate(self, data):
         """Validate check-in data."""
-        # Check if reservation already has a check-in
+        # Reservation/room/guest are fixed once checked in (use a room move to change room)
+        _immutable_on_update(self, data, ('reservation', 'room', 'guest'))
+        if self.instance is not None:
+            return data
+
         reservation = data.get('reservation')
-        if reservation and hasattr(reservation, 'check_in'):
-            raise serializers.ValidationError("This reservation is already checked in.")
-        
-        # Check if room is available
         room = data.get('room')
-        if room and room.status != 'CLEAN':
-            if room.status == 'OCCUPIED':
-                raise serializers.ValidationError("Room is currently occupied.")
-            elif room.status in ['DIRTY', 'INSPECTING']:
-                raise serializers.ValidationError("Room is not ready for check-in.")
-        
+
+        # Check if reservation already has a check-in
+        if reservation and CheckIn.objects.filter(reservation=reservation).exists():
+            raise serializers.ValidationError("This reservation is already checked in.")
+        if reservation and reservation.status not in ('CONFIRMED', 'PENDING'):
+            raise serializers.ValidationError(
+                f"Cannot check in a reservation with status {reservation.status}."
+            )
+
+        # Reservation, room and the user's property must all match
+        if reservation and room and reservation.hotel_id != room.hotel_id:
+            raise serializers.ValidationError("Room and reservation belong to different properties.")
+        prop = _request_property(self)
+        if prop is not None:
+            if (reservation and reservation.hotel_id != prop.id) or (room and room.hotel_id != prop.id):
+                raise serializers.ValidationError("Room or reservation does not belong to your property.")
+
+        # Check if room is available (real Room.RoomStatus codes)
+        reason = room_unavailable_reason(room)
+        if reason:
+            raise serializers.ValidationError(reason)
+
         return data
 
 
@@ -87,7 +142,8 @@ class CheckOutSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'check_out_time']
+        # Money fields are computed from the folio at check-out time
+        read_only_fields = ['id', 'check_out_time', 'total_charges', 'total_payments', 'balance']
     
     def get_nights_stayed(self, obj):
         """Calculate nights stayed."""
@@ -98,11 +154,15 @@ class CheckOutSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate check-out data."""
+        _immutable_on_update(self, data, ('check_in',))
         check_in = data.get('check_in')
         
         # Check if already checked out
-        if check_in and hasattr(check_in, 'check_out'):
+        if self.instance is None and check_in and CheckOut.objects.filter(check_in=check_in).exists():
             raise serializers.ValidationError("This guest is already checked out.")
+        prop = _request_property(self)
+        if self.instance is None and check_in and prop is not None and check_in.room.hotel_id != prop.id:
+            raise serializers.ValidationError("Check-in does not belong to your property.")
         
         # Check outstanding balance
         outstanding = data.get('outstanding_balance', 0)
@@ -140,18 +200,28 @@ class RoomMoveSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate room move."""
+        # A completed move can't be re-pointed (statuses were already applied)
+        _immutable_on_update(self, data, ('check_in', 'from_room', 'to_room'))
+        if self.instance is not None:
+            return data
+
+        check_in = data.get('check_in')
         from_room = data.get('from_room')
         to_room = data.get('to_room')
         
         if from_room == to_room:
             raise serializers.ValidationError("Cannot move to the same room.")
-        
-        # Check if target room is available
-        if to_room and to_room.status == 'OCCUPIED':
-            raise serializers.ValidationError("Target room is currently occupied.")
-        
-        if to_room and to_room.status != 'CLEAN':
-            raise serializers.ValidationError("Target room is not ready for occupancy.")
+        if check_in and from_room and check_in.room_id != from_room.id:
+            raise serializers.ValidationError({'from_room': "Guest is not in this room."})
+        if check_in and to_room and check_in.room.hotel_id != to_room.hotel_id:
+            raise serializers.ValidationError({'to_room': "Target room belongs to a different property."})
+        if check_in and CheckOut.objects.filter(check_in=check_in).exists():
+            raise serializers.ValidationError("Guest has already checked out.")
+
+        # Check if target room is available (real Room.RoomStatus codes)
+        reason = room_unavailable_reason(to_room)
+        if reason:
+            raise serializers.ValidationError({'to_room': f"Target room: {reason}"})
         
         return data
 
@@ -188,18 +258,24 @@ class WalkInSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'created_by', 'created_at', 'is_converted']
+        # reservation is set by the convert action only
+        read_only_fields = ['id', 'created_by', 'created_at', 'is_converted', 'reservation']
     
     def get_full_name(self, obj):
         return f"{obj.first_name} {obj.last_name}"
     
     def validate(self, data):
         """Validate walk-in data."""
-        arrival = data.get('arrival_date')
-        departure = data.get('departure_date')
+        arrival = data.get('check_in_date', getattr(self.instance, 'check_in_date', None))
+        departure = data.get('check_out_date', getattr(self.instance, 'check_out_date', None))
         
         if arrival and departure and departure <= arrival:
             raise serializers.ValidationError("Departure date must be after arrival date.")
+
+        room_type = data.get('room_type')
+        prop = data.get('property') or getattr(self.instance, 'property', None) or _request_property(self)
+        if room_type and prop is not None and room_type.hotel_id != prop.id:
+            raise serializers.ValidationError({'room_type': "Room type belongs to a different property."})
         
         # Check room availability for the dates
         room = data.get('room')

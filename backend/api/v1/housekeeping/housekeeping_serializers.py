@@ -48,7 +48,10 @@ class HousekeepingTaskSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
+        # Workflow fields change only through the start/complete actions
+        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at',
+                            'status', 'assigned_at', 'started_at', 'completed_at',
+                            'inspected_at', 'inspection_passed']
     
     def validate(self, data):
         """Validate housekeeping task."""
@@ -86,10 +89,28 @@ class RoomInspectionSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id']
-    
+        # overall_score / passed are derived from the component scores
+        read_only_fields = ['id', 'overall_score', 'passed']
+
+    SCORE_FIELDS = ('cleanliness_score', 'bed_making_score', 'bathroom_score', 'amenities_score')
+    PASS_MARK = 3  # out of 5
+
     def validate(self, data):
-        """Validate room inspection."""
+        """Validate scores (1-5) and derive overall_score / passed."""
+        scores = []
+        for name in self.SCORE_FIELDS:
+            if name in data:
+                value = data[name]
+            elif self.instance is not None:
+                value = getattr(self.instance, name)
+            else:
+                value = 5  # model default
+            if value is None or not 1 <= value <= 5:
+                raise serializers.ValidationError({name: 'Score must be between 1 and 5.'})
+            scores.append(value)
+        overall = round(sum(scores) / len(scores))
+        data['overall_score'] = overall
+        data['passed'] = overall >= self.PASS_MARK
         return data
 
 
@@ -116,7 +137,7 @@ class LinenInventorySerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'updated_at']
+        read_only_fields = ['id', 'hotel', 'updated_at']
     
     def get_quantity_available(self, obj):
         return obj.quantity_total - obj.quantity_in_use - obj.quantity_in_laundry - obj.quantity_damaged
@@ -148,7 +169,7 @@ class AmenityInventorySerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'hotel']
     
     def get_needs_reorder(self, obj):
         return obj.quantity <= obj.reorder_level

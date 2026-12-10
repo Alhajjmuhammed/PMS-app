@@ -66,7 +66,14 @@ class MaintenanceRequestSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'request_number', 'property', 'reported_by', 'created_at', 'updated_at']
+        # Workflow fields change only through the assign/claim/start/on-hold/
+        # resume/complete actions (which also update room status).
+        read_only_fields = ['id', 'request_number', 'property', 'reported_by', 'created_at', 'updated_at',
+                            'status', 'assigned_to', 'assigned_at', 'started_at', 'completed_at']
+        extra_kwargs = {
+            'parts_cost': {'min_value': 0},
+            'labor_hours': {'min_value': 0},
+        }
     
     def get_total_cost(self, obj):
         """Calculate total cost (parts + labor assuming $50/hour)."""
@@ -156,7 +163,7 @@ class AssetSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'property']  # forced on create, never moved
     
     def get_warranty_expired(self, obj):
         """Check if warranty has expired."""

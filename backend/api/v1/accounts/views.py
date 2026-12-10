@@ -440,7 +440,11 @@ class StaffProfileByRoleView(generics.ListAPIView):
 
 
 class ActivityLogListCreateView(generics.ListCreateAPIView):
-    """List all activity logs or create a new one."""
+    """
+    List activity logs. Read-only over the API: entries are written by the
+    server, so clients cannot forge audit-trail records.
+    """
+    http_method_names = ['get', 'head', 'options']
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['description', 'model_name', 'object_id']

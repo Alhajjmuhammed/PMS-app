@@ -153,9 +153,9 @@ class CompleteTaskView(APIView):
                 room__hotel=request.user.assigned_property
             )
             
-            if task.status == 'COMPLETED':
+            if task.status not in ('PENDING', 'IN_PROGRESS'):
                 return Response(
-                    {'error': 'Task already completed'},
+                    {'error': f'Task cannot be completed from status {task.status}'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
@@ -304,6 +304,9 @@ class LinenInventoryListCreateView(generics.ListCreateAPIView):
         )
     
     def perform_create(self, serializer):
+        if self.request.user.assigned_property is None:
+            from rest_framework.exceptions import ValidationError as DRFValidationError
+            raise DRFValidationError('Your account is not assigned to a property.')
         serializer.save(hotel=self.request.user.assigned_property)
 
 
@@ -357,6 +360,9 @@ class AmenityInventoryListCreateView(generics.ListCreateAPIView):
         )
     
     def perform_create(self, serializer):
+        if self.request.user.assigned_property is None:
+            from rest_framework.exceptions import ValidationError as DRFValidationError
+            raise DRFValidationError('Your account is not assigned to a property.')
         serializer.save(hotel=self.request.user.assigned_property)
 
 
@@ -469,6 +475,16 @@ class StockMovementListCreateView(generics.ListCreateAPIView):
         amenity_inv = serializer.validated_data.get('amenity_inventory')
         linen_inv = serializer.validated_data.get('linen_inventory')
 
+        # Never touch another property's stock (defence in depth; the serializer
+        # querysets are already scoped by api.scoping)
+        prop = self.request.user.assigned_property
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        if prop is None:
+            raise DRFValidationError('Your account is not assigned to a property.')
+        for inv in (amenity_inv, linen_inv):
+            if inv is not None and inv.hotel_id != prop.id:
+                raise DRFValidationError('Inventory item does not belong to your property.')
+
         if amenity_inv:
             if movement_type in ('RECEIVE', 'RETURN'):
                 amenity_inv.quantity += abs_qty
@@ -520,8 +536,12 @@ class StockMovementListCreateView(generics.ListCreateAPIView):
         )
 
 
-class StockMovementDetailView(generics.RetrieveDestroyAPIView):
-    """Retrieve or delete a stock movement."""
+class StockMovementDetailView(generics.RetrieveAPIView):
+    """
+    Retrieve a stock movement. Movements are an append-only ledger: deleting
+    one would not reverse its effect on inventory, so corrections are made by
+    posting an ADJUST movement instead.
+    """
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
     serializer_class = StockMovementSerializer
 
@@ -529,15 +549,6 @@ class StockMovementDetailView(generics.RetrieveDestroyAPIView):
         return StockMovement.objects.filter(
             property=self.request.user.assigned_property
         ).select_related('created_by', 'amenity_inventory', 'linen_inventory')
-
-    def destroy(self, request, *args, **kwargs):
-        """Delete a movement. Only ADMIN/MANAGER can delete."""
-        if request.user.role not in ('ADMIN', 'MANAGER'):
-            return Response(
-                {'detail': 'Only managers can delete stock movements.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        return super().destroy(request, *args, **kwargs)
 
 
 # ===== Dashboard & Stats =====

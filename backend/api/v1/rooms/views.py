@@ -60,6 +60,12 @@ class RoomDetailView(generics.RetrieveUpdateDestroyAPIView):
             qs = qs.filter(hotel=self.request.user.assigned_property)
         return qs
 
+    def get_permissions(self):
+        # Deleting a room is a manager decision, not a front-desk one
+        if self.request.method == 'DELETE':
+            return [IsAuthenticated(), IsAdminOrManager()]
+        return super().get_permissions()
+
 
 class RoomCreateView(generics.CreateAPIView):
     """Create a new room."""
@@ -99,6 +105,15 @@ class UpdateRoomStatusView(APIView):
         
         serializer = RoomStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        # Front-office status (occupied/vacant) is driven by check-in/check-out.
+        # Housekeeping staff may only change the housekeeping status.
+        if 'fo_status' in serializer.validated_data and request.user.role == 'HOUSEKEEPING' \
+                and not request.user.is_superuser:
+            return Response(
+                {'error': 'Housekeeping staff cannot change the front-office status.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
         
         old_status = room.status
         room.status = serializer.validated_data['status']

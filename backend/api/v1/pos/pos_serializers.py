@@ -117,7 +117,8 @@ class POSOrderItemSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'amount']
+        # Price always comes from the menu item; voiding is not done by editing
+        read_only_fields = ['id', 'unit_price', 'amount', 'is_voided']
     
     def validate_quantity(self, value):
         """Validate quantity is positive."""
@@ -181,6 +182,19 @@ class POSOrderSerializer(serializers.ModelSerializer):
         covers = data.get('covers', 1)
         if covers < 1:
             raise serializers.ValidationError("Covers must be at least 1")
+
+        if self.instance is not None:
+            if self.instance.status != POSOrder.Status.OPEN or self.instance.is_posted_to_room:
+                raise serializers.ValidationError("Only open orders can be changed.")
+            discount = data.get('discount')
+            if discount is not None:
+                if discount < 0:
+                    raise serializers.ValidationError({'discount': 'Discount cannot be negative.'})
+                if discount > self.instance.subtotal + self.instance.tax_amount:
+                    raise serializers.ValidationError({'discount': 'Discount cannot exceed the order total.'})
+            check_in = data.get('check_in')
+            if check_in is not None and check_in.reservation.hotel_id != self.instance.outlet.property_id:
+                raise serializers.ValidationError({'check_in': 'Stay belongs to a different property.'})
         
         return data
 
@@ -206,8 +220,13 @@ class POSOrderCreateSerializer(serializers.Serializer):
                 raise serializers.ValidationError("Each item must have menu_item")
             if 'quantity' not in item:
                 raise serializers.ValidationError("Each item must have quantity")
-            if item['quantity'] <= 0:
+            try:
+                quantity = int(item['quantity'])
+            except (TypeError, ValueError):
+                raise serializers.ValidationError("Quantity must be a whole number")
+            if quantity <= 0:
                 raise serializers.ValidationError("Quantity must be greater than 0")
+            item['quantity'] = quantity
         return value
 
 

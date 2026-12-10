@@ -6,7 +6,9 @@ from rest_framework import status
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from apps.properties.models import Property, SystemSetting, Building, Floor, Department, PropertyAmenity, TaxConfiguration
-from api.permissions import CanManageProperties, IsAdminOrManager, IsFrontDeskOrAbove
+from api.permissions import (
+    CanManageProperties, IsAdminOrManager, IsFrontDeskOrAbove, IsAdminToCreateOrDeleteProperty,
+)
 from .serializers import (
     PropertySerializer, SystemSettingSerializer,
     BuildingSerializer, BuildingListSerializer, FloorSerializer,
@@ -15,7 +17,7 @@ from .serializers import (
 
 
 class PropertyListView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated, CanManageProperties]
+    permission_classes = [IsAuthenticated, CanManageProperties, IsAdminToCreateOrDeleteProperty]
     serializer_class = PropertySerializer
     
     def get_queryset(self):
@@ -27,7 +29,7 @@ class PropertyListView(generics.ListCreateAPIView):
 
 
 class PropertyDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticated, CanManageProperties]
+    permission_classes = [IsAuthenticated, CanManageProperties, IsAdminToCreateOrDeleteProperty]
     serializer_class = PropertySerializer
 
     def get_queryset(self):
@@ -59,17 +61,21 @@ class SystemSettingView(APIView):
         # Update settings for user's property or global settings
         property_id = request.user.assigned_property_id if request.user.assigned_property else None
         
+        # The settings row always belongs to the caller's property (or the global
+        # row for users without one) - a client-sent `property` is ignored so it
+        # can't move or create another property's settings.
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        data.pop('property', None)
+
         try:
             settings = SystemSetting.objects.get(property_id=property_id)
-            serializer = SystemSettingSerializer(settings, data=request.data, partial=True)
+            serializer = SystemSettingSerializer(settings, data=data, partial=True)
         except SystemSetting.DoesNotExist:
-            serializer = SystemSettingSerializer(data=request.data)
+            serializer = SystemSettingSerializer(data=data)
         
         if serializer.is_valid():
-            if property_id and 'property' not in serializer.validated_data:
-                serializer.save(property_id=property_id)
-            else:
-                serializer.save()
+            serializer.validated_data.pop('property', None)
+            serializer.save(property_id=property_id)
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

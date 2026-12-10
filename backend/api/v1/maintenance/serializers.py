@@ -47,4 +47,4 @@ class MaintenanceLogSerializer(serializers.ModelSerializer):
 
 class RequestUpdateSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
-    actual_cost = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
+    actual_cost = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, min_value=0)

@@ -19,7 +19,7 @@ from .room_config_serializers import (
     RoomStatusLogSerializer,
     BulkAmenityAssignSerializer
 )
-from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove, IsAdminForWrite
 
 
 # ===== Room Types =====
@@ -44,7 +44,13 @@ class RoomTypeListCreateView(generics.ListCreateAPIView):
         from apps.properties.models import Property
         from django.db import IntegrityError
         from rest_framework.exceptions import ValidationError as DRFValidationError
-        prop = self.request.user.assigned_property or Property.objects.first()
+        prop = self.request.user.assigned_property
+        if prop is None:
+            # Global admins must say which property the room type belongs to
+            prop_id = self.request.data.get('hotel') or self.request.data.get('property')
+            prop = Property.objects.filter(pk=prop_id).first() if prop_id else None
+            if prop is None:
+                raise DRFValidationError({'hotel': 'Specify the property this room type belongs to.'})
         try:
             serializer.save(hotel=prop)
         except IntegrityError:
@@ -85,7 +91,8 @@ class RoomAmenityListCreateView(generics.ListCreateAPIView):
     are master data shared across all properties. Properties then assign these
     amenities to their room types via RoomTypeAmenity which IS property-scoped.
     """
-    permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
+    # Reading: front desk+. Writing the shared catalog: ADMIN / superuser only.
+    permission_classes = [IsAuthenticated, IsFrontDeskOrAbove, IsAdminForWrite]
     serializer_class = RoomAmenitySerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['category']
@@ -104,7 +111,7 @@ class RoomAmenityDetailView(generics.RetrieveUpdateDestroyAPIView):
     
     NOTE: Intentionally GLOBAL - Master amenity catalog.
     """
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
+    permission_classes = [IsAuthenticated, IsAdminOrManager, IsAdminForWrite]
     serializer_class = RoomAmenitySerializer
     queryset = RoomAmenity.objects.all()
 

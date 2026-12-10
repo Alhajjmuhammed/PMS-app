@@ -2,6 +2,20 @@ from rest_framework import serializers
 from apps.properties.models import Property, Building, Floor, SystemSetting, Department, PropertyAmenity, TaxConfiguration
 
 
+def _effective_property(serializer, data):
+    """
+    The property an object will actually belong to: its current property on
+    update, else the caller's assigned property (views force it on create),
+    else the client-sent value (global admins only).
+    """
+    if serializer.instance is not None and getattr(serializer.instance, 'property_id', None):
+        return serializer.instance.property
+    request = serializer.context.get('request')
+    user = getattr(request, 'user', None)
+    prop = getattr(user, 'assigned_property', None) if user and not user.is_superuser else None
+    return prop or data.get('property')
+
+
 class FloorSerializer(serializers.ModelSerializer):
     """Serializer for Floor model."""
     building_name = serializers.CharField(source='building.name', read_only=True)
@@ -73,8 +87,8 @@ class BuildingSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Check uniqueness of building code within property."""
-        property_obj = data.get('property')
-        code = data.get('code')
+        property_obj = _effective_property(self, data)
+        code = data.get('code', getattr(self.instance, 'code', None))
         
         if property_obj and code:
             instance = self.instance
@@ -138,7 +152,8 @@ class SystemSettingSerializer(serializers.ModelSerializer):
             'check_in_time', 'check_out_time',
             'extra_settings', 'updated_at'
         ]
-        read_only_fields = ['id', 'updated_at']
+        # property is always set by SystemSettingView from the caller's property
+        read_only_fields = ['id', 'property', 'updated_at']
 
 
 class DepartmentSerializer(serializers.ModelSerializer):
@@ -163,8 +178,8 @@ class DepartmentSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Check uniqueness of department code within property."""
-        property_obj = data.get('property')
-        code = data.get('code')
+        property_obj = _effective_property(self, data)
+        code = data.get('code', getattr(self.instance, 'code', None))
         
         if property_obj and code:
             instance = self.instance
@@ -220,8 +235,8 @@ class TaxConfigurationSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Check uniqueness of tax code within property."""
-        property_obj = data.get('property')
-        code = data.get('code')
+        property_obj = _effective_property(self, data)
+        code = data.get('code', getattr(self.instance, 'code', None))
         
         if property_obj and code:
             instance = self.instance

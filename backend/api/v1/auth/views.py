@@ -303,7 +303,19 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
         qs = User.objects.all()
         if not self.request.user.is_superuser and self.request.user.assigned_property:
             qs = qs.filter(assigned_property=self.request.user.assigned_property)
+        # Managers cannot view/edit/delete Admin or Manager accounts (same rule as the list)
+        if not self.request.user.is_superuser and self.request.user.role == 'MANAGER':
+            qs = qs.exclude(role__in=('ADMIN', 'MANAGER'))
+        # Nobody but a superuser can edit a superuser account through the API
+        if not self.request.user.is_superuser:
+            qs = qs.exclude(is_superuser=True)
         return qs
+
+    def perform_destroy(self, instance):
+        if instance.pk == self.request.user.pk:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('You cannot delete your own account.')
+        instance.delete()
 
 
 class PermissionListView(APIView):

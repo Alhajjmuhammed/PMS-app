@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
-from django.db.models import Avg, Min, Max
+from django.db.models import Avg, Min, Max, Q
 from django.db import transaction
 from datetime import timedelta
 from decimal import Decimal
@@ -23,6 +23,7 @@ from .rate_plan_serializers import (
     RateCalculationSerializer
 )
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.scoping import scope_serializer
 
 
 # ===== Rate Plans =====
@@ -146,6 +147,17 @@ class BulkRoomRateCreateView(APIView):
         data = serializer.validated_data
         rate_plan = data['rate_plan']
         room_types = data['room_types']
+
+        # Rate plan and every room type must belong to the user's property and
+        # to each other - otherwise another property's prices would be overwritten.
+        prop = None if request.user.is_superuser else request.user.assigned_property
+        if prop is not None and rate_plan.property_id != prop.id:
+            return Response({'rate_plan': ['Invalid pk - object does not exist.']},
+                            status=status.HTTP_400_BAD_REQUEST)
+        foreign = [rt.id for rt in room_types if rt.hotel_id != rate_plan.property_id]
+        if foreign:
+            return Response({'room_types': [f'Room types {foreign} do not belong to this rate plan\'s property.']},
+                            status=status.HTTP_400_BAD_REQUEST)
         
         created_rates = []
         with transaction.atomic():
@@ -300,7 +312,7 @@ class CalculateRateView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def post(self, request):
-        serializer = RateCalculationSerializer(data=request.data)
+        serializer = scope_serializer(RateCalculationSerializer(data=request.data), request)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         
@@ -362,10 +374,15 @@ class CalculateRateView(APIView):
         while current_date < check_out:
             # Check for date-specific rate
             try:
-                date_rate = DateRate.objects.get(
+                # room_type is already scoped to the user's property; only use
+                # overrides that belong to that property (or to no rate plan)
+                date_rate = DateRate.objects.filter(
+                    Q(rate_plan__isnull=True) | Q(rate_plan__property_id=room_type.hotel_id),
                     room_type=room_type,
-                    date=current_date
-                )
+                    date=current_date,
+                ).order_by('-rate_plan_id').first()
+                if date_rate is None:
+                    raise DateRate.DoesNotExist
                 if date_rate.is_closed:
                     return Response(
                         {'error': f'Room type closed on {current_date}'},

@@ -12,6 +12,19 @@ from apps.billing.services import (
     InsufficientBalanceError
 )
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
+from rest_framework.permissions import BasePermission, SAFE_METHODS
+
+
+class ChargeCodeWritePermission(BasePermission):
+    """
+    Charge codes are global master data shared by every property: anyone with
+    billing access may read them, but only Admins (or superusers) may change them.
+    """
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
 from .serializers import (
     FolioSerializer, FolioListSerializer, FolioCreateSerializer,
     ChargeCodeSerializer, ChargeCodeCreateSerializer,
@@ -90,7 +103,7 @@ class ChargeCodeListCreateView(generics.ListCreateAPIView):
     Minibar, Laundry, etc.) shared across all properties. These are standard
     billing categories used system-wide.
     """
-    permission_classes = [IsAuthenticated, IsAccountantOrAbove]
+    permission_classes = [IsAuthenticated, IsAccountantOrAbove, ChargeCodeWritePermission]
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ['category', 'is_active']
     search_fields = ['code', 'name']
@@ -118,7 +131,7 @@ class ChargeCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
     
     NOTE: Intentionally GLOBAL - ChargeCode is master data shared system-wide.
     """
-    permission_classes = [IsAuthenticated, IsAccountantOrAbove]
+    permission_classes = [IsAuthenticated, IsAccountantOrAbove, ChargeCodeWritePermission]
     serializer_class = ChargeCodeCreateSerializer
     queryset = ChargeCode.objects.all()
 
@@ -437,17 +450,32 @@ class InvoicePayView(APIView):
         except Invoice.DoesNotExist:
             return Response({'error': 'Invoice not found'}, status=status.HTTP_404_NOT_FOUND)
         
+        from decimal import InvalidOperation
         amount = request.data.get('amount')
-        payment_method = request.data.get('payment_method', 'CASH')
-        
-        if not amount:
+        payment_method = request.data.get('payment_method', Payment.PaymentMethod.CASH)
+
+        if amount in (None, ''):
             return Response({'error': 'Amount is required'}, status=status.HTTP_400_BAD_REQUEST)
-        
+        try:
+            amount = Decimal(str(amount))
+        except (InvalidOperation, ValueError, TypeError):
+            return Response({'error': 'Amount must be a number'}, status=status.HTTP_400_BAD_REQUEST)
+        if not amount.is_finite() or amount <= 0:
+            return Response({'error': 'Amount must be greater than zero'}, status=status.HTTP_400_BAD_REQUEST)
+        if payment_method not in Payment.PaymentMethod.values:
+            return Response(
+                {'error': f'Invalid payment method. Choose one of: {", ".join(Payment.PaymentMethod.values)}'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if invoice.status in ('PAID', 'CANCELLED'):
+            return Response({'error': f'Invoice is already {invoice.status.lower()}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
         # Use service layer
         try:
             payment, invoice = InvoiceService.process_invoice_payment(
                 invoice=invoice,
-                amount=Decimal(str(amount)),
+                amount=amount,
                 payment_method=payment_method,
                 reference_number=request.data.get('reference_number', ''),
                 received_by=request.user
@@ -527,9 +555,13 @@ class InvoiceListView(generics.ListCreateAPIView):
         prop = request.user.assigned_property
         folio_id = request.data.get('folio')
         if folio_id and prop:
-            folio_qs = Folio.objects.filter(pk=folio_id).filter(
-                Q(reservation__hotel=prop) | Q(guest__home_property=prop)
-            )
+            try:
+                folio_qs = Folio.objects.filter(pk=int(folio_id)).filter(
+                    Q(reservation__hotel=prop) |
+                    Q(reservation__isnull=True, guest__home_property=prop)
+                )
+            except (TypeError, ValueError):
+                return Response({'error': 'Invalid folio'}, status=status.HTTP_400_BAD_REQUEST)
             if not folio_qs.exists():
                 return Response({'error': 'Folio not found'}, status=status.HTTP_404_NOT_FOUND)
         

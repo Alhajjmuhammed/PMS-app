@@ -77,6 +77,12 @@ class FolioSerializer(serializers.ModelSerializer):
             'balance', 'charges', 'payments', 'open_date', 'close_date',
             'created_at', 'updated_at'
         ]
+        # Totals are computed from charges/payments; status changes only via
+        # the close action. Only descriptive fields stay editable.
+        read_only_fields = [
+            'folio_number', 'status', 'total_charges', 'total_taxes',
+            'total_payments', 'open_date', 'close_date', 'created_at', 'updated_at',
+        ]
     
     def get_room_number(self, obj):
         if obj.reservation and hasattr(obj.reservation, 'rooms') and obj.reservation.rooms.exists():
@@ -177,7 +183,30 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'bill_to_name', 'customer_name', 'bill_to_address',
             'notes', 'created_at'
         ]
-        read_only_fields = ['invoice_number', 'created_at']
+        # Amounts are derived from the folio, status changes via payment,
+        # number/date are assigned by the server.
+        read_only_fields = [
+            'invoice_number', 'status', 'invoice_date', 'subtotal',
+            'tax_amount', 'total', 'created_at',
+        ]
+
+    def create(self, validated_data):
+        from apps.billing.models import Invoice
+        folio = validated_data['folio']
+        folio.recalculate_totals()
+        validated_data['subtotal'] = folio.total_charges
+        validated_data['tax_amount'] = folio.total_taxes
+        validated_data['total'] = folio.total_charges + folio.total_taxes
+        prefix = 'INV'
+        hotel = folio.reservation.hotel if folio.reservation_id else getattr(folio.guest, 'home_property', None)
+        if hotel is not None and getattr(hotel, 'code', ''):
+            prefix = f'INV-{hotel.code}'
+        while True:
+            number = f"{prefix}-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+            if not Invoice.objects.filter(invoice_number=number).exists():
+                break
+        validated_data['invoice_number'] = number
+        return super().create(validated_data)
 
 
 class PaymentSerializer(serializers.ModelSerializer):

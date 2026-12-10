@@ -131,6 +131,26 @@ class CompanyListCreateView(generics.ListCreateAPIView):
         return qs
 
 
+def company_shared_with_other_property(company, prop):
+    """
+    True if anything linked to ``company`` (guests, reservations, folios, ...)
+    belongs to a property other than ``prop`` (rows with no property count as
+    not ours). Companies are global records, so a property may only change or
+    delete one that is used exclusively by itself.
+    """
+    from api.scoping import property_path
+    for rel in company._meta.related_objects:
+        if not (rel.one_to_many or rel.one_to_one):
+            continue
+        path = property_path(rel.related_model)
+        if path is None:
+            continue
+        linked = rel.related_model.objects.filter(**{rel.field.name: company})
+        if linked.exclude(**{path: prop}).exists():
+            return True
+    return False
+
+
 class CompanyDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a company."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
@@ -141,6 +161,26 @@ class CompanyDetailView(generics.RetrieveUpdateDestroyAPIView):
         if self.request.user.assigned_property:
             qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
         return qs
+
+    def _check_exclusive(self, company):
+        user = self.request.user
+        prop = user.assigned_property
+        if user.is_superuser or prop is None:
+            return
+        if company_shared_with_other_property(company, prop):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied(
+                'This company is also used by another property, so it can only be '
+                'changed by a system administrator.'
+            )
+
+    def perform_update(self, serializer):
+        self._check_exclusive(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._check_exclusive(instance)
+        instance.delete()
 
 
 class ActiveCompaniesView(generics.ListAPIView):
@@ -284,6 +324,17 @@ class LoyaltyTransactionsByGuestView(generics.ListAPIView):
 
 # ===== Loyalty Actions =====
 
+def _positive_int(raw):
+    """Parse a positive whole number of points; None if invalid."""
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = int(str(raw).strip())  # rejects "12.5", "1e3", "abc", None
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 class EarnLoyaltyPointsView(APIView):
     """Earn loyalty points for a guest."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
@@ -294,13 +345,13 @@ class EarnLoyaltyPointsView(APIView):
             guest_qs = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
             guest = guest_qs.get(id=guest_id)
             
-            points = request.data.get('points')
+            points = _positive_int(request.data.get('points'))
             description = request.data.get('description', 'Points earned')
             reference = request.data.get('reference', '')
             
-            if not points or points <= 0:
+            if points is None:
                 return Response(
-                    {'error': 'Points must be a positive number'},
+                    {'error': 'Points must be a positive whole number'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
@@ -338,13 +389,13 @@ class RedeemLoyaltyPointsView(APIView):
             guest_qs = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
             guest = guest_qs.get(id=guest_id)
             
-            points = request.data.get('points')
+            points = _positive_int(request.data.get('points'))
             description = request.data.get('description', 'Points redeemed')
             reference = request.data.get('reference', '')
             
-            if not points or points <= 0:
+            if points is None:
                 return Response(
-                    {'error': 'Points must be a positive number'},
+                    {'error': 'Points must be a positive whole number'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             

@@ -99,6 +99,14 @@ class CheckInView(APIView):
         except (Reservation.DoesNotExist, Room.DoesNotExist) as e:
             return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
 
+        # Room and reservation must be in the same property (covers global admins
+        # whose querysets are not property-filtered)
+        if reservation.hotel_id != room.hotel_id:
+            return Response(
+                {'error': 'Room and reservation belong to different properties'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         # Validate reservation is in a checkable-in state
         if reservation.status not in ['CONFIRMED', 'PENDING']:
             return Response(
@@ -228,6 +236,16 @@ class CheckOutView(APIView):
             check_in = checkin_qs.get(pk=data['check_in_id'])
         except CheckIn.DoesNotExist:
             return Response({'error': 'Check-in not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        # Only an in-house stay can be checked out, and only once
+        if CheckOut.objects.filter(check_in=check_in).exists():
+            return Response({'error': 'Guest has already checked out'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if check_in.reservation.status != 'CHECKED_IN':
+            return Response(
+                {'error': f'Cannot check out a reservation with status {check_in.reservation.status}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         # Create check-out
         check_out = CheckOut.objects.create(
@@ -289,6 +307,20 @@ class RoomMoveView(APIView):
             return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
         
         old_room = check_in.room
+
+        if CheckOut.objects.filter(check_in=check_in).exists():
+            return Response({'error': 'Guest has already checked out'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if new_room.pk == old_room.pk:
+            return Response({'error': 'Cannot move to the same room'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if new_room.hotel_id != old_room.hotel_id:
+            return Response({'error': 'Target room belongs to a different property'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        from .checkin_serializers import room_unavailable_reason
+        reason = room_unavailable_reason(new_room)
+        if reason:
+            return Response({'error': f'Target room: {reason}'}, status=status.HTTP_400_BAD_REQUEST)
         
         # Create room move record
         RoomMove.objects.create(
@@ -393,6 +425,9 @@ class CheckOutWithIDView(APIView):
         check_in = CheckIn.objects.filter(reservation=reservation).first()
         if not check_in:
             return Response({'error': 'Check-in record not found'}, status=status.HTTP_404_NOT_FOUND)
+        if CheckOut.objects.filter(check_in=check_in).exists():
+            return Response({'error': 'Guest has already checked out'},
+                            status=status.HTTP_400_BAD_REQUEST)
         
         serializer = CheckOutRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

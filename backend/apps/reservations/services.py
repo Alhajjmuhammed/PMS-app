@@ -51,35 +51,95 @@ class AvailabilityService:
         
         return not conflicts
     
+    # Reservation statuses that hold inventory. PENDING counts: a booking taken
+    # but not yet confirmed must not be sold to someone else.
+    INVENTORY_STATUSES = ['PENDING', 'CONFIRMED', 'CHECKED_IN']
+    # Rooms in these housekeeping states cannot be sold.
+    UNSELLABLE_ROOM_STATUSES = ['OOO', 'OOS']
+
+    @staticmethod
+    def sellable_rooms(hotel_id, room_type_id=None):
+        """Active rooms that can be sold (not out of order / out of service)."""
+        rooms = Room.objects.filter(hotel_id=hotel_id, is_active=True).exclude(
+            status__in=AvailabilityService.UNSELLABLE_ROOM_STATUSES
+        )
+        if room_type_id:
+            rooms = rooms.filter(room_type_id=room_type_id)
+        return rooms
+
+    @staticmethod
+    def room_type_free_count(hotel_id, room_type_id, check_in_date, check_out_date,
+                             exclude_reservation_id=None):
+        """
+        Number of rooms of a type still free for EVERY night of the stay.
+
+        Counts bookings at room-type level, so reservations that have no room
+        number assigned yet (all API/OTA bookings until check-in) still use up
+        inventory. Result = sellable rooms - busiest night's bookings.
+        """
+        from apps.reservations.models import ReservationRoom
+
+        total = AvailabilityService.sellable_rooms(hotel_id, room_type_id).count()
+        if total == 0:
+            return 0
+
+        bookings = ReservationRoom.objects.filter(
+            room_type_id=room_type_id,
+            reservation__hotel_id=hotel_id,
+            reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
+            reservation__check_in_date__lt=check_out_date,
+            reservation__check_out_date__gt=check_in_date,
+        )
+        if exclude_reservation_id:
+            bookings = bookings.exclude(reservation_id=exclude_reservation_id)
+        stays = list(bookings.values_list(
+            'reservation__check_in_date', 'reservation__check_out_date'
+        ))
+
+        peak = 0
+        night = check_in_date
+        while night < check_out_date:
+            booked = sum(1 for ci, co in stays if ci <= night < co)
+            peak = max(peak, booked)
+            night += timedelta(days=1)
+
+        return max(total - peak, 0)
+
     @staticmethod
     def get_available_rooms(hotel_id, room_type_id, check_in_date, check_out_date, count=1):
         """
         Get list of available rooms for given criteria.
+
+        Rooms are not filtered by today's housekeeping state (a room that is
+        dirty or occupied today can still be sold for future dates). When a
+        room type is given, the list is capped by the room-type inventory so it
+        agrees with what ReservationCreateView will accept.
         """
         from apps.reservations.models import ReservationRoom
 
-        # Get all candidate rooms
-        rooms = Room.objects.filter(
-            hotel_id=hotel_id,
-            is_active=True,
-            status='VC'  # Vacant Clean
-        )
-        if room_type_id:
-            rooms = rooms.filter(room_type_id=room_type_id)
+        rooms = AvailabilityService.sellable_rooms(hotel_id, room_type_id)
 
-        # Single query: find all room IDs that are already booked in this date range
+        # Rooms already assigned to an overlapping booking
         booked_room_ids = set(
             ReservationRoom.objects.filter(
                 room__in=rooms,
-                reservation__status__in=['CONFIRMED', 'CHECKED_IN'],
+                reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
                 reservation__check_in_date__lt=check_out_date,
                 reservation__check_out_date__gt=check_in_date,
             ).values_list('room_id', flat=True)
         )
+        available = rooms.exclude(id__in=booked_room_ids).order_by('room_number')
 
-        available = rooms.exclude(id__in=booked_room_ids)
-        if count:
-            available = available[:count]
+        limit = int(count) if count else None
+        if room_type_id:
+            free = AvailabilityService.room_type_free_count(
+                hotel_id, room_type_id, check_in_date, check_out_date
+            )
+            if free == 0:
+                return available.none()
+            limit = min(limit, free) if limit else free
+        if limit:
+            available = available[:limit]
         return available
     
     @staticmethod

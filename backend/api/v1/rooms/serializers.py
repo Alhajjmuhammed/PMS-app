@@ -185,6 +185,18 @@ class RoomSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['hotel', 'room_type_name', 'room_type_detail', 'floor_name', 'building_name']
 
+    # Housekeeping / front-office status can be set when a room is created, but
+    # afterwards only changes through rooms/<id>/status/ (which is logged) or
+    # check-in / check-out.
+    STATUS_FIELDS = ('status', 'fo_status')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance is not None:
+            for name in self.STATUS_FIELDS:
+                if name in self.fields:
+                    self.fields[name].read_only = True
+
     def validate_room_number(self, value):
         if not value or not value.strip():
             raise serializers.ValidationError("Room number is required.")

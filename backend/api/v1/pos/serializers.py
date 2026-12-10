@@ -62,5 +62,5 @@ class OrderCreateSerializer(serializers.Serializer):
 
 class AddOrderItemSerializer(serializers.Serializer):
     menu_item_id = serializers.IntegerField()
-    quantity = serializers.IntegerField(default=1)
+    quantity = serializers.IntegerField(default=1, min_value=1)
     notes = serializers.CharField(required=False, allow_blank=True)

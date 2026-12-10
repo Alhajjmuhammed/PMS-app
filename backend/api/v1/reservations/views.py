@@ -2,6 +2,7 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import APIException, ValidationError as DRFValidationError
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
@@ -19,6 +20,7 @@ from apps.rates.services import PricingService
 from apps.rates.models import RoomRate
 from apps.guests.models import Guest
 from apps.rooms.models import RoomType
+from apps.channels.models import Channel
 from api.permissions import IsFrontDeskOrAbove
 from .serializers import (
     ReservationSerializer, ReservationCreateSerializer,
@@ -83,6 +85,10 @@ class ReservationListView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return ReservationCreateSerializer
         return ReservationSerializer
+
+    def create(self, request, *args, **kwargs):
+        # Same rules as /reservations/create/ (availability lock, channel tagging)
+        return ReservationCreateView().post(request)
     
     def get_queryset(self):
         qs = Reservation.objects.select_related('guest', 'hotel').prefetch_related(
@@ -113,10 +119,68 @@ class ReservationListView(generics.ListCreateAPIView):
         return qs
 
 
+class NoAvailability(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = 'NO_AVAILABILITY'
+
+
 class ReservationDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = ReservationSerializer
-    
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        """
+        Re-check availability when dates change (or a booking is re-activated),
+        and keep the price in line with the new number of nights.
+        """
+        reservation = serializer.instance
+        data = serializer.validated_data
+        old_in, old_out = reservation.check_in_date, reservation.check_out_date
+        new_in = data.get('check_in_date', old_in)
+        new_out = data.get('check_out_date', old_out)
+        new_status = data.get('status', reservation.status)
+        dates_changed = (new_in, new_out) != (old_in, old_out)
+
+        if new_out <= new_in:
+            raise DRFValidationError({'check_out_date': 'Check-out date must be after check-in date.'})
+
+        holds_inventory = new_status in AvailabilityService.INVENTORY_STATUSES
+        reactivated = holds_inventory and reservation.status not in AvailabilityService.INVENTORY_STATUSES
+        if holds_inventory and (dates_changed or reactivated):
+            needed = {}
+            for rr in reservation.rooms.all():
+                needed[rr.room_type_id] = needed.get(rr.room_type_id, 0) + 1
+            # Lock the room types (same lock as new bookings) so a concurrent
+            # booking can't take the room while this change is being checked.
+            room_types = RoomType.objects.select_for_update().filter(id__in=needed).order_by('id')
+            for rt in room_types:
+                free = AvailabilityService.room_type_free_count(
+                    reservation.hotel_id, rt.id, new_in, new_out,
+                    exclude_reservation_id=reservation.id,
+                )
+                if free < needed[rt.id]:
+                    raise NoAvailability({
+                        'error': f'No {rt.name} rooms available for '
+                                 f'{new_in.isoformat()} to {new_out.isoformat()}.',
+                        'code': 'NO_AVAILABILITY',
+                        'available': free,
+                    })
+
+        reservation = serializer.save(modified_by=self.request.user)
+
+        # Re-price for the new number of nights, keeping each room's nightly rate
+        if dates_changed:
+            nights = (new_out - new_in).days
+            total = 0
+            for rr in reservation.rooms.all():
+                rr.total_rate = rr.rate_per_night * nights
+                rr.save(update_fields=['total_rate'])
+                total += rr.total_rate
+            if reservation.rooms.exists():
+                reservation.total_amount = total
+                reservation.save(update_fields=['total_amount'])
+
     def get_queryset(self):
         qs = Reservation.objects.select_related(
             'guest', 'hotel', 'created_by'
@@ -133,37 +197,80 @@ class ReservationDetailView(generics.RetrieveUpdateAPIView):
 
 class ReservationCreateView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
-    
+
+    # Field names an external connector may use for its own booking number
+    EXTERNAL_ID_KEYS = ('external_id', 'external_reference', 'booking_reference', 'reference')
+
+    def _external_id(self, request):
+        for key in self.EXTERNAL_ID_KEYS:
+            value = request.data.get(key)
+            if value not in (None, ''):
+                return str(value).strip()[:100]
+        return ''
+
     @transaction.atomic
     def post(self, request):
         serializer = ReservationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        
-        # Get or create guest
-        if 'guest_id' in data:
-            prop = request.user.assigned_property
-            # Scope to guests belonging to this property (uses home_property isolation)
-            guest_qs = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
-            guest = get_object_or_404(guest_qs, pk=data['guest_id'])
-        else:
-            guest, created = Guest.objects.get_or_create(
-                email=data.get('guest_email'),
-                defaults={
-                    'first_name': data.get('guest_first_name', ''),
-                    'last_name': data.get('guest_last_name', ''),
-                    'phone': data.get('guest_phone', ''),
-                }
-            )
-        
-        # Calculate total
+
+        prop = request.user.assigned_property
         check_in = data['check_in_date']
         check_out = data['check_out_date']
         nights = (check_out - check_in).days
 
-        # Look up room type early so we can use its base_rate as fallback
-        prop = request.user.assigned_property
-        room_type = get_object_or_404(RoomType, pk=data['room_type_id'])
+        # Room type must belong to the user's property. select_for_update locks
+        # the room type row so two bookings for the same type are processed one
+        # at a time - this is what stops double-booking the last room.
+        room_type_qs = RoomType.objects.select_for_update()
+        if prop:
+            room_type_qs = room_type_qs.filter(hotel=prop)
+        room_type = get_object_or_404(room_type_qs, pk=data['room_type_id'])
+        hotel = prop or room_type.hotel
+
+        # Bookings made by a channel connector account (e.g. JamboGo) are
+        # tagged with that channel automatically.
+        channel = Channel.objects.filter(connector_user=request.user, is_active=True).first()
+        external_id = self._external_id(request)
+
+        # Idempotency: a connector retrying the same booking gets the existing one back
+        if channel and external_id:
+            existing = Reservation.objects.filter(
+                hotel=hotel, channel=channel, external_id=external_id
+            ).exclude(status=Reservation.Status.CANCELLED).first()
+            if existing:
+                return Response(ReservationSerializer(existing).data, status=status.HTTP_200_OK)
+
+        free = AvailabilityService.room_type_free_count(hotel.id, room_type.id, check_in, check_out)
+        if free < 1:
+            return Response(
+                {
+                    'error': f'No {room_type.name} rooms available for '
+                             f'{check_in.isoformat()} to {check_out.isoformat()}.',
+                    'code': 'NO_AVAILABILITY',
+                    'available': 0,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        # Get or create guest (scoped to this property)
+        if 'guest_id' in data:
+            # Scope to guests belonging to this property (uses home_property isolation)
+            guest_qs = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
+            guest = get_object_or_404(guest_qs, pk=data['guest_id'])
+        else:
+            email = (data.get('guest_email') or '').strip()
+            guest = None
+            if email:
+                guest = Guest.objects.filter(email__iexact=email, home_property=hotel).first()
+            if guest is None:
+                guest = Guest.objects.create(
+                    first_name=data.get('guest_first_name', ''),
+                    last_name=data.get('guest_last_name', ''),
+                    email=email,
+                    phone=data.get('guest_phone', ''),
+                    home_property=hotel,
+                )
 
         # Use explicitly supplied rate, or look up an active RatePlan/RoomRate, or fall back to base_rate
         nightly_rate = data.get('room_rate')
@@ -172,6 +279,7 @@ class ReservationCreateView(APIView):
             if rate_plan_id:
                 room_rate = RoomRate.objects.filter(
                     rate_plan_id=rate_plan_id,
+                    rate_plan__property=hotel,
                     room_type=room_type,
                     is_active=True,
                 ).first()
@@ -182,21 +290,33 @@ class ReservationCreateView(APIView):
                 room_rate = RoomRate.objects.filter(
                     room_type=room_type,
                     is_active=True,
-                    rate_plan__property=prop,
+                    rate_plan__property=hotel,
                     rate_plan__is_active=True,
                 ).order_by('rate_plan__rate_type').first()
                 nightly_rate = room_rate.single_rate if room_rate else room_type.base_rate
         total = nightly_rate * nights
-        
+
+        if channel:
+            source = Reservation.Source.OTA
+            internal_notes = f'Booked via {channel.name} connector'
+            if external_id:
+                internal_notes += f' (ref {external_id})'
+        else:
+            source = data.get('source', Reservation.Source.DIRECT)
+            internal_notes = ''
+
         # Create reservation — always use the user's assigned property, never trust client-supplied hotel
         reservation = Reservation.objects.create(
-            hotel=prop,
+            hotel=hotel,
             guest=guest,
             check_in_date=check_in,
             check_out_date=check_out,
             adults=data.get('adults', 1),
             children=data.get('children', 0),
-            source=data.get('source', 'DIRECT'),
+            source=source,
+            channel=channel,
+            external_id=external_id,
+            internal_notes=internal_notes,
             total_amount=total,
             special_requests=data.get('special_requests', ''),
             created_by=request.user
@@ -408,13 +528,39 @@ class DeparturesView(generics.ListAPIView):
         return qs
 
 
+def _scoped_pricing_inputs(request):
+    """
+    For property-bound users: force the property to their own and make sure the
+    requested room type / rate plan belong to it. Returns (property_id, error_response).
+    """
+    from apps.rates.models import RatePlan
+    prop = request.user.assigned_property if not request.user.is_superuser else None
+    property_id = request.data.get('hotel_id') or request.data.get('property_id')
+    if prop is None:
+        return property_id, None
+    room_type_id = request.data.get('room_type_id')
+    rate_plan_id = request.data.get('rate_plan_id')
+    try:
+        if room_type_id not in (None, '') and not RoomType.objects.filter(
+                pk=int(room_type_id), hotel=prop).exists():
+            return None, Response({'error': 'Room type not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if rate_plan_id not in (None, '') and not RatePlan.objects.filter(
+                pk=int(rate_plan_id), property=prop).exists():
+            return None, Response({'error': 'Rate plan not found.'}, status=status.HTTP_404_NOT_FOUND)
+    except (TypeError, ValueError):
+        return None, Response({'error': 'Invalid id.'}, status=status.HTTP_400_BAD_REQUEST)
+    return prop.id, None
+
+
 class CheckAvailabilityView(APIView):
     """Check room availability for given dates."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def post(self, request):
+        hotel_id, error = _scoped_pricing_inputs(request)
+        if error:
+            return error
         try:
-            hotel_id = request.data.get('hotel_id') or request.data.get('property_id')
             room_type_id = request.data.get('room_type_id')
             check_in = datetime.fromisoformat(request.data.get('check_in_date')).date()
             check_out = datetime.fromisoformat(request.data.get('check_out_date')).date()
@@ -486,6 +632,9 @@ class CalculatePriceView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def post(self, request):
+        _, error = _scoped_pricing_inputs(request)
+        if error:
+            return error
         try:
             room_type_id = request.data.get('room_type_id')
             rate_plan_id = request.data.get('rate_plan_id')
@@ -516,8 +665,10 @@ class CompareRatesView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def post(self, request):
+        property_id, error = _scoped_pricing_inputs(request)
+        if error:
+            return error
         try:
-            property_id = request.data.get('property_id')
             room_type_id = request.data.get('room_type_id')
             check_in = datetime.fromisoformat(request.data.get('check_in_date')).date()
             check_out = datetime.fromisoformat(request.data.get('check_out_date')).date()

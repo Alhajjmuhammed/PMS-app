@@ -33,7 +33,10 @@ class UserSerializer(serializers.ModelSerializer):
             'assigned_property', 'phone', 'is_active',
             'is_superuser', 'last_login', 'date_joined'
         ]
-        read_only_fields = ['id', 'is_active', 'is_superuser', 'last_login', 'date_joined']
+        # role / is_active can only be changed by an admin via the user
+        # management endpoints - never by users on their own profile.
+        read_only_fields = ['id', 'role', 'is_active', 'is_superuser',
+                            'last_login', 'date_joined']
 
 
 class ChangePasswordSerializer(serializers.Serializer):

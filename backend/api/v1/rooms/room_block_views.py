@@ -54,6 +54,9 @@ class RoomBlockListCreateView(generics.ListCreateAPIView):
             return RoomBlockCreateSerializer
         return RoomBlockSerializer
 
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
 
 class RoomBlockDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a room block."""

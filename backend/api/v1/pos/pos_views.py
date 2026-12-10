@@ -39,6 +39,23 @@ def _get_pos_tax_rate(property_obj):
     return (total_rate / Decimal('100')) if total_rate else Decimal('0')
 
 
+def recalculate_order_totals(order):
+    """Recompute subtotal/tax/total from the non-voided items (tax on taxable items only)."""
+    items = order.items.filter(is_voided=False).select_related('menu_item')
+    tax_rate = _get_pos_tax_rate(order.outlet.property)
+    subtotal = Decimal('0')
+    taxable_subtotal = Decimal('0')
+    for item in items:
+        subtotal += item.amount
+        if item.menu_item.is_taxable:
+            taxable_subtotal += item.amount
+    order.subtotal = subtotal
+    order.tax_amount = (taxable_subtotal * tax_rate).quantize(Decimal('0.01'))
+    order.total = max(order.subtotal + order.tax_amount - (order.discount or Decimal('0')), Decimal('0'))
+    order.save()
+    return order
+
+
 # ===== Menu Categories =====
 
 class MenuCategoryListCreateView(generics.ListCreateAPIView):
@@ -53,7 +70,7 @@ class MenuCategoryListCreateView(generics.ListCreateAPIView):
 
     def get_permissions(self):
         if self.request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
-            return [IsAuthenticated(), IsFrontDeskOrPOS()]
+            return [IsAuthenticated(), IsPOSStaff()]
         return [IsAuthenticated(), IsFrontDeskOrPOS()]
 
     def get_queryset(self):
@@ -85,6 +102,11 @@ class MenuCategoryListCreateView(generics.ListCreateAPIView):
             outlet = get_object_or_404(outlet_qs, pk=outlet_id)
             serializer.save(outlet=outlet)
         else:
+            prop = self.request.user.assigned_property
+            outlet = serializer.validated_data.get('outlet')
+            if prop and outlet and outlet.property_id != prop.id:
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({'outlet': 'Outlet does not belong to your property.'})
             serializer.save()
 
 
@@ -215,11 +237,25 @@ class POSOrderListCreateView(generics.ListCreateAPIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         
+        # A room-charge stay must be an in-house check-in of this outlet's property
+        check_in_id = data.get('check_in')
+        if check_in_id:
+            from apps.frontdesk.models import CheckIn
+            if not CheckIn.objects.filter(
+                pk=check_in_id,
+                reservation__hotel=outlet.property,
+                check_out__isnull=True,
+            ).exists():
+                return Response(
+                    {'error': 'Check-in not found for this property'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
         with transaction.atomic():
             # Create order
             order = POSOrder.objects.create(
                 outlet=outlet,
-                check_in_id=data.get('check_in'),
+                check_in_id=check_in_id,
                 room_number=data.get('room_number', ''),
                 guest_name=data.get('guest_name', ''),
                 table_number=data.get('table_number', ''),
@@ -289,6 +325,17 @@ class POSOrderDetailView(generics.RetrieveUpdateDestroyAPIView):
         return POSOrder.objects.filter(
             outlet__property=self.request.user.assigned_property
         ).select_related('outlet', 'server').prefetch_related('items')
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        order = serializer.save()
+        recalculate_order_totals(order)
+
+    def perform_destroy(self, instance):
+        if instance.is_posted_to_room or instance.status != POSOrder.Status.OPEN:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError('Only open orders that are not posted to a room can be deleted.')
+        instance.delete()
 
 
 class OpenPOSOrdersView(generics.ListAPIView):
@@ -388,6 +435,17 @@ class PostToRoomView(APIView):
                     {'error': 'No open folio found for this room stay'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+            folio_hotel_id = folio.reservation.hotel_id if folio.reservation_id else None
+            if folio_hotel_id != order.outlet.property_id:
+                return Response(
+                    {'error': 'Room stay belongs to a different property'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if order.status != 'OPEN':
+                return Response(
+                    {'error': 'Only open orders can be posted to a room'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
             # Get or create the F&B charge code
             charge_code, _ = ChargeCode.objects.get_or_create(
@@ -400,13 +458,17 @@ class PostToRoomView(APIView):
             )
 
             outlet_name = order.outlet.name
+            # FolioCharge.amount is the NET amount and tax_amount is added on top
+            # (folio total = amount + tax). Posting order.total (which already
+            # includes tax) plus tax_amount charged the tax twice.
+            net_amount = max(order.subtotal - (order.discount or Decimal('0')), Decimal('0'))
             with transaction.atomic():
                 FolioCharge.objects.create(
                     folio=folio,
                     charge_code=charge_code,
                     description=f'POS Order #{order.pk} - {outlet_name}',
                     quantity=1,
-                    unit_price=order.total,
+                    unit_price=net_amount,
                     tax_amount=order.tax_amount,
                     reference=str(order.pk),
                     posted_by=request.user,
@@ -462,27 +524,14 @@ class POSOrderItemCreateView(generics.CreateAPIView):
         if menu_item and menu_item.category.outlet.property != self.request.user.assigned_property:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Menu item does not belong to your property.')
-        order_item = serializer.save()
+        if order.status != POSOrder.Status.OPEN or order.is_posted_to_room:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'order': 'Items can only be added to open orders.'})
+        # Price always comes from the menu, never from the client
+        order_item = serializer.save(unit_price=menu_item.price)
 
         # Recalculate order totals
-        order = order_item.order
-        items = order.items.filter(is_voided=False).select_related('menu_item')
-        tax_rate = _get_pos_tax_rate(order.outlet.property)
-
-        subtotal = Decimal('0')
-        taxable_subtotal = Decimal('0')
-        for item in items:
-            subtotal += item.amount
-            if item.menu_item.is_taxable:
-                taxable_subtotal += item.amount
-
-        tax_amount = taxable_subtotal * tax_rate
-        total = subtotal + tax_amount - order.discount
-
-        order.subtotal = subtotal
-        order.tax_amount = tax_amount
-        order.total = total
-        order.save()
+        recalculate_order_totals(order_item.order)
 
 
 # ===== Outlets =====

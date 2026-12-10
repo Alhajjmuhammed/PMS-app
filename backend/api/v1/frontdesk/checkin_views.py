@@ -63,10 +63,15 @@ class CheckInListCreateView(generics.ListCreateAPIView):
     
     @transaction.atomic
     def perform_create(self, serializer):
-        check_in = serializer.save(checked_in_by=self.request.user)
+        import uuid as _uuid
+        check_in = serializer.save(
+            checked_in_by=self.request.user,
+            registration_number=f"REG-{_uuid.uuid4().hex[:10].upper()}",
+        )
         
         # Update room status to occupied clean
         check_in.room.status = 'OC'
+        check_in.room.fo_status = 'OCCUPIED'
         check_in.room.save()
         
         # Update reservation status if exists
@@ -148,8 +153,8 @@ class CheckInListCreateView(generics.ListCreateAPIView):
                 )
 
 
-class CheckInDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update or delete a check-in."""
+class CheckInDetailView(generics.RetrieveUpdateAPIView):
+    """Retrieve or update a check-in (no delete: it would leave room/reservation states wrong)."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = CheckInSerializer
     
@@ -207,13 +212,27 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
     
     @transaction.atomic
     def perform_create(self, serializer):
+        # Money figures come from the guest's folio, never from the client
+        check_in = serializer.validated_data['check_in']
+        totals = {'total_charges': Decimal('0'), 'total_payments': Decimal('0'), 'balance': Decimal('0')}
+        folio = Folio.objects.filter(reservation_id=check_in.reservation_id).first() \
+            if check_in.reservation_id else None
+        if folio:
+            folio.recalculate_totals()
+            totals = {
+                'total_charges': folio.total_charges + folio.total_taxes,
+                'total_payments': folio.total_payments,
+                'balance': folio.balance,
+            }
         check_out = serializer.save(
             checked_out_by=self.request.user,
-            check_out_time=timezone.now()
+            check_out_time=timezone.now(),
+            **totals,
         )
         
         # Update room status to vacant dirty
         check_out.check_in.room.status = 'VD'
+        check_out.check_in.room.fo_status = 'VACANT'
         check_out.check_in.room.save()
         
         # Update reservation status if exists
@@ -254,8 +273,8 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
             logger.info(f"Could not process folio/invoice during checkout: {str(e)}")
 
 
-class CheckOutDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update or delete a check-out."""
+class CheckOutDetailView(generics.RetrieveUpdateAPIView):
+    """Retrieve or update a check-out (no delete: it would not restore room/reservation)."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = CheckOutSerializer
     
@@ -313,9 +332,11 @@ class RoomMoveListCreateView(generics.ListCreateAPIView):
         
         # Update room statuses
         room_move.from_room.status = 'VD'
+        room_move.from_room.fo_status = 'VACANT'
         room_move.from_room.save()
 
         room_move.to_room.status = 'OC'
+        room_move.to_room.fo_status = 'OCCUPIED'
         room_move.to_room.save()
         
         # Update check-in room
@@ -323,8 +344,8 @@ class RoomMoveListCreateView(generics.ListCreateAPIView):
         room_move.check_in.save()
 
 
-class RoomMoveDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update or delete a room move."""
+class RoomMoveDetailView(generics.RetrieveUpdateAPIView):
+    """Retrieve or update a room move (no delete: room statuses were already applied)."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = RoomMoveSerializer
     
@@ -395,14 +416,20 @@ class ConvertWalkInView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Get or create a Guest record from the walk-in contact info
+            if walk_in.room_type_id and walk_in.room_type.hotel_id != walk_in.property_id:
+                return Response(
+                    {'error': 'Walk-in room type belongs to a different property'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Get or create a Guest record from the walk-in contact info,
+            # only ever matching guests of this property.
+            property_guests = Guest.objects.filter(home_property=walk_in.property)
             guest = None
             if walk_in.email:
-                guest = Guest.objects.filter(
-                    email=walk_in.email
-                ).first()
+                guest = property_guests.filter(email__iexact=walk_in.email).first()
             if guest is None:
-                guest = Guest.objects.filter(
+                guest = property_guests.filter(
                     phone=walk_in.phone,
                     first_name=walk_in.first_name,
                     last_name=walk_in.last_name,
@@ -411,13 +438,14 @@ class ConvertWalkInView(APIView):
                 guest = Guest.objects.create(
                     first_name=walk_in.first_name,
                     last_name=walk_in.last_name,
-                    email=walk_in.email,
+                    email=walk_in.email or '',
                     phone=walk_in.phone,
+                    home_property=walk_in.property,
                 )
 
             # Create reservation from walk-in
             reservation = Reservation.objects.create(
-                hotel=request.user.assigned_property,
+                hotel=walk_in.property,
                 guest=guest,
                 check_in_date=walk_in.check_in_date,
                 check_out_date=walk_in.check_out_date,

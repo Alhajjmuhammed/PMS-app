@@ -31,6 +31,8 @@ from api.permissions import IsAdminOrManager, IsAccountantOrAbove
 
 class DailyStatisticsListCreateView(generics.ListCreateAPIView):
     """List all daily statistics or create new entry."""
+    # Produced by the night audit - read-only over the API
+    http_method_names = ['get', 'head', 'options']
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = DailyStatisticsSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
@@ -60,6 +62,8 @@ class DailyStatisticsListCreateView(generics.ListCreateAPIView):
 
 class DailyStatisticsDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete daily statistics."""
+    # Produced by the night audit - read-only over the API
+    http_method_names = ['get', 'head', 'options']
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = DailyStatisticsSerializer
     
@@ -85,6 +89,8 @@ class DailyStatisticsByDateView(generics.RetrieveAPIView):
 
 class MonthlyStatisticsListCreateView(generics.ListCreateAPIView):
     """List all monthly statistics or create new entry."""
+    # Produced by the night audit - read-only over the API
+    http_method_names = ['get', 'head', 'options']
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = MonthlyStatisticsSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
@@ -103,6 +109,8 @@ class MonthlyStatisticsListCreateView(generics.ListCreateAPIView):
 
 class MonthlyStatisticsDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete monthly statistics."""
+    # Produced by the night audit - read-only over the API
+    http_method_names = ['get', 'head', 'options']
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = MonthlyStatisticsSerializer
     
@@ -144,6 +152,23 @@ class ReportTemplateDetailView(generics.RetrieveUpdateDestroyAPIView):
         return ReportTemplate.objects.filter(
             Q(property=self.request.user.assigned_property) | Q(property__isnull=True)
         ).select_related('property', 'created_by')
+
+    def _check_global_template(self, template):
+        """Shared (property-less) templates: only superusers / global admins may change them."""
+        user = self.request.user
+        if template.property_id is None and not (
+            user.is_superuser or (user.role == 'ADMIN' and not user.assigned_property_id)
+        ):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Shared report templates can only be changed by a system administrator.')
+
+    def perform_update(self, serializer):
+        self._check_global_template(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._check_global_template(instance)
+        instance.delete()
 
 
 class GenerateReportView(APIView):
@@ -349,6 +374,13 @@ class NightAuditDetailView(generics.RetrieveUpdateDestroyAPIView):
         return NightAudit.objects.filter(
             property=self.request.user.assigned_property
         ).select_related('property', 'completed_by').prefetch_related('logs')
+
+    def perform_destroy(self, instance):
+        # A completed audit is part of the books - use rollback, not delete
+        if instance.status == 'COMPLETED':
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('A completed night audit cannot be deleted.')
+        instance.delete()
 
 
 class PendingNightAuditsView(generics.ListAPIView):

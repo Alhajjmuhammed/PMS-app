@@ -26,7 +26,9 @@ class GuestMessageSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id', 'created_at', 'delivered_at']
+        # Delivery is recorded via the deliver action; who took the message and
+        # which stay it belongs to are fixed at creation.
+        read_only_fields = ['id', 'check_in', 'is_delivered', 'delivered_at', 'taken_by', 'created_at']
     
     def get_guest_name(self, obj):
         return obj.check_in.guest.full_name if obj.check_in.guest else ''

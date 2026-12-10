@@ -49,6 +49,7 @@ class ReservationSerializer(serializers.ModelSerializer):
     checked_in_by_name    = serializers.SerializerMethodField()
     checked_out_by_name   = serializers.SerializerMethodField()
     assigned_room_number  = serializers.SerializerMethodField()
+    channel_name = serializers.CharField(source='channel.name', read_only=True, default=None)
 
     def _user_name(self, user):
         if not user:
@@ -91,11 +92,17 @@ class ReservationSerializer(serializers.ModelSerializer):
             'id', 'confirmation_number', 'hotel', 'guest',
             'check_in_date', 'check_out_date', 'nights',
             'adults', 'children', 'status', 'source',
+            'channel', 'channel_name', 'external_id',
             'rate_plan', 'total_amount',
             'special_requests', 'rooms', 'created_at',
             'created_by_name', 'modified_by_name', 'cancelled_by_name',
             'checked_in_by_name', 'checked_out_by_name', 'assigned_room_number',
         ]
+        # Server-controlled: status only changes via confirm/cancel/check-in/
+        # check-out/no-show actions; totals are computed; a booking can never be
+        # moved to another property.
+        read_only_fields = ['hotel', 'status', 'total_amount', 'rate_plan',
+                            'channel', 'external_id']
 
 
 class ReservationCreateSerializer(serializers.ModelSerializer):
@@ -106,6 +113,7 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
     guest_phone = serializers.CharField(required=False, max_length=20)
     room_type_id = serializers.IntegerField()
     room_rate = serializers.DecimalField(max_digits=10, decimal_places=2, required=False)
+    rate_plan_id = serializers.IntegerField(required=False)
     
     class Meta:
         model = Reservation
@@ -113,11 +121,13 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
             'hotel', 'check_in_date', 'check_out_date',
             'adults', 'children', 'special_requests', 'source',
             'guest_id', 'guest_first_name', 'guest_last_name',
-            'guest_email', 'guest_phone', 'room_type_id', 'room_rate'
+            'guest_email', 'guest_phone', 'room_type_id', 'room_rate',
+            'external_id', 'rate_plan_id',
         ]
         extra_kwargs = {
             'hotel': {'required': False},
             'source': {'required': False},
+            'external_id': {'required': False},
         }
     
     def validate_check_in_date(self, value):
@@ -250,6 +260,10 @@ class GroupBookingCreateSerializer(serializers.ModelSerializer):
             'company', 'check_in_date', 'check_out_date', 'cutoff_date',
             'rooms_blocked', 'status', 'group_rate', 'deposit_required', 'notes'
         ]
+        # status only changes via the confirm/cancel actions
+        read_only_fields = ['status']
+        # hotel is forced to the user's property by the view
+        extra_kwargs = {'hotel': {'required': False}}
     
     def validate(self, data):
         # Validate dates
@@ -300,6 +314,8 @@ class GroupBookingUpdateSerializer(serializers.ModelSerializer):
             'rooms_blocked', 'rooms_picked_up', 'status', 'group_rate',
             'deposit_required', 'notes'
         ]
+        # status / pickup only change via the confirm/cancel/pickup actions
+        read_only_fields = ['rooms_picked_up', 'status']
     
     def validate(self, data):
         # Validate dates if provided

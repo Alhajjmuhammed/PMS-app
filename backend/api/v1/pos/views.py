@@ -159,12 +159,9 @@ class AddItemView(APIView):
             notes=data.get('notes', '')
         )
         
-        # Recalculate totals
-        items = order.items.filter(is_voided=False)
-        order.subtotal = sum(item.amount for item in items)
-        order.tax_amount = order.subtotal * Decimal('0.10')  # 10% tax
-        order.total = order.subtotal + order.tax_amount - order.discount
-        order.save()
+        # Recalculate totals with the property's configured service tax
+        from .pos_views import recalculate_order_totals
+        recalculate_order_totals(order)
         
         return Response(POSOrderSerializer(order).data)
 

@@ -171,8 +171,10 @@ class TestPOSMenuManagementAPI:
         assert isinstance(response.data, list)
     
     def test_create_menu_category(self, api_client, setup_test_data):
-        """Test creating menu category."""
+        """Test creating menu category (POS staff / managers only, not front desk)."""
         data = setup_test_data
+        data['user'].role = 'MANAGER'
+        data['user'].save(update_fields=['role'])
         api_client.force_authenticate(user=data['user'])
         
         response = api_client.post(

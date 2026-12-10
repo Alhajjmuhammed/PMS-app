@@ -254,9 +254,26 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
     
     def create(self, validated_data):
         """Create transaction and update guest balance."""
+        from django.db import transaction
+        from apps.guests.models import Guest
+
         guest = validated_data['guest']
         points = validated_data['points']
-        
+
+        # Never change another property's guest (defence in depth; the guest
+        # field queryset is already scoped by api.scoping)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        prop = getattr(user, 'assigned_property', None) if user and not user.is_superuser else None
+        if prop is not None and guest.home_property_id != prop.id:
+            raise serializers.ValidationError({'guest': 'Guest not found at your property.'})
+
+        with transaction.atomic():
+            guest = Guest.objects.select_for_update().get(pk=guest.pk)
+            validated_data['guest'] = guest
+            return self._apply(guest, points, validated_data)
+
+    def _apply(self, guest, points, validated_data):
         # Update guest loyalty points
         guest.loyalty_points += points
         if guest.loyalty_points < 0:

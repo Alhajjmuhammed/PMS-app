@@ -30,7 +30,9 @@ from .channels_serializers import (
     BulkRateUpdateSerializer,
     ChannelSerializer
 )
-from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove, IsAdminForWrite
+from apps.rooms.models import RoomType
+from apps.rates.models import RatePlan
 
 logger = logging.getLogger(__name__)
 
@@ -279,6 +281,10 @@ class BulkAvailabilityUpdateView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         
+        # Room type must belong to the channel's property
+        if not RoomType.objects.filter(pk=data['room_type'], hotel_id=property_channel.property_id).exists():
+            return Response({'error': 'Room type not found'}, status=status.HTTP_404_NOT_FOUND)
+
         # Create updates for date range
         updates = []
         current_date = data['start_date']
@@ -361,6 +367,12 @@ class BulkRateUpdateView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         
+        # Room type and rate plan must belong to the channel's property
+        if not RoomType.objects.filter(pk=data['room_type'], hotel_id=property_channel.property_id).exists():
+            return Response({'error': 'Room type not found'}, status=status.HTTP_404_NOT_FOUND)
+        if not RatePlan.objects.filter(pk=data['rate_plan'], property_id=property_channel.property_id).exists():
+            return Response({'error': 'Rate plan not found'}, status=status.HTTP_404_NOT_FOUND)
+
         # Create updates for date range
         updates = []
         current_date = data['start_date']
@@ -524,8 +536,9 @@ class ChannelListView(generics.ListCreateAPIView):
     NOTE: Intentionally GLOBAL - Channels like Booking.com, Expedia, Airbnb 
     are master data shared across all properties. Each property then links 
     to these channels via PropertyChannel model which IS property-scoped.
+    Creating channels is therefore limited to ADMIN / superusers.
     """
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
+    permission_classes = [IsAuthenticated, IsAdminOrManager, IsAdminForWrite]
     serializer_class = ChannelSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['name', 'code']

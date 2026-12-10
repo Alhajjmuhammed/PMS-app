@@ -147,6 +147,8 @@ class PackageCreateSerializer(serializers.ModelSerializer):
             'other_inclusions', 'package_price', 'discount_percent',
             'valid_from', 'valid_to', 'min_nights', 'is_active'
         ]
+        # property is forced to the user's property by the view
+        extra_kwargs = {'property': {'required': False}}
     
     def validate(self, data):
         # Validate dates
@@ -236,6 +238,8 @@ class DiscountCreateSerializer(serializers.ModelSerializer):
             'valid_from', 'valid_to', 'max_uses', 'min_nights',
             'min_amount', 'is_active'
         ]
+        # property is forced to the user's property by the view
+        extra_kwargs = {'property': {'required': False}}
     
     def validate(self, data):
         # Validate dates
@@ -255,7 +259,8 @@ class DiscountCreateSerializer(serializers.ModelSerializer):
                 "Percentage discount cannot exceed 100%"
             )
         
-        # Check for duplicate code (exclude self when updating)
+        # Check for duplicate code (exclude self when updating). Global on purpose:
+        # Discount.code is unique across all properties at the database level.
         qs = Discount.objects.filter(code=data['code'])
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)

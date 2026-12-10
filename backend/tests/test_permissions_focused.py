@@ -300,15 +300,18 @@ class TestRoleHierarchy:
         assert manager_response.status_code == status.HTTP_200_OK
 
     def test_manager_has_higher_access_than_frontdesk(self, api_client, manager_a, frontdesk_user):
-        """Manager can create properties, front desk cannot"""
-        # Manager can create
+        """Manager can edit their own property, front desk cannot create properties.
+        (Creating new properties is limited to ADMIN / superusers.)"""
         api_client.force_authenticate(user=manager_a)
         manager_response = api_client.post(
             '/api/v1/properties/',
             {'name': 'Manager Hotel', 'address': '111 Test', 'phone': '555-1111'}
         )
-        assert manager_response.status_code in [status.HTTP_201_CREATED, status.HTTP_400_BAD_REQUEST]
-        assert manager_response.status_code != status.HTTP_403_FORBIDDEN
+        assert manager_response.status_code == status.HTTP_403_FORBIDDEN
+        if manager_a.assigned_property_id:
+            edit = api_client.patch(f'/api/v1/properties/{manager_a.assigned_property_id}/',
+                                    {'phone': '555-0000'}, format='json')
+            assert edit.status_code == status.HTTP_200_OK
         
         # Front desk cannot create
         api_client.force_authenticate(user=frontdesk_user)

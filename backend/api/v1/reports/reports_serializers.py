@@ -151,7 +151,15 @@ class NightAuditSerializer(serializers.ModelSerializer):
             'duration_minutes',
         ]
         
-        read_only_fields = ['id', 'completed_at', 'completed_by']
+        # Status and every result figure are produced by the start/complete/
+        # rollback actions - clients may only create an audit for a date and add notes.
+        read_only_fields = [
+            'id', 'status', 'no_shows_processed', 'room_rates_posted', 'folios_settled',
+            'departures_checked', 'room_revenue', 'tax_amount', 'fb_revenue',
+            'other_revenue', 'total_revenue', 'payments_collected', 'rooms_sold',
+            'arrivals_count', 'departures_count', 'started_at', 'completed_at',
+            'completed_by',
+        ]
         extra_kwargs = {
             'property': {'required': False},
         }

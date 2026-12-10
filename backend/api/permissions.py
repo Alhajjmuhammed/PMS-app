@@ -220,3 +220,31 @@ class CanViewBilling(BasePermission):
         if request.user.role == 'FRONT_DESK':
             return request.method in ('GET', 'HEAD', 'OPTIONS')
         return False
+
+
+class IsAdminForWrite(BasePermission):
+    """
+    Read for anyone the other permission classes allow; create/update/delete only
+    for superusers and the ADMIN role. Used for global master data shared by all
+    properties (e.g. OTA channels) - a property manager must not change it.
+    """
+    SAFE = ('GET', 'HEAD', 'OPTIONS')
+
+    def has_permission(self, request, view):
+        if request.method in self.SAFE:
+            return True
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
+
+
+class IsAdminToCreateOrDeleteProperty(BasePermission):
+    """
+    Creating a new property or deleting one (which cascades and wipes all of its
+    data) is limited to superusers and the ADMIN role. Managers may still edit
+    their own property.
+    """
+    def has_permission(self, request, view):
+        if request.method not in ('POST', 'DELETE'):
+            return True
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))

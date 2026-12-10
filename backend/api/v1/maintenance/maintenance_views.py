@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q, Count
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 
 from apps.maintenance.models import MaintenanceRequest, Asset, MaintenanceLog
 from apps.accounts.models import User
@@ -22,6 +23,21 @@ from .maintenance_serializers import (
     MaintenanceRequestAssignSerializer
 )
 from api.permissions import IsAdminOrManager, IsMaintenanceStaff, IsFrontDeskOrMaintenance
+
+
+def next_request_number():
+    """Generate the next globally unique maintenance request number (MR-000001)."""
+    last_request = MaintenanceRequest.objects.exclude(
+        request_number=''
+    ).order_by('-id').first()
+
+    if last_request:
+        try:
+            last_num = int(last_request.request_number.split('-')[-1])
+        except (ValueError, IndexError):
+            last_num = MaintenanceRequest.objects.exclude(request_number='').count()
+        return f"MR-{last_num + 1:06d}"
+    return "MR-000001"
 
 
 # ===== Maintenance Requests =====
@@ -66,19 +82,7 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
         return queryset
     
     def perform_create(self, serializer):
-        # Generate globally unique request number
-        last_request = MaintenanceRequest.objects.exclude(
-            request_number=''
-        ).order_by('-id').first()
-
-        if last_request:
-            try:
-                last_num = int(last_request.request_number.split('-')[-1])
-            except (ValueError, IndexError):
-                last_num = MaintenanceRequest.objects.exclude(request_number='').count()
-            request_number = f"MR-{last_num + 1:06d}"
-        else:
-            request_number = "MR-000001"
+        request_number = next_request_number()
         
         # Optional inline assignment on create
         assigned_to_id = self.request.data.get('assigned_to')
@@ -92,8 +96,9 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
                 extra['assigned_to'] = assigned_user
                 extra['assigned_at'] = timezone.now()
                 extra['status'] = 'ASSIGNED'
-            except User.DoesNotExist:
-                pass
+            except (User.DoesNotExist, ValueError, TypeError):
+                from rest_framework.exceptions import ValidationError as DRFValidationError
+                raise DRFValidationError({'assigned_to': 'Staff member not found at your property.'})
 
         serializer.save(
             property=self.request.user.assigned_property,
@@ -324,11 +329,28 @@ class CompleteMaintenanceView(APIView):
                 property=request.user.assigned_property
             )
             
-            if maintenance_request.status == 'COMPLETED':
+            if maintenance_request.status not in ('PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD'):
                 return Response(
-                    {'error': 'Request already completed'},
+                    {'error': f'Request cannot be completed from status {maintenance_request.status}'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+
+            # Optional cost details - must be numbers >= 0
+            costs = {}
+            for field in ('parts_cost', 'labor_hours'):
+                raw = request.data.get(field)
+                if raw in (None, ''):
+                    continue
+                try:
+                    value = Decimal(str(raw))
+                except (InvalidOperation, ValueError, TypeError):
+                    value = None
+                if value is None or not value.is_finite() or value < 0:
+                    return Response(
+                        {'error': f'{field} must be a number greater than or equal to 0'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                costs[field] = value
             
             resolution_notes = request.data.get('resolution_notes')
             if not resolution_notes:
@@ -341,14 +363,8 @@ class CompleteMaintenanceView(APIView):
             maintenance_request.completed_at = timezone.now()
             maintenance_request.resolution_notes = resolution_notes
             
-            # Optional cost details
-            parts_cost = request.data.get('parts_cost')
-            labor_hours = request.data.get('labor_hours')
-            
-            if parts_cost is not None:
-                maintenance_request.parts_cost = parts_cost
-            if labor_hours is not None:
-                maintenance_request.labor_hours = labor_hours
+            for field, value in costs.items():
+                setattr(maintenance_request, field, value)
             
             maintenance_request.save()
             

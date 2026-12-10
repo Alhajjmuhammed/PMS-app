@@ -75,6 +75,8 @@ class GuestSerializer(serializers.ModelSerializer):
             'vip_level', 'is_blacklisted', 'total_stays', 'total_revenue',
             'preferences', 'created_at'
         ]
+        # Stay/revenue history is computed by check-out and billing, not typed in
+        read_only_fields = ['id', 'total_stays', 'total_revenue', 'created_at']
     
     def get_full_name(self, obj):
         return f"{obj.first_name} {obj.last_name}"

@@ -130,6 +130,15 @@ class NotificationTemplateListCreateView(generics.ListCreateAPIView):
             return NotificationTemplateCreateSerializer
         return NotificationTemplateSerializer
 
+    def perform_create(self, serializer):
+        # Templates always belong to the creator's property; only superusers /
+        # global admins (no property) may create shared (property-less) ones.
+        user = self.request.user
+        if not user.is_superuser and user.assigned_property:
+            serializer.save(property=user.assigned_property)
+        else:
+            serializer.save()
+
 
 class NotificationTemplateDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a notification template."""

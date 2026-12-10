@@ -167,6 +167,13 @@ class PackageListCreateView(generics.ListCreateAPIView):
             return PackageCreateSerializer
         return PackageSerializer
 
+    def perform_create(self, serializer):
+        prop = self.request.user.assigned_property
+        if prop is not None:
+            serializer.save(property=prop)
+        else:
+            serializer.save()
+
 
 class PackageDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a package."""
@@ -202,6 +209,13 @@ class DiscountListCreateView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return DiscountCreateSerializer
         return DiscountSerializer
+
+    def perform_create(self, serializer):
+        prop = self.request.user.assigned_property
+        if prop is not None:
+            serializer.save(property=prop)
+        else:
+            serializer.save()
 
 
 class DiscountDetailView(generics.RetrieveUpdateDestroyAPIView):

@@ -126,7 +126,8 @@ class ActiveRoomAmenitiesView(generics.ListAPIView):
     serializer_class = RoomAmenitySerializer
     
     def get_queryset(self):
-        return RoomAmenity.objects.filter(is_active=True).order_by('category', 'name')
+        # RoomAmenity has no is_active flag; every catalog entry is usable.
+        return RoomAmenity.objects.all().order_by('category', 'name')
 
 
 # ===== Room Type Amenities (Assignments) =====
@@ -136,7 +137,7 @@ class RoomTypeAmenityListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = RoomTypeAmenitySerializer
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ['room_type', 'amenity', 'is_complimentary']
+    filterset_fields = ['room_type', 'amenity']
     
     def get_queryset(self):
         return RoomTypeAmenity.objects.filter(

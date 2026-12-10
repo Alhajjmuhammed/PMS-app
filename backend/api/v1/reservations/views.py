@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.core.exceptions import ValidationError
 from django_ratelimit.decorators import ratelimit
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import logging
 
 from apps.reservations.models import Reservation, ReservationRoom, GroupBooking
@@ -605,9 +605,19 @@ class AvailabilityCalendarView(APIView):
     def get(self, request):
         try:
             hotel_id = request.query_params.get('hotel_id') or request.query_params.get('property_id')
+            # Property staff only ever see their own hotel's calendar.
+            if not request.user.is_superuser and request.user.assigned_property_id:
+                hotel_id = request.user.assigned_property_id
+            if not hotel_id:
+                return Response({'error': 'hotel_id is required'}, status=status.HTTP_400_BAD_REQUEST)
             room_type_id = request.query_params.get('room_type_id')
-            start_date = datetime.fromisoformat(request.query_params.get('start_date')).date()
-            end_date = datetime.fromisoformat(request.query_params.get('end_date')).date()
+            today = timezone.now().date()
+            start_raw = request.query_params.get('start_date')
+            end_raw = request.query_params.get('end_date')
+            start_date = datetime.fromisoformat(start_raw).date() if start_raw else today
+            end_date = datetime.fromisoformat(end_raw).date() if end_raw else start_date + timedelta(days=30)
+            if end_date < start_date:
+                return Response({'error': 'end_date must be after start_date'}, status=status.HTTP_400_BAD_REQUEST)
             
             calendar = AvailabilityService.get_availability_calendar(
                 hotel_id, room_type_id, start_date, end_date

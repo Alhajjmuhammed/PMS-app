@@ -2,17 +2,16 @@
 
 import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Input from '@/components/Input';
-import Button from '@/components/Button';
-import Table from '@/components/Table';
 import api from '@/lib/api';
-import clsx from 'clsx';
 import { format } from 'date-fns';
 import {
-  HomeIcon, ChevronRightIcon, ClipboardDocumentListIcon,
-  CheckCircleIcon, ExclamationTriangleIcon,
+  ClipboardDocumentListIcon, ArrowDownTrayIcon, DocumentArrowDownIcon,
+  MagnifyingGlassIcon, ChevronLeftIcon, ChevronRightIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, TableCard, LoadingState, EmptyState, Toast,
+  btnPrimary, btnSecondary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
+} from '@/components/ui';
 
 interface AuditLog {
   id: number;
@@ -57,6 +56,7 @@ export default function AuditLogsPage() {
     try {
       const params = {
         page,
+        page_size: 20,
         ...Object.fromEntries(Object.entries(filters).filter(([_, v]) => v !== '')),
       };
 
@@ -181,55 +181,40 @@ export default function AuditLogsPage() {
 
   return (
     <Layout>
-      {/* Toast */}
-      {toast && (
-        <div className={clsx(
-          'fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-          toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-        )}>
-          {toast.ok
-            ? <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-            : <ExclamationTriangleIcon className="w-5 h-5 flex-shrink-0" />}
-          {toast.msg}
-        </div>
-      )}
-
       <div className="p-5 lg:p-6 space-y-5">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Audit Logs</span>
-        </nav>
+        <Toast toast={toast} />
 
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center flex-shrink-0">
-              <ClipboardDocumentListIcon className="w-5 h-5 text-slate-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Audit Logs</h1>
-              <p className="text-slate-500 text-sm mt-0.5">Track all system activity and changes</p>
-            </div>
-          </div>
-        </div>
+        <PageHeader
+          icon={ClipboardDocumentListIcon}
+          title="Audit Logs"
+          subtitle="Track all system activity and changes"
+          actions={<>
+            <button onClick={handleExport} className={btnSecondary}>
+              <ArrowDownTrayIcon className="w-4 h-4" /> Export CSV
+            </button>
+            <button onClick={() => showToast('PDF export is not available — please use Export CSV', false)} className={btnSecondary}>
+              <DocumentArrowDownIcon className="w-4 h-4" /> Export PDF
+            </button>
+          </>}
+        />
 
         {/* Filters */}
-        <Card>
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-            <Input
-              label="User Email"
-              value={filters.user}
-              onChange={(e) => setFilters({ ...filters, user: e.target.value })}
-              placeholder="user@example.com"
-            />
+            <div>
+              <label className={labelClass}>User Email</label>
+              <input
+                className={inputClass}
+                value={filters.user}
+                onChange={(e) => setFilters({ ...filters, user: e.target.value })}
+                placeholder="user@example.com"
+              />
+            </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Action</label>
+              <label className={labelClass}>Action</label>
               <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={inputClass}
                 value={filters.action}
                 onChange={(e) => setFilters({ ...filters, action: e.target.value })}
               >
@@ -242,9 +227,9 @@ export default function AuditLogsPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Resource Type</label>
+              <label className={labelClass}>Resource Type</label>
               <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={inputClass}
                 value={filters.model_name}
                 onChange={(e) => setFilters({ ...filters, model_name: e.target.value })}
               >
@@ -256,98 +241,102 @@ export default function AuditLogsPage() {
               </select>
             </div>
 
-            <Input
-              label="Start Date"
-              type="date"
-              value={filters.start_date}
-              onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
-            />
+            <div>
+              <label className={labelClass}>Start Date</label>
+              <input
+                type="date"
+                className={inputClass}
+                value={filters.start_date}
+                onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
+              />
+            </div>
 
-            <Input
-              label="End Date"
-              type="date"
-              value={filters.end_date}
-              onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
-            />
+            <div>
+              <label className={labelClass}>End Date</label>
+              <input
+                type="date"
+                className={inputClass}
+                value={filters.end_date}
+                onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
+              />
+            </div>
           </div>
 
-          <div className="flex gap-4 mt-4">
-            <Button onClick={handleSearch}>Search</Button>
-            <Button variant="outline" onClick={handleReset}>
+          <div className="flex gap-3 mt-4">
+            <button onClick={handleSearch} className={btnPrimary}>
+              <MagnifyingGlassIcon className="w-4 h-4" /> Search
+            </button>
+            <button onClick={handleReset} className={btnSecondary}>
               Reset Filters
-            </Button>
+            </button>
           </div>
-        </Card>
+        </div>
 
         {/* Audit Logs Table */}
-        <Card>
-          <Table
-            loading={loading}
-            columns={[
-              { key: 'timestamp', label: 'Timestamp' },
-              { key: 'user', label: 'User' },
-              { key: 'action', label: 'Action' },
-              { key: 'resource', label: 'Resource' },
-              { key: 'ip', label: 'IP Address' },
-              { key: 'details', label: 'Details' },
-            ]}
-            data={logs.map((log) => ({
-              timestamp: format(new Date(log.timestamp), 'MMM dd, yyyy HH:mm:ss'),
-              user: (
-                <div>
-                  <div className="font-medium text-gray-900">{log.user_name}</div>
-                  <div className="text-sm text-gray-500">{log.user_email}</div>
-                </div>
-              ),
-              action: getActionBadge(log.action_display || log.action),
-              resource: (
-                <div>
-                  <div className="font-medium text-gray-900 capitalize">{log.model_name}</div>
-                  <div className="text-sm text-gray-500">ID: {log.object_id}</div>
-                </div>
-              ),
-              ip: log.ip_address,
-              details: log.description ? (
-                <span className="text-sm text-gray-700">{log.description}</span>
-              ) : (
-                <span className="text-gray-400 text-sm">-</span>
-              ),
-            }))}
-          />
+        {loading ? (
+          <LoadingState />
+        ) : logs.length === 0 ? (
+          <EmptyState icon={ClipboardDocumentListIcon} title="No audit logs found" text="Try adjusting the filters." />
+        ) : (
+          <TableCard>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className={theadRowClass}>
+                  <th className={thClass}>Timestamp</th>
+                  <th className={thClass}>User</th>
+                  <th className={thClass}>Action</th>
+                  <th className={thClass}>Resource</th>
+                  <th className={`${thClass} hidden md:table-cell`}>IP Address</th>
+                  <th className={`${thClass} hidden lg:table-cell`}>Details</th>
+                </tr>
+              </thead>
+              <tbody className={tbodyClass}>
+                {logs.map((log) => (
+                  <tr key={log.id} className={trClass}>
+                    <td className={`${tdClass} text-xs text-slate-500 whitespace-nowrap`}>
+                      {format(new Date(log.timestamp), 'MMM dd, yyyy HH:mm:ss')}
+                    </td>
+                    <td className={tdClass}>
+                      <div className="font-semibold text-slate-800">{log.user_name}</div>
+                      <div className="text-xs text-slate-500">{log.user_email}</div>
+                    </td>
+                    <td className={tdClass}>{getActionBadge(log.action_display || log.action)}</td>
+                    <td className={tdClass}>
+                      <div className="font-medium text-slate-700 capitalize">{log.model_name}</div>
+                      <div className="text-xs text-slate-500">ID: {log.object_id}</div>
+                    </td>
+                    <td className={`${tdClass} text-xs text-slate-500 font-mono hidden md:table-cell`}>{log.ip_address}</td>
+                    <td className={`${tdClass} hidden lg:table-cell`}>
+                      {log.description ? (
+                        <span className="text-xs text-slate-600">{log.description}</span>
+                      ) : (
+                        <span className="text-slate-400 text-xs">-</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableCard>
+        )}
 
-          {/* Pagination */}
-          <div className="flex items-center justify-between mt-4 pt-4 border-t">
-            <div className="text-sm text-gray-500">
-              Page {page} of {totalPages}
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => setPage(page - 1)} disabled={page === 1}>
-                Previous
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setPage(page + 1)} disabled={page === totalPages}>
-                Next
-              </Button>
-            </div>
+        {/* Pagination */}
+        <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
+          <span className="text-sm text-slate-500">
+            Page {page} of {totalPages}
+          </span>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setPage(page - 1)} disabled={page === 1}
+              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" title="Previous">
+              <ChevronLeftIcon className="w-4 h-4" />
+            </button>
+            <span className="w-8 h-8 rounded-lg text-sm font-semibold bg-brand-600 text-white shadow-sm flex items-center justify-center">{page}</span>
+            <button onClick={() => setPage(page + 1)} disabled={page === totalPages}
+              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" title="Next">
+              <ChevronRightIcon className="w-4 h-4" />
+            </button>
           </div>
-        </Card>
-
-        {/* Export */}
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-semibold text-gray-900">Export Audit Logs</h3>
-              <p className="text-sm text-gray-500">Download filtered audit logs for compliance</p>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={handleExport}>
-                Export CSV
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => showToast('PDF export is not available — please use Export CSV', false)}>
-                Export PDF
-              </Button>
-            </div>
-          </div>
-        </Card>
+        </div>
       </div>
     </Layout>
   );

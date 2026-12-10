@@ -144,10 +144,67 @@ export const roomService = {
   },
 };
 
+export interface Building {
+  id: number;
+  property: number;
+  property_name?: string;
+  name: string;
+  code: string;
+  floors: number;
+  description?: string;
+  is_active: boolean;
+  floor_count?: number;
+  building_floors?: Floor[];
+}
+
+export interface Floor {
+  id: number;
+  building: number;
+  building_name?: string;
+  number: number;
+  name: string;
+  description: string;
+}
+
+export const buildingService = {
+  async getAll(params?: any) {
+    const response = await api.get('/api/v1/properties/buildings/', { params });
+    return response.data;
+  },
+
+  async create(data: any) {
+    const response = await api.post('/api/v1/properties/buildings/', data);
+    return response.data;
+  },
+
+  async update(id: number, data: any) {
+    const response = await api.patch(`/api/v1/properties/buildings/${id}/`, data);
+    return response.data;
+  },
+
+  async delete(id: number) {
+    await api.delete(`/api/v1/properties/buildings/${id}/`);
+  },
+};
+
 export const floorService = {
   async getAll(params?: any) {
     const response = await api.get('/api/v1/properties/floors/', { params });
     return response.data;
+  },
+
+  async create(data: any) {
+    const response = await api.post('/api/v1/properties/floors/', data);
+    return response.data;
+  },
+
+  async update(id: number, data: any) {
+    const response = await api.patch(`/api/v1/properties/floors/${id}/`, data);
+    return response.data;
+  },
+
+  async delete(id: number) {
+    await api.delete(`/api/v1/properties/floors/${id}/`);
   },
 };
 

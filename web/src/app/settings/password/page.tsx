@@ -3,10 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
-import Input from '@/components/Input';
 import api from '@/lib/api';
+import { KeyIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
 
 export default function PasswordChangePage() {
   const router = useRouter();
@@ -50,60 +49,74 @@ export default function PasswordChangePage() {
 
   return (
     <Layout>
-      <div className="max-w-2xl mx-auto space-y-6">
-        {message && (
-          <div className={`px-4 py-3 rounded-lg text-sm font-medium border ${message.ok ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200'}`}>{message.text}</div>
-        )}
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold text-gray-900">Change Password</h1>
-          <Button variant="secondary" onClick={() => router.push('/settings')}>
-            Back to Settings
-          </Button>
-        </div>
+      <div className="p-5 lg:p-6 space-y-5">
+        <Toast toast={message && { msg: message.text, ok: message.ok }} />
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="Current Password"
-              type="password"
-              value={formData.current_password}
-              onChange={(e) => setFormData({ ...formData, current_password: e.target.value })}
-              required
-            />
+        <PageHeader
+          icon={KeyIcon}
+          title="Change Password"
+          subtitle="Update the password you use to sign in"
+          crumbs={[{ label: 'Settings', href: '/settings' }]}
+          actions={
+            <button onClick={() => router.push('/settings')} className={btnSecondary}>
+              <ArrowLeftIcon className="w-4 h-4" /> Back to Settings
+            </button>
+          }
+        />
 
-            <Input
-              label="New Password"
-              type="password"
-              value={formData.new_password}
-              onChange={(e) => setFormData({ ...formData, new_password: e.target.value })}
-              helperText="Must be at least 8 characters long"
-              required
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          <form onSubmit={handleSubmit} className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
+            <FormSection title="Password">
+              <div>
+                <label className={labelClass}>Current Password *</label>
+                <input
+                  type="password"
+                  value={formData.current_password}
+                  onChange={(e) => setFormData({ ...formData, current_password: e.target.value })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>New Password *</label>
+                <input
+                  type="password"
+                  value={formData.new_password}
+                  onChange={(e) => setFormData({ ...formData, new_password: e.target.value })}
+                  className={inputClass}
+                  required
+                />
+                <p className="mt-1 text-xs text-slate-500">Must be at least 8 characters long</p>
+              </div>
+              <div>
+                <label className={labelClass}>Confirm New Password *</label>
+                <input
+                  type="password"
+                  value={formData.confirm_password}
+                  onChange={(e) => setFormData({ ...formData, confirm_password: e.target.value })}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </FormSection>
 
-            <Input
-              label="Confirm New Password"
-              type="password"
-              value={formData.confirm_password}
-              onChange={(e) => setFormData({ ...formData, confirm_password: e.target.value })}
-              required
-            />
-
-            <div className="pt-4">
-              <Button type="submit" isLoading={loading} fullWidth>
-                Change Password
-              </Button>
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button type="submit" disabled={loading} className={`${btnPrimary} mt-4`}>
+                {loading ? 'Saving…' : 'Change Password'}
+              </button>
             </div>
           </form>
-        </Card>
 
-        <Card title="Password Requirements">
-          <ul className="space-y-2 text-sm text-gray-600">
-            <li>• Minimum 8 characters</li>
-            <li>• Mix of uppercase and lowercase letters recommended</li>
-            <li>• Include numbers and special characters for better security</li>
-            <li>• Avoid using common words or personal information</li>
-          </ul>
-        </Card>
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Password Requirements</p>
+            <ul className="space-y-2 text-sm text-slate-600">
+              <li>• Minimum 8 characters</li>
+              <li>• Mix of uppercase and lowercase letters recommended</li>
+              <li>• Include numbers and special characters for better security</li>
+              <li>• Avoid using common words or personal information</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </Layout>
   );

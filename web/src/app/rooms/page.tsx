@@ -7,10 +7,14 @@ import { useAuth } from '@/contexts/AuthContext';
 import { roomService, roomTypeService, floorService, Room } from '@/lib/services';
 import clsx from 'clsx';
 import {
-  PlusIcon, XMarkIcon, EyeIcon, PencilSquareIcon, TrashIcon,
+  PlusIcon, EyeIcon, PencilSquareIcon, TrashIcon,
   CheckCircleIcon, HomeModernIcon, ChevronLeftIcon, ChevronRightIcon,
-  HomeIcon,
+  Squares2X2Icon, SparklesIcon, UserIcon, UserMinusIcon, WrenchScrewdriverIcon, NoSymbolIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState,
+  SlideOver, SlideOverActions, DetailSection, ConfirmDialog, Toast, btnPrimary, btnSecondary,
+} from '@/components/ui';
 
 /* ── Constants ── */
 const STATUS_OPTIONS = [
@@ -183,7 +187,13 @@ export default function RoomsPage() {
         await roomService.create(payload);
         showToast('Room created successfully');
       } else {
-        await roomService.update(editingId as number, payload);
+        // status is changed through the room-status endpoint (logged), not the edit
+        const { status: newStatus, ...fields } = payload;
+        await roomService.update(editingId as number, fields);
+        const original = rooms.find((r: any) => r.id === editingId);
+        if (newStatus && original && original.status !== newStatus) {
+          await roomService.updateStatus(editingId as number, newStatus);
+        }
         showToast('Room updated successfully');
       }
       closePanel();
@@ -222,106 +232,53 @@ export default function RoomsPage() {
       <div className="p-5 lg:p-6 space-y-5">
 
         {/* Toast */}
-        {toast && (
-          <div className={clsx('fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-            toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white')}>
-            <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-            {toast.msg}
-          </div>
-        )}
+        <Toast toast={toast} />
 
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Rooms</span>
-        </nav>
-
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center flex-shrink-0">
-              <HomeModernIcon className="w-5 h-5 text-blue-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Rooms</h1>
-              <p className="text-slate-500 text-sm mt-0.5">{filtered.length} room{filtered.length !== 1 ? 's' : ''}{statusFilter !== 'all' ? ` · ${statusFilter}` : ''}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
+        <PageHeader
+          icon={HomeModernIcon}
+          title="Rooms"
+          subtitle={`${filtered.length} room${filtered.length !== 1 ? 's' : ''}${statusFilter !== 'all' ? ` · ${statusFilter}` : ''}`}
+          actions={<>
             {!isHousekeeping && (
-              <button onClick={() => router.push('/rooms/types')}
-                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">
-                Room Types
-              </button>
+              <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>Room Types</button>
             )}
             {canManage && (
-              <button onClick={openNew}
-                className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+              <button onClick={openNew} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" /> New Room
               </button>
             )}
-          </div>
-        </div>
+          </>}
+        />
 
-        {/* Stats cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Rooms</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">{rooms.length}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Vacant Clean</p>
-            <p className="text-2xl font-bold text-emerald-600 mt-1">{rooms.filter(r => r.status === 'VC').length}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Occupied</p>
-            <p className="text-2xl font-bold text-blue-600 mt-1">{rooms.filter(r => ['OC', 'OD'].includes(r.status)).length}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Out of Order</p>
-            <p className="text-2xl font-bold text-red-600 mt-1">{rooms.filter(r => r.status === 'OOO').length}</p>
-          </div>
-        </div>
+        <StatGrid>
+          <StatCard label="Total Rooms" value={rooms.length} />
+          <StatCard label="Vacant Clean" value={rooms.filter(r => r.status === 'VC').length} tone="green" />
+          <StatCard label="Occupied" value={rooms.filter(r => ['OC', 'OD'].includes(r.status)).length} tone="brand" />
+          <StatCard label="Out of Order" value={rooms.filter(r => r.status === 'OOO').length} tone="red" />
+        </StatGrid>
 
-        {/* Status tabs */}
-        <div className="flex gap-1 border-b border-slate-200">
-          {([
-            { id: 'all',  label: 'All' },
-            { id: 'VC',   label: 'VC — Vacant Clean' },
-            { id: 'VD',   label: 'VD — Vacant Dirty' },
-            { id: 'OC',   label: 'OC — Occupied Clean' },
-            { id: 'OD',   label: 'OD — Occupied Dirty' },
-            { id: 'OOO',  label: 'OOO — Out of Order' },
-            { id: 'OOS',  label: 'OOS — Out of Service' },
-          ]).map((t) => (
-            <button key={t.id} onClick={() => setStatusFilter(t.id)}
-              className={clsx(
-                'px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors whitespace-nowrap',
-                statusFilter === t.id
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700',
-              )}>
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          active={statusFilter}
+          onChange={setStatusFilter}
+          tabs={[
+            { key: 'all', label: 'All', icon: Squares2X2Icon, count: rooms.length },
+            { key: 'VC', label: 'Vacant Clean', icon: CheckCircleIcon, count: rooms.filter(r => r.status === 'VC').length },
+            { key: 'VD', label: 'Vacant Dirty', icon: SparklesIcon, count: rooms.filter(r => r.status === 'VD').length },
+            { key: 'OC', label: 'Occupied Clean', icon: UserIcon, count: rooms.filter(r => r.status === 'OC').length },
+            { key: 'OD', label: 'Occupied Dirty', icon: UserMinusIcon, count: rooms.filter(r => r.status === 'OD').length },
+            { key: 'OOO', label: 'Out of Order', icon: WrenchScrewdriverIcon, count: rooms.filter(r => r.status === 'OOO').length },
+            { key: 'OOS', label: 'Out of Service', icon: NoSymbolIcon, count: rooms.filter(r => r.status === 'OOS').length },
+          ]}
+        />
 
         {/* Table */}
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          </div>
+          <LoadingState />
         ) : filtered.length === 0 ? (
-          <div className="text-center py-20 text-slate-400">
-            <HomeModernIcon className="w-14 h-14 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">No rooms found</p>
-          </div>
+          <EmptyState icon={HomeModernIcon} title="No rooms found" />
         ) : (
           <>
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
+            <TableCard>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60">
@@ -374,8 +331,7 @@ export default function RoomsPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </div>
+            </TableCard>
             <Pagination total={filtered.length} safePage={safePage} perPage={perPage} totalPages={totalPages} onPageChange={setPage} onPerPageChange={setPerPage} />
           </>
         )}
@@ -383,25 +339,15 @@ export default function RoomsPage() {
       </div>
 
         {/* ── Create / Edit slide-over ── */}
-        {editingId !== null && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={closePanel} />
-            <aside className="w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center">
-                    <HomeModernIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">{editingId === 'new' ? 'Add New Room' : 'Edit Room'}</h2>
-                    <p className="text-xs text-gray-500">{editingId === 'new' ? 'Fill in the details below' : 'Update room details'}</p>
-                  </div>
-                </div>
-                <button onClick={closePanel} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
-              <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-5">
+        <SlideOver
+          open={editingId !== null}
+          onClose={closePanel}
+          icon={HomeModernIcon}
+          title={editingId === 'new' ? 'Add New Room' : 'Edit Room'}
+          subtitle={editingId === 'new' ? 'Fill in the details below' : 'Update room details'}
+          onSubmit={handleSave}
+          footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? 'Create Room' : 'Save Changes'} />}
+        >
                 <section>
                   <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Room Details</p>
                   <div className="space-y-3">
@@ -448,115 +394,65 @@ export default function RoomsPage() {
                     </div>
                   </div>
                 </section>
-              </form>
-              <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3">
-                <button onClick={closePanel} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">Cancel</button>
-                <button onClick={handleSave} disabled={saving}
-                  className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-60">
-                  {saving ? 'Saving…' : editingId === 'new' ? 'Create Room' : 'Save Changes'}
-                </button>
-              </div>
-            </aside>
-          </div>
-        )}
+        </SlideOver>
 
         {/* ── View slide-over ── */}
-        {viewingRoom && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setViewingRoom(null)} />
-            <aside className="w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-                    {viewingRoom.room_number}
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">Room {viewingRoom.room_number}</h2>
-                    <p className="text-xs text-gray-500">{viewingRoom.room_type_name || 'No room type'}</p>
-                  </div>
-                </div>
-                <button onClick={() => setViewingRoom(null)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
+        <SlideOver
+          open={!!viewingRoom}
+          onClose={() => setViewingRoom(null)}
+          iconContent={viewingRoom?.room_number}
+          title={`Room ${viewingRoom?.room_number ?? ''}`}
+          subtitle={viewingRoom?.room_type_name || 'No room type'}
+          footer={viewingRoom && <>
+            {canManage && (
+              <>
+                <button onClick={() => { setViewingRoom(null); openEdit(viewingRoom); }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
+                  <PencilSquareIcon className="w-4 h-4" /> Edit
                 </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-6 space-y-5">
-                <div>
-                  <StatusBadge status={viewingRoom.status} />
-                </div>
-                {[
-                  { label: 'Room Info', rows: [
-                    ['Room Number', viewingRoom.room_number],
-                    ['Floor', viewingRoom.floor_name ?? 'N/A'],
-                    ['Building', (viewingRoom as any).building_name ?? 'N/A'],
-                    ['Room Type', viewingRoom.room_type_name ?? 'N/A'],
-                  ]},
-                  { label: 'Pricing & Capacity', rows: [
-                    ['Base Rate', viewingRoom.room_type_detail?.base_rate != null ? `$${viewingRoom.room_type_detail.base_rate}/night` : '—'],
-                    ['Max Occupancy', viewingRoom.room_type_detail?.max_occupancy ? `${viewingRoom.room_type_detail.max_occupancy} guests` : '—'],
-                    ['Bed Type', viewingRoom.room_type_detail?.bed_type ?? '—'],
-                  ]},
-                ].map(({ label, rows }) => (
-                  <section key={label}>
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{label}</p>
-                    <div className="bg-slate-50 rounded-xl divide-y divide-slate-100">
-                      {(rows as [string, string][]).map(([k, v]) => (
-                        <div key={k} className="flex items-center justify-between px-4 py-2.5">
-                          <span className="text-xs text-slate-500">{k}</span>
-                          <span className="text-xs font-semibold text-slate-700">{v || '—'}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                ))}
-                {(viewingRoom as any).notes && (
-                  <section>
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
-                    <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{(viewingRoom as any).notes}</p>
-                  </section>
-                )}
-              </div>
-              <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end gap-2">
-                {canManage && (
-                  <>
-                    <button onClick={() => { setViewingRoom(null); openEdit(viewingRoom); }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-blue-600 border border-blue-200 hover:bg-blue-50 transition-colors">
-                      <PencilSquareIcon className="w-4 h-4" /> Edit
-                    </button>
-                    <button onClick={() => { setDeleteConfirm(viewingRoom); setViewingRoom(null); }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
-                      <TrashIcon className="w-4 h-4" /> Delete
-                    </button>
-                  </>
-                )}
-                <button onClick={() => setViewingRoom(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-                  Close
+                <button onClick={() => { setDeleteConfirm(viewingRoom); setViewingRoom(null); }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
+                  <TrashIcon className="w-4 h-4" /> Delete
                 </button>
-              </div>
-            </aside>
-          </div>
-        )}
+              </>
+            )}
+            <button onClick={() => setViewingRoom(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
+              Close
+            </button>
+          </>}
+        >
+          {viewingRoom && <>
+            <div>
+              <StatusBadge status={viewingRoom.status} />
+            </div>
+            <DetailSection title="Room Info" rows={[
+              ['Room Number', viewingRoom.room_number],
+              ['Floor', viewingRoom.floor_name ?? 'N/A'],
+              ['Building', (viewingRoom as any).building_name ?? 'N/A'],
+              ['Room Type', viewingRoom.room_type_name ?? 'N/A'],
+            ]} />
+            <DetailSection title="Pricing & Capacity" rows={[
+              ['Base Rate', viewingRoom.room_type_detail?.base_rate != null ? `$${viewingRoom.room_type_detail.base_rate}/night` : '—'],
+              ['Max Occupancy', viewingRoom.room_type_detail?.max_occupancy ? `${viewingRoom.room_type_detail.max_occupancy} guests` : '—'],
+              ['Bed Type', viewingRoom.room_type_detail?.bed_type ?? '—'],
+            ]} />
+            {(viewingRoom as any).notes && (
+              <section>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
+                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{(viewingRoom as any).notes}</p>
+              </section>
+            )}
+          </>}
+        </SlideOver>
 
         {/* ── Delete confirmation modal ── */}
-        {deleteConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setDeleteConfirm(null)} />
-            <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-              <div className="flex items-center justify-center w-12 h-12 rounded-full bg-red-100 mx-auto mb-4">
-                <TrashIcon className="w-6 h-6 text-red-600" />
-              </div>
-              <h3 className="text-center font-bold text-slate-800 text-lg mb-1">Delete Room</h3>
-              <p className="text-center text-sm text-slate-500 mb-6">
-                Are you sure you want to delete <span className="font-semibold text-slate-700">Room {deleteConfirm.room_number}</span>? This cannot be undone.
-              </p>
-              <div className="flex gap-3">
-                <button onClick={() => setDeleteConfirm(null)}
-                  className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">Cancel</button>
-                <button onClick={handleDelete}
-                  className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-700 text-white transition-colors shadow-sm">Delete</button>
-              </div>
-            </div>
-          </div>
-        )}
+        <ConfirmDialog
+          open={!!deleteConfirm}
+          title="Delete Room"
+          message={<>Are you sure you want to delete <span className="font-semibold text-slate-700">Room {deleteConfirm?.room_number}</span>? This cannot be undone.</>}
+          onConfirm={handleDelete}
+          onCancel={() => setDeleteConfirm(null)}
+        />
     </Layout>
   );
 }

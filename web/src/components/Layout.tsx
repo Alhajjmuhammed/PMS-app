@@ -3,7 +3,7 @@
 import { ReactNode, useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import {
   HomeIcon,
@@ -26,7 +26,7 @@ import {
   Bars3Icon,
   XMarkIcon,
   BellIcon,
-  MagnifyingGlassIcon,
+  UserCircleIcon,
   GlobeAltIcon,
   ServerStackIcon,
 } from '@heroicons/react/24/outline';
@@ -100,23 +100,11 @@ const navGroups: NavGroup[] = [
   },
 ];
 
-const ROLE_BADGE: Record<string, string> = {
-  ADMIN:        'bg-red-50    text-red-600',
-  MANAGER:      'bg-violet-50 text-violet-600',
-  FRONT_DESK:   'bg-blue-50   text-blue-600',
-  HOUSEKEEPING: 'bg-emerald-50 text-emerald-600',
-  MAINTENANCE:  'bg-orange-50 text-orange-600',
-  ACCOUNTANT:   'bg-amber-50  text-amber-600',
-  POS_STAFF:    'bg-pink-50   text-pink-600',
-  GUEST:        'bg-slate-100 text-slate-600',
-  SUPERADMIN:   'bg-amber-100 text-amber-800',
-};
-
 export default function Layout({ children, title }: LayoutProps) {
   const { user, logout } = useAuth();
   const pathname = usePathname();
-  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('sidebarCollapsed') === 'true';
@@ -176,135 +164,90 @@ export default function Layout({ children, title }: LayoutProps) {
   const userInitials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase()
     : '?';
-  const roleBadge = isSuperAdmin
-    ? ROLE_BADGE['SUPERADMIN']
-    : (user?.role ? (ROLE_BADGE[user.role] ?? 'bg-slate-100 text-slate-600') : '');
-  const roleLabel = isSuperAdmin ? 'SUPERADMIN' : (user?.role?.replace('_', ' ') ?? '');
+  const roleLabel = isSuperAdmin ? 'Super Admin' : (user?.role?.replace('_', ' ') ?? '');
+  const todayLabel = new Date().toLocaleDateString('en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+  });
 
   /* ---- Sidebar JSX (reused by desktop & mobile drawer) ---- */
-  const sidebarContent = (collapsed: boolean) => (
-    <div className="flex flex-col h-full">
-      {/* Logo */}
+  const sidebarContent = (collapsed: boolean, onClose?: () => void) => (
+    <div className="relative flex flex-col h-full">
+      {/* Dot pattern */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '22px 22px' }}
+      />
+
+      {/* Brand */}
       <div className={clsx(
-        'flex items-center h-16 border-b border-white/10 flex-shrink-0',
-        collapsed ? 'justify-center px-2' : 'gap-3 px-5',
+        'relative flex h-16 shrink-0 items-center gap-3 border-b border-white/10',
+        collapsed ? 'justify-center px-0' : 'px-5',
       )}>
-        <div className="w-9 h-9 rounded-xl bg-blue-500 flex items-center justify-center flex-shrink-0 shadow-lg shadow-blue-900/40">
-          <BuildingLibraryIcon className="w-5 h-5 text-white" />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/easyfix-mark.png" alt="EasyFix" className="h-9 w-9 shrink-0" width={85} height={85} />
         {!collapsed && (
-          <div className="min-w-0">
-            <p className="text-white font-bold text-[15px] leading-none tracking-tight">Hotel PMS</p>
-            <p className="text-slate-400 text-[11px] mt-1 truncate max-w-[140px]">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-white">EasyFix <span className="text-accent-400">PMS</span></p>
+            <p className="truncate text-xs text-white/60">
               {isSuperAdmin ? 'System Administrator' : (user?.assigned_property?.name ?? 'Property Management')}
             </p>
           </div>
         )}
+        {onClose && (
+          <button onClick={onClose} className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close menu">
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       {/* Navigation */}
-      <nav className={clsx('flex-1 overflow-y-auto py-4', collapsed ? 'px-1' : 'px-3')}>
+      <nav className="relative min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-4">
         {visibleGroups.map((group, gi) => (
-          <div key={gi} className={gi > 0 ? 'mt-5' : ''}>
-            {!collapsed && group.label && (
-              <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 select-none">
-                {group.label}
-              </p>
-            )}
-            {collapsed && group.label && gi > 0 && (
-              <div className="my-2 mx-1 border-t border-slate-700/50" />
-            )}
-            <div className="space-y-0.5">
-              {group.items.map((item) => {
-                const active =
-                  pathname === item.href ||
-                  (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'));
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setSidebarOpen(false)}
-                    title={collapsed ? item.name : undefined}
-                    className={clsx(
-                      'group flex items-center rounded-xl text-sm transition-all duration-150 select-none',
-                      collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2.5',
-                      active
-                        ? 'bg-white text-slate-900 font-semibold shadow-sm'
-                        : 'text-slate-400 font-medium hover:bg-slate-800 hover:text-white',
-                    )}
-                  >
-                    <item.icon
-                      className={clsx(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        active
-                          ? 'text-blue-600'
-                          : 'text-slate-500 group-hover:text-slate-300',
-                      )}
-                    />
-                    {!collapsed && (
-                      <>
-                        <span className="flex-1 truncate">{item.name}</span>
-                        {active && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 flex-shrink-0" />
-                        )}
-                      </>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
+          <div key={gi} className={clsx('space-y-0.5', collapsed && gi > 0 && 'border-t border-white/[0.08] pt-3')}>
+            {!collapsed && group.label && <p className="nav-section select-none">{group.label}</p>}
+            {group.items.map((item) => {
+              const active =
+                pathname === item.href ||
+                (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setSidebarOpen(false)}
+                  title={item.name}
+                  className={clsx('nav-link select-none', active && 'nav-link-active', collapsed && 'justify-center px-0')}
+                >
+                  <item.icon />
+                  {!collapsed && <span className="truncate">{item.name}</span>}
+                </Link>
+              );
+            })}
           </div>
         ))}
       </nav>
 
-      {/* User */}
-      <div className="flex-shrink-0 border-t border-white/10 p-3">
-        {collapsed ? (
-          <div className="flex flex-col items-center gap-1">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold shadow">
-              {userInitials}
-            </div>
-            <button
-              onClick={logout}
-              title="Sign out"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-slate-700 transition-colors"
-            >
-              <ArrowLeftOnRectangleIcon className="w-4 h-4" />
-            </button>
+      {/* Signed in as */}
+      {!collapsed && (
+        <div className="relative border-t border-white/10 p-3">
+          <div className="rounded-xl bg-white/10 px-3 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-white/55">Signed in as</p>
+            <p className="truncate text-sm font-semibold text-white">
+              {user?.first_name} {user?.last_name}
+            </p>
+            <p className="truncate text-xs text-accent-300/90">{roleLabel || 'No role'}</p>
           </div>
-        ) : (
-          <div
-            onClick={() => router.push('/profile')}
-            className="flex items-center gap-2.5 px-2 py-2 rounded-xl hover:bg-slate-800 transition-colors group cursor-pointer"
-          >
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold flex-shrink-0 shadow">
-              {userInitials}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white text-sm font-medium truncate leading-none">
-                {user?.first_name} {user?.last_name}
-              </p>
-              <p className="text-slate-500 text-[11px] mt-0.5 truncate group-hover:text-slate-400">
-                {user?.email}
-              </p>
-            </div>
-            <button
-              onClick={(e) => { e.stopPropagation(); logout(); }}
-              title="Sign out"
-              className="flex-shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-slate-700 transition-colors"
-            >
-              <ArrowLeftOnRectangleIcon className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-ink-50">
       {/* Desktop sidebar */}
-      <aside className={clsx('hidden md:flex flex-col bg-[#0f172a] flex-shrink-0 transition-[width] duration-300 ease-in-out', sidebarCollapsed ? 'w-16' : 'w-60 lg:w-64')}>
+      <aside className={clsx(
+        'hidden shrink-0 flex-col bg-brand-900 transition-[width] duration-200 ease-in-out md:flex',
+        sidebarCollapsed ? 'w-20' : 'w-64',
+      )}>
         {sidebarContent(sidebarCollapsed)}
       </aside>
 
@@ -312,63 +255,85 @@ export default function Layout({ children, title }: LayoutProps) {
       {sidebarOpen && (
         <>
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
+            className="fixed inset-0 z-30 bg-ink-950/50 backdrop-blur-sm md:hidden"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="fixed inset-y-0 left-0 z-50 w-64 flex flex-col bg-[#0f172a] shadow-2xl md:hidden">
-            {sidebarContent(false)}
+          <aside className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-brand-900 shadow-float md:hidden">
+            {sidebarContent(false, () => setSidebarOpen(false))}
           </aside>
         </>
       )}
 
       {/* Main column */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top bar */}
-        <header className="bg-white border-b border-slate-100 h-16 flex items-center justify-between px-4 sm:px-6 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors"
-            >
-              <Bars3Icon className="w-5 h-5" />
-            </button>
-            <button
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="hidden md:flex p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors"
-            >
-              <Bars3Icon className="w-5 h-5" />
-            </button>
-            <nav className="hidden sm:flex items-center gap-1.5 text-sm">
-              <span className="text-slate-400">Home</span>
-              <span className="text-slate-300">/</span>
-              <span className="text-slate-800 font-semibold">{currentTitle}</span>
-            </nav>
-            <span className="sm:hidden text-base font-semibold text-slate-800">{currentTitle}</span>
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-ink-200/80 bg-white/90 px-3 backdrop-blur sm:gap-3 sm:px-6 lg:px-8">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-900 md:hidden"
+            aria-label="Open menu"
+          >
+            <Bars3Icon className="h-5 w-5" />
+          </button>
+          <button
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            className="hidden rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-900 md:flex"
+            aria-label="Toggle menu"
+            title="Toggle menu"
+          >
+            <Bars3Icon className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/easyfix-mark.png" alt="" className="h-7 w-7 md:hidden" width={85} height={85} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[1.0625rem] font-semibold tracking-tight text-ink-900 sm:hidden">{currentTitle}</p>
+            <p className="hidden truncate text-sm text-ink-500 sm:block" suppressHydrationWarning>{todayLabel}</p>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <div className="hidden lg:flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-blue-300 focus-within:ring-2 focus-within:ring-blue-50 transition-all">
-              <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 flex-shrink-0" />
-              <input
-                type="text"
-                placeholder="Search..."
-                className="bg-transparent text-sm text-slate-600 placeholder-slate-400 outline-none w-36"
-              />
-            </div>
-            <button className="relative p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors">
-              <BellIcon className="w-5 h-5" />
-              <span className="absolute top-2 right-2 w-1.5 h-1.5 bg-red-500 rounded-full ring-2 ring-white" />
-            </button>
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-100 ml-1">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
+          <button className="relative rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-900" aria-label="Notifications" title="Notifications">
+            <BellIcon className="h-5 w-5" />
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setUserMenuOpen(!userMenuOpen)}
+              className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition hover:bg-ink-100 sm:px-2"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 text-xs font-semibold text-white ring-2 ring-accent-400/60">
                 {userInitials}
-              </div>
-              {(user?.role || isSuperAdmin) && (
-                <span className={clsx('hidden sm:inline text-xs font-semibold px-2.5 py-1 rounded-full', roleBadge)}>
-                  {roleLabel}
+              </span>
+              <span className="hidden text-left md:block">
+                <span className="block max-w-40 truncate text-sm font-medium leading-tight text-ink-900">
+                  {user?.first_name} {user?.last_name}
                 </span>
-              )}
-            </div>
+                <span className="block max-w-40 truncate text-xs leading-tight text-ink-500">{roleLabel}</span>
+              </span>
+            </button>
+            {userMenuOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setUserMenuOpen(false)} />
+                <div className="absolute right-0 z-40 mt-1.5 w-56 overflow-hidden rounded-xl border border-ink-200 bg-white shadow-float">
+                  <div className="border-b border-ink-100 px-4 py-3">
+                    <p className="truncate text-sm font-medium text-ink-900">{user?.first_name} {user?.last_name}</p>
+                    <p className="truncate text-xs text-ink-500">{user?.email}</p>
+                  </div>
+                  <Link
+                    href="/profile"
+                    onClick={() => setUserMenuOpen(false)}
+                    className="flex items-center gap-2.5 border-b border-ink-100 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
+                  >
+                    <UserCircleIcon className="h-4 w-4 text-ink-400" /> My profile
+                  </Link>
+                  <button
+                    onClick={logout}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ink-700 hover:bg-ink-50"
+                  >
+                    <ArrowLeftOnRectangleIcon className="h-4 w-4 text-ink-400" /> Sign out
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </header>
 

@@ -76,8 +76,36 @@ class APIClient {
   }
 
   // HTTP methods
+  /**
+   * GET. For paginated list endpoints ({count, next, results}) this fetches
+   * every page and returns them merged as one page, so screens never silently
+   * stop at the server's page size. Requests that ask for a specific `page`
+   * (screens with their own pager) are passed through unchanged.
+   */
   async get<T = any>(url: string, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> {
-    return this.client.get<T>(url, config);
+    const params = { ...(config?.params || {}) };
+    const explicitPage = 'page' in params || /[?&]page=/.test(url);
+    if (explicitPage) {
+      return this.client.get<T>(url, config);
+    }
+    if (!('page_size' in params) && !/[?&]page_size=/.test(url)) {
+      params.page_size = 1000;
+    }
+    const first = await this.client.get<T>(url, { ...config, params });
+    const data: any = first.data;
+    if (data && Array.isArray(data.results) && data.next) {
+      const results = [...data.results];
+      let page = 2;
+      let next = data.next;
+      while (next && page <= 100) {
+        const resp = await this.client.get<any>(url, { ...config, params: { ...params, page } });
+        results.push(...(resp.data?.results || []));
+        next = resp.data?.next;
+        page += 1;
+      }
+      (first as any).data = { ...data, results, next: null, previous: null };
+    }
+    return first;
   }
 
   async post<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<AxiosResponse<T>> {

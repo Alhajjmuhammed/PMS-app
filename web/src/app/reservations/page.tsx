@@ -1,16 +1,22 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { format, parseISO } from 'date-fns';
 import {
-  PlusIcon, XMarkIcon, EyeIcon, PencilSquareIcon,
+  PlusIcon, EyeIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
-  CheckCircleIcon, UserIcon, ArrowRightCircleIcon, ArrowLeftCircleIcon,
-  ClockIcon, HomeIcon,
+  CheckCircleIcon, ArrowRightCircleIcon, ArrowLeftCircleIcon,
+  ClockIcon, Squares2X2Icon, NoSymbolIcon, MagnifyingGlassIcon, CalendarIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState,
+  SlideOver, SlideOverActions, FormSection, DetailSection, Toast, ConfirmDialog, btnPrimary, btnSecondary,
+  thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
+} from '@/components/ui';
 
 /* ── Types ─────────────────────────────────────────────────── */
 interface GuestSummary {
@@ -46,6 +52,9 @@ interface Reservation {
   children: number;
   status: string;
   source: string;
+  channel?: number | null;
+  channel_name?: string | null;
+  external_id?: string;
   rate_plan?: string;
   total_amount: string | number;
   special_requests?: string;
@@ -133,18 +142,9 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-/* ── Field helper ──────────────────────────────────────────── */
-function Field({ label, value }: { label: string; value?: string | number | null }) {
-  return (
-    <div>
-      <p className="text-xs text-gray-500 uppercase tracking-wide">{label}</p>
-      <p className="text-sm font-medium text-gray-900 mt-0.5">{value || '—'}</p>
-    </div>
-  );
-}
-
 /* ═══════════════════════════════════════════════════════════ */
 export default function ReservationsPage() {
+  const router = useRouter();
   const [reservations, setReservations]     = useState<Reservation[]>([]);
   const [loading, setLoading]               = useState(true);
   const [statusFilter, setStatusFilter]     = useState('ALL');
@@ -161,6 +161,7 @@ export default function ReservationsPage() {
   const [roomTypes, setRoomTypes]           = useState<RoomType[]>([]);
   const [rooms, setRooms]                   = useState<Room[]>([]);
   const [checkInRoomId, setCheckInRoomId]   = useState('');
+  const [pendingAction, setPendingAction]   = useState<{ kind: 'checkout' | 'noshow'; r: Reservation } | null>(null);
 
   /* load data */
   useEffect(() => { loadAll(); }, []);
@@ -299,7 +300,7 @@ export default function ReservationsPage() {
 
   /* CHECK-OUT */
   async function handleCheckout(r: Reservation) {
-    if (!confirm(`Check out ${r.guest?.first_name} ${r.guest?.last_name}?`)) return;
+    setPendingAction(null);
     setSaving(true);
     try {
       await reservationService.checkOut(r.id);
@@ -315,7 +316,7 @@ export default function ReservationsPage() {
 
   /* NO-SHOW */
   async function handleNoShow(r: Reservation) {
-    if (!confirm(`Mark ${r.guest?.first_name} ${r.guest?.last_name} as No-Show?`)) return;
+    setPendingAction(null);
     setSaving(true);
     try {
       await reservationService.noShow(r.id);
@@ -332,196 +333,161 @@ export default function ReservationsPage() {
   const today = new Date().toISOString().split('T')[0];
 
   /* ── Render ──────────────────────────────────────────────── */
+  const countBy = (s: string) => reservations.filter(r => r.status === s).length;
+  const statusTabs: { key: string; label: string; icon: React.ComponentType<React.SVGProps<SVGSVGElement>>; count: number }[] = [
+    { key: 'ALL',         label: 'All',         icon: Squares2X2Icon,       count: reservations.length },
+    { key: 'PENDING',     label: 'Pending',     icon: ClockIcon,            count: countBy('PENDING') },
+    { key: 'CONFIRMED',   label: 'Confirmed',   icon: CheckCircleIcon,      count: countBy('CONFIRMED') },
+    { key: 'CHECKED_IN',  label: 'Checked In',  icon: ArrowRightCircleIcon, count: countBy('CHECKED_IN') },
+    { key: 'CHECKED_OUT', label: 'Checked Out', icon: ArrowLeftCircleIcon,  count: countBy('CHECKED_OUT') },
+    { key: 'CANCELLED',   label: 'Cancelled',   icon: XCircleIcon,          count: countBy('CANCELLED') },
+    { key: 'NO_SHOW',     label: 'No Show',     icon: NoSymbolIcon,         count: countBy('NO_SHOW') },
+  ];
+  // keep STATUS_TABS order as the source of truth for which tabs exist
+  const orderedTabs = STATUS_TABS.map(k => statusTabs.find(t => t.key === k)!).filter(Boolean);
+
   return (
     <Layout>
-      {/* Toast */}
-      {toast && (
-        <div className="fixed top-5 right-5 z-[100] flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium bg-emerald-600 text-white">
-          <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-          {toast}
-        </div>
-      )}
+      <Toast toast={toast ? { msg: toast, ok: true } : null} />
 
       <div className="p-5 lg:p-6 space-y-5">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Reservations</span>
-        </nav>
+        <PageHeader
+          icon={CalendarDaysIcon}
+          title="Reservations"
+          subtitle={`${filtered.length} reservation${filtered.length !== 1 ? 's' : ''}`}
+          actions={<>
+            <button onClick={() => router.push('/reservations/calendar')} className={btnSecondary}>
+              <CalendarIcon className="w-4 h-4" /> Calendar
+            </button>
+            <button onClick={openCreate} className={btnPrimary}>
+              <PlusIcon className="w-4 h-4" /> New Reservation
+            </button>
+          </>}
+        />
 
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center flex-shrink-0">
-              <CalendarDaysIcon className="w-5 h-5 text-blue-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Reservations</h1>
-              <p className="text-slate-500 text-sm mt-0.5">{filtered.length} reservation{filtered.length !== 1 ? 's' : ''}</p>
-            </div>
-          </div>
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm"
-          >
-            <PlusIcon className="w-4 h-4" />
-            New Reservation
-          </button>
-        </div>
+        <StatGrid>
+          <StatCard label="Total" value={reservations.length} />
+          <StatCard label="Confirmed" value={countBy('CONFIRMED')} tone="brand" />
+          <StatCard label="Checked In" value={countBy('CHECKED_IN')} tone="green" />
+          <StatCard label="Pending" value={countBy('PENDING')} tone="amber" />
+        </StatGrid>
 
-        {/* Stats cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">{reservations.length}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Confirmed</p>
-            <p className="text-2xl font-bold text-blue-600 mt-1">{reservations.filter(r => r.status === 'CONFIRMED').length}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Checked In</p>
-            <p className="text-2xl font-bold text-emerald-600 mt-1">{reservations.filter(r => r.status === 'CHECKED_IN').length}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pending</p>
-            <p className="text-2xl font-bold text-amber-600 mt-1">{reservations.filter(r => r.status === 'PENDING').length}</p>
-          </div>
-        </div>
+        <Tabs
+          active={statusFilter}
+          onChange={s => { setStatusFilter(s); setPage(1); }}
+          tabs={orderedTabs}
+        />
 
-        {/* Search + filter row */}
-        <div className="flex flex-wrap gap-3">
+        {/* Search */}
+        <div className="relative max-w-md">
+          <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search confirmation #, guest name…"
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
-            className="flex-1 min-w-[200px] px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
+            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300"
           />
-          <div className="flex gap-1.5 flex-wrap">
-            {STATUS_TABS.map(s => (
-              <button
-                key={s}
-                onClick={() => { setStatusFilter(s); setPage(1); }}
-                className={clsx(
-                  'px-3 py-2 text-xs font-semibold rounded-xl transition-colors',
-                  statusFilter === s ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                )}
-              >
-                {s.replace('_', ' ')}
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* Table */}
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          </div>
+          <LoadingState />
         ) : paged.length === 0 ? (
-          <div className="flex flex-col items-center py-20 text-slate-400">
-            <CalendarDaysIcon className="w-12 h-12 mb-3 opacity-40" />
-            <p className="font-medium">No reservations found</p>
-            {search && <p className="text-sm mt-1">Try clearing the search</p>}
-          </div>
+          <EmptyState icon={CalendarDaysIcon} title="No reservations found" text={search ? 'Try clearing the search' : undefined} />
         ) : (
           <>
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60">
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Confirmation #</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Guest</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Room Type</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Room #</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Check-in</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Check-out</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Nights</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Total</th>
-                      <th className="text-center px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {paged.map(r => (
-                      <tr key={r.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-3">
-                          <span className="font-mono text-xs font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md">{r.confirmation_number}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center flex-shrink-0">
-                              <span className="text-white text-xs font-bold">
-                                {r.guest?.first_name?.[0]}{r.guest?.last_name?.[0]}
-                              </span>
-                            </div>
-                            <span className="font-medium text-slate-800">
-                              {r.guest?.first_name} {r.guest?.last_name}
+            <TableCard>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className={theadRowClass}>
+                    <th className={thClass}>Confirmation #</th>
+                    <th className={thClass}>Guest</th>
+                    <th className={thClass}>Room Type</th>
+                    <th className={thClass}>Room #</th>
+                    <th className={thClass}>Check-in</th>
+                    <th className={thClass}>Check-out</th>
+                    <th className={thClass}>Nights</th>
+                    <th className={thClass}>Status</th>
+                    <th className={clsx(thClass, 'text-right')}>Total</th>
+                    <th className={clsx(thClass, 'text-right')}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody className={tbodyClass}>
+                  {paged.map(r => (
+                    <tr key={r.id} className={clsx(trClass, 'cursor-pointer')} onClick={() => openView(r)}>
+                      <td className={tdClass}>
+                        <span className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{r.confirmation_number}</span>
+                      </td>
+                      <td className={tdClass}>
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-600 flex items-center justify-center flex-shrink-0">
+                            <span className="text-white text-xs font-bold">
+                              {r.guest?.first_name?.[0]}{r.guest?.last_name?.[0]}
                             </span>
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 text-xs">
-                          {r.rooms?.[0]?.room_type_name ?? '—'}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 text-xs font-medium">
-                          {r.assigned_room_number
-                            ? <span className="bg-green-50 text-green-700 px-2 py-0.5 rounded font-semibold">{r.assigned_room_number}</span>
-                            : <span className="text-slate-300">—</span>}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700 text-xs">
-                          {format(parseISO(r.check_in_date), 'dd MMM yyyy')}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700 text-xs">
-                          {format(parseISO(r.check_out_date), 'dd MMM yyyy')}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 text-xs">{r.nights ?? '—'}</td>
-                        <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900">
-                          ${Number(r.total_amount).toLocaleString()}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-center gap-1">
+                          <span className="font-semibold text-slate-800">
+                            {r.guest?.first_name} {r.guest?.last_name}
+                          </span>
+                        </div>
+                      </td>
+                      <td className={clsx(tdClass, 'text-slate-600 text-xs')}>
+                        {r.rooms?.[0]?.room_type_name ?? '—'}
+                      </td>
+                      <td className={clsx(tdClass, 'text-slate-600 text-xs font-medium')}>
+                        {r.assigned_room_number
+                          ? <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-semibold">{r.assigned_room_number}</span>
+                          : <span className="text-slate-300">—</span>}
+                      </td>
+                      <td className={clsx(tdClass, 'text-slate-700 text-xs')}>
+                        {format(parseISO(r.check_in_date), 'dd MMM yyyy')}
+                      </td>
+                      <td className={clsx(tdClass, 'text-slate-700 text-xs')}>
+                        {format(parseISO(r.check_out_date), 'dd MMM yyyy')}
+                      </td>
+                      <td className={clsx(tdClass, 'text-slate-600 text-xs')}>{r.nights ?? '—'}</td>
+                      <td className={tdClass}><StatusBadge status={r.status} /></td>
+                      <td className={clsx(tdClass, 'text-right font-semibold text-slate-900')}>
+                        ${Number(r.total_amount).toLocaleString()}
+                      </td>
+                      <td className={clsx(tdClass, 'text-right')}>
+                        <div className="flex items-center justify-end gap-0.5" onClick={e => e.stopPropagation()}>
+                          <button
+                            onClick={() => openView(r)}
+                            title="View"
+                            className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                          >
+                            <EyeIcon className="w-4 h-4" />
+                          </button>
+                          {!['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(r.status) && (
                             <button
-                              onClick={() => openView(r)}
-                              title="View"
-                              className="p-1.5 rounded hover:bg-blue-50 text-blue-600 transition-colors"
+                              onClick={() => openCancel(r)}
+                              title="Cancel"
+                              className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors"
                             >
-                              <EyeIcon className="w-4 h-4" />
+                              <XCircleIcon className="w-4 h-4" />
                             </button>
-                            {!['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(r.status) && (
-                              <button
-                                onClick={() => openCancel(r)}
-                                title="Cancel"
-                                className="p-1.5 rounded hover:bg-red-50 text-red-500 transition-colors"
-                              >
-                                <XCircleIcon className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableCard>
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between flex-wrap gap-3 pt-1">
+              <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
                 <span className="text-sm text-slate-500">{filtered.length} total</span>
                 <div className="flex items-center gap-1">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40">
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
                   <span className="px-2 text-sm text-slate-600">Page {page} of {totalPages}</span>
                   <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40">
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>
                 </div>
@@ -531,517 +497,375 @@ export default function ReservationsPage() {
         )}
       </div>
 
-      {/* ── Slide panels ────────────────────────────────────── */}
-      {panel !== 'none' && (
-        <div className="fixed inset-0 z-50 flex">
-          <div className="flex-1 bg-black/30 backdrop-blur-sm" onClick={closePanel} />
-          <aside className="w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-y-auto animate-slide-in-right">
-
-            {/* ── VIEW panel ── */}
-            {panel === 'view' && selected && (
-              <>
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center">
-                      <CalendarDaysIcon className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                      <h2 className="font-semibold text-gray-900">{selected.confirmation_number}</h2>
-                      <p className="text-xs text-gray-500">Reservation Details</p>
-                    </div>
-                  </div>
-                  <button onClick={closePanel} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                    <XMarkIcon className="w-5 h-5 text-gray-500" />
-                  </button>
-                </div>
-
-                <div className="flex-1 px-6 py-5 space-y-6">
-                  {/* Status */}
-                  <div className="flex items-center gap-3">
-                    <StatusBadge status={selected.status} />
-                    <span className="text-sm text-gray-500">{selected.source?.replace('_', ' ')}</span>
-                  </div>
-
-                  {/* Guest */}
-                  <div className="bg-blue-50 rounded-xl p-4">
-                    <p className="text-xs text-blue-600 font-semibold uppercase tracking-wide mb-2 flex items-center gap-1">
-                      <UserIcon className="w-3.5 h-3.5" /> Guest
-                    </p>
-                    <p className="font-semibold text-gray-900">
-                      {selected.guest?.first_name} {selected.guest?.last_name}
-                    </p>
-                    {selected.guest?.email && <p className="text-sm text-gray-600">{selected.guest.email}</p>}
-                    {selected.guest?.phone && <p className="text-sm text-gray-600">{selected.guest.phone}</p>}
-                    {selected.guest?.nationality && <p className="text-xs text-gray-500 mt-1">{selected.guest.nationality}</p>}
-                  </div>
-
-                  {/* Dates */}
-                  <div className="grid grid-cols-3 gap-4">
-                    <Field label="Check-in"   value={format(parseISO(selected.check_in_date), 'dd MMM yyyy')} />
-                    <Field label="Check-out"  value={format(parseISO(selected.check_out_date), 'dd MMM yyyy')} />
-                    <Field label="Nights"     value={selected.nights} />
-                  </div>
-
-                  {/* Occupancy */}
-                  <div className="grid grid-cols-2 gap-4">
-                    <Field label="Adults"   value={selected.adults} />
-                    <Field label="Children" value={selected.children} />
-                  </div>
-
-                  {/* Rooms */}
-                  {(selected.rooms?.length > 0 || selected.assigned_room_number) && (
-                    <div>
-                      <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Rooms</p>
-                      <div className="space-y-2">
-                        {selected.rooms?.length > 0 ? selected.rooms.map(room => (
-                          <div key={room.id} className="bg-gray-50 rounded-lg px-4 py-3 flex justify-between items-center">
-                            <div>
-                              <p className="font-medium text-gray-900">{room.room_type_name ?? 'Room'}</p>
-                              {(room.room_number || selected.assigned_room_number) && (
-                                <p className="text-xs text-green-600 font-semibold">Room #{room.room_number ?? selected.assigned_room_number}</p>
-                              )}
-                            </div>
-                            <div className="text-right">
-                              <p className="font-semibold text-gray-900">${Number(room.total_rate).toLocaleString()}</p>
-                              <p className="text-xs text-gray-500">${Number(room.rate_per_night).toLocaleString()}/night</p>
-                            </div>
-                          </div>
-                        )) : (
-                          /* Fallback: no ReservationRoom records but we know the assigned room */
-                          <div className="bg-gray-50 rounded-lg px-4 py-3 flex justify-between items-center">
-                            <div>
-                              <p className="font-medium text-gray-900">Assigned Room</p>
-                              <p className="text-xs text-green-600 font-semibold">Room #{selected.assigned_room_number}</p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Financial */}
-                  <div className="bg-gray-50 rounded-xl p-4">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-gray-600">Total Amount</span>
-                      <span className="text-xl font-bold text-gray-900">${Number(selected.total_amount).toLocaleString()}</span>
-                    </div>
-                  </div>
-
-                  {/* Special requests */}
-                  {selected.special_requests && (
-                    <div>
-                      <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Special Requests</p>
-                      <p className="text-sm text-gray-700 bg-yellow-50 rounded-lg px-3 py-2">{selected.special_requests}</p>
-                    </div>
-                  )}
-
-                  {/* Assigned room (once checked in) */}
-                  {selected.assigned_room_number && (
-                    <div className="bg-green-50 rounded-xl px-4 py-3 flex justify-between items-center">
-                      <span className="text-xs font-semibold text-green-700 uppercase tracking-wide">Assigned Room</span>
-                      <span className="font-bold text-green-800 text-sm">Room {selected.assigned_room_number}</span>
-                    </div>
-                  )}
-
-                  {/* Staff activity */}
-                  {(selected.created_by_name || selected.modified_by_name || selected.cancelled_by_name ||
-                    selected.checked_in_by_name || selected.checked_out_by_name) && (
-                    <div>
-                      <p className="text-xs text-gray-500 uppercase tracking-wide mb-2">Staff Activity</p>
-                      <div className="space-y-1.5">
-                        {selected.created_by_name && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">Created by</span>
-                            <span className="font-medium text-gray-800">{selected.created_by_name}</span>
-                          </div>
-                        )}
-                        {selected.modified_by_name && ['CONFIRMED', 'NO_SHOW'].includes(selected.status) && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">
-                              {selected.status === 'CONFIRMED' ? 'Confirmed by' : 'Marked no-show by'}
-                            </span>
-                            <span className="font-medium text-gray-800">{selected.modified_by_name}</span>
-                          </div>
-                        )}
-                        {selected.checked_in_by_name && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">Checked in by</span>
-                            <span className="font-medium text-gray-800">{selected.checked_in_by_name}</span>
-                          </div>
-                        )}
-                        {selected.checked_out_by_name && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">Checked out by</span>
-                            <span className="font-medium text-gray-800">{selected.checked_out_by_name}</span>
-                          </div>
-                        )}
-                        {selected.cancelled_by_name && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-500">Cancelled by</span>
-                            <span className="font-medium text-gray-800">{selected.cancelled_by_name}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Booked on */}
-                  <Field label="Booked on" value={format(parseISO(selected.created_at), 'dd MMM yyyy, HH:mm')} />
-                </div>
-
-                {/* Footer actions */}
-                <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 space-y-2">
-                  {/* Row 1: status-advancing actions */}
-                  <div className="flex gap-2">
-                    {selected.status === 'PENDING' && (
-                      <button
-                        onClick={() => handleConfirm(selected)}
-                        disabled={saving}
-                        className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1"
-                      >
-                        <CheckCircleIcon className="w-4 h-4" /> Confirm
-                      </button>
-                    )}
-                    {selected.status === 'CONFIRMED' && (
-                      <button
-                        onClick={() => openCheckin(selected)}
-                        disabled={saving}
-                        className="flex-1 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1"
-                      >
-                        <ArrowRightCircleIcon className="w-4 h-4" /> Check In
-                      </button>
-                    )}
-                    {selected.status === 'CHECKED_IN' && (
-                      <button
-                        onClick={() => handleCheckout(selected)}
-                        disabled={saving}
-                        className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1"
-                      >
-                        <ArrowLeftCircleIcon className="w-4 h-4" /> Check Out
-                      </button>
-                    )}
-                    {['PENDING', 'CONFIRMED'].includes(selected.status) && (
-                      <button
-                        onClick={() => handleNoShow(selected)}
-                        disabled={saving}
-                        className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1"
-                      >
-                        <ClockIcon className="w-4 h-4" /> No-Show
-                      </button>
-                    )}
-                  </div>
-                  {/* Row 2: cancel + close */}
-                  <div className="flex gap-2">
-                    {!['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(selected.status) && (
-                      <button
-                        onClick={() => openCancel(selected)}
-                        className="flex-1 py-2 border border-red-300 text-red-600 rounded-lg text-sm font-semibold hover:bg-red-50 transition-colors flex items-center justify-center gap-1"
-                      >
-                        <XCircleIcon className="w-4 h-4" /> Cancel
-                      </button>
-                    )}
-                    <button onClick={closePanel} className="flex-1 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg text-sm font-semibold transition-colors">
-                      Close
-                    </button>
-                  </div>
-                </div>
-              </>
+      {/* ── VIEW slide-over ── */}
+      <SlideOver
+        open={panel === 'view' && !!selected}
+        onClose={closePanel}
+        icon={CalendarDaysIcon}
+        title={selected?.confirmation_number ?? ''}
+        subtitle="Reservation Details"
+        footer={selected && <>
+          {selected.status === 'PENDING' && (
+            <button onClick={() => handleConfirm(selected)} disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
+              <CheckCircleIcon className="w-4 h-4" /> Confirm
+            </button>
+          )}
+          {selected.status === 'CONFIRMED' && (
+            <button onClick={() => openCheckin(selected)} disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors">
+              <ArrowRightCircleIcon className="w-4 h-4" /> Check In
+            </button>
+          )}
+          {selected.status === 'CHECKED_IN' && (
+            <button onClick={() => setPendingAction({ kind: 'checkout', r: selected })} disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
+              <ArrowLeftCircleIcon className="w-4 h-4" /> Check Out
+            </button>
+          )}
+          {['PENDING', 'CONFIRMED'].includes(selected.status) && (
+            <button onClick={() => setPendingAction({ kind: 'noshow', r: selected })} disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-orange-600 border border-orange-200 hover:bg-orange-50 disabled:opacity-60 transition-colors">
+              <ClockIcon className="w-4 h-4" /> No-Show
+            </button>
+          )}
+          {!['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(selected.status) && (
+            <button onClick={() => openCancel(selected)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
+              <XCircleIcon className="w-4 h-4" /> Cancel
+            </button>
+          )}
+          <button onClick={closePanel} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
+            Close
+          </button>
+        </>}
+      >
+        {selected && <>
+          <div className="flex items-center gap-3">
+            <StatusBadge status={selected.status} />
+            <span className="text-sm text-slate-500">{selected.source?.replace('_', ' ')}</span>
+            {selected.channel_name && (
+              <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-200">
+                via {selected.channel_name}
+              </span>
             )}
+          </div>
+          {selected.external_id && (
+            <p className="text-xs text-slate-500">
+              {selected.channel_name ?? 'External'} booking ref: <span className="font-mono font-semibold text-slate-700">{selected.external_id}</span>
+            </p>
+          )}
 
-            {/* ── CHECK-IN panel ── */}
-            {panel === 'checkin' && selected && (
-              <>
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-700 flex items-center justify-center">
-                      <ArrowRightCircleIcon className="w-5 h-5 text-white" />
-                    </div>
+          <DetailSection title="Guest" rows={[
+            ['Name', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
+            ...(selected.guest?.email ? [['Email', selected.guest.email] as [string, React.ReactNode]] : []),
+            ...(selected.guest?.phone ? [['Phone', selected.guest.phone] as [string, React.ReactNode]] : []),
+            ...(selected.guest?.nationality ? [['Nationality', selected.guest.nationality] as [string, React.ReactNode]] : []),
+          ]} />
+
+          <DetailSection title="Stay" rows={[
+            ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
+            ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
+            ['Nights', selected.nights],
+            ['Adults', selected.adults],
+            ['Children', selected.children],
+          ]} />
+
+          {/* Rooms */}
+          {(selected.rooms?.length > 0 || selected.assigned_room_number) && (
+            <section>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Rooms</p>
+              <div className="bg-slate-50 rounded-xl divide-y divide-slate-100">
+                {selected.rooms?.length > 0 ? selected.rooms.map(room => (
+                  <div key={room.id} className="px-4 py-2.5 flex justify-between items-center gap-4">
                     <div>
-                      <h2 className="font-semibold text-gray-900">Check In Guest</h2>
-                      <p className="text-xs text-gray-500">{selected.confirmation_number}</p>
+                      <p className="text-sm font-semibold text-slate-700">{room.room_type_name ?? 'Room'}</p>
+                      {(room.room_number || selected.assigned_room_number) && (
+                        <p className="text-xs text-emerald-600 font-semibold">Room #{room.room_number ?? selected.assigned_room_number}</p>
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-semibold text-slate-800">${Number(room.total_rate).toLocaleString()}</p>
+                      <p className="text-xs text-slate-500">${Number(room.rate_per_night).toLocaleString()}/night</p>
                     </div>
                   </div>
-                  <button onClick={closePanel} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                    <XMarkIcon className="w-5 h-5 text-gray-500" />
-                  </button>
-                </div>
-
-                <div className="flex-1 px-6 py-5 space-y-5">
-                  <div className="bg-green-50 rounded-xl p-4 space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Guest</span>
-                      <span className="font-medium">{selected.guest?.first_name} {selected.guest?.last_name}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Check-in</span>
-                      <span>{format(parseISO(selected.check_in_date), 'dd MMM yyyy')}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Check-out</span>
-                      <span>{format(parseISO(selected.check_out_date), 'dd MMM yyyy')}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Nights</span>
-                      <span>{selected.nights}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Room type</span>
-                      <span>{selected.rooms?.[0]?.room_type_name ?? '—'}</span>
-                    </div>
+                )) : (
+                  /* Fallback: no ReservationRoom records but we know the assigned room */
+                  <div className="px-4 py-2.5">
+                    <p className="text-sm font-semibold text-slate-700">Assigned Room</p>
+                    <p className="text-xs text-emerald-600 font-semibold">Room #{selected.assigned_room_number}</p>
                   </div>
+                )}
+              </div>
+            </section>
+          )}
 
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Assign Room <span className="text-red-500">*</span>
-                    </label>
-                    {(() => {
-                      const reservedTypeId = selected.rooms?.[0]?.room_type ?? null;
-                      const available = rooms.filter(r =>
-                        ['VC', 'VD'].includes(r.status) &&
-                        (reservedTypeId === null || r.room_type === reservedTypeId)
-                      );
-                      const allAvailable = rooms.filter(r => ['VC', 'VD'].includes(r.status));
-                      return available.length === 0 ? (
-                        <div className="space-y-2">
-                          <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                            No vacant rooms of type <strong>{selected.rooms?.[0]?.room_type_name ?? 'reserved type'}</strong> available.
-                          </p>
-                          {allAvailable.length > 0 && (
-                            <>
-                              <p className="text-xs text-gray-500">You can assign a different room type if needed:</p>
-                              <select
-                                value={checkInRoomId}
-                                onChange={e => setCheckInRoomId(e.target.value)}
-                                className="w-full border border-amber-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
-                              >
-                                <option value="">— Select a room —</option>
-                                {allAvailable.map(r => (
-                                  <option key={r.id} value={r.id}>
-                                    Room {r.room_number}{r.room_type_name ? ` · ${r.room_type_name}` : ''} · {r.status === 'VC' ? 'Vacant Clean' : 'Vacant Dirty'}
-                                  </option>
-                                ))}
-                              </select>
-                            </>
-                          )}
-                        </div>
-                      ) : (
+          {/* Financial */}
+          <div className="bg-brand-50 rounded-xl px-4 py-3 flex justify-between items-center">
+            <span className="text-sm text-slate-600">Total Amount</span>
+            <span className="text-xl font-bold text-slate-900">${Number(selected.total_amount).toLocaleString()}</span>
+          </div>
+
+          {/* Special requests */}
+          {selected.special_requests && (
+            <section>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Special Requests</p>
+              <p className="text-sm text-slate-600 bg-amber-50 rounded-xl px-4 py-3">{selected.special_requests}</p>
+            </section>
+          )}
+
+          {/* Assigned room (once checked in) */}
+          {selected.assigned_room_number && (
+            <div className="bg-emerald-50 rounded-xl px-4 py-3 flex justify-between items-center">
+              <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">Assigned Room</span>
+              <span className="font-bold text-emerald-800 text-sm">Room {selected.assigned_room_number}</span>
+            </div>
+          )}
+
+          {/* Staff activity */}
+          {(selected.created_by_name || selected.modified_by_name || selected.cancelled_by_name ||
+            selected.checked_in_by_name || selected.checked_out_by_name) && (
+            <DetailSection title="Staff Activity" rows={[
+              ...(selected.created_by_name ? [['Created by', selected.created_by_name] as [string, React.ReactNode]] : []),
+              ...(selected.modified_by_name && ['CONFIRMED', 'NO_SHOW'].includes(selected.status)
+                ? [[selected.status === 'CONFIRMED' ? 'Confirmed by' : 'Marked no-show by', selected.modified_by_name] as [string, React.ReactNode]]
+                : []),
+              ...(selected.checked_in_by_name ? [['Checked in by', selected.checked_in_by_name] as [string, React.ReactNode]] : []),
+              ...(selected.checked_out_by_name ? [['Checked out by', selected.checked_out_by_name] as [string, React.ReactNode]] : []),
+              ...(selected.cancelled_by_name ? [['Cancelled by', selected.cancelled_by_name] as [string, React.ReactNode]] : []),
+            ]} />
+          )}
+
+          <DetailSection title="Booking" rows={[
+            ['Booked on', format(parseISO(selected.created_at), 'dd MMM yyyy, HH:mm')],
+          ]} />
+        </>}
+      </SlideOver>
+
+      {/* ── CHECK-IN slide-over ── */}
+      <SlideOver
+        open={panel === 'checkin' && !!selected}
+        onClose={closePanel}
+        icon={ArrowRightCircleIcon}
+        title="Check In Guest"
+        subtitle={selected?.confirmation_number}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} onSave={handleCheckin}
+          disabled={!checkInRoomId} saveLabel="Confirm Check-In" savingLabel="Checking in…" />}
+      >
+        {selected && <>
+          <DetailSection title="Reservation" rows={[
+            ['Guest', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
+            ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
+            ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
+            ['Nights', selected.nights],
+            ['Room type', selected.rooms?.[0]?.room_type_name ?? '—'],
+          ]} />
+
+          <FormSection title="Room Assignment">
+            <div>
+              <label className={labelClass}>
+                Assign Room <span className="text-red-500">*</span>
+              </label>
+              {(() => {
+                const reservedTypeId = selected.rooms?.[0]?.room_type ?? null;
+                const available = rooms.filter(r =>
+                  ['VC', 'VD'].includes(r.status) &&
+                  (reservedTypeId === null || r.room_type === reservedTypeId)
+                );
+                const allAvailable = rooms.filter(r => ['VC', 'VD'].includes(r.status));
+                return available.length === 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      No vacant rooms of type <strong>{selected.rooms?.[0]?.room_type_name ?? 'reserved type'}</strong> available.
+                    </p>
+                    {allAvailable.length > 0 && (
+                      <>
+                        <p className="text-xs text-gray-500">You can assign a different room type if needed:</p>
                         <select
                           value={checkInRoomId}
                           onChange={e => setCheckInRoomId(e.target.value)}
-                          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                          className={clsx(inputClass, 'border-amber-300')}
                         >
                           <option value="">— Select a room —</option>
-                          {available.map(r => (
+                          {allAvailable.map(r => (
                             <option key={r.id} value={r.id}>
                               Room {r.room_number}{r.room_type_name ? ` · ${r.room_type_name}` : ''} · {r.status === 'VC' ? 'Vacant Clean' : 'Vacant Dirty'}
                             </option>
                           ))}
                         </select>
-                      );
-                    })()}
+                      </>
+                    )}
                   </div>
-                </div>
-
-                <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex gap-3">
-                  <button
-                    onClick={handleCheckin}
-                    disabled={saving || !checkInRoomId}
-                    className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg text-sm transition-colors"
+                ) : (
+                  <select
+                    value={checkInRoomId}
+                    onChange={e => setCheckInRoomId(e.target.value)}
+                    className={inputClass}
                   >
-                    {saving ? 'Checking in…' : 'Confirm Check-In'}
-                  </button>
-                  <button onClick={closePanel} className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-2.5 rounded-lg text-sm transition-colors">
-                    Cancel
-                  </button>
-                </div>
-              </>
-            )}
+                    <option value="">— Select a room —</option>
+                    {available.map(r => (
+                      <option key={r.id} value={r.id}>
+                        Room {r.room_number}{r.room_type_name ? ` · ${r.room_type_name}` : ''} · {r.status === 'VC' ? 'Vacant Clean' : 'Vacant Dirty'}
+                      </option>
+                    ))}
+                  </select>
+                );
+              })()}
+            </div>
+          </FormSection>
+        </>}
+      </SlideOver>
 
-            {/* ── CREATE panel ── */}
-            {panel === 'create' && (
-              <>
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center">
-                      <PlusIcon className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                      <h2 className="font-semibold text-gray-900">New Reservation</h2>
-                      <p className="text-xs text-gray-500">Fill in the details below</p>
-                    </div>
-                  </div>
-                  <button onClick={closePanel} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                    <XMarkIcon className="w-5 h-5 text-gray-500" />
-                  </button>
-                </div>
+      {/* ── CREATE slide-over ── */}
+      <SlideOver
+        open={panel === 'create'}
+        onClose={closePanel}
+        icon={CalendarDaysIcon}
+        title="New Reservation"
+        subtitle="Fill in the details below"
+        onSubmit={handleCreate}
+        wide
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Create Reservation" savingLabel="Creating…" />}
+      >
+        {formError && (
+          <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
+            {formError}
+          </div>
+        )}
 
-                <form onSubmit={handleCreate} className="flex-1 px-6 py-5 space-y-4">
-                  {formError && (
-                    <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
-                      {formError}
-                    </div>
-                  )}
+        <FormSection title="Guest & Room">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Guest <span className="text-red-500">*</span></label>
+              <select name="guest_id" value={form.guest_id} onChange={fc} className={inputClass}>
+                <option value="">— Select guest —</option>
+                {guests.map(g => (
+                  <option key={g.id} value={g.id}>
+                    {g.first_name} {g.last_name}{g.phone ? ` · ${g.phone}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Room Type <span className="text-red-500">*</span></label>
+              <select name="room_type_id" value={form.room_type_id} onChange={fc} className={inputClass}>
+                <option value="">— Select room type —</option>
+                {roomTypes.map(rt => (
+                  <option key={rt.id} value={rt.id}>
+                    {rt.name}{rt.base_rate ? ` — $${Number(rt.base_rate).toLocaleString()}/night` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </FormSection>
 
-                  {/* Guest */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Guest <span className="text-red-500">*</span></label>
-                    <select name="guest_id" value={form.guest_id} onChange={fc}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      <option value="">— Select guest —</option>
-                      {guests.map(g => (
-                        <option key={g.id} value={g.id}>
-                          {g.first_name} {g.last_name}{g.phone ? ` · ${g.phone}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+        <FormSection title="Stay Dates">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Check-in <span className="text-red-500">*</span></label>
+              <input type="date" name="check_in_date" value={form.check_in_date} min={today} onChange={fc} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Check-out <span className="text-red-500">*</span></label>
+              <input type="date" name="check_out_date" value={form.check_out_date} min={form.check_in_date || today} onChange={fc} className={inputClass} />
+            </div>
+          </div>
+        </FormSection>
 
-                  {/* Room Type */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Room Type <span className="text-red-500">*</span></label>
-                    <select name="room_type_id" value={form.room_type_id} onChange={fc}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      <option value="">— Select room type —</option>
-                      {roomTypes.map(rt => (
-                        <option key={rt.id} value={rt.id}>
-                          {rt.name}{rt.base_rate ? ` — $${Number(rt.base_rate).toLocaleString()}/night` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+        <FormSection title="Occupancy & Source">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div>
+              <label className={labelClass}>Adults</label>
+              <input type="number" name="adults" value={form.adults} min="1" max="10" onChange={fc} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Children</label>
+              <input type="number" name="children" value={form.children} min="0" max="10" onChange={fc} className={inputClass} />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label className={labelClass}>Booking Source</label>
+              <select name="source" value={form.source} onChange={fc} className={inputClass}>
+                {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+          </div>
+        </FormSection>
 
-                  {/* Dates */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Check-in <span className="text-red-500">*</span></label>
-                      <input type="date" name="check_in_date" value={form.check_in_date} min={today} onChange={fc}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Check-out <span className="text-red-500">*</span></label>
-                      <input type="date" name="check_out_date" value={form.check_out_date} min={form.check_in_date || today} onChange={fc}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                    </div>
-                  </div>
+        <FormSection title="Notes">
+          <div>
+            <label className={labelClass}>Special Requests</label>
+            <textarea name="special_requests" value={form.special_requests} onChange={fc} rows={3}
+              placeholder="Late check-out, extra pillows, accessibility needs…"
+              className={clsx(inputClass, 'resize-none')} />
+          </div>
+        </FormSection>
+      </SlideOver>
 
-                  {/* Occupancy */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Adults</label>
-                      <input type="number" name="adults" value={form.adults} min="1" max="10" onChange={fc}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Children</label>
-                      <input type="number" name="children" value={form.children} min="0" max="10" onChange={fc}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                    </div>
-                  </div>
+      {/* ── CANCEL slide-over (has an optional reason field, so it is a panel rather than a ConfirmDialog) ── */}
+      <SlideOver
+        open={panel === 'cancel' && !!selected}
+        onClose={closePanel}
+        icon={XCircleIcon}
+        title="Cancel Reservation"
+        subtitle={selected?.confirmation_number}
+        footer={<>
+          <button type="button" onClick={closePanel} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
+            Go Back
+          </button>
+          <button type="button" onClick={handleCancel} disabled={saving}
+            className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-60">
+            {saving ? 'Cancelling…' : 'Confirm Cancellation'}
+          </button>
+        </>}
+      >
+        {selected && <>
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
+            <p className="font-semibold">You are about to cancel this reservation.</p>
+            <p className="mt-1 text-red-600">This action cannot be undone.</p>
+          </div>
 
-                  {/* Source */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Booking Source</label>
-                    <select name="source" value={form.source} onChange={fc}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  </div>
+          <DetailSection title="Reservation" rows={[
+            ['Guest', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
+            ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
+            ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
+            ['Total', `$${Number(selected.total_amount).toLocaleString()}`],
+          ]} />
 
-                  {/* Special requests */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Special Requests</label>
-                    <textarea name="special_requests" value={form.special_requests} onChange={fc} rows={3}
-                      placeholder="Late check-out, extra pillows, accessibility needs…"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" />
-                  </div>
+          <FormSection title="Reason">
+            <div>
+              <label className={labelClass}>Cancellation Reason <span className="text-gray-400 font-normal">(optional)</span></label>
+              <textarea
+                value={cancelReason}
+                onChange={e => setCancelReason(e.target.value)}
+                rows={3}
+                placeholder="e.g. Guest changed travel plans…"
+                className={clsx(inputClass, 'resize-none')}
+              />
+            </div>
+          </FormSection>
+        </>}
+      </SlideOver>
 
-                  <div className="pt-2 flex gap-3">
-                    <button type="submit" disabled={saving}
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg text-sm transition-colors">
-                      {saving ? 'Creating…' : 'Create Reservation'}
-                    </button>
-                    <button type="button" onClick={closePanel}
-                      className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-2.5 rounded-lg text-sm transition-colors">
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              </>
-            )}
-
-            {/* ── CANCEL panel ── */}
-            {panel === 'cancel' && selected && (
-              <>
-                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-red-400 to-red-600 flex items-center justify-center">
-                      <XCircleIcon className="w-5 h-5 text-white" />
-                    </div>
-                    <div>
-                      <h2 className="font-semibold text-gray-900">Cancel Reservation</h2>
-                      <p className="text-xs text-gray-500">{selected.confirmation_number}</p>
-                    </div>
-                  </div>
-                  <button onClick={closePanel} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                    <XMarkIcon className="w-5 h-5 text-gray-500" />
-                  </button>
-                </div>
-
-                <div className="flex-1 px-6 py-5 space-y-5">
-                  <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
-                    <p className="font-semibold">You are about to cancel this reservation.</p>
-                    <p className="mt-1 text-red-600">This action cannot be undone.</p>
-                  </div>
-
-                  <div className="bg-gray-50 rounded-xl p-4 space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Guest</span>
-                      <span className="font-medium">{selected.guest?.first_name} {selected.guest?.last_name}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Check-in</span>
-                      <span>{format(parseISO(selected.check_in_date), 'dd MMM yyyy')}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Check-out</span>
-                      <span>{format(parseISO(selected.check_out_date), 'dd MMM yyyy')}</span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">Total</span>
-                      <span className="font-semibold">${Number(selected.total_amount).toLocaleString()}</span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Cancellation Reason <span className="text-gray-400">(optional)</span></label>
-                    <textarea
-                      value={cancelReason}
-                      onChange={e => setCancelReason(e.target.value)}
-                      rows={3}
-                      placeholder="e.g. Guest changed travel plans…"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-400 resize-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex gap-3">
-                  <button
-                    onClick={handleCancel}
-                    disabled={saving}
-                    className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-lg text-sm transition-colors"
-                  >
-                    {saving ? 'Cancelling…' : 'Confirm Cancellation'}
-                  </button>
-                  <button onClick={closePanel}
-                    className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold py-2.5 rounded-lg text-sm transition-colors">
-                    Go Back
-                  </button>
-                </div>
-              </>
-            )}
-          </aside>
-        </div>
-      )}
+      {/* ── Check-out / No-show confirmation ── */}
+      <ConfirmDialog
+        open={!!pendingAction}
+        danger={pendingAction?.kind === 'noshow'}
+        title={pendingAction?.kind === 'checkout' ? 'Check Out Guest' : 'Mark as No-Show'}
+        confirmLabel={pendingAction?.kind === 'checkout' ? 'Check Out' : 'Mark No-Show'}
+        busy={saving}
+        message={pendingAction && (
+          pendingAction.kind === 'checkout'
+            ? <>Check out <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span>?</>
+            : <>Mark <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span> as No-Show?</>
+        )}
+        onConfirm={() => {
+          if (!pendingAction) return;
+          if (pendingAction.kind === 'checkout') handleCheckout(pendingAction.r);
+          else handleNoShow(pendingAction.r);
+        }}
+        onCancel={() => setPendingAction(null)}
+      />
     </Layout>
   );
 }

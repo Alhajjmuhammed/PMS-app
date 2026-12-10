@@ -21,11 +21,12 @@ import {
   ShoppingCartIcon,
   MoonIcon,
   ClipboardDocumentListIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
   HomeIcon,
   GlobeAltIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatGrid, StatCard, LoadingState, EmptyState, btnPrimary,
+} from '@/components/ui';
 
 interface DashboardStats {
   total_rooms: number;
@@ -50,50 +51,21 @@ function getGreeting() {
 
 
 
-/* --- Stat Card ------------------------------------------- */
-interface StatCardProps {
-  label: string;
-  value: string | number;
-  sub?: string;
-  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  gradient: string;
-}
-
-function StatCard({ label, value, sub, icon: Icon, gradient }: StatCardProps) {
-  return (
-    <div className="relative bg-white rounded-2xl p-5 shadow-sm border border-slate-100 overflow-hidden group hover:shadow-md transition-shadow">
-      <div className={clsx('absolute inset-0 opacity-0 group-hover:opacity-[0.03] transition-opacity', gradient)} />
-      <div className="flex items-start justify-between gap-3">
-        <div className={clsx('w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-sm', gradient)}>
-          <Icon className="w-5 h-5 text-white" />
-        </div>
-      </div>
-      <div className="mt-4">
-        <p className="text-3xl font-bold text-slate-900 leading-none tabular-nums">{value}</p>
-        <p className="text-sm font-medium text-slate-500 mt-1.5">{label}</p>
-        {sub && <p className="text-xs text-slate-400 mt-1">{sub}</p>}
-      </div>
-    </div>
-  );
-}
-
 /* --- Quick Action ----------------------------------------- */
 interface QuickActionProps {
   label: string;
   href: string;
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  bg: string;
+  /** Legacy tile colour – tiles now share the uniform Rooms-style look. */
+  bg?: string;
   iconColor: string;
 }
 
-function QuickAction({ label, href, icon: Icon, bg, iconColor }: QuickActionProps) {
+function QuickAction({ label, href, icon: Icon, iconColor }: QuickActionProps) {
   return (
     <Link
       href={href}
-      className={clsx(
-        'flex flex-col items-center gap-3 py-5 px-3 rounded-2xl font-medium text-sm transition-all border hover:scale-[1.02] active:scale-[0.98]',
-        bg,
-      )}
+      className="flex flex-col items-center gap-3 py-5 px-3 rounded-xl text-sm transition-colors border border-slate-100 bg-slate-50/60 hover:bg-brand-50 hover:border-brand-200"
     >
       <div className={clsx('w-10 h-10 rounded-xl flex items-center justify-center', iconColor)}>
         <Icon className="w-5 h-5 text-white" />
@@ -107,27 +79,29 @@ function QuickAction({ label, href, icon: Icon, bg, iconColor }: QuickActionProp
 function SectionHeader({ title, sub }: { title: string; sub?: string }) {
   return (
     <div className="mb-4">
-      <h3 className="text-base font-bold text-slate-800">{title}</h3>
+      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{title}</p>
       {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
     </div>
   );
 }
+
+const cardClass = 'bg-white rounded-2xl p-5 shadow-sm border border-slate-100';
 
 /* --- ADMIN / MANAGER --------------------------------------- */
 function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
   const occ = stats?.occupancy_rate ?? 0;
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard label="Occupied Rooms"   value={`${stats?.occupied_rooms ?? 0} / ${stats?.total_rooms ?? 0}`} sub={`${stats?.available_rooms ?? 0} available`} icon={BuildingOfficeIcon}        gradient="bg-gradient-to-br from-blue-500 to-blue-600" />
-        <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          sub={`${stats?.total_reservations_today ?? 0} total reservations`} icon={ArrowRightOnRectangleIcon}  gradient="bg-gradient-to-br from-emerald-500 to-emerald-600" />
-        <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         sub="Scheduled departures" icon={ArrowLeftOnRectangleIcon}   gradient="bg-gradient-to-br from-amber-500 to-orange-500" />
-        <StatCard label="Revenue Today"    value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} sub="Today's earnings" icon={BanknotesIcon} gradient="bg-gradient-to-br from-violet-500 to-purple-600" />
-      </div>
+      <StatGrid>
+        <StatCard label="Occupied Rooms"   value={`${stats?.occupied_rooms ?? 0} / ${stats?.total_rooms ?? 0}`} hint={`${stats?.available_rooms ?? 0} available`} tone="brand" />
+        <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          hint={`${stats?.total_reservations_today ?? 0} total reservations`} tone="green" />
+        <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         hint="Scheduled departures" tone="amber" />
+        <StatCard label="Revenue Today"    value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} hint="Today's earnings" tone="violet" />
+      </StatGrid>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Occupancy */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <div className={cardClass}>
           <SectionHeader title="Room Occupancy" sub="Live occupancy rate" />
           <div className="flex items-center justify-between mb-3">
             <span className="text-4xl font-bold text-slate-900 tabular-nums">{occ}%</span>
@@ -158,7 +132,7 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
         </div>
 
         {/* Today's activity */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <div className={cardClass}>
           <SectionHeader title="Today's Activity" sub="Real-time movement overview" />
           <div className="space-y-4">
             {[
@@ -184,7 +158,7 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
         </div>
 
         {/* Operations */}
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <div className={cardClass}>
           <SectionHeader title="Operations Status" sub="Pending tasks by department" />
           <div className="space-y-3">
             <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-100">
@@ -211,7 +185,7 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
         </div>
       </div>
 
-      <div>
+      <div className={cardClass}>
         <SectionHeader title="Quick Actions" />
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {[
@@ -232,15 +206,15 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
 function FrontDeskDashboard({ stats }: { stats: DashboardStats | null }) {
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard label="Available Rooms"  value={stats?.available_rooms ?? 0}          sub={`${stats?.total_rooms ?? 0} total rooms`}    icon={BuildingOfficeIcon}        gradient="bg-gradient-to-br from-blue-500 to-blue-600" />
-        <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          sub="Arrivals expected"                           icon={ArrowRightOnRectangleIcon} gradient="bg-gradient-to-br from-emerald-500 to-emerald-600" />
-        <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         sub="Departures scheduled"                        icon={ArrowLeftOnRectangleIcon}  gradient="bg-gradient-to-br from-amber-500 to-orange-500" />
-        <StatCard label="Reservations"     value={stats?.total_reservations_today ?? 0} sub="Today's bookings"                            icon={CalendarDaysIcon}          gradient="bg-gradient-to-br from-violet-500 to-purple-600" />
-      </div>
+      <StatGrid>
+        <StatCard label="Available Rooms"  value={stats?.available_rooms ?? 0}          hint={`${stats?.total_rooms ?? 0} total rooms`} tone="brand" />
+        <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          hint="Arrivals expected"                        tone="green" />
+        <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         hint="Departures scheduled"                     tone="amber" />
+        <StatCard label="Reservations"     value={stats?.total_reservations_today ?? 0} hint="Today's bookings"                         tone="violet" />
+      </StatGrid>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <div className={cardClass}>
           <SectionHeader title="Room Availability" sub="Current snapshot" />
           <div className="space-y-3">
             {[
@@ -260,7 +234,7 @@ function FrontDeskDashboard({ stats }: { stats: DashboardStats | null }) {
             ))}
           </div>
         </div>
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+        <div className={cardClass}>
           <SectionHeader title="Quick Actions" />
           <div className="grid grid-cols-2 gap-3">
             {[
@@ -285,13 +259,13 @@ function HousekeepingDashboard({ stats }: { stats: DashboardStats | null }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard label="Rooms to Clean" value={pending} sub="Pending housekeeping" icon={SparklesIcon}       gradient="bg-gradient-to-br from-amber-500 to-orange-500" />
-        <StatCard label="Clean Rooms"    value={clean}   sub="Ready for guests"     icon={CheckCircleIcon}    gradient="bg-gradient-to-br from-emerald-500 to-teal-500" />
-        <StatCard label="Total Rooms"    value={total}   sub="In this property"     icon={BuildingOfficeIcon} gradient="bg-gradient-to-br from-blue-500 to-blue-600" />
-      </div>
+      <StatGrid cols={3}>
+        <StatCard label="Rooms to Clean" value={pending} hint="Pending housekeeping" tone="amber" />
+        <StatCard label="Clean Rooms"    value={clean}   hint="Ready for guests"     tone="green" />
+        <StatCard label="Total Rooms"    value={total}   hint="In this property"     tone="brand" />
+      </StatGrid>
 
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 max-w-lg">
+      <div className={`${cardClass} max-w-lg`}>
         <SectionHeader title="Cleaning Progress" sub="Today's housekeeping overview" />
         <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden mb-3">
           <div className="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-1000"
@@ -331,13 +305,13 @@ function MaintenanceDashboard() {
 
   return (
     <>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <StatCard label="In Pool"        value={mStats?.pool_requests        ?? '…'} sub="Unclaimed — grab one"  icon={WrenchScrewdriverIcon}    gradient="bg-gradient-to-br from-violet-500 to-purple-600" />
-        <StatCard label="Assigned to Me" value={mStats?.assigned_requests    ?? '…'} sub="Waiting to start"      icon={WrenchScrewdriverIcon}    gradient="bg-gradient-to-br from-blue-500 to-blue-600" />
-        <StatCard label="In Progress"    value={mStats?.in_progress_requests ?? '…'} sub="Currently working"    icon={ExclamationTriangleIcon}  gradient="bg-gradient-to-br from-amber-500 to-orange-500" />
-        <StatCard label="Done Today"     value={mStats?.completed_today      ?? '…'} sub="Completed tasks"       icon={CheckCircleIcon}          gradient="bg-gradient-to-br from-emerald-500 to-teal-500" />
-      </div>
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 max-w-sm">
+      <StatGrid>
+        <StatCard label="In Pool"        value={mStats?.pool_requests        ?? '…'} hint="Unclaimed — grab one" tone="violet" />
+        <StatCard label="Assigned to Me" value={mStats?.assigned_requests    ?? '…'} hint="Waiting to start"     tone="brand" />
+        <StatCard label="In Progress"    value={mStats?.in_progress_requests ?? '…'} hint="Currently working"    tone="amber" />
+        <StatCard label="Done Today"     value={mStats?.completed_today      ?? '…'} hint="Completed tasks"      tone="green" />
+      </StatGrid>
+      <div className={`${cardClass} max-w-sm`}>
         <SectionHeader title="Quick Actions" />
         <div className="grid grid-cols-1 gap-3">
           <QuickAction label="My Tasks" href="/maintenance" icon={WrenchScrewdriverIcon} bg="bg-orange-50 hover:bg-orange-100 border-orange-100" iconColor="bg-orange-500" />
@@ -351,13 +325,13 @@ function MaintenanceDashboard() {
 function AccountantDashboard({ stats }: { stats: DashboardStats | null }) {
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard label="Revenue Today"      value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} sub="Today's earnings"         icon={BanknotesIcon}      gradient="bg-gradient-to-br from-emerald-500 to-teal-600" />
-        <StatCard label="Total Reservations" value={stats?.total_reservations_today ?? 0}               sub="Active today"             icon={CalendarDaysIcon}   gradient="bg-gradient-to-br from-blue-500 to-blue-600" />
-        <StatCard label="Occupied Rooms"     value={stats?.occupied_rooms ?? 0}                         sub={`of ${stats?.total_rooms ?? 0} total`} icon={BuildingOfficeIcon} gradient="bg-gradient-to-br from-violet-500 to-purple-600" />
-        <StatCard label="Occupancy Rate"     value={`${stats?.occupancy_rate ?? 0}%`}                   sub="Current rate"             icon={ChartBarIcon}       gradient="bg-gradient-to-br from-amber-500 to-orange-500" />
-      </div>
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+      <StatGrid>
+        <StatCard label="Revenue Today"      value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} hint="Today's earnings"                  tone="green" />
+        <StatCard label="Total Reservations" value={stats?.total_reservations_today ?? 0}               hint="Active today"                      tone="brand" />
+        <StatCard label="Occupied Rooms"     value={stats?.occupied_rooms ?? 0}                         hint={`of ${stats?.total_rooms ?? 0} total`} tone="violet" />
+        <StatCard label="Occupancy Rate"     value={`${stats?.occupancy_rate ?? 0}%`}                   hint="Current rate"                      tone="amber" />
+      </StatGrid>
+      <div className={cardClass}>
         <SectionHeader title="Finance Quick Actions" />
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-md">
           {[
@@ -375,11 +349,11 @@ function AccountantDashboard({ stats }: { stats: DashboardStats | null }) {
 function PosStaffDashboard({ stats }: { stats: DashboardStats | null }) {
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
-        <StatCard label="Active Guests"  value={stats?.occupied_rooms ?? 0}                          sub="Currently checked in" icon={UsersIcon}     gradient="bg-gradient-to-br from-blue-500 to-blue-600" />
-        <StatCard label="Revenue Today"  value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} sub="Today's sales"        icon={BanknotesIcon} gradient="bg-gradient-to-br from-emerald-500 to-teal-600" />
-      </div>
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 max-w-sm">
+      <StatGrid cols={2}>
+        <StatCard label="Active Guests"  value={stats?.occupied_rooms ?? 0}                          hint="Currently checked in" tone="brand" />
+        <StatCard label="Revenue Today"  value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} hint="Today's sales"        tone="green" />
+      </StatGrid>
+      <div className={`${cardClass} max-w-sm`}>
         <SectionHeader title="Quick Actions" />
         <div className="grid grid-cols-2 gap-3">
           <QuickAction label="POS"        href="/pos"    icon={ShoppingCartIcon} bg="bg-blue-50 hover:bg-blue-100 border-blue-100"   iconColor="bg-blue-500" />
@@ -450,32 +424,29 @@ function SuperAdminDashboard() {
   return (
     <>
       {/* System stats row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <StatGrid cols={3}>
         <StatCard
           label="Total Properties"
           value={propLoading ? '…' : properties.length}
-          sub="Registered in system"
-          icon={GlobeAltIcon}
-          gradient="bg-gradient-to-br from-amber-500 to-orange-500"
+          hint="Registered in system"
+          tone="amber"
         />
         <StatCard
           label="Active Properties"
           value={propLoading ? '…' : properties.filter((p) => p.is_active).length}
-          sub="Currently operating"
-          icon={BuildingOfficeIcon}
-          gradient="bg-gradient-to-br from-emerald-500 to-teal-600"
+          hint="Currently operating"
+          tone="green"
         />
         <StatCard
           label="System Users"
           value={userCount ?? '…'}
-          sub="Across all properties"
-          icon={UsersIcon}
-          gradient="bg-gradient-to-br from-violet-500 to-purple-600"
+          hint="Across all properties"
+          tone="violet"
         />
-      </div>
+      </StatGrid>
 
       {/* Quick actions for system admin */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+      <div className={cardClass}>
         <SectionHeader title="System Actions" sub="Manage all properties and users" />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <QuickAction label="Manage Properties"   href="/property"   icon={GlobeAltIcon}    bg="bg-amber-50 border-amber-100"   iconColor="bg-amber-500" />
@@ -486,24 +457,22 @@ function SuperAdminDashboard() {
       </div>
 
       {/* Properties list */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+      <div className={cardClass}>
         <SectionHeader title="All Properties" sub="Full system overview" />
         {propLoading ? (
-          <div className="flex items-center justify-center py-10">
-            <div className="w-8 h-8 border-4 border-amber-400 border-t-transparent rounded-full animate-spin" />
-          </div>
+          <LoadingState />
         ) : properties.length === 0 ? (
-          <div className="text-center py-10 text-slate-400 text-sm">No properties found.</div>
+          <EmptyState icon={BuildingOfficeIcon} title="No properties found." />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {properties.map((prop) => (
               <Link
                 key={prop.id}
                 href="/property"
-                className="flex items-start gap-3 p-4 rounded-xl border border-slate-100 hover:border-amber-200 hover:bg-amber-50/30 transition-all group"
+                className="flex items-start gap-3 p-4 rounded-xl border border-slate-100 hover:border-brand-200 hover:bg-brand-50/40 transition-all group"
               >
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center flex-shrink-0 shadow-sm">
-                  <BuildingOfficeIcon className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded-xl bg-brand-100 flex items-center justify-center flex-shrink-0">
+                  <BuildingOfficeIcon className="w-5 h-5 text-brand-600" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -607,7 +576,7 @@ export default function DashboardPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="mt-4 text-slate-500 text-sm">Loading dashboard...</p>
         </div>
       </div>
@@ -635,28 +604,23 @@ export default function DashboardPage() {
 
   return (
     <Layout>
-      <div className="p-5 lg:p-6 space-y-6">
+      <div className="p-5 lg:p-6 space-y-5">
 
         {/* -- Page header -- */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl font-bold text-slate-900">
-                {getGreeting()}, {user?.first_name}!
-              </h1>
-            </div>
-            <p className="text-slate-500 text-sm mt-1">
-              {today}
-              {!isSuperAdmin && user?.assigned_property?.name && (
-                <span className="ml-2 text-slate-400 font-medium">· {user.assigned_property.name}</span>
-              )}
-              {isSuperAdmin && (
-                <span className="ml-2 text-amber-600 font-medium">· System Administrator</span>
-              )}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
+        <PageHeader
+          icon={HomeIcon}
+          title="Dashboard"
+          subtitle={<>
+            <span className="font-semibold text-slate-700">{getGreeting()}, {user?.first_name}!</span>
+            <span className="ml-2">{today}</span>
+            {!isSuperAdmin && user?.assigned_property?.name && (
+              <span className="ml-2 text-slate-400 font-medium">· {user.assigned_property.name}</span>
+            )}
+            {isSuperAdmin && (
+              <span className="ml-2 text-amber-600 font-medium">· System Administrator</span>
+            )}
+          </>}
+          actions={<>
             <span className={clsx(
               'text-xs font-bold px-3 py-1.5 rounded-full',
               isSuperAdmin        ? 'bg-amber-100 text-amber-800' :
@@ -673,16 +637,13 @@ export default function DashboardPage() {
             </span>
 
             {(isAdminOrManager || role === 'FRONT_DESK') && (
-              <Link
-                href="/reservations/new"
-                className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm shadow-blue-900/20"
-              >
+              <Link href="/reservations/new" className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
                 New Reservation
               </Link>
             )}
-          </div>
-        </div>
+          </>}
+        />
 
         {/* -- Role-based content -- */}
         {renderRoleDashboard()}

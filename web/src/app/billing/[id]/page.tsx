@@ -7,9 +7,15 @@ import api from '@/lib/api';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
-  HomeIcon, ChevronRightIcon, CheckCircleIcon, ExclamationTriangleIcon, CreditCardIcon,
-  DocumentArrowDownIcon, ArrowLeftIcon,
+  CreditCardIcon, DocumentArrowDownIcon, ArrowLeftIcon, DocumentTextIcon, PlusIcon,
+  ReceiptPercentIcon, LockClosedIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
+  SlideOver, SlideOverActions, FormSection, ConfirmDialog, Toast,
+  btnPrimary, btnSecondary, labelClass, inputClass,
+  thClass, theadRowClass, tbodyClass, trClass, tdClass,
+} from '@/components/ui';
 
 interface Charge {
   id: number;
@@ -70,6 +76,10 @@ export default function FolioDetailPage() {
   const [showPayForm, setShowPayForm] = useState(false);
   const [payForm, setPayForm] = useState({ amount: '', payment_method: 'CASH', reference_number: '' });
   const [savingPay, setSavingPay] = useState(false);
+
+  // Close folio confirm
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -142,19 +152,27 @@ export default function FolioDetailPage() {
     }
   };
 
-  const handleCloseFolio = async () => {
+  const handleCloseFolio = () => {
     if (!folio) return;
     if (Number(folio.balance) > 0) {
       showToast(`Cannot close — outstanding balance $${Number(folio.balance).toLocaleString()}`, false);
       return;
     }
-    if (!confirm('Close this folio? This cannot be undone.')) return;
+    setConfirmClose(true);
+  };
+
+  const doCloseFolio = async () => {
+    setClosing(true);
     try {
       await api.post(`/api/v1/billing/folios/${params.id}/close/`);
       showToast('Folio closed');
+      setConfirmClose(false);
       await load();
     } catch (e: any) {
       showToast(e?.response?.data?.error || 'Failed to close folio', false);
+      setConfirmClose(false);
+    } finally {
+      setClosing(false);
     }
   };
 
@@ -176,14 +194,23 @@ export default function FolioDetailPage() {
 
   if (loading) return (
     <Layout>
-      <div className="flex items-center justify-center py-32">
-        <div className="w-10 h-10 border-4 border-violet-500 border-t-transparent rounded-full animate-spin" />
+      <div className="p-5 lg:p-6 space-y-5">
+        <LoadingState />
       </div>
     </Layout>
   );
 
   if (!folio) return (
-    <Layout><div className="p-6 text-slate-500">Folio not found.</div></Layout>
+    <Layout>
+      <div className="p-5 lg:p-6 space-y-5">
+        <Toast toast={toast} />
+        <EmptyState
+          icon={DocumentTextIcon}
+          title="Folio not found."
+          action={<button onClick={() => router.push('/billing')} className={btnSecondary}><ArrowLeftIcon className="w-4 h-4" /> Back to Billing</button>}
+        />
+      </div>
+    </Layout>
   );
 
   const balance = Number(folio.balance);
@@ -193,151 +220,56 @@ export default function FolioDetailPage() {
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
 
-        {/* Toast */}
-        {toast && (
-          <div className={clsx('fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-            toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white')}>
-            {toast.ok ? <CheckCircleIcon className="w-5 h-5 flex-shrink-0" /> : <ExclamationTriangleIcon className="w-5 h-5 flex-shrink-0" />}
-            {toast.msg}
-          </div>
-        )}
+        <Toast toast={toast} />
 
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <button onClick={() => router.push('/billing')} className="hover:text-slate-700">Billing</button>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">{folio.folio_number}</span>
-        </nav>
-
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <button onClick={() => router.push('/billing')} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100">
-              <ArrowLeftIcon className="w-5 h-5" />
+        <PageHeader
+          icon={DocumentTextIcon}
+          title={folio.folio_number}
+          crumbs={[{ label: 'Billing', href: '/billing' }]}
+          subtitle={<>
+            <span className={clsx('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border mr-2 align-middle',
+              isClosed ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200')}>
+              {folio.status}
+            </span>
+            {folio.guest_name}{folio.room_number ? ` · Room ${folio.room_number}` : ''} · Opened {format(new Date(folio.open_date), 'MMM d, yyyy')}
+          </>}
+          actions={<>
+            <button onClick={() => router.push('/billing')} className={btnSecondary}>
+              <ArrowLeftIcon className="w-4 h-4" /> Back
             </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold text-slate-900">{folio.folio_number}</h1>
-                <span className={clsx('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border',
-                  isClosed ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200')}>
-                  {folio.status}
-                </span>
-              </div>
-              <p className="text-slate-500 text-sm mt-0.5">
-                {folio.guest_name}{folio.room_number ? ` · Room ${folio.room_number}` : ''} · Opened {format(new Date(folio.open_date), 'MMM d, yyyy')}
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-2 flex-wrap">
-            <button onClick={handleExport}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            <button onClick={handleExport} className={btnSecondary}>
               <DocumentArrowDownIcon className="w-4 h-4" /> Export PDF
             </button>
             {!isClosed && (
               <>
-                <button onClick={() => setShowChargeForm(v => !v)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                  + Add Charge
+                <button onClick={() => setShowChargeForm(true)} className={btnSecondary}>
+                  <PlusIcon className="w-4 h-4" /> Add Charge
                 </button>
-                <button onClick={() => setShowPayForm(v => !v)}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                <button onClick={handleCloseFolio} className={btnSecondary}>
+                  <LockClosedIcon className="w-4 h-4" /> Close Folio
+                </button>
+                <button onClick={() => setShowPayForm(true)} className={btnPrimary}>
                   <CreditCardIcon className="w-4 h-4" /> Add Payment
-                </button>
-                <button onClick={handleCloseFolio}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold">
-                  Close Folio
                 </button>
               </>
             )}
-          </div>
-        </div>
+          </>}
+        />
 
         {/* Balance summary */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: 'Charges', value: `$${Number(folio.total_charges).toLocaleString()}`, color: 'text-slate-800' },
-            { label: 'Taxes', value: `$${Number(folio.total_taxes).toLocaleString()}`, color: 'text-slate-800' },
-            { label: 'Payments', value: `$${Number(folio.total_payments).toLocaleString()}`, color: 'text-emerald-600' },
-            { label: 'Balance', value: `$${balance.toLocaleString()}`, color: balance > 0 ? 'text-red-600' : 'text-emerald-600' },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
-              <p className={clsx('text-2xl font-bold mt-1', color)}>{value}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Add Charge inline form */}
-        {showChargeForm && (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-            <h3 className="font-semibold text-slate-800 mb-4">Add Charge</h3>
-            <form onSubmit={handleAddCharge} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <select value={chargeForm.charge_code_id}
-                onChange={e => setChargeForm(f => ({ ...f, charge_code_id: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
-                required>
-                <option value="">Charge Code…</option>
-                {chargeCodes.map(c => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
-              </select>
-              <input placeholder="Description (optional)" value={chargeForm.description}
-                onChange={e => setChargeForm(f => ({ ...f, description: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
-              <input type="number" min="1" placeholder="Qty" value={chargeForm.quantity}
-                onChange={e => setChargeForm(f => ({ ...f, quantity: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" required />
-              <input type="number" min="0" step="0.01" placeholder="Unit Price" value={chargeForm.unit_price}
-                onChange={e => setChargeForm(f => ({ ...f, unit_price: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" required />
-              <div className="sm:col-span-4 flex gap-2 justify-end">
-                <button type="button" onClick={() => setShowChargeForm(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600">Cancel</button>
-                <button type="submit" disabled={savingCharge}
-                  className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-50">
-                  {savingCharge ? 'Saving…' : 'Add Charge'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* Add Payment inline form */}
-        {showPayForm && (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-            <h3 className="font-semibold text-slate-800 mb-4">Record Payment</h3>
-            <form onSubmit={handleAddPayment} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input type="number" min="0.01" step="0.01" placeholder={`Amount (balance: $${balance})`}
-                value={payForm.amount}
-                onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" required />
-              <select value={payForm.payment_method}
-                onChange={e => setPayForm(f => ({ ...f, payment_method: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300">
-                {Object.entries(PAYMENT_METHODS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              <input placeholder="Reference # (optional)" value={payForm.reference_number}
-                onChange={e => setPayForm(f => ({ ...f, reference_number: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300" />
-              <div className="sm:col-span-3 flex gap-2 justify-end">
-                <button type="button" onClick={() => setShowPayForm(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-600">Cancel</button>
-                <button type="submit" disabled={savingPay}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50">
-                  {savingPay ? 'Saving…' : 'Record Payment'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+        <StatGrid>
+          <StatCard label="Charges" value={`$${Number(folio.total_charges).toLocaleString()}`} />
+          <StatCard label="Taxes" value={`$${Number(folio.total_taxes).toLocaleString()}`} />
+          <StatCard label="Payments" value={`$${Number(folio.total_payments).toLocaleString()}`} tone="green" />
+          <StatCard label="Balance" value={`$${balance.toLocaleString()}`} tone={balance > 0 ? 'red' : 'green'} />
+        </StatGrid>
 
         {/* Two-column: charges + payments */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
           {/* Charges (2/3) */}
-          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100">
+          <TableCard className="lg:col-span-2">
+            <div className="px-5 py-4 border-b border-slate-100">
               <h2 className="font-semibold text-slate-800">Charges <span className="text-slate-400 text-sm font-normal">({folio.charges.length})</span></h2>
             </div>
             {folio.charges.length === 0 ? (
@@ -345,36 +277,36 @@ export default function FolioDetailPage() {
             ) : (
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-slate-50/60 border-b border-slate-100">
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Date</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Description</th>
-                    <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
-                    <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
+                  <tr className={theadRowClass}>
+                    <th className={thClass}>Date</th>
+                    <th className={thClass}>Description</th>
+                    <th className={clsx(thClass, 'text-right')}>Qty</th>
+                    <th className={clsx(thClass, 'text-right')}>Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className={tbodyClass}>
                   {folio.charges.map(c => (
-                    <tr key={c.id}>
-                      <td className="px-4 py-3 text-slate-400 text-xs">{c.charge_date}</td>
-                      <td className="px-4 py-3 text-slate-700">{c.description}</td>
-                      <td className="px-4 py-3 text-right text-slate-500">{Number(c.quantity)}</td>
-                      <td className="px-4 py-3 text-right font-medium text-slate-800">${Number(c.amount).toLocaleString()}</td>
+                    <tr key={c.id} className={trClass}>
+                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
+                      <td className={clsx(tdClass, 'text-slate-700')}>{c.description}</td>
+                      <td className={clsx(tdClass, 'text-right text-slate-500')}>{Number(c.quantity)}</td>
+                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800')}>${Number(c.amount).toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/60">
-                    <td colSpan={3} className="px-4 py-3 text-sm font-bold text-slate-700 text-right">Total Charges</td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-900">${Number(folio.total_charges).toLocaleString()}</td>
+                    <td colSpan={3} className={clsx(tdClass, 'text-sm font-bold text-slate-700 text-right')}>Total Charges</td>
+                    <td className={clsx(tdClass, 'text-right font-bold text-slate-900')}>${Number(folio.total_charges).toLocaleString()}</td>
                   </tr>
                 </tfoot>
               </table>
             )}
-          </div>
+          </TableCard>
 
           {/* Payments (1/3) */}
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100">
+            <div className="px-5 py-4 border-b border-slate-100">
               <h2 className="font-semibold text-slate-800">Payments <span className="text-slate-400 text-sm font-normal">({folio.payments.length})</span></h2>
             </div>
             {folio.payments.length === 0 ? (
@@ -393,7 +325,7 @@ export default function FolioDetailPage() {
                 ))}
               </ul>
             )}
-            <div className="px-5 py-3 border-t border-slate-100 flex justify-between items-center">
+            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex justify-between items-center">
               <span className="text-sm font-bold text-slate-700">Total Paid</span>
               <span className="font-bold text-emerald-600">${Number(folio.total_payments).toLocaleString()}</span>
             </div>
@@ -402,6 +334,99 @@ export default function FolioDetailPage() {
         </div>
 
       </div>
+
+      {/* ── Add Charge slide-over ── */}
+      <SlideOver
+        open={showChargeForm}
+        onClose={() => setShowChargeForm(false)}
+        icon={ReceiptPercentIcon}
+        title="Add Charge"
+        subtitle={`Post a charge to ${folio.folio_number}`}
+        onSubmit={handleAddCharge}
+        footer={<SlideOverActions onCancel={() => setShowChargeForm(false)} saving={savingCharge} saveLabel="Add Charge" />}
+      >
+        <FormSection title="Charge Details">
+          <div>
+            <label className={labelClass}>Charge Code *</label>
+            <select value={chargeForm.charge_code_id}
+              onChange={e => setChargeForm(f => ({ ...f, charge_code_id: e.target.value }))}
+              className={inputClass}
+              required>
+              <option value="">Charge Code…</option>
+              {chargeCodes.map(c => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Description <span className="text-gray-400 font-normal">(optional)</span></label>
+            <input placeholder="Description (optional)" value={chargeForm.description}
+              onChange={e => setChargeForm(f => ({ ...f, description: e.target.value }))}
+              className={inputClass} />
+          </div>
+        </FormSection>
+        <FormSection title="Amount">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Quantity *</label>
+              <input type="number" min="1" placeholder="Qty" value={chargeForm.quantity}
+                onChange={e => setChargeForm(f => ({ ...f, quantity: e.target.value }))}
+                className={inputClass} required />
+            </div>
+            <div>
+              <label className={labelClass}>Unit Price *</label>
+              <input type="number" min="0" step="0.01" placeholder="Unit Price" value={chargeForm.unit_price}
+                onChange={e => setChargeForm(f => ({ ...f, unit_price: e.target.value }))}
+                className={inputClass} required />
+            </div>
+          </div>
+        </FormSection>
+      </SlideOver>
+
+      {/* ── Add Payment slide-over ── */}
+      <SlideOver
+        open={showPayForm}
+        onClose={() => setShowPayForm(false)}
+        icon={CreditCardIcon}
+        title="Record Payment"
+        subtitle={`Balance due: $${balance.toLocaleString()}`}
+        onSubmit={handleAddPayment}
+        footer={<SlideOverActions onCancel={() => setShowPayForm(false)} saving={savingPay} saveLabel="Record Payment" />}
+      >
+        <FormSection title="Payment Details">
+          <div>
+            <label className={labelClass}>Amount *</label>
+            <input type="number" min="0.01" step="0.01" placeholder={`Amount (balance: $${balance})`}
+              value={payForm.amount}
+              onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))}
+              className={inputClass} required />
+          </div>
+          <div>
+            <label className={labelClass}>Payment Method</label>
+            <select value={payForm.payment_method}
+              onChange={e => setPayForm(f => ({ ...f, payment_method: e.target.value }))}
+              className={inputClass}>
+              {Object.entries(PAYMENT_METHODS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass}>Reference # <span className="text-gray-400 font-normal">(optional)</span></label>
+            <input placeholder="Reference # (optional)" value={payForm.reference_number}
+              onChange={e => setPayForm(f => ({ ...f, reference_number: e.target.value }))}
+              className={inputClass} />
+          </div>
+        </FormSection>
+      </SlideOver>
+
+      {/* ── Close folio confirm ── */}
+      <ConfirmDialog
+        open={confirmClose}
+        title="Close Folio"
+        message={<>Close folio <span className="font-semibold text-slate-700">{folio.folio_number}</span>? This cannot be undone.</>}
+        confirmLabel="Close Folio"
+        danger={false}
+        busy={closing}
+        onConfirm={doCloseFolio}
+        onCancel={() => setConfirmClose(false)}
+      />
     </Layout>
   );
 }

@@ -6,8 +6,9 @@ import { AuthProvider } from '@/contexts/AuthContext';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Hotel PMS - Property Management System',
+  title: 'EasyFix PMS - Property Management System',
   description: 'Complete hotel management solution',
+  icons: { icon: '/easyfix-icon.png', apple: '/easyfix-icon.png' },
 };
 
 export default function RootLayout({

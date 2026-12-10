@@ -7,13 +7,20 @@ import api from '@/lib/api';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
-  HomeIcon,
   ChevronRightIcon,
   CreditCardIcon,
   MagnifyingGlassIcon,
   DocumentTextIcon,
   ChevronLeftIcon,
+  Squares2X2Icon,
+  FolderOpenIcon,
+  LockClosedIcon,
+  CheckCircleIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState, btnSecondary,
+  thClass, theadRowClass, tbodyClass, trClass, tdClass,
+} from '@/components/ui';
 
 interface Folio {
   id: number;
@@ -89,138 +96,106 @@ export default function BillingPage() {
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
 
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Billing</span>
-        </nav>
-
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-100 flex items-center justify-center flex-shrink-0">
-              <CreditCardIcon className="w-5 h-5 text-violet-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Billing</h1>
-              <p className="text-slate-500 text-sm mt-0.5">{folios.length} folio{folios.length !== 1 ? 's' : ''}</p>
-            </div>
-          </div>
-        </div>
+        <PageHeader
+          icon={CreditCardIcon}
+          title="Billing"
+          subtitle={`${folios.length} folio${folios.length !== 1 ? 's' : ''}`}
+        />
 
         {/* Quick stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Outstanding</p>
-            <p className="text-2xl font-bold text-violet-600 mt-1">${totalBalance.toLocaleString()}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Open Folios</p>
-            <p className="text-2xl font-bold text-blue-600 mt-1">{openCount}</p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4 col-span-2 sm:col-span-1">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Folios</p>
-            <p className="text-2xl font-bold text-slate-800 mt-1">{folios.length}</p>
-          </div>
-        </div>
+        <StatGrid cols={3}>
+          <StatCard label="Total Outstanding" value={`$${totalBalance.toLocaleString()}`} tone="violet" />
+          <StatCard label="Open Folios" value={openCount} tone="brand" />
+          <StatCard label="Total Folios" value={folios.length} />
+        </StatGrid>
 
-        {/* Search + filter row */}
-        <div className="flex flex-wrap gap-3">
-          <form onSubmit={handleSearch} className="flex gap-2 flex-1 min-w-[200px]">
+        {/* Status tabs */}
+        <Tabs
+          active={statusFilter}
+          onChange={setStatusFilter}
+          tabs={[
+            { key: '', label: 'All', icon: Squares2X2Icon },
+            { key: 'OPEN', label: 'Open', icon: FolderOpenIcon },
+            { key: 'CLOSED', label: 'Closed', icon: LockClosedIcon },
+            { key: 'SETTLED', label: 'Settled', icon: CheckCircleIcon },
+          ]}
+        />
+
+        {/* Search */}
+        <form onSubmit={handleSearch} className="flex gap-2 max-w-xl">
+          <div className="relative flex-1">
+            <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search folio number or guest…"
-              className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
             />
-            <button type="submit" className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold transition-colors">
-              <MagnifyingGlassIcon className="w-4 h-4" />
-            </button>
-          </form>
-          <div className="flex gap-1.5 flex-wrap">
-            {[['', 'All'], ['OPEN', 'Open'], ['CLOSED', 'Closed'], ['SETTLED', 'Settled']].map(([val, label]) => (
-              <button
-                key={val}
-                onClick={() => setStatusFilter(val)}
-                className={clsx('px-3 py-2 text-sm font-semibold rounded-xl transition-colors',
-                  statusFilter === val ? 'bg-violet-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50')}
-              >
-                {label}
-              </button>
-            ))}
           </div>
-        </div>
+          <button type="submit" className={btnSecondary}>Search</button>
+        </form>
 
         {/* Table */}
         {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-10 h-10 border-4 border-violet-500 border-t-transparent rounded-full animate-spin" />
-          </div>
+          <LoadingState />
         ) : folios.length === 0 ? (
-          <div className="text-center py-20 text-slate-400">
-            <DocumentTextIcon className="w-14 h-14 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">No folios found</p>
-          </div>
+          <EmptyState icon={DocumentTextIcon} title="No folios found" />
         ) : (
           <>
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60">
-                      {['Folio #', 'Guest', 'Room', 'Charges', 'Payments', 'Balance', 'Status', 'Opened'].map(h => (
-                        <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {paginated.map((f) => (
-                      <tr key={f.id}
-                        className="hover:bg-slate-50/50 transition-colors cursor-pointer"
-                        onClick={() => router.push(`/billing/${f.id}`)}>
-                        <td className="px-4 py-3">
-                          <span className="font-mono text-xs font-semibold text-violet-700 bg-violet-50 px-2 py-0.5 rounded-md">{f.folio_number}</span>
-                        </td>
-                        <td className="px-4 py-3 font-medium text-slate-800">{f.guest_name}</td>
-                        <td className="px-4 py-3 text-slate-500">{f.room_number || '—'}</td>
-                        <td className="px-4 py-3 text-slate-700">${Number(f.total_charges).toLocaleString()}</td>
-                        <td className="px-4 py-3 text-emerald-700">${Number(f.total_payments).toLocaleString()}</td>
-                        <td className="px-4 py-3">
-                          <span className={clsx('font-bold', Number(f.balance) > 0 ? 'text-red-600' : 'text-emerald-600')}>
-                            ${Number(f.balance).toLocaleString()}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3"><StatusBadge status={f.status} /></td>
-                        <td className="px-4 py-3 text-slate-400 text-xs">{format(new Date(f.open_date), 'MMM d, yyyy')}</td>
-                      </tr>
+            <TableCard>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className={theadRowClass}>
+                    {['Folio #', 'Guest', 'Room', 'Charges', 'Payments', 'Balance', 'Status', 'Opened'].map(h => (
+                      <th key={h} className={thClass}>{h}</th>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  </tr>
+                </thead>
+                <tbody className={tbodyClass}>
+                  {paginated.map((f) => (
+                    <tr key={f.id}
+                      className={clsx(trClass, 'cursor-pointer')}
+                      onClick={() => router.push(`/billing/${f.id}`)}>
+                      <td className={tdClass}>
+                        <span className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{f.folio_number}</span>
+                      </td>
+                      <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.guest_name}</td>
+                      <td className={clsx(tdClass, 'text-slate-500')}>{f.room_number || '—'}</td>
+                      <td className={clsx(tdClass, 'text-slate-700')}>${Number(f.total_charges).toLocaleString()}</td>
+                      <td className={clsx(tdClass, 'text-emerald-700')}>${Number(f.total_payments).toLocaleString()}</td>
+                      <td className={tdClass}>
+                        <span className={clsx('font-bold', Number(f.balance) > 0 ? 'text-red-600' : 'text-emerald-600')}>
+                          ${Number(f.balance).toLocaleString()}
+                        </span>
+                      </td>
+                      <td className={tdClass}><StatusBadge status={f.status} /></td>
+                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{format(new Date(f.open_date), 'MMM d, yyyy')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableCard>
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between flex-wrap gap-3 pt-1">
+              <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
                 <span className="text-sm text-slate-500">
                   {(safePage - 1) * perPage + 1}–{Math.min(safePage * perPage, folios.length)} of {folios.length}
                 </span>
                 <div className="flex items-center gap-1">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40">
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
                   {Array.from({ length: totalPages }, (_, i) => i + 1).map(pg => (
                     <button key={pg} onClick={() => setPage(pg)}
-                      className={clsx('w-8 h-8 rounded-lg text-sm font-semibold',
-                        pg === safePage ? 'bg-violet-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-100')}>
+                      className={clsx('w-8 h-8 rounded-lg text-sm font-semibold transition-colors',
+                        pg === safePage ? 'bg-brand-600 text-white shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-100')}>
                       {pg}
                     </button>
                   ))}
                   <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={safePage === totalPages}
-                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40">
+                    className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>
                 </div>

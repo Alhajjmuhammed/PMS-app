@@ -2,15 +2,50 @@
 
 import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
+import {
+  BoltIcon, PencilSquareIcon, ArrowRightOnRectangleIcon, ArrowLeftOnRectangleIcon, BanknotesIcon,
+  HomeModernIcon, SparklesIcon, WrenchScrewdriverIcon, CreditCardIcon, CalendarDaysIcon,
+  ArrowRightStartOnRectangleIcon, ExclamationTriangleIcon, ReceiptPercentIcon, MoonIcon,
+  ChartBarIcon, PresentationChartLineIcon, UsersIcon, ArrowUpTrayIcon, ChevronRightIcon,
+  CommandLineIcon,
+} from '@heroicons/react/24/outline';
+import { PageHeader, StatGrid, StatCard, btnSecondary } from '@/components/ui';
+
+type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
 interface QuickStat {
   label: string;
   value: number | string;
   color: string;
+}
+
+const STAT_TONES: Record<string, 'green' | 'brand' | 'violet' | 'amber'> = {
+  green: 'green',
+  blue: 'brand',
+  purple: 'violet',
+  yellow: 'amber',
+};
+
+const cardClass = 'bg-white rounded-2xl border border-slate-100 shadow-sm p-5';
+const sectionTitle = 'text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3';
+
+function LinkRow({ href, icon: IconCmp, label }: { href: string; icon: Icon; label: string }) {
+  return (
+    <a
+      href={href}
+      className="flex items-center justify-between px-4 py-3 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors"
+    >
+      <div className="flex items-center gap-3">
+        <div className="w-8 h-8 rounded-lg bg-brand-100 flex items-center justify-center flex-shrink-0">
+          <IconCmp className="w-4 h-4 text-brand-600" />
+        </div>
+        <span className="text-sm text-slate-700 font-semibold">{label}</span>
+      </div>
+      <ChevronRightIcon className="w-4 h-4 text-slate-400" />
+    </a>
+  );
 }
 
 export default function QuickActionsPage() {
@@ -38,232 +73,145 @@ export default function QuickActionsPage() {
     }
   };
 
-  const quickActions = [
+  const quickActions: { title: string; description: string; icon: Icon; action: () => void }[] = [
     {
       title: 'New Reservation',
       description: 'Create a new room reservation',
-      icon: '📝',
-      color: 'blue',
+      icon: PencilSquareIcon,
       action: () => router.push('/reservations/new'),
     },
     {
       title: 'Check In Guest',
       description: 'Process guest check-in',
-      icon: '✅',
-      color: 'green',
+      icon: ArrowRightOnRectangleIcon,
       action: () => router.push('/frontdesk/check-in'),
     },
     {
       title: 'Check Out Guest',
       description: 'Process guest check-out',
-      icon: '🚪',
-      color: 'purple',
+      icon: ArrowLeftOnRectangleIcon,
       action: () => router.push('/frontdesk/check-out'),
     },
     {
       title: 'Create Invoice',
       description: 'Generate a new invoice',
-      icon: '💰',
-      color: 'yellow',
+      icon: BanknotesIcon,
       action: () => router.push('/billing/new'),
     },
     {
       title: 'Room Status',
       description: 'View all room statuses',
-      icon: '🏨',
-      color: 'indigo',
+      icon: HomeModernIcon,
       action: () => router.push('/rooms'),
     },
     {
       title: 'Housekeeping Task',
       description: 'Create housekeeping task',
-      icon: '🧹',
-      color: 'pink',
+      icon: SparklesIcon,
       action: () => router.push('/housekeeping/new'),
     },
     {
       title: 'Maintenance Request',
       description: 'Report maintenance issue',
-      icon: '🔧',
-      color: 'red',
+      icon: WrenchScrewdriverIcon,
       action: () => router.push('/maintenance/new'),
     },
     {
       title: 'Process Payment',
       description: 'Record a payment',
-      icon: '💳',
-      color: 'teal',
+      icon: CreditCardIcon,
       action: () => router.push('/billing/payments'),
     },
   ];
 
-  const recentActivities = [
-    {
-      action: 'Upcoming arrivals',
-      link: '/reservations?filter=arriving',
-      icon: '📅',
-    },
-    {
-      action: 'Pending check-outs',
-      link: '/reservations?filter=departing',
-      icon: '🚪',
-    },
-    {
-      action: 'Dirty rooms',
-      link: '/housekeeping?status=pending',
-      icon: '🧹',
-    },
-    {
-      action: 'Open maintenance',
-      link: '/maintenance?status=open',
-      icon: '⚠️',
-    },
-    {
-      action: 'Unpaid invoices',
-      link: '/billing?status=pending',
-      icon: '💸',
-    },
-    {
-      action: 'Night audit',
-      link: '/night-audit',
-      icon: '🌙',
-    },
+  const recentActivities: { action: string; link: string; icon: Icon }[] = [
+    { action: 'Upcoming arrivals', link: '/reservations?filter=arriving', icon: CalendarDaysIcon },
+    { action: 'Pending check-outs', link: '/reservations?filter=departing', icon: ArrowRightStartOnRectangleIcon },
+    { action: 'Dirty rooms', link: '/housekeeping?status=pending', icon: SparklesIcon },
+    { action: 'Open maintenance', link: '/maintenance?status=open', icon: ExclamationTriangleIcon },
+    { action: 'Unpaid invoices', link: '/billing?status=pending', icon: ReceiptPercentIcon },
+    { action: 'Night audit', link: '/night-audit', icon: MoonIcon },
   ];
-
-  const colorClasses = {
-    blue: 'bg-blue-50 hover:bg-blue-100 border-blue-200',
-    green: 'bg-green-50 hover:bg-green-100 border-green-200',
-    purple: 'bg-purple-50 hover:bg-purple-100 border-purple-200',
-    yellow: 'bg-yellow-50 hover:bg-yellow-100 border-yellow-200',
-    indigo: 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200',
-    pink: 'bg-pink-50 hover:bg-pink-100 border-pink-200',
-    red: 'bg-red-50 hover:bg-red-100 border-red-200',
-    teal: 'bg-teal-50 hover:bg-teal-100 border-teal-200',
-  };
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Quick Actions Dashboard</h1>
-          <p className="text-gray-500">Fast access to common front desk operations</p>
-        </div>
+      <div className="p-5 lg:p-6 space-y-5">
+        <PageHeader
+          icon={BoltIcon}
+          title="Quick Actions"
+          subtitle="Fast access to common front desk operations"
+        />
 
         {/* Quick Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {stats.map((stat, index) => (
-            <Card key={index}>
-              <div className="text-center">
-                <p className="text-sm text-gray-500">{stat.label}</p>
-                <p className={`text-3xl font-bold text-${stat.color}-600 mt-1`}>{stat.value}</p>
-              </div>
-            </Card>
-          ))}
-        </div>
+        <StatGrid>
+          {loading
+            ? ['Check-ins Today', 'Check-outs Today', 'Available Rooms', 'Pending Tasks'].map((l) => (
+                <StatCard key={l} label={l} value="—" />
+              ))
+            : stats.map((stat, index) => (
+                <StatCard key={index} label={stat.label} value={stat.value} tone={STAT_TONES[stat.color] ?? 'default'} />
+              ))}
+        </StatGrid>
 
         {/* Quick Actions Grid */}
-        <Card>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className={cardClass}>
+          <p className={sectionTitle}>Quick Actions</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {quickActions.map((action, index) => (
               <button
                 key={index}
                 onClick={action.action}
-                className={`p-6 border-2 rounded-lg transition-all ${
-                  colorClasses[action.color as keyof typeof colorClasses]
-                } text-left`}
+                className="p-5 border border-slate-100 rounded-xl bg-slate-50/60 hover:bg-brand-50 hover:border-brand-200 transition-colors text-left"
               >
-                <div className="text-4xl mb-3">{action.icon}</div>
-                <h3 className="font-semibold text-gray-900 mb-1">{action.title}</h3>
-                <p className="text-sm text-gray-600">{action.description}</p>
+                <div className="w-10 h-10 rounded-xl bg-brand-100 flex items-center justify-center mb-3">
+                  <action.icon className="w-5 h-5 text-brand-600" />
+                </div>
+                <h3 className="font-semibold text-slate-800 mb-1">{action.title}</h3>
+                <p className="text-sm text-slate-500">{action.description}</p>
               </button>
             ))}
           </div>
-        </Card>
+        </div>
 
         {/* Recent Activities & Quick Links */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card>
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Attention Needed</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className={cardClass}>
+            <p className={sectionTitle}>Attention Needed</p>
             <div className="space-y-2">
               {recentActivities.map((activity, index) => (
-                <a
-                  key={index}
-                  href={activity.link}
-                  className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl">{activity.icon}</span>
-                    <span className="text-gray-900 font-medium">{activity.action}</span>
-                  </div>
-                  <span className="text-gray-400">→</span>
-                </a>
+                <LinkRow key={index} href={activity.link} icon={activity.icon} label={activity.action} />
               ))}
             </div>
-          </Card>
+          </div>
 
-          <Card>
-            <h2 className="text-lg font-semibold text-gray-900 mb-4">Reports & Analytics</h2>
+          <div className={cardClass}>
+            <p className={sectionTitle}>Reports &amp; Analytics</p>
             <div className="space-y-2">
-              <a
-                href="/reports/revenue"
-                className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">📊</span>
-                  <span className="text-gray-900 font-medium">Revenue Report</span>
-                </div>
-                <span className="text-gray-400">→</span>
-              </a>
-
-              <a
-                href="/reports/occupancy"
-                className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">📈</span>
-                  <span className="text-gray-900 font-medium">Occupancy Report</span>
-                </div>
-                <span className="text-gray-400">→</span>
-              </a>
-
-              <a
-                href="/reports/guests"
-                className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">👥</span>
-                  <span className="text-gray-900 font-medium">Guest Analytics</span>
-                </div>
-                <span className="text-gray-400">→</span>
-              </a>
-
-              <a
-                href="/reports/export"
-                className="flex items-center justify-between p-3 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">📤</span>
-                  <span className="text-gray-900 font-medium">Export Center</span>
-                </div>
-                <span className="text-gray-400">→</span>
-              </a>
+              <LinkRow href="/reports/revenue" icon={ChartBarIcon} label="Revenue Report" />
+              <LinkRow href="/reports/occupancy" icon={PresentationChartLineIcon} label="Occupancy Report" />
+              <LinkRow href="/reports/guests" icon={UsersIcon} label="Guest Analytics" />
+              <LinkRow href="/reports/export" icon={ArrowUpTrayIcon} label="Export Center" />
             </div>
-          </Card>
+          </div>
         </div>
 
         {/* Keyboard Shortcuts Hint */}
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-semibold text-gray-900">Pro Tip</h3>
-              <p className="text-sm text-gray-600">Use keyboard shortcuts for faster navigation</p>
+        <div className={cardClass}>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-brand-100 flex items-center justify-center flex-shrink-0">
+                <CommandLineIcon className="w-5 h-5 text-brand-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-800">Pro Tip</h3>
+                <p className="text-sm text-slate-500">Use keyboard shortcuts for faster navigation</p>
+              </div>
             </div>
-            <Button variant="outline" size="sm">
+            <button className={btnSecondary}>
               View Shortcuts
-            </Button>
+            </button>
           </div>
-        </Card>
+        </div>
       </div>
     </Layout>
   );

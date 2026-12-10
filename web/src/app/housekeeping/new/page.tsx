@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
-import Input from '@/components/Input';
 import api from '@/lib/api';
+import clsx from 'clsx';
+import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
+import { PageHeader, FormSection, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
 
 export default function CreateTaskPage() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export default function CreateTaskPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       setLoading(true);
       await api.post('/api/v1/housekeeping/tasks/', formData);
@@ -36,88 +36,100 @@ export default function CreateTaskPage() {
 
   return (
     <Layout>
-      <div className="max-w-2xl mx-auto space-y-6">
+      <div className="p-5 lg:p-6 space-y-5">
+        <PageHeader
+          icon={ClipboardDocumentListIcon}
+          title="Create Housekeeping Task"
+          subtitle="Fill in the details below"
+          crumbs={[{ label: 'Housekeeping', href: '/housekeeping' }]}
+          actions={
+            <button onClick={() => router.back()} className={btnSecondary}>
+              Cancel
+            </button>
+          }
+        />
+
         {error && (
-          <div className="px-4 py-3 rounded-lg bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{error}</div>
+          <div className="max-w-2xl px-4 py-3 rounded-xl bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{error}</div>
         )}
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold text-gray-900">Create Housekeeping Task</h1>
-          <Button variant="secondary" onClick={() => router.back()}>
-            Cancel
-          </Button>
-        </div>
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="Room ID"
-              type="number"
-              value={formData.room_id}
-              onChange={(e) => setFormData({ ...formData, room_id: e.target.value })}
-              required
-            />
+        <form onSubmit={handleSubmit} className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="p-6 space-y-5">
+            <FormSection title="Task Details">
+              <div>
+                <label className={labelClass}>Room ID *</label>
+                <input
+                  type="number"
+                  value={formData.room_id}
+                  onChange={(e) => setFormData({ ...formData, room_id: e.target.value })}
+                  required
+                  className={inputClass}
+                />
+              </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Task Type
-              </label>
-              <select
-                value={formData.task_type}
-                onChange={(e) => setFormData({ ...formData, task_type: e.target.value })}
-                className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              >
-                <option value="cleaning">Cleaning</option>
-                <option value="turndown">Turndown Service</option>
-                <option value="inspection">Inspection</option>
-                <option value="deep_clean">Deep Clean</option>
-                <option value="linen_change">Linen Change</option>
-              </select>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Task Type</label>
+                  <select
+                    value={formData.task_type}
+                    onChange={(e) => setFormData({ ...formData, task_type: e.target.value })}
+                    className={inputClass}
+                  >
+                    <option value="cleaning">Cleaning</option>
+                    <option value="turndown">Turndown Service</option>
+                    <option value="inspection">Inspection</option>
+                    <option value="deep_clean">Deep Clean</option>
+                    <option value="linen_change">Linen Change</option>
+                  </select>
+                </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Priority
-              </label>
-              <select
-                value={formData.priority}
-                onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
-                className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </div>
+                <div>
+                  <label className={labelClass}>Priority</label>
+                  <select
+                    value={formData.priority}
+                    onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
+                    className={inputClass}
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+              </div>
+            </FormSection>
 
-            <Input
-              label="Assign to User ID (Optional)"
-              type="number"
-              value={formData.assigned_to_id}
-              onChange={(e) => setFormData({ ...formData, assigned_to_id: e.target.value })}
-            />
+            <FormSection title="Assignment">
+              <div>
+                <label className={labelClass}>Assign to User ID <span className="text-gray-400 font-normal">(optional)</span></label>
+                <input
+                  type="number"
+                  value={formData.assigned_to_id}
+                  onChange={(e) => setFormData({ ...formData, assigned_to_id: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes
-              </label>
-              <textarea
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                rows={4}
-                className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
+              <div>
+                <label className={labelClass}>Notes</label>
+                <textarea
+                  value={formData.notes}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  rows={4}
+                  className={clsx(inputClass, 'resize-none')}
+                />
+              </div>
+            </FormSection>
+          </div>
 
-            <div className="flex gap-3 pt-4">
-              <Button type="button" variant="secondary" onClick={() => router.back()} fullWidth>
-                Cancel
-              </Button>
-              <Button type="submit" isLoading={loading} fullWidth>
-                Create Task
-              </Button>
-            </div>
-          </form>
-        </Card>
+          <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3">
+            <button type="button" onClick={() => router.back()} className={btnSecondary}>
+              Cancel
+            </button>
+            <button type="submit" disabled={loading} className={btnPrimary}>
+              {loading ? 'Creating…' : 'Create Task'}
+            </button>
+          </div>
+        </form>
       </div>
     </Layout>
   );

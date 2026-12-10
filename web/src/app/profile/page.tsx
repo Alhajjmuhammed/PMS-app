@@ -9,14 +9,16 @@ import {
   UserCircleIcon,
   PencilSquareIcon,
   LockClosedIcon,
-  CheckCircleIcon,
-  XMarkIcon,
   BuildingOfficeIcon,
   EnvelopeIcon,
   PhoneIcon,
   ShieldCheckIcon,
   CalendarDaysIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, SlideOver, SlideOverActions, FormSection, Toast,
+  btnPrimary, btnSecondary, labelClass, inputClass,
+} from '@/components/ui';
 
 const ROLE_COLORS: Record<string, string> = {
   ADMIN:        'bg-purple-100 text-purple-700',
@@ -129,233 +131,210 @@ export default function ProfilePage() {
     }
   };
 
+
   return (
     <Layout>
-      <div className="p-5 lg:p-6 max-w-2xl mx-auto space-y-5">
+      <div className="p-5 lg:p-6 space-y-5">
         {/* Toast */}
-        {toast && (
-          <div
-            className={clsx(
-              'fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-              toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white',
-            )}
-          >
-            <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-            {toast.msg}
-          </div>
-        )}
+        <Toast toast={toast} />
 
-        {/* Header */}
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Manage your account information and password</p>
-        </div>
+        <PageHeader
+          icon={UserCircleIcon}
+          title="My Profile"
+          subtitle="Manage your account information and password"
+          actions={<>
+            <button onClick={() => setShowPwSection(true)} className={btnSecondary}>
+              <LockClosedIcon className="w-4 h-4" /> Change Password
+            </button>
+            <button onClick={() => setEditMode(true)} className={btnPrimary}>
+              <PencilSquareIcon className="w-4 h-4" /> Edit Profile
+            </button>
+          </>}
+        />
 
-        {/* Profile Card */}
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          {/* Avatar bar */}
-          <div className="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-8 flex items-center gap-5">
-            <div
-              className={clsx(
-                'w-20 h-20 rounded-2xl bg-gradient-to-br flex items-center justify-center text-white text-2xl font-bold shadow-lg flex-shrink-0',
-                avatarColor,
-              )}
-            >
-              {initials}
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-white text-xl font-bold leading-tight">
-                {user?.first_name} {user?.last_name}
-              </h2>
-              <p className="text-slate-400 text-sm mt-0.5">{user?.email}</p>
-              <span
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          {/* Profile Card */}
+          <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+            {/* Avatar bar */}
+            <div className="bg-gradient-to-r from-slate-800 to-slate-900 px-6 py-8 flex items-center gap-5">
+              <div
                 className={clsx(
-                  'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-semibold',
-                  roleColor,
+                  'w-20 h-20 rounded-2xl bg-gradient-to-br flex items-center justify-center text-white text-2xl font-bold shadow-lg flex-shrink-0',
+                  avatarColor,
                 )}
               >
-                {roleLabel.replace('_', ' ')}
-              </span>
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-white text-xl font-bold leading-tight">
+                  {user?.first_name} {user?.last_name}
+                </h2>
+                <p className="text-slate-400 text-sm mt-0.5">{user?.email}</p>
+                <span
+                  className={clsx(
+                    'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-semibold',
+                    roleColor,
+                  )}
+                >
+                  {roleLabel.replace('_', ' ')}
+                </span>
+              </div>
+            </div>
+
+            {/* Info */}
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Account Details</p>
+                <button
+                  onClick={() => setEditMode(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700 px-3 py-1.5 rounded-lg hover:bg-brand-50 transition-colors"
+                >
+                  <PencilSquareIcon className="w-4 h-4" />
+                  Edit
+                </button>
+              </div>
+              <dl className="space-y-3">
+                <Row icon={<UserCircleIcon className="w-4 h-4" />} label="Full Name">
+                  {user?.first_name} {user?.last_name}
+                </Row>
+                <Row icon={<EnvelopeIcon className="w-4 h-4" />} label="Email">
+                  {user?.email}
+                </Row>
+                <Row icon={<PhoneIcon className="w-4 h-4" />} label="Phone">
+                  {(user as any)?.phone || <span className="text-slate-400 italic">Not set</span>}
+                </Row>
+                <Row icon={<ShieldCheckIcon className="w-4 h-4" />} label="Role">
+                  <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', roleColor)}>
+                    {roleLabel.replace('_', ' ')}
+                  </span>
+                </Row>
+                {user?.assigned_property && (
+                  <Row icon={<BuildingOfficeIcon className="w-4 h-4" />} label="Property">
+                    {user.assigned_property.name}
+                  </Row>
+                )}
+                <Row icon={<CalendarDaysIcon className="w-4 h-4" />} label="Member since">
+                  {formatDate((user as any)?.date_joined)}
+                </Row>
+              </dl>
             </div>
           </div>
 
-          {/* Info / Edit */}
-          <div className="p-6">
-            {!editMode ? (
-              <>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-semibold text-slate-700">Account Details</h3>
-                  <button
-                    onClick={() => setEditMode(true)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-lg hover:bg-blue-50 transition-colors"
-                  >
-                    <PencilSquareIcon className="w-4 h-4" />
-                    Edit
-                  </button>
-                </div>
-                <dl className="space-y-3">
-                  <Row icon={<UserCircleIcon className="w-4 h-4" />} label="Full Name">
-                    {user?.first_name} {user?.last_name}
-                  </Row>
-                  <Row icon={<EnvelopeIcon className="w-4 h-4" />} label="Email">
-                    {user?.email}
-                  </Row>
-                  <Row icon={<PhoneIcon className="w-4 h-4" />} label="Phone">
-                    {(user as any)?.phone || <span className="text-slate-400 italic">Not set</span>}
-                  </Row>
-                  <Row icon={<ShieldCheckIcon className="w-4 h-4" />} label="Role">
-                    <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', roleColor)}>
-                      {roleLabel.replace('_', ' ')}
-                    </span>
-                  </Row>
-                  {user?.assigned_property && (
-                    <Row icon={<BuildingOfficeIcon className="w-4 h-4" />} label="Property">
-                      {user.assigned_property.name}
-                    </Row>
-                  )}
-                  <Row icon={<CalendarDaysIcon className="w-4 h-4" />} label="Member since">
-                    {formatDate((user as any)?.date_joined)}
-                  </Row>
-                </dl>
-              </>
-            ) : (
-              <form onSubmit={handleProfileSave} className="space-y-4">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-semibold text-slate-700">Edit Profile</h3>
-                  <button
-                    type="button"
-                    onClick={() => setEditMode(false)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 transition-colors"
-                  >
-                    <XMarkIcon className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">First Name</label>
-                    <input
-                      value={profileForm.first_name}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, first_name: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Last Name</label>
-                    <input
-                      value={profileForm.last_name}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, last_name: e.target.value }))}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
-                  <input
-                    type="tel"
-                    placeholder="+1-555-000-0000"
-                    value={profileForm.phone}
-                    onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                  />
-                </div>
-                <div className="pt-1 flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
-                  >
-                    {savingProfile ? 'Saving…' : 'Save Changes'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditMode(false)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-
-        {/* Change Password */}
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          <button
-            onClick={() => setShowPwSection((v) => !v)}
-            className="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-slate-50 transition-colors"
-          >
+          {/* Security */}
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Security</p>
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center">
-                <LockClosedIcon className="w-5 h-5 text-slate-600" />
+              <div className="w-10 h-10 rounded-xl bg-brand-100 flex items-center justify-center flex-shrink-0">
+                <LockClosedIcon className="w-5 h-5 text-brand-600" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-800">Change Password</p>
                 <p className="text-xs text-slate-500">Update your account password</p>
               </div>
             </div>
-            <span className="text-xs font-semibold text-blue-600">
-              {showPwSection ? 'Cancel' : 'Change'}
-            </span>
-          </button>
-
-          {showPwSection && (
-            <form onSubmit={handlePasswordSave} className="px-6 pb-6 space-y-3 border-t border-slate-50">
-              <div className="pt-4 space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Current Password</label>
-                  <input
-                    type="password"
-                    required
-                    value={pwForm.old_password}
-                    onChange={(e) => setPwForm((p) => ({ ...p, old_password: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">New Password</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={pwForm.new_password}
-                    onChange={(e) => setPwForm((p) => ({ ...p, new_password: e.target.value }))}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Confirm New Password</label>
-                  <input
-                    type="password"
-                    required
-                    value={pwForm.confirm_password}
-                    onChange={(e) => setPwForm((p) => ({ ...p, confirm_password: e.target.value }))}
-                    className={clsx(
-                      'w-full px-3 py-2.5 rounded-xl border text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300',
-                      pwForm.confirm_password && pwForm.confirm_password !== pwForm.new_password
-                        ? 'border-red-300'
-                        : 'border-slate-200',
-                    )}
-                  />
-                  {pwForm.confirm_password && pwForm.confirm_password !== pwForm.new_password && (
-                    <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
-                  )}
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={savingPw}
-                className="w-full bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
-              >
-                {savingPw ? 'Updating…' : 'Update Password'}
-              </button>
-            </form>
-          )}
+            <button onClick={() => setShowPwSection(true)} className={clsx(btnSecondary, 'w-full')}>
+              Change
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* ── Edit profile slide-over ── */}
+      <SlideOver
+        open={editMode}
+        onClose={() => setEditMode(false)}
+        icon={UserCircleIcon}
+        title="Edit Profile"
+        subtitle="Update your personal details"
+        onSubmit={handleProfileSave}
+        footer={<SlideOverActions onCancel={() => setEditMode(false)} saving={savingProfile} saveLabel="Save Changes" />}
+      >
+        <FormSection title="Personal Information">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>First Name</label>
+              <input
+                value={profileForm.first_name}
+                onChange={(e) => setProfileForm((p) => ({ ...p, first_name: e.target.value }))}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass}>Last Name</label>
+              <input
+                value={profileForm.last_name}
+                onChange={(e) => setProfileForm((p) => ({ ...p, last_name: e.target.value }))}
+                className={inputClass}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={labelClass}>Phone</label>
+            <input
+              type="tel"
+              placeholder="+1-555-000-0000"
+              value={profileForm.phone}
+              onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
+              className={inputClass}
+            />
+          </div>
+        </FormSection>
+      </SlideOver>
+
+      {/* ── Change password slide-over ── */}
+      <SlideOver
+        open={showPwSection}
+        onClose={() => setShowPwSection(false)}
+        icon={LockClosedIcon}
+        title="Change Password"
+        subtitle="Update your account password"
+        onSubmit={handlePasswordSave}
+        footer={<SlideOverActions onCancel={() => setShowPwSection(false)} saving={savingPw} saveLabel="Update Password" savingLabel="Updating…" />}
+      >
+        <FormSection title="Password">
+          <div>
+            <label className={labelClass}>Current Password</label>
+            <input
+              type="password"
+              required
+              value={pwForm.old_password}
+              onChange={(e) => setPwForm((p) => ({ ...p, old_password: e.target.value }))}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>New Password</label>
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={pwForm.new_password}
+              onChange={(e) => setPwForm((p) => ({ ...p, new_password: e.target.value }))}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Confirm New Password</label>
+            <input
+              type="password"
+              required
+              value={pwForm.confirm_password}
+              onChange={(e) => setPwForm((p) => ({ ...p, confirm_password: e.target.value }))}
+              className={clsx(
+                inputClass,
+                pwForm.confirm_password && pwForm.confirm_password !== pwForm.new_password && 'border-red-300',
+              )}
+            />
+            {pwForm.confirm_password && pwForm.confirm_password !== pwForm.new_password && (
+              <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
+            )}
+          </div>
+        </FormSection>
+      </SlideOver>
     </Layout>
   );
 }
+
 
 function Row({
   icon,

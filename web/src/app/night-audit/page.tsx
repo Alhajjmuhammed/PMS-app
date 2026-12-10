@@ -9,10 +9,9 @@ import clsx from 'clsx';
 import {
   CheckCircleIcon,
   ClockIcon,
-  HomeIcon,
-  ChevronRightIcon,
   MoonIcon,
 } from '@heroicons/react/24/outline';
+import { PageHeader, StatGrid, StatCard, ConfirmDialog, Toast, inputClass } from '@/components/ui';
 
 export default function NightAuditPage() {
   const { user } = useAuth();
@@ -21,6 +20,7 @@ export default function NightAuditPage() {
   const [summary, setSummary] = useState<any>(null);
   const [existingAudit, setExistingAudit] = useState<any>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [confirmRun, setConfirmRun] = useState(false);
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -63,8 +63,7 @@ export default function NightAuditPage() {
   }, [auditDate]);
 
   const runNightAudit = async () => {
-    if (!confirm('Are you sure you want to run the night audit? This will close the business day.')) return;
-
+    setConfirmRun(false);
     try {
       setLoading(true);
       const existing = await api.get('/api/v1/reports/night-audits/', { params: { business_date: auditDate } });
@@ -138,58 +137,34 @@ export default function NightAuditPage() {
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
 
-        {/* Toast */}
-        {toast && (
-          <div className={clsx(
-            'fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-all',
-            toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-          )}>
-            <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-            {toast.msg}
-          </div>
-        )}
+        <Toast toast={toast} />
 
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Night Audit</span>
-        </nav>
-
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-100 flex items-center justify-center flex-shrink-0">
-              <MoonIcon className="w-5 h-5 text-indigo-600" />
+        <PageHeader
+          icon={MoonIcon}
+          title="Night Audit"
+          subtitle={<>
+            Business date:{' '}
+            <span className="font-medium text-slate-700">
+              {format(new Date(auditDate + 'T00:00:00'), 'MMMM d, yyyy')}
+            </span>
+            {existingAudit && (
+              <span className={clsx('ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border', statusColor)}>
+                {statusLabel}
+              </span>
+            )}
+          </>}
+          actions={
+            <div className="flex items-center gap-2">
+              <label className="text-sm text-slate-500 font-medium whitespace-nowrap">Audit Date</label>
+              <input
+                type="date"
+                value={auditDate}
+                onChange={(e) => setAuditDate(e.target.value)}
+                className={inputClass}
+              />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Night Audit</h1>
-              <p className="text-slate-500 text-sm mt-0.5">
-                Business date:{' '}
-                <span className="font-medium text-slate-700">
-                  {format(new Date(auditDate + 'T00:00:00'), 'MMMM d, yyyy')}
-                </span>
-                {existingAudit && (
-                  <span className={clsx('ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border', statusColor)}>
-                    {statusLabel}
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* Date Picker */}
-          <div className="flex items-center gap-2">
-            <label className="text-sm text-slate-500 font-medium">Audit Date</label>
-            <input
-              type="date"
-              value={auditDate}
-              onChange={(e) => setAuditDate(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-300"
-            />
-          </div>
-        </div>
+          }
+        />
 
         {/* Completed banner */}
         {isCompleted && (
@@ -219,18 +194,11 @@ export default function NightAuditPage() {
         )}
 
         {/* Top stat cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {[
-            { label: 'Total Revenue',  value: `$${(summary?.total_revenue ?? 0).toLocaleString()}`, color: 'text-indigo-600' },
-            { label: 'Check-ins',      value: summary?.total_checkins ?? 0,                         color: 'text-blue-600' },
-            { label: 'Check-outs',     value: summary?.total_checkouts ?? 0,                        color: 'text-emerald-600' },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="bg-white rounded-2xl border border-slate-100 shadow-sm px-6 py-5 text-center">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
-              <p className={clsx('text-3xl font-bold mt-1', color)}>{value}</p>
-            </div>
-          ))}
-        </div>
+        <StatGrid cols={3}>
+          <StatCard label="Total Revenue" value={`$${(summary?.total_revenue ?? 0).toLocaleString()}`} tone="brand" />
+          <StatCard label="Check-ins" value={summary?.total_checkins ?? 0} tone="violet" />
+          <StatCard label="Check-outs" value={summary?.total_checkouts ?? 0} tone="green" />
+        </StatGrid>
 
         {/* Two-column layout: left = details, right = checklist + action */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
@@ -350,15 +318,13 @@ export default function NightAuditPage() {
                       : 'Click below to run all audit steps and close the business day.'}
                   </p>
                   <button
-                    onClick={runNightAudit}
+                    onClick={() => setConfirmRun(true)}
                     disabled={loading}
                     className={clsx(
                       'w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-colors shadow-sm',
                       loading
                         ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                        : isInProgress
-                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                        : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                        : 'bg-brand-600 hover:bg-brand-700 text-white'
                     )}
                   >
                     {loading ? (
@@ -381,6 +347,17 @@ export default function NightAuditPage() {
         </div>
 
       </div>
+
+      <ConfirmDialog
+        open={confirmRun}
+        title={isInProgress ? 'Complete Night Audit' : 'Run Night Audit'}
+        message="Are you sure you want to run the night audit? This will close the business day."
+        confirmLabel={isInProgress ? 'Complete Audit' : 'Run Audit'}
+        danger={false}
+        busy={loading}
+        onConfirm={runNightAudit}
+        onCancel={() => setConfirmRun(false)}
+      />
     </Layout>
   );
 }

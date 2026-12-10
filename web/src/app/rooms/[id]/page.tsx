@@ -3,9 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
-import Input from '@/components/Input';
+import clsx from 'clsx';
+import { HomeModernIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
+import {
+  PageHeader, LoadingState, EmptyState, FormSection, DetailSection, ConfirmDialog,
+  btnPrimary, btnSecondary, labelClass, inputClass,
+} from '@/components/ui';
 import { roomService, roomTypeService, floorService } from '@/lib/services';
 
 const STATUS_OPTIONS = [
@@ -18,12 +21,12 @@ const STATUS_OPTIONS = [
 ];
 
 const STATUS_COLORS: Record<string, string> = {
-  VC: 'bg-green-100 text-green-800',
-  VD: 'bg-yellow-100 text-yellow-800',
-  OC: 'bg-blue-100 text-blue-800',
-  OD: 'bg-orange-100 text-orange-800',
-  OOO: 'bg-red-100 text-red-800',
-  OOS: 'bg-gray-100 text-gray-800',
+  VC: 'bg-emerald-100 text-emerald-700',
+  VD: 'bg-amber-100 text-amber-700',
+  OC: 'bg-blue-100 text-blue-700',
+  OD: 'bg-orange-100 text-orange-700',
+  OOO: 'bg-red-100 text-red-700',
+  OOS: 'bg-slate-100 text-slate-600',
 };
 
 export default function RoomDetailPage() {
@@ -37,6 +40,7 @@ export default function RoomDetailPage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [formData, setFormData] = useState<any>({});
   const [pageError, setPageError] = useState<string | null>(null);
@@ -110,7 +114,14 @@ export default function RoomDetailPage() {
       } else {
         payload.floor = null;
       }
-      const updated = await roomService.update(parseInt(params.id as string), payload);
+      // status is changed through the room-status endpoint (logged), not the edit
+      const { status: newStatus, ...fields } = payload;
+      const roomId = parseInt(params.id as string);
+      let updated = await roomService.update(roomId, fields);
+      if (newStatus && room && room.status !== newStatus) {
+        await roomService.updateStatus(roomId, newStatus);
+        updated = { ...updated, status: newStatus };
+      }
       setRoom(updated);
       setEditing(false);
     } catch (error: any) {
@@ -134,12 +145,12 @@ export default function RoomDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm(`Delete Room ${room?.room_number}? This action cannot be undone.`)) return;
     try {
       setDeleting(true);
       await roomService.delete(parseInt(params.id as string));
       router.push('/rooms');
     } catch {
+      setConfirmDelete(false);
       setSaveError('Failed to delete room. Please try again.');
       setDeleting(false);
     }
@@ -156,14 +167,14 @@ export default function RoomDetailPage() {
     });
   };
 
+  const crumbs = [{ label: 'Rooms', href: '/rooms' }];
+
   if (loading) {
     return (
       <Layout>
-        <div className="flex justify-center py-12">
-          <svg className="animate-spin h-8 w-8 text-primary-600" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
+        <div className="p-5 lg:p-6 space-y-5">
+          <PageHeader icon={HomeModernIcon} title="Room" crumbs={crumbs} />
+          <LoadingState />
         </div>
       </Layout>
     );
@@ -172,9 +183,13 @@ export default function RoomDetailPage() {
   if (!room) {
     return (
       <Layout>
-        <div className="text-center py-12">
-          <p className="text-gray-500 mb-4">Room not found.</p>
-          <Button onClick={() => router.push('/rooms')}>Back to Rooms</Button>
+        <div className="p-5 lg:p-6 space-y-5">
+          <PageHeader icon={HomeModernIcon} title="Room" crumbs={crumbs} />
+          <EmptyState
+            icon={HomeModernIcon}
+            title="Room not found."
+            action={<button onClick={() => router.push('/rooms')} className={btnPrimary}>Back to Rooms</button>}
+          />
         </div>
       </Layout>
     );
@@ -184,162 +199,134 @@ export default function RoomDetailPage() {
 
   return (
     <Layout>
-      <div className="space-y-6">
+      <div className="p-5 lg:p-6 space-y-5">
+        <PageHeader
+          icon={HomeModernIcon}
+          title={`Room ${room.room_number}`}
+          subtitle={room.room_type_detail?.name || room.room_type_name || 'No room type'}
+          crumbs={crumbs}
+          actions={!editing ? (
+            <>
+              <button onClick={() => router.push('/rooms')} className={btnSecondary}>Back to Rooms</button>
+              <button onClick={() => setEditing(true)} className={btnSecondary}>
+                <PencilSquareIcon className="w-4 h-4" /> Edit
+              </button>
+              <button onClick={() => setConfirmDelete(true)} disabled={deleting}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
+                <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={cancelEdit} className={btnSecondary}>Cancel</button>
+              <button onClick={handleSave} disabled={saving} className={btnPrimary}>
+                {saving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </>
+          )}
+        />
+
         {pageError && (
-          <div className="px-4 py-3 rounded-lg bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{pageError}</div>
+          <div className="px-4 py-3 rounded-xl bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{pageError}</div>
         )}
         {saveError && (
-          <div className="px-4 py-3 rounded-lg bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{saveError}</div>
+          <div className="px-4 py-3 rounded-xl bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{saveError}</div>
         )}
-
-        {/* ── Header ── */}
-        <div className="flex justify-between items-center">
-          <div>
-            <button
-              onClick={() => router.push('/rooms')}
-              className="text-sm text-gray-500 hover:text-gray-700 mb-1 flex items-center gap-1"
-            >
-              ← Back to Rooms
-            </button>
-            <h1 className="text-3xl font-bold text-gray-900">Room {room.room_number}</h1>
-          </div>
-
-          <div className="flex gap-2">
-            {!editing ? (
-              <>
-                <Button variant="secondary" onClick={() => setEditing(true)}>
-                  Edit
-                </Button>
-                <Button variant="danger" onClick={handleDelete} isLoading={deleting}>
-                  Delete
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button variant="secondary" onClick={cancelEdit}>
-                  Cancel
-                </Button>
-                <Button onClick={handleSave} isLoading={saving}>
-                  Save Changes
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
 
         {/* ── Quick Status Switcher (view mode only) ── */}
         {!editing && (
-          <Card title="Quick Status Update">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Quick Status Update</p>
             <div className="flex gap-2 flex-wrap">
               {STATUS_OPTIONS.map((s) => (
                 <button
                   key={s.value}
                   onClick={() => handleStatusChange(s.value)}
                   disabled={statusUpdating}
-                  className={`px-4 py-2 text-sm font-medium rounded-full border-2 transition-all disabled:opacity-50 ${
+                  className={clsx(
+                    'px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-colors disabled:opacity-50',
                     room.status === s.value
-                      ? `${STATUS_COLORS[s.value]} border-current font-bold`
-                      : 'border-transparent bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
+                      ? clsx(STATUS_COLORS[s.value], 'border-current')
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                  )}
                 >
                   <span className="font-bold">{s.value}</span>
                   <span className="hidden sm:inline"> — {s.label}</span>
                 </button>
               ))}
             </div>
-          </Card>
+          </div>
         )}
 
         {/* ── View / Edit Content ── */}
         {!editing ? (
 
           /* ── VIEW MODE ── */
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card title="Room Information">
-              <dl className="space-y-4">
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Room Number</dt>
-                  <dd className="mt-1 text-2xl font-bold text-gray-900">{room.room_number}</dd>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-brand-500 to-brand-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                  {room.room_number}
                 </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Room Type</dt>
-                  <dd className="mt-1 text-sm text-gray-900">
-                    {room.room_type_detail?.name || room.room_type_name || 'N/A'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Floor</dt>
-                  <dd className="mt-1 text-sm text-gray-900">{room.floor_name || 'N/A'}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Building</dt>
-                  <dd className="mt-1 text-sm text-gray-900">{room.building_name || 'N/A'}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Status</dt>
-                  <dd className="mt-1">
-                    <span className={`px-3 py-1 text-xs font-bold rounded-full ${STATUS_COLORS[room.status] || 'bg-gray-100 text-gray-800'}`}>
-                      {statusInfo?.label || room.status}
-                    </span>
-                  </dd>
-                </div>
-                {room.notes && (
-                  <div>
-                    <dt className="text-sm font-medium text-gray-500">Notes</dt>
-                    <dd className="mt-1 text-sm text-gray-900">{room.notes}</dd>
-                  </div>
-                )}
-              </dl>
-            </Card>
+                <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', STATUS_COLORS[room.status] || 'bg-slate-100 text-slate-600')}>
+                  {statusInfo?.label || room.status}
+                </span>
+              </div>
+              <DetailSection title="Room Information" rows={[
+                ['Room Number', room.room_number],
+                ['Room Type', room.room_type_detail?.name || room.room_type_name || 'N/A'],
+                ['Floor', room.floor_name || 'N/A'],
+                ['Building', room.building_name || 'N/A'],
+                ['Status', statusInfo?.label || room.status],
+              ]} />
+              {room.notes && (
+                <section>
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
+                  <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{room.notes}</p>
+                </section>
+              )}
+            </div>
 
-            <Card title="Pricing & Capacity">
-              <dl className="space-y-4">
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Base Rate</dt>
-                  <dd className="mt-1 text-2xl font-bold text-primary-600">
-                    {room.room_type_detail?.base_rate != null
-                      ? `$${Number(room.room_type_detail.base_rate).toLocaleString()}`
-                      : '—'}
-                    <span className="text-sm text-gray-500 font-normal"> / night</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Max Occupancy</dt>
-                  <dd className="mt-1 text-sm text-gray-900">
-                    {room.room_type_detail?.max_occupancy
-                      ? `${room.room_type_detail.max_occupancy} guests`
-                      : 'N/A'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Bed Type</dt>
-                  <dd className="mt-1 text-sm text-gray-900">
-                    {room.room_type_detail?.bed_type || 'N/A'}
-                  </dd>
-                </div>
-              </dl>
-            </Card>
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-4">
+              <p className="text-2xl font-bold text-brand-600">
+                {room.room_type_detail?.base_rate != null
+                  ? `$${Number(room.room_type_detail.base_rate).toLocaleString()}`
+                  : '—'}
+                <span className="text-sm text-slate-500 font-normal"> / night</span>
+              </p>
+              <DetailSection title="Pricing & Capacity" rows={[
+                ['Base Rate', room.room_type_detail?.base_rate != null
+                  ? `$${Number(room.room_type_detail.base_rate).toLocaleString()} / night`
+                  : '—'],
+                ['Max Occupancy', room.room_type_detail?.max_occupancy
+                  ? `${room.room_type_detail.max_occupancy} guests`
+                  : 'N/A'],
+                ['Bed Type', room.room_type_detail?.bed_type || 'N/A'],
+              ]} />
+            </div>
           </div>
 
         ) : (
 
           /* ── EDIT MODE ── */
-          <Card title="Edit Room">
-            <div className="space-y-4 max-w-lg">
-
-              <Input
-                label="Room Number *"
-                value={formData.room_number}
-                onChange={(e) => setFormData({ ...formData, room_number: e.target.value })}
-                required
-              />
+          <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
+            <FormSection title="Room Details">
+              <div>
+                <label className={labelClass}>Room Number *</label>
+                <input
+                  value={formData.room_number}
+                  onChange={(e) => setFormData({ ...formData, room_number: e.target.value })}
+                  required
+                  className={inputClass}
+                />
+              </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Room Type</label>
+                <label className={labelClass}>Room Type</label>
                 <select
                   value={formData.room_type}
                   onChange={(e) => setFormData({ ...formData, room_type: e.target.value })}
-                  className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm"
+                  className={inputClass}
                 >
                   <option value="">— No type assigned —</option>
                   {roomTypes.map((rt) => (
@@ -349,15 +336,17 @@ export default function RoomDetailPage() {
                   ))}
                 </select>
               </div>
+            </FormSection>
 
+            <FormSection title="Location & Status">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Floor <span className="text-gray-400 text-xs">(optional)</span>
+                <label className={labelClass}>
+                  Floor <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
                 <select
                   value={formData.floor}
                   onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
-                  className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm"
+                  className={inputClass}
                 >
                   <option value="">— No floor assigned —</option>
                   {floors.map((f) => (
@@ -369,11 +358,11 @@ export default function RoomDetailPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                <label className={labelClass}>Status</label>
                 <select
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm"
+                  className={inputClass}
                 >
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s.value} value={s.value}>
@@ -384,28 +373,35 @@ export default function RoomDetailPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+                <label className={labelClass}>Notes</label>
                 <textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={3}
-                  className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm"
+                  className={`${inputClass} resize-none`}
                   placeholder="Optional notes about this room..."
                 />
               </div>
+            </FormSection>
 
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="secondary" onClick={cancelEdit} fullWidth>
-                  Cancel
-                </Button>
-                <Button onClick={handleSave} isLoading={saving} fullWidth>
-                  Save Changes
-                </Button>
-              </div>
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <button type="button" onClick={cancelEdit} className={btnSecondary}>Cancel</button>
+              <button type="button" onClick={handleSave} disabled={saving} className={btnPrimary}>
+                {saving ? 'Saving…' : 'Save Changes'}
+              </button>
             </div>
-          </Card>
+          </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete Room"
+        message={<>Delete <span className="font-semibold text-slate-700">Room {room.room_number}</span>? This action cannot be undone.</>}
+        busy={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </Layout>
   );
 }

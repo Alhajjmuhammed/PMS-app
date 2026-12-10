@@ -2,10 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Input from '@/components/Input';
-import Button from '@/components/Button';
 import { useAuth } from '@/contexts/AuthContext';
+import { AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
+import { PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
 
 const STORAGE_KEY = 'pms_user_preferences';
 
@@ -30,6 +29,8 @@ interface Preferences {
   emailDigest: string;
   autoSaveInterval: number;
 }
+
+const cardClass = 'bg-white rounded-2xl border border-slate-100 shadow-sm p-6';
 
 export default function PreferencesPage() {
   const { user } = useAuth();
@@ -63,120 +64,133 @@ export default function PreferencesPage() {
 
   return (
     <Layout>
-      <div className="max-w-3xl mx-auto space-y-6">
-        {message && (
-          <div className={`px-4 py-3 rounded-lg text-sm font-medium border ${message.ok ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200'}`}>{message.text}</div>
-        )}
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">User Preferences</h1>
-          <p className="text-gray-500">Customize your application experience</p>
-        </div>
+      <div className="p-5 lg:p-6 space-y-5">
+        <Toast toast={message && { msg: message.text, ok: message.ok }} />
+
+        <PageHeader
+          icon={AdjustmentsHorizontalIcon}
+          title="User Preferences"
+          subtitle="Customize your application experience"
+          crumbs={[{ label: 'Settings', href: '/settings' }]}
+          actions={<>
+            <button onClick={() => setPreferences(defaultPreferences)} className={btnSecondary}>
+              Reset to Defaults
+            </button>
+            <button onClick={handleSave} disabled={loading} className={btnPrimary}>
+              {loading ? 'Saving...' : 'Save Preferences'}
+            </button>
+          </>}
+        />
 
         {/* Localization */}
-        <Card>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Localization</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Language</label>
-              <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                value={preferences.language}
-                onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}
-              >
-                <option value="en">English</option>
-                <option value="es">Spanish</option>
-                <option value="fr">French</option>
-                <option value="de">German</option>
-                <option value="ar">Arabic</option>
-              </select>
-            </div>
+        <div className={cardClass}>
+          <FormSection title="Localization">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Language</label>
+                <select
+                  className={inputClass}
+                  value={preferences.language}
+                  onChange={(e) => setPreferences({ ...preferences, language: e.target.value })}
+                >
+                  <option value="en">English</option>
+                  <option value="es">Spanish</option>
+                  <option value="fr">French</option>
+                  <option value="de">German</option>
+                  <option value="ar">Arabic</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Timezone</label>
-              <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                value={preferences.timezone}
-                onChange={(e) => setPreferences({ ...preferences, timezone: e.target.value })}
-              >
-                <option value="UTC">UTC</option>
-                <option value="America/New_York">Eastern Time (ET)</option>
-                <option value="America/Chicago">Central Time (CT)</option>
-                <option value="America/Denver">Mountain Time (MT)</option>
-                <option value="America/Los_Angeles">Pacific Time (PT)</option>
-                <option value="Europe/London">London (GMT)</option>
-                <option value="Europe/Paris">Paris (CET)</option>
-                <option value="Asia/Dubai">Dubai (GST)</option>
-              </select>
-            </div>
+              <div>
+                <label className={labelClass}>Timezone</label>
+                <select
+                  className={inputClass}
+                  value={preferences.timezone}
+                  onChange={(e) => setPreferences({ ...preferences, timezone: e.target.value })}
+                >
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">Eastern Time (ET)</option>
+                  <option value="America/Chicago">Central Time (CT)</option>
+                  <option value="America/Denver">Mountain Time (MT)</option>
+                  <option value="America/Los_Angeles">Pacific Time (PT)</option>
+                  <option value="Europe/London">London (GMT)</option>
+                  <option value="Europe/Paris">Paris (CET)</option>
+                  <option value="Asia/Dubai">Dubai (GST)</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Date Format</label>
-              <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                value={preferences.dateFormat}
-                onChange={(e) => setPreferences({ ...preferences, dateFormat: e.target.value })}
-              >
-                <option value="MM/DD/YYYY">MM/DD/YYYY (US)</option>
-                <option value="DD/MM/YYYY">DD/MM/YYYY (UK/EU)</option>
-                <option value="YYYY-MM-DD">YYYY-MM-DD (ISO)</option>
-              </select>
-            </div>
+              <div>
+                <label className={labelClass}>Date Format</label>
+                <select
+                  className={inputClass}
+                  value={preferences.dateFormat}
+                  onChange={(e) => setPreferences({ ...preferences, dateFormat: e.target.value })}
+                >
+                  <option value="MM/DD/YYYY">MM/DD/YYYY (US)</option>
+                  <option value="DD/MM/YYYY">DD/MM/YYYY (UK/EU)</option>
+                  <option value="YYYY-MM-DD">YYYY-MM-DD (ISO)</option>
+                </select>
+              </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Currency</label>
-              <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                value={preferences.currency}
-                onChange={(e) => setPreferences({ ...preferences, currency: e.target.value })}
-              >
-                <option value="USD">USD - US Dollar</option>
-                <option value="EUR">EUR - Euro</option>
-                <option value="GBP">GBP - British Pound</option>
-                <option value="AED">AED - UAE Dirham</option>
-                <option value="JPY">JPY - Japanese Yen</option>
-                <option value="AUD">AUD - Australian Dollar</option>
-              </select>
+              <div>
+                <label className={labelClass}>Currency</label>
+                <select
+                  className={inputClass}
+                  value={preferences.currency}
+                  onChange={(e) => setPreferences({ ...preferences, currency: e.target.value })}
+                >
+                  <option value="USD">USD - US Dollar</option>
+                  <option value="EUR">EUR - Euro</option>
+                  <option value="GBP">GBP - British Pound</option>
+                  <option value="AED">AED - UAE Dirham</option>
+                  <option value="JPY">JPY - Japanese Yen</option>
+                  <option value="AUD">AUD - Australian Dollar</option>
+                </select>
+              </div>
             </div>
-          </div>
-        </Card>
+          </FormSection>
+        </div>
 
         {/* Display Settings */}
-        <Card>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Display Settings</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Theme</label>
-              <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                value={preferences.theme}
-                onChange={(e) => setPreferences({ ...preferences, theme: e.target.value })}
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="auto">Auto (System)</option>
-              </select>
-            </div>
+        <div className={cardClass}>
+          <FormSection title="Display Settings">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Theme</label>
+                <select
+                  className={inputClass}
+                  value={preferences.theme}
+                  onChange={(e) => setPreferences({ ...preferences, theme: e.target.value })}
+                >
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                  <option value="auto">Auto (System)</option>
+                </select>
+              </div>
 
-            <Input
-              label="Items Per Page"
-              type="number"
-              min="10"
-              max="100"
-              step="10"
-              value={preferences.itemsPerPage}
-              onChange={(e) => setPreferences({ ...preferences, itemsPerPage: parseInt(e.target.value) })}
-            />
-          </div>
-        </Card>
+              <div>
+                <label className={labelClass}>Items Per Page</label>
+                <input
+                  type="number"
+                  min="10"
+                  max="100"
+                  step="10"
+                  className={inputClass}
+                  value={preferences.itemsPerPage}
+                  onChange={(e) => setPreferences({ ...preferences, itemsPerPage: parseInt(e.target.value) })}
+                />
+              </div>
+            </div>
+          </FormSection>
+        </div>
 
         {/* Email Settings */}
-        <Card>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Email Settings</h2>
-          <div className="space-y-4">
+        <div className={cardClass}>
+          <FormSection title="Email Settings">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email Digest Frequency</label>
+              <label className={labelClass}>Email Digest Frequency</label>
               <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={inputClass}
                 value={preferences.emailDigest}
                 onChange={(e) => setPreferences({ ...preferences, emailDigest: e.target.value })}
               >
@@ -185,21 +199,20 @@ export default function PreferencesPage() {
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
               </select>
-              <p className="text-xs text-gray-500 mt-1">Receive summary emails of your activity</p>
+              <p className="text-xs text-slate-500 mt-1">Receive summary emails of your activity</p>
             </div>
-          </div>
-        </Card>
+          </FormSection>
+        </div>
 
         {/* Workflow Settings */}
-        <Card>
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Workflow Settings</h2>
-          <div className="space-y-4">
+        <div className={cardClass}>
+          <FormSection title="Workflow Settings">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className={labelClass}>
                 Auto-save Interval (minutes)
               </label>
               <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={inputClass}
                 value={preferences.autoSaveInterval}
                 onChange={(e) => setPreferences({ ...preferences, autoSaveInterval: parseInt(e.target.value) })}
               >
@@ -209,14 +222,14 @@ export default function PreferencesPage() {
                 <option value="10">10 minutes</option>
                 <option value="15">15 minutes</option>
               </select>
-              <p className="text-xs text-gray-500 mt-1">Automatically save form drafts</p>
+              <p className="text-xs text-slate-500 mt-1">Automatically save form drafts</p>
             </div>
 
             <div className="flex items-center">
               <input
                 type="checkbox"
                 id="confirmActions"
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                className="h-4 w-4 text-brand-600 focus:ring-brand-500 border-gray-300 rounded"
               />
               <label htmlFor="confirmActions" className="ml-2 block text-sm text-gray-700">
                 Confirm before deleting items
@@ -227,23 +240,23 @@ export default function PreferencesPage() {
               <input
                 type="checkbox"
                 id="compactView"
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                className="h-4 w-4 text-brand-600 focus:ring-brand-500 border-gray-300 rounded"
               />
               <label htmlFor="compactView" className="ml-2 block text-sm text-gray-700">
                 Use compact table view
               </label>
             </div>
-          </div>
-        </Card>
+          </FormSection>
+        </div>
 
         {/* Actions */}
-        <div className="flex gap-4">
-          <Button onClick={handleSave} disabled={loading}>
+        <div className="flex gap-3">
+          <button onClick={handleSave} disabled={loading} className={btnPrimary}>
             {loading ? 'Saving...' : 'Save Preferences'}
-          </Button>
-          <Button variant="outline" onClick={() => setPreferences(defaultPreferences)}>
+          </button>
+          <button onClick={() => setPreferences(defaultPreferences)} className={btnSecondary}>
             Reset to Defaults
-          </Button>
+          </button>
         </div>
       </div>
     </Layout>

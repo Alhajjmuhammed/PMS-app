@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
 import { useAuth } from '@/contexts/AuthContext';
+import { BellIcon } from '@heroicons/react/24/outline';
+import { PageHeader, FormSection, Toast, btnPrimary } from '@/components/ui';
 
 const STORAGE_KEY = 'pms_notification_settings';
 
@@ -22,6 +22,27 @@ const defaultSettings = {
   sms_enabled: false,
   sms_critical_only: true,
 };
+
+type SettingKey = keyof typeof defaultSettings;
+
+const cardClass = 'bg-white rounded-2xl border border-slate-100 shadow-sm p-6';
+
+function ToggleRow({ title, text, checked, onChange }: { title: string; text: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center justify-between gap-4 bg-slate-50 rounded-xl px-4 py-3 cursor-pointer">
+      <div>
+        <span className="text-sm font-semibold text-slate-700">{title}</span>
+        <p className="text-xs text-slate-500">{text}</p>
+      </div>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="rounded border-gray-300 text-brand-600 focus:ring-brand-500 h-5 w-5"
+      />
+    </label>
+  );
+}
 
 export default function NotificationsSettingsPage() {
   const { user } = useAuth();
@@ -49,189 +70,63 @@ export default function NotificationsSettingsPage() {
     }
   };
 
+  const row = (key: SettingKey, title: string, text: string) => (
+    <ToggleRow
+      key={key}
+      title={title}
+      text={text}
+      checked={settings[key]}
+      onChange={(v) => setSettings({ ...settings, [key]: v })}
+    />
+  );
+
+  const saveButton = (
+    <button onClick={handleSave} disabled={loading} className={btnPrimary}>
+      {loading ? 'Saving…' : 'Save Settings'}
+    </button>
+  );
+
   return (
     <Layout>
-      <div className="max-w-4xl mx-auto space-y-6">
-        {saved && (
-          <div className="px-4 py-3 rounded-lg bg-green-50 text-green-800 border border-green-200 text-sm font-medium">Notification settings updated successfully!</div>
-        )}
-        <h1 className="text-3xl font-bold text-gray-900">Notification Settings</h1>
+      <div className="p-5 lg:p-6 space-y-5">
+        <Toast toast={saved ? { msg: 'Notification settings updated successfully!', ok: true } : null} />
 
-        <Card title="Email Notifications">
-          <div className="space-y-3">
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">New Reservations</span>
-                <p className="text-sm text-gray-500">Receive emails when new reservations are created</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.email_reservations}
-                onChange={(e) => setSettings({ ...settings, email_reservations: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
+        <PageHeader
+          icon={BellIcon}
+          title="Notification Settings"
+          subtitle="Choose how and when you are notified"
+          crumbs={[{ label: 'Settings', href: '/settings' }]}
+          actions={saveButton}
+        />
 
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Check-ins</span>
-                <p className="text-sm text-gray-500">Notifications for guest check-ins</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.email_checkins}
-                onChange={(e) => setSettings({ ...settings, email_checkins: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Check-outs</span>
-                <p className="text-sm text-gray-500">Notifications for guest check-outs</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.email_checkouts}
-                onChange={(e) => setSettings({ ...settings, email_checkouts: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Maintenance Requests</span>
-                <p className="text-sm text-gray-500">Alerts for new maintenance requests</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.email_maintenance}
-                onChange={(e) => setSettings({ ...settings, email_maintenance: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Daily Reports</span>
-                <p className="text-sm text-gray-500">Receive daily summary reports</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.email_reports}
-                onChange={(e) => setSettings({ ...settings, email_reports: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-          </div>
-        </Card>
-
-        <Card title="Push Notifications">
-          <div className="space-y-3">
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">New Reservations</span>
-                <p className="text-sm text-gray-500">Push notifications for new bookings</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.push_reservations}
-                onChange={(e) => setSettings({ ...settings, push_reservations: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Check-ins</span>
-                <p className="text-sm text-gray-500">Real-time check-in notifications</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.push_checkins}
-                onChange={(e) => setSettings({ ...settings, push_checkins: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Check-outs</span>
-                <p className="text-sm text-gray-500">Real-time check-out notifications</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.push_checkouts}
-                onChange={(e) => setSettings({ ...settings, push_checkouts: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Maintenance</span>
-                <p className="text-sm text-gray-500">Urgent maintenance alerts</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.push_maintenance}
-                onChange={(e) => setSettings({ ...settings, push_maintenance: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Housekeeping</span>
-                <p className="text-sm text-gray-500">Housekeeping task updates</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.push_housekeeping}
-                onChange={(e) => setSettings({ ...settings, push_housekeeping: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-          </div>
-        </Card>
-
-        <Card title="SMS Notifications">
-          <div className="space-y-3">
-            <label className="flex items-center justify-between">
-              <div>
-                <span className="font-medium">Enable SMS</span>
-                <p className="text-sm text-gray-500">Receive SMS notifications</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.sms_enabled}
-                onChange={(e) => setSettings({ ...settings, sms_enabled: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-              />
-            </label>
-
-            {settings.sms_enabled && (
-              <label className="flex items-center justify-between">
-                <div>
-                  <span className="font-medium">Critical Only</span>
-                  <p className="text-sm text-gray-500">Only send SMS for critical alerts</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.sms_critical_only}
-                  onChange={(e) => setSettings({ ...settings, sms_critical_only: e.target.checked })}
-                  className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5"
-                />
-              </label>
-            )}
-          </div>
-        </Card>
-
-        <div className="flex justify-end">
-          <Button onClick={handleSave} isLoading={loading}>
-            Save Settings
-          </Button>
+        <div className={cardClass}>
+          <FormSection title="Email Notifications">
+            {row('email_reservations', 'New Reservations', 'Receive emails when new reservations are created')}
+            {row('email_checkins', 'Check-ins', 'Notifications for guest check-ins')}
+            {row('email_checkouts', 'Check-outs', 'Notifications for guest check-outs')}
+            {row('email_maintenance', 'Maintenance Requests', 'Alerts for new maintenance requests')}
+            {row('email_reports', 'Daily Reports', 'Receive daily summary reports')}
+          </FormSection>
         </div>
+
+        <div className={cardClass}>
+          <FormSection title="Push Notifications">
+            {row('push_reservations', 'New Reservations', 'Push notifications for new bookings')}
+            {row('push_checkins', 'Check-ins', 'Real-time check-in notifications')}
+            {row('push_checkouts', 'Check-outs', 'Real-time check-out notifications')}
+            {row('push_maintenance', 'Maintenance', 'Urgent maintenance alerts')}
+            {row('push_housekeeping', 'Housekeeping', 'Housekeeping task updates')}
+          </FormSection>
+        </div>
+
+        <div className={cardClass}>
+          <FormSection title="SMS Notifications">
+            {row('sms_enabled', 'Enable SMS', 'Receive SMS notifications')}
+            {settings.sms_enabled && row('sms_critical_only', 'Critical Only', 'Only send SMS for critical alerts')}
+          </FormSection>
+        </div>
+
+        <div className="flex justify-end">{saveButton}</div>
       </div>
     </Layout>
   );

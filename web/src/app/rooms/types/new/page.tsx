@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
-import Input from '@/components/Input';
+import { TagIcon } from '@heroicons/react/24/outline';
+import {
+  PageHeader, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
+} from '@/components/ui';
 import { roomTypeService } from '@/lib/services';
 
 const BED_TYPES = ['single', 'double', 'queen', 'king', 'twin', 'suite'];
@@ -43,107 +44,127 @@ export default function CreateRoomTypePage() {
 
   return (
     <Layout>
-      <div className="max-w-2xl mx-auto space-y-6">
+      <div className="p-5 lg:p-6 space-y-5">
+        <PageHeader
+          icon={TagIcon}
+          title="Create Room Type"
+          subtitle="Fill in the details below"
+          crumbs={[{ label: 'Rooms', href: '/rooms' }, { label: 'Room Types', href: '/rooms/types' }]}
+          actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>Cancel</button>}
+        />
+
         {error && (
-          <div className="px-4 py-3 rounded-lg bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{error}</div>
+          <div className="max-w-2xl px-4 py-3 rounded-xl bg-red-50 text-red-800 border border-red-200 text-sm font-medium">{error}</div>
         )}
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold text-gray-900">Create Room Type</h1>
-          <Button variant="secondary" onClick={() => router.back()}>
-            Cancel
-          </Button>
-        </div>
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="Name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Deluxe King"
-                required
-              />
-              <Input
-                label="Code"
-                value={formData.code}
-                onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                placeholder="e.g. DLX-KING"
-                helperText="Short unique identifier (max 20 chars)"
-                maxLength={20}
-                required
-              />
-            </div>
+        <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <FormSection title="Basic Info">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Name *</label>
+                  <input
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="e.g. Deluxe King"
+                    required
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Code *</label>
+                  <input
+                    value={formData.code}
+                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                    placeholder="e.g. DLX-KING"
+                    maxLength={20}
+                    required
+                    className={inputClass}
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Short unique identifier (max 20 chars)</p>
+                </div>
+              </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-              <textarea
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                rows={3}
-                placeholder="Describe this room type..."
-                className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm"
-              />
-            </div>
+              <div>
+                <label className={labelClass}>Description</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  rows={3}
+                  placeholder="Describe this room type..."
+                  className={`${inputClass} resize-none`}
+                />
+              </div>
+            </FormSection>
 
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="Base Rate (per night)"
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.base_rate}
-                onChange={(e) => setFormData({ ...formData, base_rate: e.target.value })}
-                placeholder="99.00"
-                required
-              />
-              <Input
-                label="Max Occupancy"
-                type="number"
-                min="1"
-                max="20"
-                value={formData.max_occupancy}
-                onChange={(e) => setFormData({ ...formData, max_occupancy: e.target.value })}
-                required
-              />
-            </div>
+            <FormSection title="Pricing & Capacity">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Base Rate (per night) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={formData.base_rate}
+                    onChange={(e) => setFormData({ ...formData, base_rate: e.target.value })}
+                    placeholder="99.00"
+                    required
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Max Occupancy *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="20"
+                    value={formData.max_occupancy}
+                    onChange={(e) => setFormData({ ...formData, max_occupancy: e.target.value })}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </FormSection>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Bed Type</label>
-              <select
-                value={formData.bed_type}
-                onChange={(e) => setFormData({ ...formData, bed_type: e.target.value })}
-                className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm"
-              >
-                {BED_TYPES.map((b) => (
-                  <option key={b} value={b}>{b.charAt(0).toUpperCase() + b.slice(1)}</option>
-                ))}
-              </select>
-            </div>
+            <FormSection title="Room Features">
+              <div>
+                <label className={labelClass}>Bed Type</label>
+                <select
+                  value={formData.bed_type}
+                  onChange={(e) => setFormData({ ...formData, bed_type: e.target.value })}
+                  className={inputClass}
+                >
+                  {BED_TYPES.map((b) => (
+                    <option key={b} value={b}>{b.charAt(0).toUpperCase() + b.slice(1)}</option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="is_active"
-                checked={formData.is_active}
-                onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                className="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-              />
-              <label htmlFor="is_active" className="text-sm font-medium text-gray-700">
-                Active (available for booking)
-              </label>
-            </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="is_active"
+                  checked={formData.is_active}
+                  onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
+                  className="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+                />
+                <label htmlFor="is_active" className="text-sm font-medium text-gray-700">
+                  Active (available for booking)
+                </label>
+              </div>
+            </FormSection>
 
-            <div className="flex gap-3 pt-4">
-              <Button type="button" variant="secondary" onClick={() => router.back()} fullWidth>
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <button type="button" onClick={() => router.back()} className={btnSecondary}>
                 Cancel
-              </Button>
-              <Button type="submit" isLoading={loading} fullWidth>
-                Create Room Type
-              </Button>
+              </button>
+              <button type="submit" disabled={loading} className={btnPrimary}>
+                {loading ? 'Creating…' : 'Create Room Type'}
+              </button>
             </div>
           </form>
-        </Card>
+        </div>
       </div>
     </Layout>
   );

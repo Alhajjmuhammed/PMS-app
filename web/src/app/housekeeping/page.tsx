@@ -7,13 +7,10 @@ import api from '@/lib/api';
 import clsx from 'clsx';
 import {
   PlusIcon,
-  XMarkIcon,
   CheckCircleIcon,
   PlayIcon,
   ClipboardDocumentListIcon,
   SparklesIcon,
-  ExclamationTriangleIcon,
-  ClockIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   FunnelIcon,
@@ -22,8 +19,13 @@ import {
   PencilSquareIcon,
   TrashIcon,
   ArrowDownTrayIcon,
-  HomeIcon,
+  Square3Stack3DIcon,
 } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatCard, Tabs, TableCard, LoadingState, EmptyState,
+  SlideOver, SlideOverActions, FormSection, DetailSection, ConfirmDialog, Toast,
+  btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
+} from '@/components/ui';
 
 // ── Types ─────────────────────────────────────────────────────────
 interface Choice { value: string; label: string; }
@@ -220,7 +222,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-2 text-sm text-slate-500">
         <span>Rows:</span>
         <select value={perPage} onChange={(e) => onPerPageChange(Number(e.target.value))}
-          className="border border-slate-200 rounded-lg px-2 py-1 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-300">
+          className="border border-slate-200 rounded-lg px-2 py-1 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300">
           {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
@@ -236,18 +238,6 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
             <ChevronRightIcon className="w-4 h-4" />
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value, icon, color }: { label: string; value: number; icon: React.ReactNode; color: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex items-center gap-4">
-      <div className={clsx('w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0', color)}>{icon}</div>
-      <div>
-        <p className="text-2xl font-bold text-slate-900">{value}</p>
-        <p className="text-xs text-slate-500 mt-0.5">{label}</p>
       </div>
     </div>
   );
@@ -311,6 +301,14 @@ export default function HousekeepingPage() {
   const [showAmenityForm, setShowAmenityForm] = useState(false);
   const [editAmenity, setEditAmenity] = useState<AmenityInventory | null>(null);
   const [amenityForm, setAmenityForm] = useState(EMPTY_AMENITY_FORM);
+
+  // ── Delete confirmation ────────────────────────────────────────
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'linen'; item: LinenInventory }
+    | { kind: 'amenity'; item: AmenityInventory }
+    | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
 
   // ── Toast ──────────────────────────────────────────────────────
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -503,8 +501,8 @@ export default function HousekeepingPage() {
     } finally { setSaving(false); }
   };
 
-  const handleDeleteLinen = async (l: LinenInventory) => {
-    if (!confirm(`Delete ${choiceLabel(choices.linen_types, l.linen_type)}? This cannot be undone.`)) return;
+  const handleDeleteLinen = (l: LinenInventory) => setPendingDelete({ kind: 'linen', item: l });
+  const doDeleteLinen = async (l: LinenInventory) => {
     try {
       await api.delete(`/api/v1/housekeeping/inventory/linens/${l.id}/`);
       showToast('Linen deleted');
@@ -561,8 +559,8 @@ export default function HousekeepingPage() {
     } finally { setSaving(false); }
   };
 
-  const handleDeleteAmenity = async (a: AmenityInventory) => {
-    if (!confirm(`Delete "${a.name}"? This cannot be undone.`)) return;
+  const handleDeleteAmenity = (a: AmenityInventory) => setPendingDelete({ kind: 'amenity', item: a });
+  const doDeleteAmenity = async (a: AmenityInventory) => {
     try {
       await api.delete(`/api/v1/housekeeping/inventory/amenities/${a.id}/`);
       showToast('Amenity deleted');
@@ -570,13 +568,18 @@ export default function HousekeepingPage() {
     } catch { showToast('Failed to delete amenity', false); }
   };
 
-  const handleDeleteMovement = async (id: number) => {
-    if (!confirm('Delete this movement record? This cannot be undone.')) return;
+  // Stock movements are an audit trail and cannot be deleted - record a correcting movement instead.
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
     try {
-      await api.delete(`/api/v1/housekeeping/inventory/movements/${id}/`);
-      showToast('Movement deleted');
-      loadMovements();
-    } catch { showToast('Failed to delete movement', false); }
+      if (pendingDelete.kind === 'linen') await doDeleteLinen(pendingDelete.item);
+      else if (pendingDelete.kind === 'amenity') await doDeleteAmenity(pendingDelete.item);
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
   };
 
   // ── Export helpers ─────────────────────────────────────────────
@@ -696,51 +699,37 @@ export default function HousekeepingPage() {
   };
 
   // ── Render ─────────────────────────────────────────────────────
+  const selectFilterClass =
+    'border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300';
+  const iconBtn = 'p-1.5 rounded-lg transition-colors';
+
   return (
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
 
         {/* Toast */}
-        {toast && (
-          <div className={clsx(
-            'fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-            toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white',
-          )}>
-            <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-            {toast.msg}
-          </div>
-        )}
+        <Toast toast={toast} />
 
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Housekeeping</span>
-        </nav>
-
-        {/* Header */}
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center flex-shrink-0">
-              <SparklesIcon className="w-5 h-5 text-teal-600" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Housekeeping</h1>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+        <PageHeader
+          icon={SparklesIcon}
+          title="Housekeeping"
+          subtitle={
+            tab === 'tasks'
+              ? `${tasks.length} task${tasks.length !== 1 ? 's' : ''}`
+              : tab === 'inventory'
+                ? `${linens.length} linen type${linens.length !== 1 ? 's' : ''} · ${amenities.length} amenit${amenities.length !== 1 ? 'ies' : 'y'}`
+                : `${filteredMovements.length} movement${filteredMovements.length !== 1 ? 's' : ''}`
+          }
+          actions={<>
             {tab === 'movements' && (
-              <button onClick={() => setShowMoveForm(true)}
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+              <button onClick={() => setShowMoveForm(true)} className={btnPrimary}>
                 <ArrowsRightLeftIcon className="w-4 h-4" />
                 Log Movement
               </button>
             )}
             {tab === 'inventory' && inventoryTab === 'linens' && canManage && (
               choices.linen_types.length > linens.length ? (
-                <button onClick={() => openLinenForm()}
-                  className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+                <button onClick={() => openLinenForm()} className={btnPrimary}>
                   <PlusIcon className="w-4 h-4" />
                   Add Linen
                 </button>
@@ -749,66 +738,54 @@ export default function HousekeepingPage() {
               )
             )}
             {tab === 'inventory' && inventoryTab === 'amenities' && canManage && (
-              <button onClick={() => openAmenityForm()}
-                className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+              <button onClick={() => openAmenityForm()} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
                 Add Amenity
               </button>
             )}
             {tab === 'tasks' && canManage && (
-              <button onClick={() => setShowTaskForm(true)}
-                className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
+              <button onClick={() => setShowTaskForm(true)} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
                 New Task
               </button>
             )}
-          </div>
-        </div>
+          </>}
+        />
 
         {/* Stats */}
         {stats && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-            <StatCard label="Pending"      value={stats.pending_tasks}      color="bg-amber-50"   icon={<ClockIcon className="w-5 h-5 text-amber-600" />} />
-            <StatCard label="In Progress"  value={stats.in_progress_tasks}  color="bg-blue-50"    icon={<PlayIcon className="w-5 h-5 text-blue-600" />} />
-            <StatCard label="Done Today"   value={stats.completed_today}    color="bg-emerald-50" icon={<CheckCircleIcon className="w-5 h-5 text-emerald-600" />} />
-            <StatCard label="Clean"        value={stats.clean_rooms}        color="bg-teal-50"    icon={<SparklesIcon className="w-5 h-5 text-teal-600" />} />
-            <StatCard label="Dirty"        value={stats.dirty_rooms}        color="bg-orange-50"  icon={<ClipboardDocumentListIcon className="w-5 h-5 text-orange-600" />} />
-            <StatCard label="Inspecting"   value={stats.inspecting_rooms}   color="bg-purple-50"  icon={<FunnelIcon className="w-5 h-5 text-purple-600" />} />
-            <StatCard label="Out of Order" value={stats.out_of_order_rooms} color="bg-red-50"     icon={<ExclamationTriangleIcon className="w-5 h-5 text-red-600" />} />
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-4">
+            <StatCard label="Pending"      value={stats.pending_tasks}      tone="amber" />
+            <StatCard label="In Progress"  value={stats.in_progress_tasks}  tone="brand" />
+            <StatCard label="Done Today"   value={stats.completed_today}    tone="green" />
+            <StatCard label="Clean"        value={stats.clean_rooms}        tone="green" />
+            <StatCard label="Dirty"        value={stats.dirty_rooms}        tone="amber" />
+            <StatCard label="Inspecting"   value={stats.inspecting_rooms}   tone="violet" />
+            <StatCard label="Out of Order" value={stats.out_of_order_rooms} tone="red" />
           </div>
         )}
 
         {/* Main Tabs */}
-        <div className="flex gap-1 border-b border-slate-200">
-          {([
-            { id: 'tasks',      label: 'Tasks',     icon: <ClipboardDocumentListIcon className="w-4 h-4" /> },
-            { id: 'inventory',  label: 'Inventory', icon: <ArchiveBoxIcon className="w-4 h-4" /> },
-            { id: 'movements',  label: 'Stock Movements', icon: <ArrowsRightLeftIcon className="w-4 h-4" /> },
-          ] as const).map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)}
-              className={clsx(
-                'flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors',
-                tab === t.id
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-700',
-              )}>
-              {t.icon}{t.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          active={tab}
+          onChange={setTab}
+          tabs={[
+            { key: 'tasks',     label: 'Tasks',           icon: ClipboardDocumentListIcon },
+            { key: 'inventory', label: 'Inventory',       icon: ArchiveBoxIcon },
+            { key: 'movements', label: 'Stock Movements', icon: ArrowsRightLeftIcon },
+          ]}
+        />
 
         {/* ── TASKS TAB ─────────────────────────────────────────── */}
         {tab === 'tasks' && (
           <>
             {/* Filters */}
             <div className="flex items-center gap-2 flex-wrap">
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-                className="border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-300">
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectFilterClass}>
                 <option value="">All Statuses</option>
                 {choices.statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
               </select>
-              <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}
-                className="border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-300">
+              <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className={selectFilterClass}>
                 <option value="">All Priorities</option>
                 {choices.priorities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
               </select>
@@ -821,209 +798,201 @@ export default function HousekeepingPage() {
               <span className="text-xs text-slate-400 ml-auto">{tasks.length} task{tasks.length !== 1 ? 's' : ''}</span>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-              {loading ? (
-                <div className="flex items-center justify-center py-20">
-                  <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                </div>
-              ) : tasks.length === 0 ? (
-                <div className="text-center py-20 text-slate-400">
-                  <SparklesIcon className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                  <p className="font-medium">No tasks found</p>
-                </div>
-              ) : (
-                <>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-100 bg-slate-50/60">
-                          <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Room</th>
-                          <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">Type</th>
-                          <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Priority</th>
-                          <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                          <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Assigned To</th>
-                          <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden lg:table-cell">Scheduled</th>
-                          <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-50">
-                        {paginated.map((task) => (
-                          <tr key={task.id} className="hover:bg-slate-50/50 transition-colors">
-                            <td className="px-4 py-3">
-                              <button onClick={() => setViewTask(task)}
-                                className="font-bold text-slate-800 hover:text-blue-600 transition-colors">
+            {loading ? (
+              <LoadingState />
+            ) : tasks.length === 0 ? (
+              <EmptyState icon={SparklesIcon} title="No tasks found" />
+            ) : (
+              <>
+                <TableCard>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className={theadRowClass}>
+                        <th className={thClass}>Room</th>
+                        <th className={clsx(thClass, 'hidden sm:table-cell')}>Type</th>
+                        <th className={thClass}>Priority</th>
+                        <th className={thClass}>Status</th>
+                        <th className={clsx(thClass, 'hidden md:table-cell')}>Assigned To</th>
+                        <th className={clsx(thClass, 'hidden lg:table-cell')}>Scheduled</th>
+                        <th className={clsx(thClass, 'text-right')}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className={tbodyClass}>
+                      {paginated.map((task) => (
+                        <tr key={task.id} className={trClass}>
+                          <td className={tdClass}>
+                            <button onClick={() => setViewTask(task)} className="flex items-center gap-2.5 text-left group">
+                              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-brand-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
                                 {task.room_number || `#${task.room}`}
-                              </button>
-                            </td>
-                            <td className="px-4 py-3 text-slate-600 hidden sm:table-cell">
-                              {choiceLabel(choices.task_types, task.task_type)}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', pColor(task.priority))}>
-                                {choiceLabel(choices.priorities, task.priority)}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3">
-                              <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', sColor(task.status))}>
-                                {choiceLabel(choices.statuses, task.status)}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-slate-500 text-xs hidden md:table-cell">
-                              {task.assigned_to_name || <span className="italic text-slate-400">Unassigned</span>}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-slate-400 hidden lg:table-cell">{formatDate(task.scheduled_date)}</td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                {task.status === 'PENDING' && (
-                                  <button onClick={() => handleStart(task)} title="Start"
-                                    className="p-1.5 rounded-lg text-blue-500 hover:bg-blue-50 transition-colors">
-                                    <PlayIcon className="w-4 h-4" />
-                                  </button>
-                                )}
-                                {(task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
-                                  <button onClick={() => handleComplete(task)} title="Complete"
-                                    className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors">
-                                    <CheckCircleIcon className="w-4 h-4" />
-                                  </button>
-                                )}
                               </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="py-3 px-4 border-t border-slate-50">
-                    <Pagination total={tasks.length} safePage={safePage} perPage={perPage}
-                      totalPages={totalPages} onPageChange={setPage} onPerPageChange={setPerPage} />
-                  </div>
-                </>
-              )}
-            </div>
+                              <span className="font-semibold text-slate-800 group-hover:text-brand-600 transition-colors">
+                                Room {task.room_number || `#${task.room}`}
+                              </span>
+                            </button>
+                          </td>
+                          <td className={clsx(tdClass, 'text-xs text-slate-600 hidden sm:table-cell')}>
+                            {choiceLabel(choices.task_types, task.task_type)}
+                          </td>
+                          <td className={tdClass}>
+                            <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', pColor(task.priority))}>
+                              {choiceLabel(choices.priorities, task.priority)}
+                            </span>
+                          </td>
+                          <td className={tdClass}>
+                            <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', sColor(task.status))}>
+                              {choiceLabel(choices.statuses, task.status)}
+                            </span>
+                          </td>
+                          <td className={clsx(tdClass, 'text-slate-500 text-xs hidden md:table-cell')}>
+                            {task.assigned_to_name || <span className="italic text-slate-400">Unassigned</span>}
+                          </td>
+                          <td className={clsx(tdClass, 'text-xs text-slate-500 hidden lg:table-cell')}>{formatDate(task.scheduled_date)}</td>
+                          <td className={clsx(tdClass, 'text-right')}>
+                            <div className="flex items-center justify-end gap-0.5">
+                              {task.status === 'PENDING' && (
+                                <button onClick={() => handleStart(task)} title="Start"
+                                  className={clsx(iconBtn, 'text-blue-500 hover:text-blue-700 hover:bg-blue-50')}>
+                                  <PlayIcon className="w-4 h-4" />
+                                </button>
+                              )}
+                              {(task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
+                                <button onClick={() => handleComplete(task)} title="Complete"
+                                  className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
+                                  <CheckCircleIcon className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableCard>
+                <Pagination total={tasks.length} safePage={safePage} perPage={perPage}
+                  totalPages={totalPages} onPageChange={setPage} onPerPageChange={setPerPage} />
+              </>
+            )}
           </>
         )}
 
         {/* ── INVENTORY TAB ────────────────────────────────────── */}
         {tab === 'inventory' && (
           <>
-            <div className="flex gap-1">
-              {(['linens', 'amenities'] as const).map((t) => (
-                <button key={t} onClick={() => setInventoryTab(t)}
-                  className={clsx(
-                    'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
-                    inventoryTab === t ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                  )}>
-                  {t === 'linens' ? 'Linens' : 'Amenities'}
-                </button>
-              ))}
-            </div>
+            <Tabs
+              active={inventoryTab}
+              onChange={setInventoryTab}
+              tabs={[
+                { key: 'linens',    label: 'Linens',    icon: Square3Stack3DIcon, count: linens.length },
+                { key: 'amenities', label: 'Amenities', icon: SparklesIcon,       count: amenities.length },
+              ]}
+            />
 
             {invLoading ? (
-              <div className="flex items-center justify-center py-20">
-                <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-              </div>
+              <LoadingState />
             ) : inventoryTab === 'linens' ? (
-              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60">
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Linen Type</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Total</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">In Use</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">In Laundry</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Damaged</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Reorder At</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Stock</th>
-                      {canManage && <th className="px-4 py-3" />}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {linens.length === 0 ? (
-                      <tr><td colSpan={canManage ? 8 : 7} className="py-10 text-center text-slate-400 text-sm">No linen inventory found</td></tr>
-                    ) : linens.map((l) => {
-                      const avail = l.quantity_total - l.quantity_in_use - l.quantity_in_laundry - l.quantity_damaged;
-                      const low = avail <= l.reorder_level;
-                      return (
-                        <tr key={l.id} className="hover:bg-slate-50/50">
-                          <td className="px-4 py-3 font-medium text-slate-800">{choiceLabel(choices.linen_types, l.linen_type)}</td>
-                          <td className="px-4 py-3 text-right text-slate-700">{l.quantity_total}</td>
-                          <td className="px-4 py-3 text-right text-slate-500 hidden sm:table-cell">{l.quantity_in_use}</td>
-                          <td className="px-4 py-3 text-right text-slate-500 hidden sm:table-cell">{l.quantity_in_laundry}</td>
-                          <td className="px-4 py-3 text-right text-red-500 hidden md:table-cell">{l.quantity_damaged}</td>
-                          <td className="px-4 py-3 text-right text-slate-500">{l.reorder_level}</td>
-                          <td className="px-4 py-3">
-                            <span className={clsx(
-                              'text-xs font-semibold px-2 py-0.5 rounded-full',
-                              low ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
-                            )}>
-                              {low ? `Low (${avail})` : `OK (${avail})`}
-                            </span>
-                          </td>
-                          {canManage && (
-                            <td className="px-4 py-3">
-                              <div className="flex items-center justify-end gap-1">
-                                <button onClick={() => openLinenForm(l)} title="Edit"
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors">
-                                  <PencilSquareIcon className="w-4 h-4" />
-                                </button>
-                                <button onClick={() => handleDeleteLinen(l)} title="Delete"
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors">
-                                  <TrashIcon className="w-4 h-4" />
-                                </button>
-                              </div>
+              linens.length === 0 ? (
+                <EmptyState icon={Square3Stack3DIcon} title="No linen inventory found" />
+              ) : (
+                <TableCard>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className={theadRowClass}>
+                        <th className={thClass}>Linen Type</th>
+                        <th className={clsx(thClass, 'text-right')}>Total</th>
+                        <th className={clsx(thClass, 'text-right hidden sm:table-cell')}>In Use</th>
+                        <th className={clsx(thClass, 'text-right hidden sm:table-cell')}>In Laundry</th>
+                        <th className={clsx(thClass, 'text-right hidden md:table-cell')}>Damaged</th>
+                        <th className={clsx(thClass, 'text-right')}>Reorder At</th>
+                        <th className={thClass}>Stock</th>
+                        {canManage && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody className={tbodyClass}>
+                      {linens.map((l) => {
+                        const avail = l.quantity_total - l.quantity_in_use - l.quantity_in_laundry - l.quantity_damaged;
+                        const low = avail <= l.reorder_level;
+                        return (
+                          <tr key={l.id} className={trClass}>
+                            <td className={clsx(tdClass, 'font-semibold text-slate-800')}>{choiceLabel(choices.linen_types, l.linen_type)}</td>
+                            <td className={clsx(tdClass, 'text-right text-slate-700')}>{l.quantity_total}</td>
+                            <td className={clsx(tdClass, 'text-right text-slate-500 hidden sm:table-cell')}>{l.quantity_in_use}</td>
+                            <td className={clsx(tdClass, 'text-right text-slate-500 hidden sm:table-cell')}>{l.quantity_in_laundry}</td>
+                            <td className={clsx(tdClass, 'text-right text-red-500 hidden md:table-cell')}>{l.quantity_damaged}</td>
+                            <td className={clsx(tdClass, 'text-right text-slate-500')}>{l.reorder_level}</td>
+                            <td className={tdClass}>
+                              <span className={clsx(
+                                'text-xs font-semibold px-2.5 py-0.5 rounded-full',
+                                low ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
+                              )}>
+                                {low ? `Low (${avail})` : `OK (${avail})`}
+                              </span>
                             </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            {canManage && (
+                              <td className={clsx(tdClass, 'text-right')}>
+                                <div className="flex items-center justify-end gap-0.5">
+                                  <button onClick={() => openLinenForm(l)} title="Edit"
+                                    className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
+                                    <PencilSquareIcon className="w-4 h-4" />
+                                  </button>
+                                  <button onClick={() => handleDeleteLinen(l)} title="Delete"
+                                    className={clsx(iconBtn, 'text-red-500 hover:text-red-700 hover:bg-red-50')}>
+                                    <TrashIcon className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </TableCard>
+              )
+            ) : amenities.length === 0 ? (
+              <EmptyState icon={SparklesIcon} title="No amenity inventory found" />
             ) : (
-              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <TableCard>
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60">
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Name</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">Code</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Category</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Reorder At</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden lg:table-cell">Unit Cost</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Stock</th>
-                      {canManage && <th className="px-4 py-3" />}
+                    <tr className={theadRowClass}>
+                      <th className={thClass}>Name</th>
+                      <th className={clsx(thClass, 'hidden sm:table-cell')}>Code</th>
+                      <th className={clsx(thClass, 'hidden md:table-cell')}>Category</th>
+                      <th className={clsx(thClass, 'text-right')}>Qty</th>
+                      <th className={clsx(thClass, 'text-right')}>Reorder At</th>
+                      <th className={clsx(thClass, 'text-right hidden lg:table-cell')}>Unit Cost</th>
+                      <th className={thClass}>Stock</th>
+                      {canManage && <th className={clsx(thClass, 'text-right')}>Actions</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {amenities.length === 0 ? (
-                      <tr><td colSpan={canManage ? 8 : 7} className="py-10 text-center text-slate-400 text-sm">No amenity inventory found</td></tr>
-                    ) : amenities.map((a) => {
+                  <tbody className={tbodyClass}>
+                    {amenities.map((a) => {
                       const low = a.quantity <= a.reorder_level;
                       return (
-                        <tr key={a.id} className="hover:bg-slate-50/50">
-                          <td className="px-4 py-3 font-medium text-slate-800">{a.name}</td>
-                          <td className="px-4 py-3 text-slate-500 hidden sm:table-cell font-mono text-xs">{a.code}</td>
-                          <td className="px-4 py-3 text-slate-500 hidden md:table-cell">{a.category || '—'}</td>
-                          <td className="px-4 py-3 text-right font-bold text-slate-700">{a.quantity}</td>
-                          <td className="px-4 py-3 text-right text-slate-500">{a.reorder_level}</td>
-                          <td className="px-4 py-3 text-right text-slate-500 hidden lg:table-cell">${Number(a.unit_cost).toFixed(2)}</td>
-                          <td className="px-4 py-3">
+                        <tr key={a.id} className={trClass}>
+                          <td className={clsx(tdClass, 'font-semibold text-slate-800')}>{a.name}</td>
+                          <td className={clsx(tdClass, 'text-slate-500 hidden sm:table-cell font-mono text-xs')}>{a.code}</td>
+                          <td className={clsx(tdClass, 'text-xs text-slate-600 hidden md:table-cell')}>{a.category || '—'}</td>
+                          <td className={clsx(tdClass, 'text-right font-bold text-slate-700')}>{a.quantity}</td>
+                          <td className={clsx(tdClass, 'text-right text-slate-500')}>{a.reorder_level}</td>
+                          <td className={clsx(tdClass, 'text-right text-slate-500 hidden lg:table-cell')}>${Number(a.unit_cost).toFixed(2)}</td>
+                          <td className={tdClass}>
                             <span className={clsx(
-                              'text-xs font-semibold px-2 py-0.5 rounded-full',
+                              'text-xs font-semibold px-2.5 py-0.5 rounded-full',
                               low ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
                             )}>
                               {low ? 'Low' : 'OK'}
                             </span>
                           </td>
                           {canManage && (
-                            <td className="px-4 py-3">
-                              <div className="flex items-center justify-end gap-1">
+                            <td className={clsx(tdClass, 'text-right')}>
+                              <div className="flex items-center justify-end gap-0.5">
                                 <button onClick={() => openAmenityForm(a)} title="Edit"
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors">
+                                  className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
                                   <PencilSquareIcon className="w-4 h-4" />
                                 </button>
                                 <button onClick={() => handleDeleteAmenity(a)} title="Delete"
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors">
+                                  className={clsx(iconBtn, 'text-red-500 hover:text-red-700 hover:bg-red-50')}>
                                   <TrashIcon className="w-4 h-4" />
                                 </button>
                               </div>
@@ -1034,7 +1003,7 @@ export default function HousekeepingPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableCard>
             )}
           </>
         )}
@@ -1053,136 +1022,120 @@ export default function HousekeepingPage() {
             { key: 'custom',label: 'Custom' },
           ] as const;
           return (
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            {/* Date filter bar */}
-            <div className="px-4 py-3 border-b border-slate-100 space-y-3">
-              <div className="flex flex-wrap gap-1.5">
-                {PRESETS.map((p) => (
-                  <button key={p.key} onClick={() => setMovDatePreset(p.key)}
-                    className={clsx(
-                      'px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
-                      movDatePreset === p.key
-                        ? 'bg-indigo-600 text-white border-indigo-600'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50',
-                    )}>
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              {movDatePreset === 'custom' && (
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-slate-500">From</span>
-                    <input type="date" value={movDateFrom}
-                      onChange={(e) => setMovDateFrom(e.target.value)}
-                      className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-slate-500">To</span>
-                    <input type="date" value={movDateTo}
-                      onChange={(e) => setMovDateTo(e.target.value)}
-                      className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-                  </div>
-                  {(movDateFrom || movDateTo) && (
-                    <button onClick={() => { setMovDateFrom(''); setMovDateTo(''); }}
-                      className="text-xs text-slate-400 hover:text-slate-600 underline">
-                      Clear
+          <>
+            {/* Date filter + export toolbar */}
+            <div className="flex items-start justify-between flex-wrap gap-3">
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESETS.map((p) => (
+                    <button key={p.key} onClick={() => setMovDatePreset(p.key)}
+                      className={clsx(
+                        'px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+                        movDatePreset === p.key
+                          ? 'bg-brand-600 text-white border-brand-600'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                      )}>
+                      {p.label}
                     </button>
-                  )}
+                  ))}
                 </div>
-              )}
-            </div>
-            {/* Export toolbar */}
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50/40">
-              <span className="text-xs text-slate-500">
-                {filteredMovements.length} movement{filteredMovements.length !== 1 ? 's' : ''}
-                {movDatePreset !== 'all' && ` (filtered from ${movements.length} total)`}
-              </span>
+                {movDatePreset === 'custom' && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-slate-500">From</span>
+                      <input type="date" value={movDateFrom}
+                        onChange={(e) => setMovDateFrom(e.target.value)}
+                        className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-brand-300" />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-slate-500">To</span>
+                      <input type="date" value={movDateTo}
+                        onChange={(e) => setMovDateTo(e.target.value)}
+                        className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-brand-300" />
+                    </div>
+                    {(movDateFrom || movDateTo) && (
+                      <button onClick={() => { setMovDateFrom(''); setMovDateTo(''); }}
+                        className="text-xs text-slate-400 hover:text-slate-600 underline">
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">
+                  {filteredMovements.length} movement{filteredMovements.length !== 1 ? 's' : ''}
+                  {movDatePreset !== 'all' && ` (filtered from ${movements.length} total)`}
+                </span>
                 <button onClick={exportCSV} disabled={filteredMovements.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-white disabled:opacity-40 transition-colors">
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors">
                   <ArrowDownTrayIcon className="w-3.5 h-3.5" />
                   CSV
                 </button>
                 <button onClick={exportPDF} disabled={filteredMovements.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-white disabled:opacity-40 transition-colors">
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors">
                   <ArrowDownTrayIcon className="w-3.5 h-3.5" />
                   PDF
                 </button>
               </div>
             </div>
+
             {movLoading ? (
-              <div className="flex items-center justify-center py-20">
-                <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-              </div>
+              <LoadingState />
             ) : movements.length === 0 ? (
-              <div className="text-center py-20 text-slate-400">
-                <ArrowsRightLeftIcon className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="font-medium">No stock movements yet</p>
-                <p className="text-sm mt-1">Use &quot;Log Movement&quot; to record stock changes</p>
-              </div>
+              <EmptyState icon={ArrowsRightLeftIcon} title="No stock movements yet"
+                text={'Use "Log Movement" to record stock changes'} />
             ) : filteredMovements.length === 0 ? (
-              <div className="text-center py-16 text-slate-400">
-                <FunnelIcon className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                <p className="font-medium">No movements in this date range</p>
-                <button onClick={() => setMovDatePreset('all')}
-                  className="mt-2 text-sm text-indigo-600 hover:underline">Clear filter</button>
-              </div>
+              <EmptyState icon={FunnelIcon} title="No movements in this date range"
+                action={
+                  <button onClick={() => setMovDatePreset('all')} className="text-sm text-brand-600 hover:underline">
+                    Clear filter
+                  </button>
+                } />
             ) : (
               <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/60">
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Type</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">Item</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Qty</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Balance After</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden lg:table-cell">Reason</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">By</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden lg:table-cell">Date</th>
-                      {canManage && <th className="px-4 py-3" />}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {pagedMovements.map((m) => (
-                      <tr key={m.id} className="hover:bg-slate-50/50">
-                        <td className="px-4 py-3">
-                          <span className={clsx('text-xs font-semibold px-2 py-0.5 rounded-full', mColor(m.movement_type))}>
-                            {choiceLabel(choices.movement_types, m.movement_type)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 hidden sm:table-cell text-xs">
-                          {m.amenity_name
-                            ?? (m.linen_type_display ? choiceLabel(choices.linen_types, m.linen_type_display) : null)
-                            ?? (m.amenity_inventory ? amenities.find((a) => a.id === m.amenity_inventory)?.name : null)
-                            ?? (m.linen_inventory ? choiceLabel(choices.linen_types, linens.find((l) => l.id === m.linen_inventory)?.linen_type ?? '') : null)
-                            ?? '—'}
-                        </td>
-                        <td className="px-4 py-3 text-right font-bold">
-                          <span className={m.quantity >= 0 ? 'text-emerald-600' : 'text-red-500'}>
-                            {m.quantity >= 0 ? `+${m.quantity}` : m.quantity}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right text-slate-500 hidden md:table-cell">{m.balance_after}</td>
-                        <td className="px-4 py-3 text-slate-500 text-xs hidden lg:table-cell max-w-xs truncate">{m.reason || '—'}</td>
-                        <td className="px-4 py-3 text-slate-500 text-xs hidden md:table-cell">{m.created_by_name || '—'}</td>
-                        <td className="px-4 py-3 text-slate-400 text-xs hidden lg:table-cell">{formatDateTime(m.created_at)}</td>
-                        {canManage && (
-                          <td className="px-4 py-3">
-                            <button onClick={() => handleDeleteMovement(m.id)} title="Delete"
-                              className="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition-colors">
-                              <TrashIcon className="w-4 h-4" />
-                            </button>
-                          </td>
-                        )}
+                <TableCard>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className={theadRowClass}>
+                        <th className={thClass}>Type</th>
+                        <th className={clsx(thClass, 'hidden sm:table-cell')}>Item</th>
+                        <th className={clsx(thClass, 'text-right')}>Qty</th>
+                        <th className={clsx(thClass, 'text-right hidden md:table-cell')}>Balance After</th>
+                        <th className={clsx(thClass, 'hidden lg:table-cell')}>Reason</th>
+                        <th className={clsx(thClass, 'hidden md:table-cell')}>By</th>
+                        <th className={clsx(thClass, 'hidden lg:table-cell')}>Date</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {/* Pagination */}
-              <div className="px-4 py-3 border-t border-slate-100">
+                    </thead>
+                    <tbody className={tbodyClass}>
+                      {pagedMovements.map((m) => (
+                        <tr key={m.id} className={trClass}>
+                          <td className={tdClass}>
+                            <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', mColor(m.movement_type))}>
+                              {choiceLabel(choices.movement_types, m.movement_type)}
+                            </span>
+                          </td>
+                          <td className={clsx(tdClass, 'text-slate-600 hidden sm:table-cell text-xs')}>
+                            {m.amenity_name
+                              ?? (m.linen_type_display ? choiceLabel(choices.linen_types, m.linen_type_display) : null)
+                              ?? (m.amenity_inventory ? amenities.find((a) => a.id === m.amenity_inventory)?.name : null)
+                              ?? (m.linen_inventory ? choiceLabel(choices.linen_types, linens.find((l) => l.id === m.linen_inventory)?.linen_type ?? '') : null)
+                              ?? '—'}
+                          </td>
+                          <td className={clsx(tdClass, 'text-right font-bold')}>
+                            <span className={m.quantity >= 0 ? 'text-emerald-600' : 'text-red-500'}>
+                              {m.quantity >= 0 ? `+${m.quantity}` : m.quantity}
+                            </span>
+                          </td>
+                          <td className={clsx(tdClass, 'text-right text-slate-500 hidden md:table-cell')}>{m.balance_after}</td>
+                          <td className={clsx(tdClass, 'text-slate-500 text-xs hidden lg:table-cell max-w-xs truncate')}>{m.reason || '—'}</td>
+                          <td className={clsx(tdClass, 'text-slate-500 text-xs hidden md:table-cell')}>{m.created_by_name || '—'}</td>
+                          <td className={clsx(tdClass, 'text-slate-500 text-xs hidden lg:table-cell')}>{formatDateTime(m.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableCard>
                 <Pagination
                   total={filteredMovements.length}
                   safePage={movSafePage}
@@ -1191,465 +1144,402 @@ export default function HousekeepingPage() {
                   onPageChange={setMovPage}
                   onPerPageChange={(n: number) => { setMovPerPage(n); setMovPage(1); }}
                 />
-              </div>
               </>
             )}
-          </div>
+          </>
           );
         })()}
 
       </div>
 
-        {/* ── Add/Edit Linen Slide-over ─────────────────────────── */}
-        {showLinenForm && canManage && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setShowLinenForm(false)} />
-            <aside className="w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-green-700 flex items-center justify-center">
-                    <ArchiveBoxIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">{editLinen ? 'Edit Linen' : 'Add Linen'}</h2>
-                    <p className="text-xs text-gray-500">Manage linen inventory</p>
-                  </div>
-                </div>
-                <button onClick={() => setShowLinenForm(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
-                </button>
+        {/* ── Add/Edit Linen slide-over ─────────────────────────── */}
+        <SlideOver
+          open={showLinenForm && !!canManage}
+          onClose={() => setShowLinenForm(false)}
+          icon={Square3Stack3DIcon}
+          title={editLinen ? 'Edit Linen' : 'Add Linen'}
+          subtitle="Manage linen inventory"
+          onSubmit={handleSaveLinen}
+          footer={<SlideOverActions onCancel={() => setShowLinenForm(false)} saving={saving} saveLabel={editLinen ? 'Save Changes' : 'Add Linen'} />}
+        >
+          <FormSection title="Linen Details">
+            <div>
+              <label className={labelClass}>Linen Type *</label>
+              <select required value={linenForm.linen_type}
+                onChange={(e) => setLinenForm((p) => ({ ...p, linen_type: e.target.value }))}
+                disabled={!!editLinen}
+                className={clsx(inputClass, 'disabled:bg-gray-50 disabled:text-gray-500')}>
+                {editLinen
+                  ? choices.linen_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)
+                  : choices.linen_types
+                      .filter((t) => !linens.some((ln) => ln.linen_type === t.value))
+                      .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)
+                }
+              </select>
+              {editLinen && <p className="text-xs text-gray-400 mt-1">Linen type cannot be changed after creation</p>}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Total Quantity *</label>
+                <input type="number" required min="0" value={linenForm.quantity_total}
+                  onChange={(e) => setLinenForm((p) => ({ ...p, quantity_total: e.target.value }))}
+                  className={inputClass} />
               </div>
-              <form onSubmit={handleSaveLinen} className="flex-1 overflow-y-auto p-6 space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Linen Type *</label>
-                  <select required value={linenForm.linen_type}
-                    onChange={(e) => setLinenForm((p) => ({ ...p, linen_type: e.target.value }))}
-                    disabled={!!editLinen}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:bg-gray-50 disabled:text-gray-500">
-                    {editLinen
-                      ? choices.linen_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)
-                      : choices.linen_types
-                          .filter((t) => !linens.some((ln) => ln.linen_type === t.value))
-                          .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)
-                    }
-                  </select>
-                  {editLinen && <p className="text-xs text-gray-400 mt-1">Linen type cannot be changed after creation</p>}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Total Quantity *</label>
-                    <input type="number" required min="0" value={linenForm.quantity_total}
-                      onChange={(e) => setLinenForm((p) => ({ ...p, quantity_total: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Reorder Level *</label>
-                    <input type="number" required min="0" value={linenForm.reorder_level}
-                      onChange={(e) => setLinenForm((p) => ({ ...p, reorder_level: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">In Use</label>
-                    <input type="number" min="0" value={linenForm.quantity_in_use}
-                      onChange={(e) => setLinenForm((p) => ({ ...p, quantity_in_use: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">In Laundry</label>
-                    <input type="number" min="0" value={linenForm.quantity_in_laundry}
-                      onChange={(e) => setLinenForm((p) => ({ ...p, quantity_in_laundry: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Damaged</label>
-                    <input type="number" min="0" value={linenForm.quantity_damaged}
-                      onChange={(e) => setLinenForm((p) => ({ ...p, quantity_damaged: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                </div>
-                <div className="flex gap-2 pt-1">
-                  <button type="submit" disabled={saving}
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
-                    {saving ? 'Saving…' : editLinen ? 'Save Changes' : 'Add Linen'}
-                  </button>
-                  <button type="button" onClick={() => setShowLinenForm(false)}
-                    className="px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </aside>
-          </div>
-        )}
-
-        {/* ── Add/Edit Amenity Slide-over ───────────────────────── */}
-        {showAmenityForm && canManage && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setShowAmenityForm(false)} />
-            <aside className="w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center">
-                    <SparklesIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">{editAmenity ? 'Edit Amenity' : 'Add Amenity'}</h2>
-                    <p className="text-xs text-gray-500">Manage amenity inventory</p>
-                  </div>
-                </div>
-                <button onClick={() => setShowAmenityForm(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
-                </button>
+              <div>
+                <label className={labelClass}>Reorder Level *</label>
+                <input type="number" required min="0" value={linenForm.reorder_level}
+                  onChange={(e) => setLinenForm((p) => ({ ...p, reorder_level: e.target.value }))}
+                  className={inputClass} />
               </div>
-              <form onSubmit={handleSaveAmenity} className="flex-1 overflow-y-auto p-6 space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
-                  <input type="text" required value={amenityForm.name}
-                    onChange={(e) => setAmenityForm((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="e.g. Shampoo (30ml)"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Code *</label>
-                    <input type="text" required value={amenityForm.code}
-                      onChange={(e) => setAmenityForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
-                      placeholder="e.g. SHAM-30"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-                    <select value={amenityForm.category}
-                      onChange={(e) => setAmenityForm((p) => ({ ...p, category: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      <option value="">— select —</option>
-                      {AMENITY_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Quantity *</label>
-                    <input type="number" required min="0" value={amenityForm.quantity}
-                      onChange={(e) => setAmenityForm((p) => ({ ...p, quantity: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Reorder At *</label>
-                    <input type="number" required min="0" value={amenityForm.reorder_level}
-                      onChange={(e) => setAmenityForm((p) => ({ ...p, reorder_level: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Unit Cost ($)</label>
-                    <input type="number" min="0" step="0.01" value={amenityForm.unit_cost}
-                      onChange={(e) => setAmenityForm((p) => ({ ...p, unit_cost: e.target.value }))}
-                      placeholder="0.00"
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                  </div>
-                </div>
-                <div className="flex gap-2 pt-1">
-                  <button type="submit" disabled={saving}
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
-                    {saving ? 'Saving…' : editAmenity ? 'Save Changes' : 'Add Amenity'}
-                  </button>
-                  <button type="button" onClick={() => setShowAmenityForm(false)}
-                    className="px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </aside>
-          </div>
-        )}
-
-        {/* ── Create Task Slide-over ─────────────────────────────── */}
-        {showTaskForm && canManage && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setShowTaskForm(false)} />
-            <aside className="w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center">
-                    <ClipboardDocumentListIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">New Housekeeping Task</h2>
-                    <p className="text-xs text-gray-500">Fill in the details below</p>
-                  </div>
-                </div>
-                <button onClick={() => setShowTaskForm(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
-                </button>
+            </div>
+          </FormSection>
+          <FormSection title="Stock Breakdown">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>In Use</label>
+                <input type="number" min="0" value={linenForm.quantity_in_use}
+                  onChange={(e) => setLinenForm((p) => ({ ...p, quantity_in_use: e.target.value }))}
+                  className={inputClass} />
               </div>
-              <form onSubmit={handleCreateTask} className="flex-1 overflow-y-auto p-6 space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Room *</label>
-                  <select required value={taskForm.room} onChange={(e) => setTaskForm((p) => ({ ...p, room: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                    <option value="">— Select room —</option>
-                    {rooms.map((r) => <option key={r.id} value={r.id}>{r.room_number}</option>)}
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Task Type</label>
-                    <select value={taskForm.task_type} onChange={(e) => setTaskForm((p) => ({ ...p, task_type: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      {choices.task_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
-                    <select value={taskForm.priority} onChange={(e) => setTaskForm((p) => ({ ...p, priority: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      {choices.priorities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Assign To</label>
-                  <select value={taskForm.assigned_to} onChange={(e) => setTaskForm((p) => ({ ...p, assigned_to: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                    <option value="">— Unassigned —</option>
-                    {staff.map((s) => <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Scheduled Date</label>
-                  <input type="date" required value={taskForm.scheduled_date}
-                    onChange={(e) => setTaskForm((p) => ({ ...p, scheduled_date: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                  <textarea rows={2} value={taskForm.notes} onChange={(e) => setTaskForm((p) => ({ ...p, notes: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Special Instructions</label>
-                  <textarea rows={2} value={taskForm.special_instructions} onChange={(e) => setTaskForm((p) => ({ ...p, special_instructions: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" />
-                </div>
-                <div className="flex gap-2 pt-1">
-                  <button type="submit" disabled={saving}
-                    className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
-                    {saving ? 'Creating…' : 'Create Task'}
-                  </button>
-                  <button type="button" onClick={() => setShowTaskForm(false)}
-                    className="px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </aside>
-          </div>
-        )}
-
-        {/* ── Log Movement Slide-over ────────────────────────────── */}
-        {showMoveForm && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setShowMoveForm(false)} />
-            <aside className="w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center">
-                    <ArrowsRightLeftIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">Log Stock Movement</h2>
-                    <p className="text-xs text-gray-500">Record inventory changes</p>
-                  </div>
-                </div>
-                <button onClick={() => setShowMoveForm(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
-                </button>
+              <div>
+                <label className={labelClass}>In Laundry</label>
+                <input type="number" min="0" value={linenForm.quantity_in_laundry}
+                  onChange={(e) => setLinenForm((p) => ({ ...p, quantity_in_laundry: e.target.value }))}
+                  className={inputClass} />
               </div>
-              <form onSubmit={handleLogMovement} className="flex-1 overflow-y-auto p-6 space-y-4">
-                {/* Movement type */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Movement Type *</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {choices.movement_types.map((mt) => (
-                      <button key={mt.value} type="button"
-                        onClick={() => setMoveForm((p) => ({ ...p, movement_type: mt.value }))}
-                        className={clsx(
-                          'py-2 rounded-lg text-xs font-semibold border transition-colors',
-                          moveForm.movement_type === mt.value
-                            ? `${mColor(mt.value)} border-current`
-                            : 'border-gray-200 text-gray-600 hover:bg-gray-50',
-                        )}>
-                        {mt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Item type toggle */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Item Category *</label>
-                  <div className="flex rounded-lg border border-gray-200 overflow-hidden">
-                    <button type="button" onClick={() => setMoveForm((p) => ({ ...p, item_type: 'amenity', linen_inventory: '' }))}
-                      className={clsx('flex-1 py-2 text-sm font-semibold transition-colors',
-                        moveForm.item_type === 'amenity' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50')}>
-                      Amenity
-                    </button>
-                    <button type="button" onClick={() => setMoveForm((p) => ({ ...p, item_type: 'linen', amenity_inventory: '' }))}
-                      className={clsx('flex-1 py-2 text-sm font-semibold transition-colors',
-                        moveForm.item_type === 'linen' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50')}>
-                      Linen
-                    </button>
-                  </div>
-                </div>
-
-                {/* Item selector */}
-                {moveForm.item_type === 'amenity' ? (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Amenity *</label>
-                    <select required value={moveForm.amenity_inventory}
-                      onChange={(e) => setMoveForm((p) => ({ ...p, amenity_inventory: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      <option value="">— Select amenity —</option>
-                      {amenities.map((a) => <option key={a.id} value={a.id}>{a.name} (stock: {a.quantity})</option>)}
-                    </select>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Linen *</label>
-                    <select required value={moveForm.linen_inventory}
-                      onChange={(e) => setMoveForm((p) => ({ ...p, linen_inventory: e.target.value }))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                      <option value="">— Select linen —</option>
-                      {linens.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {choiceLabel(choices.linen_types, l.linen_type)} (stock: {l.quantity_total})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Quantity *</label>
-                  <input type="number" required min="1" value={moveForm.quantity}
-                    onChange={(e) => setMoveForm((p) => ({ ...p, quantity: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                </div>
-
-                {moveForm.movement_type === 'TRANSFER' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">From Location *</label>
-                      <input type="text" value={moveForm.from_location}
-                        onChange={(e) => setMoveForm((p) => ({ ...p, from_location: e.target.value }))}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">To Location *</label>
-                      <input type="text" value={moveForm.to_location}
-                        onChange={(e) => setMoveForm((p) => ({ ...p, to_location: e.target.value }))}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Reason</label>
-                  <input type="text" value={moveForm.reason}
-                    onChange={(e) => setMoveForm((p) => ({ ...p, reason: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                  <textarea rows={2} value={moveForm.notes}
-                    onChange={(e) => setMoveForm((p) => ({ ...p, notes: e.target.value }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" />
-                </div>
-
-                <div className="flex gap-2 pt-1">
-                  <button type="submit" disabled={saving}
-                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
-                    {saving ? 'Logging…' : 'Log Movement'}
-                  </button>
-                  <button type="button" onClick={() => setShowMoveForm(false)}
-                    className="px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </aside>
-          </div>
-        )}
-
-        {/* ── Task Detail Slide-over ─────────────────────────────── */}
-        {viewTask && (
-          <div className="fixed inset-0 z-50 flex">
-            <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setViewTask(null)} />
-            <aside className="w-full max-w-md bg-white shadow-2xl flex flex-col overflow-hidden h-screen">
-              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center">
-                    <ClipboardDocumentListIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="font-semibold text-gray-900">Task #{viewTask.id}</h2>
-                    <p className="text-xs text-gray-500">{viewTask.room_number || `Room #${viewTask.room}`}</p>
-                  </div>
-                </div>
-                <button onClick={() => setViewTask(null)} className="p-2 rounded-full hover:bg-gray-200 transition-colors">
-                  <XMarkIcon className="w-5 h-5 text-gray-500" />
-                </button>
+              <div>
+                <label className={labelClass}>Damaged</label>
+                <input type="number" min="0" value={linenForm.quantity_damaged}
+                  onChange={(e) => setLinenForm((p) => ({ ...p, quantity_damaged: e.target.value }))}
+                  className={inputClass} />
               </div>
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
-                <div className="flex items-center gap-3">
-                  <span className={clsx('text-xs font-semibold px-2.5 py-1 rounded-full', sColor(viewTask.status))}>
-                    {choiceLabel(choices.statuses, viewTask.status)}
-                  </span>
-                  <span className={clsx('text-xs font-semibold px-2.5 py-1 rounded-full', pColor(viewTask.priority))}>
-                    {choiceLabel(choices.priorities, viewTask.priority)}
-                  </span>
-                </div>
-                <dl className="space-y-3">
-                  {([
-                    ['Room',      viewTask.room_number || `#${viewTask.room}`],
-                    ['Task Type', choiceLabel(choices.task_types, viewTask.task_type)],
-                    ['Assigned',  viewTask.assigned_to_name || 'Unassigned'],
-                    ['Scheduled', formatDate(viewTask.scheduled_date)],
-                    ['Started',   formatDateTime(viewTask.started_at)],
-                    ['Completed', formatDateTime(viewTask.completed_at)],
-                    ['Created By',viewTask.created_by_name || '—'],
-                  ] as [string, string][]).map(([label, val]) => (
-                    <div key={label} className="flex gap-3 border-b border-gray-50 pb-3 last:border-0">
-                      <dt className="text-xs font-semibold text-gray-500 w-24 flex-shrink-0 mt-0.5">{label}</dt>
-                      <dd className="text-sm text-gray-800">{val}</dd>
-                    </div>
+            </div>
+          </FormSection>
+        </SlideOver>
+
+        {/* ── Add/Edit Amenity slide-over ───────────────────────── */}
+        <SlideOver
+          open={showAmenityForm && !!canManage}
+          onClose={() => setShowAmenityForm(false)}
+          icon={SparklesIcon}
+          title={editAmenity ? 'Edit Amenity' : 'Add Amenity'}
+          subtitle="Manage amenity inventory"
+          onSubmit={handleSaveAmenity}
+          footer={<SlideOverActions onCancel={() => setShowAmenityForm(false)} saving={saving} saveLabel={editAmenity ? 'Save Changes' : 'Add Amenity'} />}
+        >
+          <FormSection title="Amenity Details">
+            <div>
+              <label className={labelClass}>Name *</label>
+              <input type="text" required value={amenityForm.name}
+                onChange={(e) => setAmenityForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="e.g. Shampoo (30ml)"
+                className={inputClass} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Code *</label>
+                <input type="text" required value={amenityForm.code}
+                  onChange={(e) => setAmenityForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
+                  placeholder="e.g. SHAM-30"
+                  className={clsx(inputClass, 'font-mono')} />
+              </div>
+              <div>
+                <label className={labelClass}>Category</label>
+                <select value={amenityForm.category}
+                  onChange={(e) => setAmenityForm((p) => ({ ...p, category: e.target.value }))}
+                  className={inputClass}>
+                  <option value="">— select —</option>
+                  {AMENITY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
                   ))}
-                  {viewTask.notes && <div className="flex gap-3"><dt className="text-xs font-semibold text-gray-500 w-24 flex-shrink-0 mt-0.5">Notes</dt><dd className="text-sm text-gray-800">{viewTask.notes}</dd></div>}
-                  {viewTask.special_instructions && <div className="flex gap-3"><dt className="text-xs font-semibold text-gray-500 w-24 flex-shrink-0 mt-0.5">Instructions</dt><dd className="text-sm text-gray-800">{viewTask.special_instructions}</dd></div>}
-                </dl>
-                <div className="flex gap-2 pt-2">
-                  {viewTask.status === 'PENDING' && (
-                    <button onClick={() => handleStart(viewTask)}
-                      className="flex-1 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2.5 rounded-lg">
-                      <PlayIcon className="w-4 h-4" /> Start Task
-                    </button>
-                  )}
-                  {(viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
-                    <button onClick={() => handleComplete(viewTask)}
-                      className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-lg">
-                      <CheckCircleIcon className="w-4 h-4" /> Complete
-                    </button>
-                  )}
+                </select>
+              </div>
+            </div>
+          </FormSection>
+          <FormSection title="Stock & Cost">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>Quantity *</label>
+                <input type="number" required min="0" value={amenityForm.quantity}
+                  onChange={(e) => setAmenityForm((p) => ({ ...p, quantity: e.target.value }))}
+                  className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Reorder At *</label>
+                <input type="number" required min="0" value={amenityForm.reorder_level}
+                  onChange={(e) => setAmenityForm((p) => ({ ...p, reorder_level: e.target.value }))}
+                  className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Unit Cost ($)</label>
+                <input type="number" min="0" step="0.01" value={amenityForm.unit_cost}
+                  onChange={(e) => setAmenityForm((p) => ({ ...p, unit_cost: e.target.value }))}
+                  placeholder="0.00"
+                  className={inputClass} />
+              </div>
+            </div>
+          </FormSection>
+        </SlideOver>
+
+        {/* ── Create Task slide-over ─────────────────────────────── */}
+        <SlideOver
+          open={showTaskForm && !!canManage}
+          onClose={() => setShowTaskForm(false)}
+          icon={ClipboardDocumentListIcon}
+          title="New Housekeeping Task"
+          subtitle="Fill in the details below"
+          onSubmit={handleCreateTask}
+          footer={<SlideOverActions onCancel={() => setShowTaskForm(false)} saving={saving} saveLabel="Create Task" savingLabel="Creating…" />}
+        >
+          <FormSection title="Task Details">
+            <div>
+              <label className={labelClass}>Room *</label>
+              <select required value={taskForm.room} onChange={(e) => setTaskForm((p) => ({ ...p, room: e.target.value }))}
+                className={inputClass}>
+                <option value="">— Select room —</option>
+                {rooms.map((r) => <option key={r.id} value={r.id}>{r.room_number}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>Task Type</label>
+                <select value={taskForm.task_type} onChange={(e) => setTaskForm((p) => ({ ...p, task_type: e.target.value }))}
+                  className={inputClass}>
+                  {choices.task_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Priority</label>
+                <select value={taskForm.priority} onChange={(e) => setTaskForm((p) => ({ ...p, priority: e.target.value }))}
+                  className={inputClass}>
+                  {choices.priorities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+              </div>
+            </div>
+          </FormSection>
+          <FormSection title="Assignment & Schedule">
+            <div>
+              <label className={labelClass}>Assign To</label>
+              <select value={taskForm.assigned_to} onChange={(e) => setTaskForm((p) => ({ ...p, assigned_to: e.target.value }))}
+                className={inputClass}>
+                <option value="">— Unassigned —</option>
+                {staff.map((s) => <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Scheduled Date</label>
+              <input type="date" required value={taskForm.scheduled_date}
+                onChange={(e) => setTaskForm((p) => ({ ...p, scheduled_date: e.target.value }))}
+                className={inputClass} />
+            </div>
+          </FormSection>
+          <FormSection title="Notes">
+            <div>
+              <label className={labelClass}>Notes</label>
+              <textarea rows={2} value={taskForm.notes} onChange={(e) => setTaskForm((p) => ({ ...p, notes: e.target.value }))}
+                className={clsx(inputClass, 'resize-none')} />
+            </div>
+            <div>
+              <label className={labelClass}>Special Instructions</label>
+              <textarea rows={2} value={taskForm.special_instructions} onChange={(e) => setTaskForm((p) => ({ ...p, special_instructions: e.target.value }))}
+                className={clsx(inputClass, 'resize-none')} />
+            </div>
+          </FormSection>
+        </SlideOver>
+
+        {/* ── Log Movement slide-over ────────────────────────────── */}
+        <SlideOver
+          open={showMoveForm}
+          onClose={() => setShowMoveForm(false)}
+          icon={ArrowsRightLeftIcon}
+          title="Log Stock Movement"
+          subtitle="Record inventory changes"
+          onSubmit={handleLogMovement}
+          footer={<SlideOverActions onCancel={() => setShowMoveForm(false)} saving={saving} saveLabel="Log Movement" savingLabel="Logging…" />}
+        >
+          <FormSection title="Movement">
+            <div>
+              <label className={labelClass}>Movement Type *</label>
+              <div className="grid grid-cols-3 gap-2">
+                {choices.movement_types.map((mt) => (
+                  <button key={mt.value} type="button"
+                    onClick={() => setMoveForm((p) => ({ ...p, movement_type: mt.value }))}
+                    className={clsx(
+                      'py-2 rounded-lg text-xs font-semibold border transition-colors',
+                      moveForm.movement_type === mt.value
+                        ? `${mColor(mt.value)} border-current`
+                        : 'border-gray-200 text-gray-600 hover:bg-gray-50',
+                    )}>
+                    {mt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </FormSection>
+
+          <FormSection title="Item">
+            <div>
+              <label className={labelClass}>Item Category *</label>
+              <Tabs
+                active={moveForm.item_type}
+                onChange={(k) => setMoveForm((p) => (
+                  k === 'amenity'
+                    ? { ...p, item_type: 'amenity', linen_inventory: '' }
+                    : { ...p, item_type: 'linen', amenity_inventory: '' }
+                ))}
+                tabs={[
+                  { key: 'amenity', label: 'Amenity', icon: SparklesIcon },
+                  { key: 'linen',   label: 'Linen',   icon: Square3Stack3DIcon },
+                ]}
+              />
+            </div>
+
+            {moveForm.item_type === 'amenity' ? (
+              <div>
+                <label className={labelClass}>Amenity *</label>
+                <select required value={moveForm.amenity_inventory}
+                  onChange={(e) => setMoveForm((p) => ({ ...p, amenity_inventory: e.target.value }))}
+                  className={inputClass}>
+                  <option value="">— Select amenity —</option>
+                  {amenities.map((a) => <option key={a.id} value={a.id}>{a.name} (stock: {a.quantity})</option>)}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className={labelClass}>Linen *</label>
+                <select required value={moveForm.linen_inventory}
+                  onChange={(e) => setMoveForm((p) => ({ ...p, linen_inventory: e.target.value }))}
+                  className={inputClass}>
+                  <option value="">— Select linen —</option>
+                  {linens.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {choiceLabel(choices.linen_types, l.linen_type)} (stock: {l.quantity_total})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className={labelClass}>Quantity *</label>
+              <input type="number" required min="1" value={moveForm.quantity}
+                onChange={(e) => setMoveForm((p) => ({ ...p, quantity: e.target.value }))}
+                className={inputClass} />
+            </div>
+
+            {moveForm.movement_type === 'TRANSFER' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>From Location *</label>
+                  <input type="text" value={moveForm.from_location}
+                    onChange={(e) => setMoveForm((p) => ({ ...p, from_location: e.target.value }))}
+                    className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>To Location *</label>
+                  <input type="text" value={moveForm.to_location}
+                    onChange={(e) => setMoveForm((p) => ({ ...p, to_location: e.target.value }))}
+                    className={inputClass} />
                 </div>
               </div>
-            </aside>
-          </div>
-        )}
+            )}
+          </FormSection>
+
+          <FormSection title="Details">
+            <div>
+              <label className={labelClass}>Reason</label>
+              <input type="text" value={moveForm.reason}
+                onChange={(e) => setMoveForm((p) => ({ ...p, reason: e.target.value }))}
+                className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Notes</label>
+              <textarea rows={2} value={moveForm.notes}
+                onChange={(e) => setMoveForm((p) => ({ ...p, notes: e.target.value }))}
+                className={clsx(inputClass, 'resize-none')} />
+            </div>
+          </FormSection>
+        </SlideOver>
+
+        {/* ── Task Detail slide-over ─────────────────────────────── */}
+        <SlideOver
+          open={!!viewTask}
+          onClose={() => setViewTask(null)}
+          iconContent={viewTask ? (viewTask.room_number || `#${viewTask.room}`) : undefined}
+          title={`Task #${viewTask?.id ?? ''}`}
+          subtitle={viewTask ? (viewTask.room_number ? `Room ${viewTask.room_number}` : `Room #${viewTask.room}`) : ''}
+          footer={viewTask && <>
+            {viewTask.status === 'PENDING' && (
+              <button onClick={() => handleStart(viewTask)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
+                <PlayIcon className="w-4 h-4" /> Start Task
+              </button>
+            )}
+            {(viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
+              <button onClick={() => handleComplete(viewTask)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors shadow-sm">
+                <CheckCircleIcon className="w-4 h-4" /> Complete
+              </button>
+            )}
+            <button onClick={() => setViewTask(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
+              Close
+            </button>
+          </>}
+        >
+          {viewTask && <>
+            <div className="flex items-center gap-2">
+              <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', sColor(viewTask.status))}>
+                {choiceLabel(choices.statuses, viewTask.status)}
+              </span>
+              <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', pColor(viewTask.priority))}>
+                {choiceLabel(choices.priorities, viewTask.priority)}
+              </span>
+            </div>
+            <DetailSection title="Task Info" rows={[
+              ['Room',      viewTask.room_number || `#${viewTask.room}`],
+              ['Task Type', choiceLabel(choices.task_types, viewTask.task_type)],
+              ['Assigned',  viewTask.assigned_to_name || 'Unassigned'],
+              ['Created By', viewTask.created_by_name || '—'],
+            ]} />
+            <DetailSection title="Schedule" rows={[
+              ['Scheduled', formatDate(viewTask.scheduled_date)],
+              ['Started',   formatDateTime(viewTask.started_at)],
+              ['Completed', formatDateTime(viewTask.completed_at)],
+            ]} />
+            {viewTask.notes && (
+              <section>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
+                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{viewTask.notes}</p>
+              </section>
+            )}
+            {viewTask.special_instructions && (
+              <section>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Special Instructions</p>
+                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{viewTask.special_instructions}</p>
+              </section>
+            )}
+          </>}
+        </SlideOver>
+
+        {/* ── Delete confirmation ────────────────────────────────── */}
+        <ConfirmDialog
+          open={!!pendingDelete}
+          title={
+            pendingDelete?.kind === 'linen' ? 'Delete Linen'
+              : pendingDelete?.kind === 'amenity' ? 'Delete Amenity'
+                : 'Delete Movement'
+          }
+          message={
+            pendingDelete?.kind === 'linen'
+              ? <>Delete <span className="font-semibold text-slate-700">{choiceLabel(choices.linen_types, pendingDelete.item.linen_type)}</span>? This cannot be undone.</>
+              : pendingDelete?.kind === 'amenity'
+                ? <>Delete <span className="font-semibold text-slate-700">&quot;{pendingDelete.item.name}&quot;</span>? This cannot be undone.</>
+                : 'Delete this movement record? This cannot be undone.'
+          }
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setPendingDelete(null)}
+        />
     </Layout>
   );
 }
-

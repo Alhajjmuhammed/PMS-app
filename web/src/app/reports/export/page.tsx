@@ -5,12 +5,12 @@ import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { format, subDays } from 'date-fns';
-import clsx from 'clsx';
 import {
-  HomeIcon, ChevronRightIcon, CheckCircleIcon, ArrowDownTrayIcon,
+  ArrowDownTrayIcon,
   ArrowLeftIcon, CurrencyDollarIcon, BuildingOfficeIcon, UsersIcon,
   CalendarDaysIcon,
 } from '@heroicons/react/24/outline';
+import { PageHeader, Toast, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
 
 interface ExportItem {
   id: string;
@@ -128,49 +128,33 @@ export default function ExportCenterPage() {
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
 
-        {toast && (
-          <div className={clsx('fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-            toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white')}>
-            <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
-            {toast.msg}
-          </div>
-        )}
+        <Toast toast={toast} />
 
-        <nav className="flex items-center gap-1.5 text-sm text-slate-400">
-          <HomeIcon className="w-4 h-4" />
-          <span>Home</span>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <button onClick={() => router.push('/reports')} className="hover:text-slate-700">Reports</button>
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-          <span className="text-slate-700 font-medium">Export</span>
-        </nav>
-
-        <div className="flex items-center gap-3">
-          <button onClick={() => router.push('/reports')} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100">
-            <ArrowLeftIcon className="w-5 h-5" />
-          </button>
-          <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center">
-            <ArrowDownTrayIcon className="w-5 h-5 text-slate-600" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Export Center</h1>
-            <p className="text-slate-500 text-sm">Download report data as CSV files</p>
-          </div>
-        </div>
+        <PageHeader
+          icon={ArrowDownTrayIcon}
+          title="Export Center"
+          subtitle="Download report data as CSV files"
+          crumbs={[{ label: 'Reports', href: '/reports' }]}
+          actions={
+            <button onClick={() => router.push('/reports')} className={btnSecondary}>
+              <ArrowLeftIcon className="w-4 h-4" /> Back
+            </button>
+          }
+        />
 
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <div className="flex flex-wrap gap-3 items-end">
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">From</label>
+              <label className={labelClass}>From</label>
               <input type="date" value={dates.start}
                 onChange={e => setDates(d => ({ ...d, start: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300" />
+                className={inputClass} />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">To</label>
+              <label className={labelClass}>To</label>
               <input type="date" value={dates.end}
                 onChange={e => setDates(d => ({ ...d, end: e.target.value }))}
-                className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300" />
+                className={inputClass} />
             </div>
           </div>
         </div>
@@ -188,7 +172,7 @@ export default function ExportCenterPage() {
               <button
                 onClick={() => handleExport(item)}
                 disabled={loading === item.id}
-                className="flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium disabled:opacity-50">
+                className={`${btnPrimary} flex-shrink-0`}>
                 <ArrowDownTrayIcon className="w-4 h-4" />
                 {loading === item.id ? 'Exporting…' : 'Export'}
               </button>

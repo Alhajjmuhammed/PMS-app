@@ -2,11 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Input from '@/components/Input';
-import Button from '@/components/Button';
-import Table from '@/components/Table';
-import Modal from '@/components/Modal';
+import { EnvelopeIcon, PlusIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
+import {
+  PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
+  SlideOver, SlideOverActions, FormSection, ConfirmDialog,
+  btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
+} from '@/components/ui';
 
 const STORAGE_KEY = 'pms_email_templates';
 
@@ -42,6 +43,7 @@ export default function EmailTemplatesPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<EmailTemplate | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     subject: '',
@@ -98,8 +100,9 @@ export default function EmailTemplatesPage() {
     setShowModal(false);
   };
 
+  // Confirmation is shown by the ConfirmDialog below (replaces window.confirm).
   const handleDelete = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this template?')) return;
+    setDeleteConfirm(null);
     const updated = templates.filter((t) => t.id !== id);
     saveToStorage(updated);
     setTemplates(updated);
@@ -129,158 +132,187 @@ export default function EmailTemplatesPage() {
     '{{property_phone}}',
   ];
 
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex items-center justify-center h-64">
-          <div className="text-gray-500">Loading templates...</div>
-        </div>
-      </Layout>
-    );
-  }
-
   return (
     <Layout>
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Email Templates</h1>
-            <p className="text-gray-500">Manage automated email templates</p>
-          </div>
-          <Button onClick={handleCreate}>+ New Template</Button>
-        </div>
+      <div className="p-5 lg:p-6 space-y-5">
+        <PageHeader
+          icon={EnvelopeIcon}
+          title="Email Templates"
+          subtitle="Manage automated email templates"
+          crumbs={[{ label: 'Settings', href: '/settings' }]}
+          actions={
+            <button onClick={handleCreate} className={btnPrimary}>
+              <PlusIcon className="w-4 h-4" /> New Template
+            </button>
+          }
+        />
+
+        <StatGrid cols={3}>
+          <StatCard label="Templates" value={templates.length} />
+          <StatCard label="Active" value={templates.filter((t) => t.active).length} tone="green" />
+          <StatCard label="Inactive" value={templates.filter((t) => !t.active).length} />
+        </StatGrid>
 
         {/* Templates Table */}
-        <Card>
-          <Table
-            columns={[
-              { key: 'name', label: 'Template Name' },
-              { key: 'category', label: 'Category' },
-              { key: 'subject', label: 'Subject' },
-              { key: 'active', label: 'Status' },
-              { key: 'actions', label: 'Actions' },
-            ]}
-            data={templates.map((template) => ({
-              name: template.name,
-              category: (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 capitalize">
-                  {template.category.replace('_', ' ')}
-                </span>
-              ),
-              subject: template.subject,
-              active: (
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                    template.active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                  }`}
-                >
-                  {template.active ? 'Active' : 'Inactive'}
-                </span>
-              ),
-              actions: (
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => handleEdit(template)}>
-                    Edit
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => handleDelete(template.id)}>
-                    Delete
-                  </Button>
-                </div>
-              ),
-            }))}
-          />
-        </Card>
+        {loading ? (
+          <LoadingState />
+        ) : templates.length === 0 ? (
+          <EmptyState icon={EnvelopeIcon} title="No email templates" />
+        ) : (
+          <TableCard>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className={theadRowClass}>
+                  <th className={thClass}>Template Name</th>
+                  <th className={thClass}>Category</th>
+                  <th className={`${thClass} hidden md:table-cell`}>Subject</th>
+                  <th className={thClass}>Status</th>
+                  <th className={`${thClass} !text-right`}>Actions</th>
+                </tr>
+              </thead>
+              <tbody className={tbodyClass}>
+                {templates.map((template) => (
+                  <tr key={template.id} className={trClass}>
+                    <td className={`${tdClass} font-semibold text-slate-800`}>{template.name}</td>
+                    <td className={tdClass}>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 capitalize">
+                        {template.category.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className={`${tdClass} text-xs text-slate-600 hidden md:table-cell`}>{template.subject}</td>
+                    <td className={tdClass}>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          template.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {template.active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className={`${tdClass} text-right`}>
+                      <div className="flex items-center justify-end gap-0.5">
+                        <button onClick={() => handleEdit(template)} title="Edit"
+                          className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
+                          <PencilSquareIcon className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => setDeleteConfirm(template)} title="Delete"
+                          className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
+                          <TrashIcon className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableCard>
+        )}
+      </div>
 
-        {/* Template Editor Modal */}
-        <Modal isOpen={showModal} onClose={() => setShowModal(false)} title={editingTemplate ? 'Edit Template' : 'Create Template'}>
-          <div className="space-y-4">
-            <Input
-              label="Template Name"
+      {/* Template Editor panel */}
+      <SlideOver
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        icon={EnvelopeIcon}
+        title={editingTemplate ? 'Edit Template' : 'Create Template'}
+        subtitle={editingTemplate ? 'Update the email template' : 'Fill in the details below'}
+        wide
+        footer={<SlideOverActions onCancel={() => setShowModal(false)} onSave={handleSave} saveLabel={editingTemplate ? 'Update Template' : 'Create Template'} />}
+      >
+        <FormSection title="Template Details">
+          <div>
+            <label className={labelClass}>Template Name *</label>
+            <input
+              className={inputClass}
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="e.g., Booking Confirmation"
               required
             />
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-              <select
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-              >
-                {categories.map((cat) => (
-                  <option key={cat.value} value={cat.value}>
-                    {cat.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div>
+            <label className={labelClass}>Category</label>
+            <select
+              className={inputClass}
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+            >
+              {categories.map((cat) => (
+                <option key={cat.value} value={cat.value}>
+                  {cat.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <Input
-              label="Subject Line"
+          <div className="flex items-center">
+            <input
+              type="checkbox"
+              id="active"
+              checked={formData.active}
+              onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
+              className="h-4 w-4 text-brand-600 focus:ring-brand-500 border-gray-300 rounded"
+            />
+            <label htmlFor="active" className="ml-2 block text-sm text-gray-700">
+              Template is active
+            </label>
+          </div>
+        </FormSection>
+
+        <FormSection title="Content">
+          <div>
+            <label className={labelClass}>Subject Line *</label>
+            <input
+              className={inputClass}
               value={formData.subject}
               onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
               placeholder="Your reservation is confirmed"
               required
             />
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email Body</label>
-              <textarea
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                rows={10}
-                value={formData.body}
-                onChange={(e) => setFormData({ ...formData, body: e.target.value })}
-                placeholder="Dear {{guest_name}},&#10;&#10;Your reservation has been confirmed..."
-                required
-              />
-              <p className="text-xs text-gray-500 mt-1">Use variables from the list below</p>
-            </div>
-
-            {/* Available Variables */}
-            <div className="bg-gray-50 p-4 rounded-lg">
-              <p className="text-sm font-medium text-gray-700 mb-2">Available Variables:</p>
-              <div className="flex flex-wrap gap-2">
-                {variables.map((variable, index) => (
-                  <button
-                    key={index}
-                    onClick={() => {
-                      const newBody = formData.body + ' ' + variable;
-                      setFormData({ ...formData, body: newBody });
-                    }}
-                    className="text-xs px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"
-                  >
-                    {variable}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex items-center">
-              <input
-                type="checkbox"
-                id="active"
-                checked={formData.active}
-                onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-              />
-              <label htmlFor="active" className="ml-2 block text-sm text-gray-700">
-                Template is active
-              </label>
-            </div>
-
-            <div className="flex gap-4 pt-4">
-              <Button onClick={handleSave}>
-                {editingTemplate ? 'Update Template' : 'Create Template'}
-              </Button>
-              <Button variant="outline" onClick={() => setShowModal(false)}>
-                Cancel
-              </Button>
-            </div>
           </div>
-        </Modal>
-      </div>
+
+          <div>
+            <label className={labelClass}>Email Body *</label>
+            <textarea
+              className={`${inputClass} resize-y`}
+              rows={10}
+              value={formData.body}
+              onChange={(e) => setFormData({ ...formData, body: e.target.value })}
+              placeholder="Dear {{guest_name}},&#10;&#10;Your reservation has been confirmed..."
+              required
+            />
+            <p className="text-xs text-gray-500 mt-1">Use variables from the list below</p>
+          </div>
+        </FormSection>
+
+        {/* Available Variables */}
+        <FormSection title="Available Variables">
+          <div className="bg-slate-50 p-4 rounded-xl flex flex-wrap gap-2">
+            {variables.map((variable, index) => (
+              <button
+                key={index}
+                type="button"
+                onClick={() => {
+                  const newBody = formData.body + ' ' + variable;
+                  setFormData({ ...formData, body: newBody });
+                }}
+                className="text-xs font-mono px-2 py-1 bg-white border border-slate-200 rounded-lg hover:bg-brand-50 hover:border-brand-300 transition-colors"
+              >
+                {variable}
+              </button>
+            ))}
+          </div>
+        </FormSection>
+      </SlideOver>
+
+      <ConfirmDialog
+        open={!!deleteConfirm}
+        title="Delete Template"
+        message={<>Are you sure you want to delete <span className="font-semibold text-slate-700">{deleteConfirm?.name}</span>?</>}
+        onConfirm={() => deleteConfirm && handleDelete(deleteConfirm.id)}
+        onCancel={() => setDeleteConfirm(null)}
+      />
     </Layout>
   );
 }

@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
-import Input from '@/components/Input';
+import { PencilSquareIcon } from '@heroicons/react/24/outline';
+import {
+  PageHeader, LoadingState, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
+} from '@/components/ui';
 import { reservationService } from '@/lib/services';
 
 export default function EditReservationPage() {
@@ -56,21 +57,36 @@ export default function EditReservationPage() {
       await reservationService.update(parseInt(params.id as string), formData);
       setMessage({ text: 'Reservation updated successfully!', ok: true });
       setTimeout(() => router.push(`/reservations/${params.id}`), 1000);
-    } catch (error) {
-      setMessage({ text: 'Failed to update reservation.', ok: false });
+    } catch (error: any) {
+      const d = error?.response?.data;
+      const reason =
+        d?.error ||
+        d?.detail ||
+        (d && typeof d === 'object'
+          ? Object.values(d).flat().filter((v) => typeof v === 'string').join(' ')
+          : '');
+      setMessage({ text: reason || 'Failed to update reservation.', ok: false });
     } finally {
       setLoading(false);
     }
   };
 
+  const header = (
+    <PageHeader
+      icon={PencilSquareIcon}
+      title="Edit Reservation"
+      subtitle="Update the reservation details"
+      crumbs={[{ label: 'Reservations', href: '/reservations' }]}
+      actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>Cancel</button>}
+    />
+  );
+
   if (loading) {
     return (
       <Layout>
-        <div className="flex justify-center py-12">
-          <svg className="animate-spin h-8 w-8 text-primary-600" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
+        <div className="p-5 lg:p-6 space-y-5">
+          {header}
+          <LoadingState />
         </div>
       </Layout>
     );
@@ -78,93 +94,112 @@ export default function EditReservationPage() {
 
   return (
     <Layout>
-      <div className="max-w-2xl mx-auto space-y-6">
+      <div className="p-5 lg:p-6 space-y-5">
+        {header}
         {message && (
-          <div className={`px-4 py-3 rounded-lg text-sm font-medium border ${message.ok ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200'}`}>{message.text}</div>
+          <div className={`max-w-2xl px-4 py-3 rounded-xl text-sm font-medium border ${message.ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200'}`}>{message.text}</div>
         )}
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold text-gray-900">Edit Reservation</h1>
-          <Button variant="secondary" onClick={() => router.back()}>
-            Cancel
-          </Button>
-        </div>
 
-        <Card>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="Guest ID"
-                type="number"
-                value={formData.guest_id}
-                onChange={(e) => setFormData({ ...formData, guest_id: e.target.value })}
-                required
-              />
-              <Input
-                label="Room ID"
-                type="number"
-                value={formData.room_id}
-                onChange={(e) => setFormData({ ...formData, room_id: e.target.value })}
-                required
-              />
-            </div>
+        <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <FormSection title="Guest & Room">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Guest ID *</label>
+                  <input
+                    type="number"
+                    value={formData.guest_id}
+                    onChange={(e) => setFormData({ ...formData, guest_id: e.target.value })}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Room ID *</label>
+                  <input
+                    type="number"
+                    value={formData.room_id}
+                    onChange={(e) => setFormData({ ...formData, room_id: e.target.value })}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </FormSection>
 
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="Check-in Date"
-                type="date"
-                value={formData.check_in_date}
-                onChange={(e) => setFormData({ ...formData, check_in_date: e.target.value })}
-                required
-              />
-              <Input
-                label="Check-out Date"
-                type="date"
-                value={formData.check_out_date}
-                onChange={(e) => setFormData({ ...formData, check_out_date: e.target.value })}
-                required
-              />
-            </div>
+            <FormSection title="Stay Dates">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Check-in Date *</label>
+                  <input
+                    type="date"
+                    value={formData.check_in_date}
+                    onChange={(e) => setFormData({ ...formData, check_in_date: e.target.value })}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Check-out Date *</label>
+                  <input
+                    type="date"
+                    value={formData.check_out_date}
+                    onChange={(e) => setFormData({ ...formData, check_out_date: e.target.value })}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </FormSection>
 
-            <div className="grid grid-cols-2 gap-4">
-              <Input
-                label="Adults"
-                type="number"
-                min="1"
-                value={formData.adults}
-                onChange={(e) => setFormData({ ...formData, adults: parseInt(e.target.value) })}
-                required
-              />
-              <Input
-                label="Children"
-                type="number"
-                min="0"
-                value={formData.children}
-                onChange={(e) => setFormData({ ...formData, children: parseInt(e.target.value) })}
-              />
-            </div>
+            <FormSection title="Occupancy">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={labelClass}>Adults *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={formData.adults}
+                    onChange={(e) => setFormData({ ...formData, adults: parseInt(e.target.value) })}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Children</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={formData.children}
+                    onChange={(e) => setFormData({ ...formData, children: parseInt(e.target.value) })}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            </FormSection>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Special Requests
-              </label>
-              <textarea
-                value={formData.special_requests}
-                onChange={(e) => setFormData({ ...formData, special_requests: e.target.value })}
-                rows={4}
-                className="w-full rounded-md border-gray-300 shadow-sm focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
+            <FormSection title="Notes">
+              <div>
+                <label className={labelClass}>Special Requests</label>
+                <textarea
+                  value={formData.special_requests}
+                  onChange={(e) => setFormData({ ...formData, special_requests: e.target.value })}
+                  rows={4}
+                  className={`${inputClass} resize-none`}
+                />
+              </div>
+            </FormSection>
 
-            <div className="flex gap-3">
-              <Button type="button" variant="secondary" onClick={() => router.back()} fullWidth>
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              <button type="button" onClick={() => router.back()} className={btnSecondary}>
                 Cancel
-              </Button>
-              <Button type="submit" isLoading={loading} fullWidth>
-                Update Reservation
-              </Button>
+              </button>
+              <button type="submit" disabled={loading} className={btnPrimary}>
+                {loading ? 'Saving…' : 'Update Reservation'}
+              </button>
             </div>
           </form>
-        </Card>
+        </div>
       </div>
     </Layout>
   );

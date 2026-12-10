@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
-import Card from '@/components/Card';
-import Button from '@/components/Button';
+import clsx from 'clsx';
+import {
+  CalendarDaysIcon, PlusIcon, ChevronLeftIcon, ChevronRightIcon, ListBulletIcon,
+} from '@heroicons/react/24/outline';
+import { PageHeader, Tabs, LoadingState, btnPrimary } from '@/components/ui';
 import api from '@/lib/api';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay } from 'date-fns';
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
 
 export default function ReservationCalendarPage() {
   const router = useRouter();
@@ -57,39 +60,58 @@ export default function ReservationCalendarPage() {
 
   return (
     <Layout>
-      <div className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h1 className="text-3xl font-bold text-gray-900">Reservation Calendar</h1>
-          <Button onClick={() => router.push('/reservations/new')}>
-            New Reservation
-          </Button>
-        </div>
+      <div className="p-5 lg:p-6 space-y-5">
+        <PageHeader
+          icon={CalendarDaysIcon}
+          title="Reservation Calendar"
+          subtitle={`${reservations.length} reservation${reservations.length !== 1 ? 's' : ''} in ${format(currentDate, 'MMMM yyyy')}`}
+          crumbs={[{ label: 'Reservations', href: '/reservations' }]}
+          actions={
+            <button onClick={() => router.push('/reservations/new')} className={btnPrimary}>
+              <PlusIcon className="w-4 h-4" /> New Reservation
+            </button>
+          }
+        />
 
-        <Card padding="none">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-bold">
-                {format(currentDate, 'MMMM yyyy')}
-              </h2>
-              <div className="flex gap-2">
-                <Button variant="secondary" size="sm" onClick={previousMonth}>
-                  Previous
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => setCurrentDate(new Date())}>
-                  Today
-                </Button>
-                <Button variant="secondary" size="sm" onClick={nextMonth}>
-                  Next
-                </Button>
-              </div>
+        <Tabs
+          active="calendar"
+          onChange={(k) => { if (k === 'list') router.push('/reservations'); }}
+          tabs={[
+            { key: 'list', label: 'List', icon: ListBulletIcon },
+            { key: 'calendar', label: 'Calendar', icon: CalendarDaysIcon },
+          ]}
+        />
+
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center flex-wrap gap-3">
+            <h2 className="text-lg font-bold text-slate-800">
+              {format(currentDate, 'MMMM yyyy')}
+            </h2>
+            <div className="flex items-center gap-2">
+              <button onClick={previousMonth} title="Previous month"
+                className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors">
+                <ChevronLeftIcon className="w-4 h-4" />
+              </button>
+              <button onClick={() => setCurrentDate(new Date())}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-colors">
+                Today
+              </button>
+              <button onClick={nextMonth} title="Next month"
+                className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors">
+                <ChevronRightIcon className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          <div className="p-6">
+          {loading ? (
+            <LoadingState />
+          ) : (
+          <div className="p-5 overflow-x-auto">
+            <div className="min-w-[640px]">
             {/* Calendar Header */}
             <div className="grid grid-cols-7 gap-2 mb-2">
               {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-                <div key={day} className="text-center font-semibold text-gray-600 py-2">
+                <div key={day} className="text-center text-xs font-semibold text-slate-500 uppercase tracking-wider py-2">
                   {day}
                 </div>
               ))}
@@ -99,7 +121,7 @@ export default function ReservationCalendarPage() {
             <div className="grid grid-cols-7 gap-2">
               {/* Empty cells for days before month starts */}
               {Array.from({ length: monthStart.getDay() }).map((_, idx) => (
-                <div key={`empty-${idx}`} className="min-h-24 bg-gray-50 rounded-md" />
+                <div key={`empty-${idx}`} className="min-h-24 bg-slate-50 rounded-xl" />
               ))}
 
               {/* Days of the month */}
@@ -110,28 +132,25 @@ export default function ReservationCalendarPage() {
                 return (
                   <div
                     key={day.toString()}
-                    className={`min-h-24 border-2 rounded-md p-2 ${
-                      isToday ? 'border-primary-500 bg-primary-50' : 'border-gray-200 bg-white'
-                    }`}
+                    className={clsx('min-h-24 border rounded-xl p-2 transition-colors',
+                      isToday ? 'border-brand-400 bg-brand-50' : 'border-slate-100 bg-white hover:bg-slate-50/50')}
                   >
-                    <div className={`text-sm font-semibold mb-1 ${
-                      isToday ? 'text-primary-700' : 'text-gray-700'
-                    }`}>
+                    <div className={clsx('text-sm font-semibold mb-1', isToday ? 'text-brand-700' : 'text-slate-700')}>
                       {format(day, 'd')}
                     </div>
-                    
+
                     <div className="space-y-1">
                       {dayReservations.slice(0, 3).map(res => (
                         <div
                           key={res.id}
                           onClick={() => router.push(`/reservations/${res.id}`)}
-                          className="text-xs bg-blue-100 text-blue-800 px-1 py-0.5 rounded cursor-pointer hover:bg-blue-200 truncate"
+                          className="text-xs bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-brand-200 truncate"
                         >
                           {res.guest?.first_name} - {res.room?.number}
                         </div>
                       ))}
                       {dayReservations.length > 3 && (
-                        <div className="text-xs text-gray-500">
+                        <div className="text-xs text-slate-500">
                           +{dayReservations.length - 3} more
                         </div>
                       )}
@@ -140,8 +159,10 @@ export default function ReservationCalendarPage() {
                 );
               })}
             </div>
+            </div>
           </div>
-        </Card>
+          )}
+        </div>
       </div>
     </Layout>
   );

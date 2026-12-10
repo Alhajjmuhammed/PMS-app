@@ -1,0 +1,19 @@
+[Unit]
+Description=Hotel PMS - Web frontend (Next.js)
+After=network.target pms-backend.service
+
+[Service]
+Type=simple
+User=pms
+Group=pms
+WorkingDirectory=/opt/pms/web
+Environment=NODE_ENV=production
+Environment=PORT=3010
+Environment=HOSTNAME=127.0.0.1
+Environment=PATH=/opt/pms/.node/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/pms/.node/bin/npm run start -- --hostname 127.0.0.1 --port 3010
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

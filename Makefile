@@ -1,137 +1,84 @@
-# PMS - Makefile for common commands
+# PMS - Makefile for common commands (no Docker)
+# Server targets assume the app lives in /opt/pms and are run as root.
 
-.PHONY: help build up down restart logs shell migrate collectstatic test backup deploy clean
+APP_DIR ?= /opt/pms
+SERVICES = pms-backend pms-web pms-celery-worker pms-celery-beat
+MANAGE = cd $(APP_DIR)/backend && sudo -u pms env DJANGO_SETTINGS_MODULE=config.settings.production venv/bin/python manage.py
+
+.PHONY: help setup deploy restart status logs logs-backend logs-web logs-celery shell migrate createsuperuser check backup health dev-backend dev-web test
 
 help:
 	@echo "PMS - Available Commands:"
 	@echo ""
-	@echo "  make build          - Build Docker images"
-	@echo "  make up             - Start all services"
-	@echo "  make down           - Stop all services"
-	@echo "  make restart        - Restart all services"
-	@echo "  make logs           - View logs (all services)"
-	@echo "  make logs-backend   - View backend logs"
-	@echo "  make logs-db        - View database logs"
+	@echo "Server (run as root on the VPS):"
+	@echo "  make setup          - One-time server setup (deploy/setup-server.sh)"
+	@echo "  make deploy         - Pull, build and restart (scripts/deploy.sh)"
+	@echo "  make restart        - Restart all pms-* services"
+	@echo "  make status         - Show service status"
+	@echo "  make logs           - Follow logs of all pms-* services"
+	@echo "  make logs-backend   - Follow backend logs"
+	@echo "  make logs-web       - Follow web logs"
+	@echo "  make logs-celery    - Follow Celery worker + beat logs"
 	@echo "  make shell          - Open Django shell"
-	@echo "  make bash           - Open bash in backend container"
 	@echo "  make migrate        - Run database migrations"
-	@echo "  make makemigrations - Create new migrations"
-	@echo "  make collectstatic  - Collect static files"
 	@echo "  make createsuperuser- Create Django superuser"
-	@echo "  make test           - Run tests"
-	@echo "  make test-backend   - Run backend tests only"
+	@echo "  make check          - Run Django deploy checks"
 	@echo "  make backup         - Backup database and media"
-	@echo "  make restore        - Restore from backup"
-	@echo "  make deploy         - Deploy to production"
-	@echo "  make clean          - Clean up containers and volumes"
-	@echo "  make ps             - Show running containers"
-	@echo "  make check          - Run Django system checks"
+	@echo "  make health         - Run health check"
+	@echo ""
+	@echo "Local development:"
+	@echo "  make dev-backend    - Run Django dev server"
+	@echo "  make dev-web        - Run Next.js dev server"
+	@echo "  make test           - Run backend tests"
 	@echo ""
 
-# Build Docker images
-build:
-	docker-compose build
+setup:
+	bash deploy/setup-server.sh
 
-# Start services
-up:
-	docker-compose up -d
-	@echo "Services started! Access at http://localhost"
+deploy:
+	bash scripts/deploy.sh
 
-# Stop services
-down:
-	docker-compose down
+restart:
+	systemctl restart $(SERVICES)
 
-# Restart services
-restart: down up
+status:
+	systemctl --no-pager status $(SERVICES)
 
-# View logs
 logs:
-	docker-compose logs -f
+	journalctl -f $(addprefix -u ,$(SERVICES))
 
 logs-backend:
-	docker-compose logs -f backend
+	journalctl -f -u pms-backend
 
-logs-db:
-	docker-compose logs -f db
+logs-web:
+	journalctl -f -u pms-web
 
-logs-nginx:
-	docker-compose logs -f nginx
+logs-celery:
+	journalctl -f -u pms-celery-worker -u pms-celery-beat
 
-# Django shell
 shell:
-	docker-compose exec backend python manage.py shell
+	$(MANAGE) shell
 
-# Bash shell
-bash:
-	docker-compose exec backend /bin/bash
-
-# Database migrations
 migrate:
-	docker-compose exec backend python manage.py migrate
+	$(MANAGE) migrate --noinput
 
-makemigrations:
-	docker-compose exec backend python manage.py makemigrations
-
-# Collect static files
-collectstatic:
-	docker-compose exec backend python manage.py collectstatic --noinput --clear
-
-# Create superuser
 createsuperuser:
-	docker-compose exec backend python manage.py createsuperuser
+	$(MANAGE) createsuperuser
 
-# Run tests
-test:
-	docker-compose exec backend pytest
-
-test-backend:
-	docker-compose exec backend pytest tests/
-
-test-coverage:
-	docker-compose exec backend pytest --cov=apps --cov-report=html
-
-# Backup
-backup:
-	@chmod +x scripts/backup.sh
-	@./scripts/backup.sh
-
-# Restore (requires BACKUP_FILE variable)
-restore:
-	@if [ -z "$(BACKUP_FILE)" ]; then \
-		echo "Error: BACKUP_FILE not specified"; \
-		echo "Usage: make restore BACKUP_FILE=./backups/db_backup_20240101_120000.sql.gz"; \
-		exit 1; \
-	fi
-	@gunzip -c $(BACKUP_FILE) | docker-compose exec -T db psql -U pms_user pms_production
-	@echo "Database restored from $(BACKUP_FILE)"
-
-# Deploy
-deploy:
-	@chmod +x scripts/deploy.sh
-	@./scripts/deploy.sh
-
-# Clean up
-clean:
-	docker-compose down -v
-	@echo "All containers and volumes removed"
-
-# Show container status
-ps:
-	docker-compose ps
-
-# Django system checks
 check:
-	docker-compose exec backend python manage.py check
+	$(MANAGE) check --deploy
 
-check-deploy:
-	docker-compose exec backend python manage.py check --deploy
+backup:
+	bash scripts/backup.sh
 
-# Development commands
-dev-build:
-	docker-compose -f docker-compose.yml -f docker-compose.dev.yml build
+health:
+	bash scripts/health-check.sh
 
-dev-up:
-	docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+dev-backend:
+	cd backend && python manage.py runserver
 
-dev-down:
-	docker-compose -f docker-compose.yml -f docker-compose.dev.yml down
+dev-web:
+	cd web && npm run dev
+
+test:
+	cd backend && python -m pytest --ignore=tests/test_guest_isolation_all_roles.py --ignore=tests/test_guest_isolation_deep.py

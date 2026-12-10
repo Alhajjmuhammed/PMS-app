@@ -1,0 +1,18 @@
+[Unit]
+Description=Hotel PMS - Celery worker (background jobs)
+After=network.target postgresql.service redis-server.service
+Wants=redis-server.service
+
+[Service]
+Type=simple
+User=pms
+Group=pms
+WorkingDirectory=/opt/pms/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+Environment=DJANGO_ENV=production
+ExecStart=/opt/pms/backend/venv/bin/celery -A config.celery worker --loglevel=info --concurrency=2
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

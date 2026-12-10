@@ -229,17 +229,15 @@ Selected apps have service classes for business logic:
 - XSS protection enabled
 - CSRF protection for state-changing operations
 
-## 🐳 Docker Deployment
+## 🚀 Deployment
+
+The backend runs under Gunicorn as the `pms-backend` systemd service, with Celery
+as `pms-celery-worker` / `pms-celery-beat`. See [../DEPLOYMENT.md](../DEPLOYMENT.md).
 
 ```bash
-# Build and run
-docker-compose up -d
-
-# Run migrations
-docker-compose exec backend python manage.py migrate
-
-# Create superuser
-docker-compose exec backend python manage.py createsuperuser
+# On the server, in /opt/pms, as root
+make migrate
+make createsuperuser
 ```
 
 ## 📊 Performance

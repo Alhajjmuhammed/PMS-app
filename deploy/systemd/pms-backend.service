@@ -1,0 +1,27 @@
+[Unit]
+Description=Hotel PMS - Django API (Gunicorn)
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=pms
+Group=pms
+WorkingDirectory=/opt/pms/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+Environment=DJANGO_ENV=production
+ExecStart=/opt/pms/backend/venv/bin/gunicorn config.wsgi:application \
+    --bind 127.0.0.1:8010 \
+    --workers 3 \
+    --threads 2 \
+    --worker-class gthread \
+    --timeout 120 \
+    --graceful-timeout 30 \
+    --access-logfile - \
+    --error-logfile -
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

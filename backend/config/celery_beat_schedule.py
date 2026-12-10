@@ -44,14 +44,17 @@ CELERY_BEAT_SCHEDULE = {
         }
     },
     
-    # Generate daily reports at 1 AM
-    'generate-daily-reports': {
-        'task': 'apps.core.tasks.generate_daily_reports_task',
-        'schedule': crontab(hour=1, minute=0),
-        'options': {
-            'expires': 3600,
-        }
-    },
+    # Disabled: generate_daily_reports_task just re-runs the night audit, and at
+    # 1 AM date.today() is already the NEW day, so it marked that day's arrivals
+    # as no-shows and posted tonight's charges early. The 23:30 night audit
+    # above already produces the daily statistics.
+    # 'generate-daily-reports': {
+    #     'task': 'apps.core.tasks.generate_daily_reports_task',
+    #     'schedule': crontab(hour=1, minute=0),
+    #     'options': {
+    #         'expires': 3600,
+    #     }
+    # },
     
     # Health check every 5 minutes (monitor system health)
     # 'system-health-check': {

@@ -12,23 +12,20 @@ A complete, production-ready hotel management system with web and mobile interfa
 
 ## 🚀 Quick Start
 
-### Using Docker (Recommended)
+### Production (Ubuntu VPS, no Docker)
 ```bash
-# Clone and configure
-git clone https://github.com/yourusername/pms.git
-cd pms
-cp .env.production.example .env
-nano .env  # Edit configuration
-
-# Deploy with one command
-./scripts/deploy.sh
+# With the code in /opt/pms on the server, as root:
+bash /opt/pms/deploy/setup-server.sh --check   # conflict check, changes nothing
+bash /opt/pms/deploy/setup-server.sh           # install + start
+certbot --nginx -d pms.easyfixsoft.com -d pmsapi.easyfixsoft.com
 ```
+Full guide: [DEPLOYMENT.md](DEPLOYMENT.md)
 
 ### Access Points
-- 🌐 Web: http://localhost
-- 🔧 Admin: http://localhost/admin
-- 📚 API Docs: http://localhost/swagger
-- 📱 Mobile: Configure API in `mobile/src/config/environment.ts`
+- 🌐 Web: https://pms.easyfixsoft.com
+- 🔧 Admin: https://pmsapi.easyfixsoft.com/admin/
+- 📚 API Docs: https://pmsapi.easyfixsoft.com/swagger/
+- 📱 Mobile: set `EXPO_PUBLIC_API_BASE_URL` (see `mobile/src/config/env.ts`)
 
 ---
 
@@ -111,7 +108,7 @@ Internet (HTTPS)
 - Victory Native (charts)
 
 ### DevOps
-- Docker + Compose
+- Nginx + Gunicorn + systemd (no Docker)
 - GitHub Actions CI/CD
 - Health checks, Monitoring
 - Automated backups
@@ -126,14 +123,10 @@ Internet (HTTPS)
 - [📱 Mobile Setup](mobile/MOBILE_SETUP.md)
 
 ### Deployment
-- [🚀 Production Deployment](PRODUCTION_DEPLOYMENT.md)
-- [📦 Deployment Infrastructure](DEPLOYMENT_INFRASTRUCTURE_COMPLETE.md)
-- [🐳 Docker Guide](docker-compose.yml)
+- [🚀 Production Deployment](DEPLOYMENT.md)
 
-### API & Testing
-- [📚 API Reference](API.md)
-- [✅ Testing Guide](TESTING_GUIDE.md)
-- [🔐 Roles & Permissions](ROLES_AND_PERMISSIONS.md)
+### API
+- 📚 API Docs: `/swagger/` on the running server
 
 ---
 
@@ -173,13 +166,10 @@ npm start
 
 ```bash
 # Backend
-cd backend && pytest --cov
+make test
 
-# Frontend
-cd web && npm test
-
-# System tests
-./test_system.sh
+# Frontend (type check + production build)
+cd web && npm run type-check && npm run build
 ```
 
 ---
@@ -208,23 +198,22 @@ cd web && npm test
 
 ## 🚀 Deployment
 
-### Quick Deploy (Docker)
+### Update a running server
 ```bash
-make deploy
+make deploy         # Build + migrate + restart pms-* services
 ```
 
-### Manual Commands
+### Server Commands (run in /opt/pms as root)
 ```bash
-make build          # Build images
-make up             # Start services
-make logs           # View logs
+make status         # Service status
+make logs           # Follow logs
+make restart        # Restart PMS services only
 make shell          # Django shell
 make migrate        # Run migrations
-make test           # Run tests
-make backup         # Backup DB
+make backup         # Backup DB + media
 ```
 
-See [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) for comprehensive guide.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the full guide.
 
 ---
 
@@ -242,7 +231,7 @@ See [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) for comprehensive guide
 ```bash
 make logs              # All services
 make logs-backend      # Backend only
-make logs-db           # Database only
+make logs-celery       # Background jobs
 ```
 
 ---
@@ -254,7 +243,7 @@ make logs-db           # Database only
 ./scripts/backup.sh
 
 # Restore
-make restore BACKUP_FILE=./backups/db_backup_20260225.sql.gz
+./scripts/restore.sh 2026-02-25   # or: ./scripts/restore.sh latest
 
 # Automated daily backups (2 AM)
 0 2 * * * /opt/pms/scripts/backup.sh
@@ -319,7 +308,7 @@ MIT License - see [LICENSE](LICENSE) file
 
 ## 👥 Support
 
-- **Docs**: [Full Documentation](PRODUCTION_DEPLOYMENT.md)
+- **Docs**: [Deployment Guide](DEPLOYMENT.md)
 - **Issues**: [GitHub Issues](https://github.com/yourusername/pms/issues)
 - **Email**: support@yourhotel.com
 
@@ -328,7 +317,7 @@ MIT License - see [LICENSE](LICENSE) file
 ## 🏆 Key Achievements
 
 ✅ **Complete System** - All 15 modules implemented  
-✅ **Production Ready** - Docker, CI/CD, monitoring  
+✅ **Production Ready** - systemd services, CI/CD, monitoring  
 ✅ **Multi-Platform** - Web, Mobile, API  
 ✅ **Secure** - RBAC, JWT, rate limiting  
 ✅ **Tested** - 118 backend tests, 28 frontend tests  

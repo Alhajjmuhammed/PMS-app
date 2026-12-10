@@ -19,9 +19,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENV_FILE="$PROJECT_ROOT/backend/.env"
 
-if [ -f "$ENV_FILE" ]; then
-    export $(grep -v '^#' "$ENV_FILE" | xargs)
-fi
+# Read one KEY=value from the .env (safe for values with spaces/quotes)
+env_get() {
+    [ -f "$ENV_FILE" ] || return 0
+    grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d "\"'"
+}
 
 # Backup configuration
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/hotel_pms}"
@@ -30,11 +32,11 @@ TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 DATE_DIR=$(date +"%Y-%m-%d")
 
 # Database configuration
-DB_NAME="${DATABASE_NAME:-hotel_pms}"
-DB_USER="${DATABASE_USER:-postgres}"
-DB_HOST="${DATABASE_HOST:-localhost}"
-DB_PORT="${DATABASE_PORT:-5432}"
-DB_PASSWORD="${DATABASE_PASSWORD}"
+DB_NAME="$(env_get DB_NAME)"; DB_NAME="${DB_NAME:-pms_db}"
+DB_USER="$(env_get DB_USER)"; DB_USER="${DB_USER:-pms_user}"
+DB_HOST="$(env_get DB_HOST)"; DB_HOST="${DB_HOST:-localhost}"
+DB_PORT="$(env_get DB_PORT)"; DB_PORT="${DB_PORT:-5432}"
+DB_PASSWORD="$(env_get DB_PASSWORD)"
 
 # Paths
 DB_BACKUP_DIR="$BACKUP_DIR/database/$DATE_DIR"

@@ -259,7 +259,7 @@ NEXT_PUBLIC_API_URL=https://api.yourdomain.com
 - Vercel (recommended for Next.js)
 - Netlify
 - AWS Amplify
-- Docker + Nginx
+- Nginx + systemd on a VPS (see ../DEPLOYMENT.md)
 
 ## Contributing
 

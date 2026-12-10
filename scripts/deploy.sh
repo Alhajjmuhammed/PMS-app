@@ -1,10 +1,19 @@
 #!/bin/bash
 
 # ============================================
-# PMS Deployment Script
+# PMS Deployment Script (no Docker)
+# Builds the backend + web app in place and restarts the pms-* services.
+#
+# Usage (as root, on the server):
+#   bash /opt/pms/scripts/deploy.sh               # update + build + restart
+#   bash /opt/pms/scripts/deploy.sh --no-restart  # build only (used by setup-server.sh)
 # ============================================
 
 set -e  # Exit on error
+
+APP_DIR="${APP_DIR:-/opt/pms}"
+APP_USER="pms"
+SERVICES=(pms-backend pms-web pms-celery-worker pms-celery-beat)
 
 # Colors for output
 RED='\033[0;31m'
@@ -25,69 +34,68 @@ log_error() {
     echo -e "${RED}✗ $1${NC}"
 }
 
-# Check if .env file exists
-if [ ! -f ".env" ]; then
-    log_error ".env file not found!"
-    log_info "Copy .env.production.example to .env and configure it"
+# Run a command as the app user with production settings
+as_app() {
+    sudo -u "$APP_USER" env \
+        DJANGO_SETTINGS_MODULE=config.settings.production \
+        DJANGO_ENV=production \
+        PATH="$APP_DIR/.node/bin:$PATH" \
+        HOME="$APP_DIR" \
+        bash -c "$1"
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+    log_error "Run as root (sudo bash scripts/deploy.sh)"
+    exit 1
+fi
+
+if [ ! -f "$APP_DIR/backend/.env" ]; then
+    log_error "$APP_DIR/backend/.env not found!"
+    log_info "Run deploy/setup-server.sh first (it creates the .env)"
     exit 1
 fi
 
 log_info "Starting deployment..."
 
 # Pull latest changes (if using git)
-if [ -d ".git" ]; then
+if [ -d "$APP_DIR/.git" ]; then
     log_info "Pulling latest changes from git..."
-    git pull origin main || log_warn "Git pull failed or not configured"
+    as_app "cd $APP_DIR && git pull --ff-only origin main" || log_warn "Git pull failed or not configured"
 fi
 
-# Build and start services
-log_info "Building Docker images..."
-docker-compose build --no-cache
+# Backend
+log_info "Installing backend dependencies..."
+as_app "cd $APP_DIR/backend && [ -d venv ] || python3 -m venv venv"
+as_app "cd $APP_DIR/backend && venv/bin/pip install -q --upgrade pip && venv/bin/pip install -q -r requirements.production.txt"
 
-log_info "Starting services..."
-docker-compose up -d
-
-# Wait for database
-log_info "Waiting for database to be ready..."
-sleep 10
-
-# Run migrations
 log_info "Running database migrations..."
-docker-compose exec -T backend python manage.py migrate --noinput
+as_app "cd $APP_DIR/backend && venv/bin/python manage.py migrate --noinput"
 
-# Collect static files
 log_info "Collecting static files..."
-docker-compose exec -T backend python manage.py collectstatic --noinput --clear
+as_app "cd $APP_DIR/backend && venv/bin/python manage.py collectstatic --noinput --clear"
 
-# Create superuser (only if needed)
-log_info "Checking for superuser..."
-docker-compose exec -T backend python manage.py shell -c "
-from django.contrib.auth import get_user_model;
-User = get_user_model();
-if not User.objects.filter(is_superuser=True).exists():
-    print('No superuser found. Please create one manually with: docker-compose exec backend python manage.py createsuperuser')
-" || true
-
-# Check deployment
 log_info "Running Django deployment checks..."
-docker-compose exec -T backend python manage.py check --deploy || log_warn "Deployment checks have warnings"
+as_app "cd $APP_DIR/backend && venv/bin/python manage.py check --deploy" || log_warn "Deployment checks have warnings"
 
-# Show running services
-log_info "Deployment complete! Services status:"
-docker-compose ps
+# Web frontend
+log_info "Building web frontend..."
+as_app "cd $APP_DIR/web && npm ci --no-audit --no-fund && npm run build"
+
+if [ "$1" = "--no-restart" ]; then
+    log_info "Build complete (services not restarted)."
+    exit 0
+fi
+
+log_info "Restarting services..."
+systemctl restart "${SERVICES[@]}"
+sleep 3
+systemctl --no-pager --lines=0 status "${SERVICES[@]}" | grep -E "●|Active:" || true
 
 log_info "
 Deployment successful! 🎉
 
 Access points:
-- Backend API: http://localhost:8000
-- Admin Panel: http://localhost:8000/admin
-- API Docs: http://localhost:8000/swagger
-- Web App: http://localhost
-
-Next steps:
-1. Create a superuser: docker-compose exec backend python manage.py createsuperuser
-2. Configure your domain in .env (ALLOWED_HOSTS, CORS_ALLOWED_ORIGINS)
-3. Set up SSL certificate for HTTPS
-4. Configure monitoring and backups
+- Web App:     https://pms.easyfixsoft.com
+- Admin Panel: https://pmsapi.easyfixsoft.com/admin/
+- API:         https://pmsapi.easyfixsoft.com/api/v1/
 "

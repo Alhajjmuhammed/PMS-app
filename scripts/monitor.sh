@@ -6,8 +6,8 @@
 # ============================================
 
 # Configuration
-BACKEND_URL="${BACKEND_URL:-http://localhost:8000}"
-METRICS_FILE="/var/log/pms/metrics.log"
+BACKEND_URL="${BACKEND_URL:-http://127.0.0.1:8010}"
+METRICS_FILE="/var/log/hotel_pms/metrics.log"
 
 # Timestamp
 TIMESTAMP=$(date +%s)
@@ -21,16 +21,20 @@ collect_metrics() {
     local mem_usage=$(free | awk 'NR==2{printf "%.2f", $3*100/$2 }')
     local disk_usage=$(df -h / | awk 'NR==2{print $5}' | sed 's/%//')
     
-    # Container metrics (if using Docker)
-    if command -v docker &> /dev/null; then
-        local backend_cpu=$(docker stats --no-stream --format "{{.CPUPerc}}" pms_backend 2>/dev/null | sed 's/%//')
-        local backend_mem=$(docker stats --no-stream --format "{{.MemPerc}}" pms_backend 2>/dev/null | sed 's/%//')
-        local db_cpu=$(docker stats --no-stream --format "{{.CPUPerc}}" pms_postgres 2>/dev/null | sed 's/%//')
-        local db_mem=$(docker stats --no-stream --format "{{.MemPerc}}" pms_postgres 2>/dev/null | sed 's/%//')
+    # Service metrics (systemd main process of each service)
+    local backend_pid=$(systemctl show -p MainPID --value pms-backend 2>/dev/null)
+    local db_pid=$(systemctl show -p MainPID --value postgresql 2>/dev/null)
+    if [ -n "$backend_pid" ] && [ "$backend_pid" != "0" ]; then
+        local backend_cpu=$(ps -o %cpu= -p "$backend_pid" | tr -d ' ')
+        local backend_mem=$(ps -o %mem= -p "$backend_pid" | tr -d ' ')
     fi
-    
+    if [ -n "$db_pid" ] && [ "$db_pid" != "0" ]; then
+        local db_cpu=$(ps -o %cpu= -p "$db_pid" | tr -d ' ')
+        local db_mem=$(ps -o %mem= -p "$db_pid" | tr -d ' ')
+    fi
+
     # Application metrics (response time)
-    local response_time=$(curl -o /dev/null -s -w '%{time_total}\n' "$BACKEND_URL/admin/login/" 2>/dev/null)
+    local response_time=$(curl -o /dev/null -s -w '%{time_total}\n' -H "X-Forwarded-Proto: https" "$BACKEND_URL/health/" 2>/dev/null)
     
     # Build metrics JSON
     metrics=$(cat <<EOF
@@ -41,7 +45,7 @@ collect_metrics() {
         "memory_usage": $mem_usage,
         "disk_usage": $disk_usage
     },
-    "containers": {
+    "services": {
         "backend_cpu": ${backend_cpu:-0},
         "backend_memory": ${backend_mem:-0},
         "db_cpu": ${db_cpu:-0},

@@ -12,6 +12,12 @@ Environment=PORT=3010
 Environment=HOSTNAME=127.0.0.1
 Environment=PATH=/opt/pms/.node/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/opt/pms/.node/bin/npm run start -- --hostname 127.0.0.1 --port 3010
+# Hardening: the app runs as the unprivileged 'pms' user and never needs
+# to gain privileges or write to /usr, /boot or /etc. ProtectSystem=full
+# leaves /opt/pms (media, logs, .next) and /var/log/hotel_pms writable.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 Restart=always
 RestartSec=5
 

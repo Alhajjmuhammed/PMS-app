@@ -5,7 +5,7 @@ APP_DIR ?= /opt/pms
 SERVICES = pms-backend pms-web pms-celery-worker pms-celery-beat
 MANAGE = cd $(APP_DIR)/backend && sudo -u pms env DJANGO_SETTINGS_MODULE=config.settings.production venv/bin/python manage.py
 
-.PHONY: help setup deploy restart status logs logs-backend logs-web logs-celery shell migrate createsuperuser check backup health dev-backend dev-web test
+.PHONY: help setup deploy restart status logs logs-backend logs-web logs-celery shell migrate createsuperuser check backup backup-verify health dev-backend dev-web test
 
 help:
 	@echo "PMS - Available Commands:"
@@ -24,6 +24,7 @@ help:
 	@echo "  make createsuperuser- Create Django superuser"
 	@echo "  make check          - Run Django deploy checks"
 	@echo "  make backup         - Backup database and media"
+	@echo "  make backup-verify  - Restore newest backup into a scratch DB to prove it works"
 	@echo "  make health         - Run health check"
 	@echo ""
 	@echo "Local development:"
@@ -71,6 +72,9 @@ check:
 backup:
 	bash scripts/backup.sh
 
+backup-verify:
+	bash scripts/backup-verify.sh
+
 health:
 	bash scripts/health-check.sh
 
@@ -81,4 +85,4 @@ dev-web:
 	cd web && npm run dev
 
 test:
-	cd backend && python -m pytest --ignore=tests/test_guest_isolation_all_roles.py --ignore=tests/test_guest_isolation_deep.py
+	cd backend && python -m pytest

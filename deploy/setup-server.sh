@@ -206,6 +206,12 @@ systemctl daemon-reload
 systemctl enable --now "${SERVICES[@]}"
 ok "Services running: ${SERVICES[*]}"
 
+# Daily database + media backups (see DEPLOYMENT.md, "Backups")
+if [ ! -f /etc/cron.d/pms-backup ]; then
+    install -m 644 -o root -g root "$APP_DIR/deploy/cron/pms-backup" /etc/cron.d/pms-backup
+    ok "Backups scheduled (/etc/cron.d/pms-backup)."
+fi
+
 # ----------------------------------------------------------------------------
 # 8. nginx site (only our file; validated before reload)
 # ----------------------------------------------------------------------------

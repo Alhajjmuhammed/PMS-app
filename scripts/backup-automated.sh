@@ -1,20 +1,32 @@
 #!/bin/bash
 #
 # Hotel PMS - Automated Backup Script
-# Backs up PostgreSQL database and media files
+# Backs up the PostgreSQL database and the media files (guest ID documents,
+# registration cards, signatures, photos ...).
 #
-# Usage:  ./backup.sh
-# Schedule with CRON: 0 2 * * * /path/to/backup.sh
+# Usage (as root):  bash /opt/pms/scripts/backup-automated.sh
+# Scheduled by:     deploy/cron/pms-backup  (installed to /etc/cron.d/pms-backup)
+# Check a backup:   bash /opt/pms/scripts/backup-verify.sh
+# Restore:          bash /opt/pms/scripts/restore.sh [YYYY-MM-DD|latest|list]
+#
+# Settings (environment variables, all optional):
+#   BACKUP_DIR             default /var/backups/hotel_pms
+#   BACKUP_RETENTION_DAYS  default 30
+#   BACKUP_EMAIL           send a mail on success/failure (needs `mail`)
+# Database settings are read from backend/.env (DB_NAME, DB_USER, DB_PASSWORD,
+# DB_HOST, DB_PORT), the same file the app uses.
+#
+# Backups contain guest personal data: every directory is created 700 and
+# every file 600 (root only).
 #
 
-set -e  # Exit on error
-set -u  # Exit on undefined variable
+set -Eeuo pipefail
+umask 077
 
 # =============================================================================
 # CONFIGURATION
 # =============================================================================
 
-# Load environment variables
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 ENV_FILE="$PROJECT_ROOT/backend/.env"
@@ -22,26 +34,30 @@ ENV_FILE="$PROJECT_ROOT/backend/.env"
 # Read one KEY=value from the .env (safe for values with spaces/quotes)
 env_get() {
     [ -f "$ENV_FILE" ] || return 0
-    grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d "\"'"
+    grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d "\"'" || true
 }
 
-# Backup configuration
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/hotel_pms}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
 DATE_DIR=$(date +"%Y-%m-%d")
 
-# Database configuration
 DB_NAME="$(env_get DB_NAME)"; DB_NAME="${DB_NAME:-pms_db}"
 DB_USER="$(env_get DB_USER)"; DB_USER="${DB_USER:-pms_user}"
-DB_HOST="$(env_get DB_HOST)"; DB_HOST="${DB_HOST:-localhost}"
+DB_HOST="$(env_get DB_HOST)"; DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="$(env_get DB_PORT)"; DB_PORT="${DB_PORT:-5432}"
 DB_PASSWORD="$(env_get DB_PASSWORD)"
 
-# Paths
+MEDIA_DIR="$PROJECT_ROOT/backend/media"
 DB_BACKUP_DIR="$BACKUP_DIR/database/$DATE_DIR"
 MEDIA_BACKUP_DIR="$BACKUP_DIR/media/$DATE_DIR"
+DB_BACKUP_FILE="$DB_BACKUP_DIR/${DB_NAME}_${TIMESTAMP}.sql.gz"
+MEDIA_BACKUP_FILE="$MEDIA_BACKUP_DIR/media_${TIMESTAMP}.tar.gz"
 LOG_FILE="$BACKUP_DIR/backup.log"
+
+# The log lives inside BACKUP_DIR, so it must exist before the first log line
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
 
 # =============================================================================
 # FUNCTIONS
@@ -51,100 +67,93 @@ log() {
     echo "[$(date +'%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG_FILE"
 }
 
+send_notification() {
+    local STATUS=$1
+    local MESSAGE=$2
+    if command -v mail &> /dev/null && [ -n "${BACKUP_EMAIL:-}" ]; then
+        echo "$MESSAGE" | mail -s "Hotel PMS Backup $STATUS" "$BACKUP_EMAIL" || true
+    fi
+    logger -t hotel_pms_backup "$STATUS: $MESSAGE" || true
+}
+
 error_exit() {
     log "ERROR: $1"
+    send_notification "FAILED" "$1"
     exit 1
 }
 
+# Any unexpected failure (set -e) is reported too, and a half-written dump
+# is removed so it can't be mistaken for a good backup.
+on_error() {
+    local line=$1
+    rm -f "${DB_BACKUP_FILE}.partial" "${MEDIA_BACKUP_FILE}.partial"
+    log "ERROR: backup failed (line $line)"
+    send_notification "FAILED" "Backup failed on $(hostname) (line $line). See $LOG_FILE"
+}
+trap 'on_error $LINENO' ERR
+
 create_backup_dirs() {
     log "Creating backup directories..."
-    mkdir -p "$DB_BACKUP_DIR" || error_exit "Failed to create database backup directory"
-    mkdir -p "$MEDIA_BACKUP_DIR" || error_exit "Failed to create media backup directory"
-    mkdir -p "$(dirname "$LOG_FILE")" || error_exit "Failed to create log directory"
+    mkdir -p "$DB_BACKUP_DIR" "$MEDIA_BACKUP_DIR"
+    chmod 700 "$BACKUP_DIR/database" "$BACKUP_DIR/media" "$DB_BACKUP_DIR" "$MEDIA_BACKUP_DIR"
+    touch "$LOG_FILE"
+    chmod 600 "$LOG_FILE"
 }
 
 backup_database() {
-    log "Starting database backup..."
-    
-    DB_BACKUP_FILE="$DB_BACKUP_DIR/${DB_NAME}_${TIMESTAMP}.sql.gz"
-    
-    # Export password for pg_dump
-    export PGPASSWORD="$DB_PASSWORD"
-    
-    # Create database dump
-    pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
+    log "Starting database backup ($DB_NAME on $DB_HOST:$DB_PORT as $DB_USER)..."
+
+    # Write to .partial and rename only when pg_dump AND gzip succeeded
+    # (pipefail makes a pg_dump failure fail the whole pipeline).
+    PGPASSWORD="$DB_PASSWORD" pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
         --no-owner --no-acl --clean --if-exists \
-        | gzip > "$DB_BACKUP_FILE" \
-        || error_exit "Database backup failed"
-    
-    unset PGPASSWORD
-    
-    # Get file size
-    DB_SIZE=$(du -h "$DB_BACKUP_FILE" | cut -f1)
-    log "Database backup completed: $DB_BACKUP_FILE ($DB_SIZE)"
-    
-    # Create a "latest" symlink
-    ln -sf "$DB_BACKUP_FILE" "$BACKUP_DIR/database/latest.sql.gz"
+        | gzip > "${DB_BACKUP_FILE}.partial"
+    chmod 600 "${DB_BACKUP_FILE}.partial"
+    # pg_dump writes "dump complete" last; a dump cut short won't have it.
+    # Checked before the rename so a bad dump never becomes "latest".
+    if ! gzip -t "${DB_BACKUP_FILE}.partial" \
+        || ! gunzip -c "${DB_BACKUP_FILE}.partial" | tail -n 5 | grep -F "PostgreSQL database dump complete" > /dev/null; then
+        rm -f "${DB_BACKUP_FILE}.partial"
+        error_exit "Database dump is corrupted or incomplete; previous backups were kept."
+    fi
+    mv "${DB_BACKUP_FILE}.partial" "$DB_BACKUP_FILE"
+
+    log "Database backup completed: $DB_BACKUP_FILE ($(du -h "$DB_BACKUP_FILE" | cut -f1))"
+    ln -sfn "$DB_BACKUP_FILE" "$BACKUP_DIR/database/latest.sql.gz"
 }
 
 backup_media() {
-    log "Starting media files backup..."
-    
-    MEDIA_DIR="$PROJECT_ROOT/backend/media"
-    MEDIA_BACKUP_FILE="$MEDIA_BACKUP_DIR/media_${TIMESTAMP}.tar.gz"
-    
-    if [ -d "$MEDIA_DIR" ] && [ "$(ls -A $MEDIA_DIR)" ]; then
-        tar -czf "$MEDIA_BACKUP_FILE" -C "$MEDIA_DIR" . \
-            || error_exit "Media backup failed"
-        
-        MEDIA_SIZE=$(du -h "$MEDIA_BACKUP_FILE" | cut -f1)
-        log "Media backup completed: $MEDIA_BACKUP_FILE ($MEDIA_SIZE)"
-        
-        # Create a "latest" symlink
-        ln -sf "$MEDIA_BACKUP_FILE" "$BACKUP_DIR/media/latest.tar.gz"
+    log "Starting media files backup ($MEDIA_DIR)..."
+
+    if [ -d "$MEDIA_DIR" ] && [ -n "$(ls -A "$MEDIA_DIR")" ]; then
+        tar -czf "${MEDIA_BACKUP_FILE}.partial" -C "$MEDIA_DIR" .
+        chmod 600 "${MEDIA_BACKUP_FILE}.partial"
+        mv "${MEDIA_BACKUP_FILE}.partial" "$MEDIA_BACKUP_FILE"
+        log "Media backup completed: $MEDIA_BACKUP_FILE ($(du -h "$MEDIA_BACKUP_FILE" | cut -f1))"
+        ln -sfn "$MEDIA_BACKUP_FILE" "$BACKUP_DIR/media/latest.tar.gz"
     else
         log "No media files to backup (directory empty or doesn't exist)"
     fi
 }
 
-cleanup_old_backups() {
-    log "Cleaning up backups older than $BACKUP_RETENTION_DAYS days..."
-    
-    # Clean old database backups
-    find "$BACKUP_DIR/database" -type f -name "*.sql.gz" -mtime +$BACKUP_RETENTION_DAYS -delete
-    DB_DELETED=$(find "$BACKUP_DIR/database" -type d -empty -delete 2>&1 | wc -l)
-    
-    # Clean old media backups
-    find "$BACKUP_DIR/media" -type f -name "*.tar.gz" -mtime +$BACKUP_RETENTION_DAYS -delete
-    MEDIA_DELETED=$(find "$BACKUP_DIR/media" -type d -empty -delete 2>&1 | wc -l)
-    
-    log "Cleanup completed. Removed old backups."
-}
-
 verify_backup() {
     log "Verifying backup integrity..."
-    
-    # Verify database backup
-    if [ -f "$DB_BACKUP_DIR/${DB_NAME}_${TIMESTAMP}.sql.gz" ]; then
-        if gzip -t "$DB_BACKUP_DIR/${DB_NAME}_${TIMESTAMP}.sql.gz" 2>/dev/null; then
-            log "Database backup verification: OK"
-        else
-            error_exit "Database backup verification failed (corrupted file)"
-        fi
+    gzip -t "$DB_BACKUP_FILE" || error_exit "Database backup is corrupted: $DB_BACKUP_FILE"
+    log "Database backup verification: OK"
+    if [ -f "$MEDIA_BACKUP_FILE" ]; then
+        gzip -t "$MEDIA_BACKUP_FILE" || error_exit "Media backup is corrupted: $MEDIA_BACKUP_FILE"
+        log "Media backup verification: OK"
     fi
 }
 
-send_notification() {
-    local STATUS=$1
-    local MESSAGE=$2
-    
-    # Send notification email (if configured)
-    if command -v mail &> /dev/null && [ ! -z "${BACKUP_EMAIL:-}" ]; then
-        echo "$MESSAGE" | mail -s "Hotel PMS Backup $STATUS" "$BACKUP_EMAIL"
-    fi
-    
-    # Log to system log
-    logger -t hotel_pms_backup "$STATUS: $MESSAGE"
+cleanup_old_backups() {
+    log "Cleaning up backups older than $BACKUP_RETENTION_DAYS days..."
+    find "$BACKUP_DIR/database" -type f -name "*.sql.gz" -mtime +"$BACKUP_RETENTION_DAYS" -delete
+    find "$BACKUP_DIR/media" -type f -name "*.tar.gz" -mtime +"$BACKUP_RETENTION_DAYS" -delete
+    # leftovers of interrupted runs
+    find "$BACKUP_DIR/database" "$BACKUP_DIR/media" -type f -name "*.partial" -mtime +1 -delete
+    find "$BACKUP_DIR/database" "$BACKUP_DIR/media" -mindepth 1 -type d -empty -delete
+    log "Cleanup completed."
 }
 
 # =============================================================================
@@ -155,34 +164,25 @@ log "=========================================="
 log "Hotel PMS Backup Started"
 log "=========================================="
 
-# Check if PostgreSQL tools are installed
 if ! command -v pg_dump &> /dev/null; then
     error_exit "pg_dump not found. Please install PostgreSQL client tools."
 fi
+[ -n "$DB_PASSWORD" ] || log "WARNING: DB_PASSWORD not found in $ENV_FILE (relying on ~/.pgpass or peer auth)"
 
-# Create backup directories
 create_backup_dirs
-
-# Perform backups
 backup_database
 backup_media
-
-# Verify backups
 verify_backup
-
-# Cleanup old backups
 cleanup_old_backups
 
-# Calculate total backup size
-TOTAL_SIZE=$(du -sh "$BACKUP_DIR/$DATE_DIR" | cut -f1)
+TOTAL_SIZE=$(du -sh "$BACKUP_DIR" | cut -f1)
 
 log "=========================================="
 log "Backup completed successfully!"
-log "Total size: $TOTAL_SIZE"
-log "Location: $BACKUP_DIR/$DATE_DIR"
+log "Total size of all kept backups: $TOTAL_SIZE"
+log "Location: $BACKUP_DIR/{database,media}/$DATE_DIR"
 log "=========================================="
 
-# Send success notification
-send_notification "SUCCESS" "Backup completed. Size: $TOTAL_SIZE, Location: $BACKUP_DIR/$DATE_DIR"
+send_notification "SUCCESS" "Backup completed. Size: $TOTAL_SIZE, Location: $BACKUP_DIR"
 
 exit 0

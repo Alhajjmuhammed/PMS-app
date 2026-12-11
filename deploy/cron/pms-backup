@@ -1,0 +1,20 @@
+# Hotel PMS - scheduled backups (cron.d format: includes the user column).
+# Install (as root):
+#   install -m 644 -o root -g root /opt/pms/deploy/cron/pms-backup /etc/cron.d/pms-backup
+# The file name must not contain a dot, and cron.d files must be owned by root
+# and not group/world-writable, or cron silently ignores them.
+#
+# Daily 02:30   database dump + media archive -> /var/backups/hotel_pms (kept 30 days)
+# Sunday 04:15  restore check: loads the newest dump into a scratch database
+#
+# Scripts are run through `bash` so a lost executable bit (e.g. after a tar
+# upload from Windows) doesn't break them; flock stops two runs overlapping.
+# Output goes to /var/log/hotel_pms/backup-cron.log; each run also appends
+# to /var/backups/hotel_pms/backup.log and to syslog (tag hotel_pms_backup).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# BACKUP_EMAIL=ops@example.com
+# BACKUP_RETENTION_DAYS=30
+
+30 2 * * *  root  flock -n /run/pms-backup.lock bash /opt/pms/scripts/backup-automated.sh >> /var/log/hotel_pms/backup-cron.log 2>&1
+15 4 * * 0  root  flock -n /run/pms-backup.lock bash /opt/pms/scripts/backup-verify.sh >> /var/log/hotel_pms/backup-cron.log 2>&1

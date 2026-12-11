@@ -9,6 +9,7 @@
 
 set -e  # Exit on error
 set -u  # Exit on undefined variable
+umask 077  # the safety copy of the current media holds guest ID documents
 
 # =============================================================================
 # CONFIGURATION

@@ -11,6 +11,12 @@ WorkingDirectory=/opt/pms/backend
 Environment=DJANGO_SETTINGS_MODULE=config.settings.production
 Environment=DJANGO_ENV=production
 ExecStart=/opt/pms/backend/venv/bin/celery -A config.celery beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+# Hardening: the app runs as the unprivileged 'pms' user and never needs
+# to gain privileges or write to /usr, /boot or /etc. ProtectSystem=full
+# leaves /opt/pms (media, logs, .next) and /var/log/hotel_pms writable.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 Restart=always
 RestartSec=10
 

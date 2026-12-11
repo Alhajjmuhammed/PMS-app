@@ -20,6 +20,12 @@ ExecStart=/opt/pms/backend/venv/bin/gunicorn config.wsgi:application \
     --access-logfile - \
     --error-logfile -
 ExecReload=/bin/kill -s HUP $MAINPID
+# Hardening: the app runs as the unprivileged 'pms' user and never needs
+# to gain privileges or write to /usr, /boot or /etc. ProtectSystem=full
+# leaves /opt/pms (media, logs, .next) and /var/log/hotel_pms writable.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
 Restart=always
 RestartSec=5
 

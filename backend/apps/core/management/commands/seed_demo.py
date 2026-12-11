@@ -5,9 +5,17 @@ Creates a complete, realistic demo dataset for the Hotel PMS.
 Usage:
     python manage.py seed_demo           # full seed
     python manage.py seed_demo --reset   # wipe all demo data first
+
+--reset deletes ALL properties, reservations, folios, guests and non-superuser
+users. It only runs when settings.DEBUG is True; anywhere else it also needs
+--i-know-this-is-production and the database name typed at the prompt.
 """
 
-from django.core.management.base import BaseCommand
+import sys
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.db import connection
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from decimal import Decimal
@@ -23,11 +31,36 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             '--reset', action='store_true',
-            help='Delete all existing data before seeding'
+            help='Delete all existing data before seeding (DEBUG only, see below)'
         )
+        parser.add_argument(
+            '--i-know-this-is-production', action='store_true', dest='i_know_this_is_production',
+            help='Allow --reset when DEBUG is False (asks for the database name to confirm)'
+        )
+
+    def _confirm_reset(self, options):
+        """Refuse to wipe a non-DEBUG database unless explicitly confirmed."""
+        if settings.DEBUG:
+            return
+        if not options.get('i_know_this_is_production'):
+            raise CommandError(
+                '--reset deletes all properties, reservations, folios, guests and users. '
+                'Refusing because DEBUG is False. If you really mean to wipe this database, '
+                'add --i-know-this-is-production.'
+            )
+        db_name = str(connection.settings_dict.get('NAME', ''))
+        if not sys.stdin.isatty():
+            raise CommandError('--reset with DEBUG=False needs an interactive terminal to confirm.')
+        typed = input(
+            f'This will DELETE ALL DATA in database "{db_name}". '
+            f'Type the database name to continue: '
+        )
+        if typed.strip() != db_name:
+            raise CommandError('Confirmation did not match; nothing was deleted.')
 
     def handle(self, *args, **options):
         if options['reset']:
+            self._confirm_reset(options)
             self._reset_data()
 
         self.stdout.write(self.style.MIGRATE_HEADING(

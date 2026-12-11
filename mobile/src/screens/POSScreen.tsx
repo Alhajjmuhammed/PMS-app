@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, FlatList, Alert } from 'react-native';
 import { Text, Card, Button, Chip, Searchbar, FAB } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { posApi } from '../services/apiServices';
 import { Loading, ErrorMessage } from '../components';
 import { money, toNumber } from '../utils/format';
+import { buildOrderLines } from '../utils/pos';
 
 export default function POSScreen() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -12,6 +13,9 @@ export default function POSScreen() {
   const [cart, setCart] = useState<any[]>([]);
   const [selectedOutlet, setSelectedOutlet] = useState<number | null>(null);
   const queryClient = useQueryClient();
+  // Synchronous re-entry guard: a fast double tap fires twice before
+  // `isPending` re-renders the button as disabled.
+  const submittingRef = useRef(false);
 
   const { data: outlets } = useQuery({
     queryKey: ['outlets'],
@@ -24,15 +28,16 @@ export default function POSScreen() {
     enabled: !!selectedOutlet,
   });
 
-  // Backend creates an empty order (outlet_id), then items are added one by one
+  // One atomic call (POST /pos/orders/ with items): either the whole order is
+  // created or nothing is, so a failure can never leave a half-filled order
+  // behind that a retry would duplicate.
   const createOrder = useMutation({
-    mutationFn: async (lines: { menu_item_id: number; quantity: number }[]) => {
-      const order = (await posApi.orders.create({ outlet_id: selectedOutlet })).data;
-      let latest = order;
-      for (const line of lines) {
-        latest = (await posApi.orders.addItem(order.id, line)).data;
-      }
-      return latest;
+    mutationFn: async (lines: { menu_item: number; quantity: number }[]) => {
+      if (!selectedOutlet) throw new Error('Select an outlet first');
+      return (await posApi.orders.createWithItems({ outlet: selectedOutlet, items: lines })).data;
+    },
+    onSettled: () => {
+      submittingRef.current = false;
     },
     onSuccess: (order: any) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
@@ -78,9 +83,11 @@ export default function POSScreen() {
 
   const handleCheckout = () => {
     if (!selectedOutlet || cart.length === 0) return;
-    createOrder.mutate(
-      cart.map(item => ({ menu_item_id: item.product.id, quantity: item.quantity }))
-    );
+    if (submittingRef.current || createOrder.isPending) return;
+    const lines = buildOrderLines(cart);
+    if (lines.length === 0) return;
+    submittingRef.current = true;
+    createOrder.mutate(lines);
   };
 
   // Menu endpoint returns { outlet, categories: [{ ..., items: [...] }] }
@@ -201,13 +208,13 @@ export default function POSScreen() {
             </View>
           </Card.Content>
           <Card.Actions>
-            <Button onPress={() => setCart([])} disabled={cart.length === 0}>
+            <Button onPress={() => setCart([])} disabled={cart.length === 0 || createOrder.isPending}>
               Clear
             </Button>
             <Button
               mode="contained"
               onPress={handleCheckout}
-              disabled={cart.length === 0}
+              disabled={cart.length === 0 || createOrder.isPending}
               loading={createOrder.isPending}
             >
               Checkout

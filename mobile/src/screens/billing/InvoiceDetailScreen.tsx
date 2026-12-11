@@ -6,11 +6,13 @@ import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
+import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
 
 const safeDate = (value: any, pattern: string) => {
   if (!value) return '-';
-  const d = new Date(value);
+  // date-only values (invoice/due dates) are local calendar days
+  const d = typeof value === 'string' ? parseLocalDate(value) : new Date(value);
   return isNaN(d.getTime()) ? '-' : format(d, pattern);
 };
 

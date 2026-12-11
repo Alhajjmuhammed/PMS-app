@@ -4,13 +4,14 @@ import { Text, Card, SegmentedButtons, DataTable } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { addLocalDays, toLocalDateString } from '../../utils/dates';
 
 export default function ReportsScreen() {
   const [view, setView] = useState('daily');
   const [refreshing, setRefreshing] = useState(false);
-  const today = new Date().toISOString().split('T')[0];
+  const today = toLocalDateString(); // local day, not UTC
   // Occupancy / revenue reports cover the last 30 days (backend params: start, end)
-  const monthAgo = new Date(Date.now() - 29 * 86400000).toISOString().split('T')[0];
+  const monthAgo = addLocalDays(-29);
   const range = { start: monthAgo, end: today };
 
   const { data: dailyStats, isLoading: loadingDaily, error: errorDaily, refetch: refetchDaily } = useQuery({

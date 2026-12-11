@@ -15,15 +15,19 @@ jest.mock('expo-constants', () => ({
   },
 }))
 
+// async-storage is not a dependency of the app (tokens live in SecureStore);
+// virtual so the setup does not fail when the package is not installed.
 jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+  { virtual: true }
 )
 
-// Mock React Native modules
-jest.mock('react-native/Libraries/Animated/NativeAnimatedHelper')
+// Mock React Native modules (these paths no longer exist in RN 0.81 - virtual
+// so the setup does not fail; jest-expo already handles native animations)
+jest.mock('react-native/Libraries/Animated/NativeAnimatedHelper', () => ({}), { virtual: true })
 
 // Silence the warning: Animated: `useNativeDriver` is not supported
-jest.mock('react-native/Libraries/Animated/src/NativeAnimatedHelper')
+jest.mock('react-native/Libraries/Animated/src/NativeAnimatedHelper', () => ({}), { virtual: true })
 
 // Mock Alert
 jest.mock('react-native', () => {

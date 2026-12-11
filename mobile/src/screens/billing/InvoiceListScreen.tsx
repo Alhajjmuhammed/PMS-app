@@ -6,6 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { billingApi } from '../../services/apiServices';
 import { ErrorMessage } from '../../components';
+import { parseLocalDate } from '../../utils/dates';
 import { money } from '../../utils/format';
 
 const STATUS_FILTERS = [
@@ -32,7 +33,8 @@ const getStatusColor = (status: string) => {
 
 const safeDate = (value: any) => {
   if (!value) return '-';
-  const d = new Date(value);
+  // date-only values (invoice/due dates) are local calendar days
+  const d = typeof value === 'string' ? parseLocalDate(value) : new Date(value);
   return isNaN(d.getTime()) ? '-' : format(d, 'MMM dd, yyyy');
 };
 

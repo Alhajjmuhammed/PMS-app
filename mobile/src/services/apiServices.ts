@@ -134,8 +134,10 @@ export const housekeepingApi = {
 export const maintenanceApi = {
   list: (params?: any) => api.get('/maintenance/', { params }),
   get: (id: number) => api.get(`/maintenance/${id}/`),
-  create: (data: any) => api.post('/maintenance/', data),
-  update: (id: number, data: any) => api.patch(`/maintenance/${id}/`, data),
+  // /maintenance/ and /maintenance/<id>/ are read-only legacy routes;
+  // create / edit go through /maintenance/requests/
+  create: (data: any) => api.post('/maintenance/requests/', data),
+  update: (id: number, data: any) => api.patch(`/maintenance/requests/${id}/`, data),
   resolve: (id: number, notes: string) => 
     api.post(`/maintenance/${id}/resolve/`, { notes }),
 };
@@ -152,7 +154,8 @@ export const billingApi = {
   payments: {
     list: (params?: any) => api.get('/billing/payments/', { params }),
     get: (id: number) => api.get(`/billing/payments/${id}/`),
-    create: (data: any) => api.post('/billing/payments/', data),
+    // /billing/payments/ is list-only; payments are posted to a folio
+    create: (folioId: number, data: any) => api.post(`/billing/folios/${folioId}/payments/`, data),
   },
   
   folios: {
@@ -192,6 +195,9 @@ export const posApi = {
     list: (params?: any) => api.get('/pos/orders/', { params }),
     get: (id: number) => api.get(`/pos/orders/${id}/`),
     create: (data: any) => api.post('/pos/orders/create/', data),
+    // Single atomic call: {outlet, items: [{menu_item, quantity}], ...} -> full order
+    createWithItems: (data: { outlet: number; items: { menu_item: number; quantity: number }[]; [key: string]: any }) =>
+      api.post('/pos/orders/', data),
     addItem: (id: number, data: any) => api.post(`/pos/orders/${id}/add-item/`, data),
     postToRoom: (id: number, data: any) => api.post(`/pos/orders/${id}/post-to-room/`, data),
     close: (id: number) => api.post(`/pos/orders/${id}/close/`),

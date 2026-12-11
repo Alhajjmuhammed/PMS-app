@@ -5,9 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomTypeName } from '../../utils/format';
+import { toLocalDateString } from '../../utils/dates';
 
 export default function ArrivalsScreen({ navigation }: any) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = toLocalDateString(); // local day, not UTC
   
   const { data: arrivals, isLoading, error, refetch } = useQuery({
     queryKey: ['arrivals', today],

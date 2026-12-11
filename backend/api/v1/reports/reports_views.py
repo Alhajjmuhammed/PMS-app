@@ -146,6 +146,8 @@ class ReportTemplateListCreateView(generics.ListCreateAPIView):
 class ReportTemplateDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a report template."""
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
+    required_perms = {'GET': 'reports.export', 'PUT': 'reports.export', 'PATCH': 'reports.export',
+                      'DELETE': 'reports.export'}
     serializer_class = ReportTemplateSerializer
     
     def get_queryset(self):
@@ -154,13 +156,10 @@ class ReportTemplateDetailView(generics.RetrieveUpdateDestroyAPIView):
         ).select_related('property', 'created_by')
 
     def _check_global_template(self, template):
-        """Shared (property-less) templates: only superusers / global admins may change them."""
-        user = self.request.user
-        if template.property_id is None and not (
-            user.is_superuser or (user.role == 'ADMIN' and not user.assigned_property_id)
-        ):
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('Shared report templates can only be changed by a system administrator.')
+        """Shared (property-less) templates: only the system admin may change them."""
+        from api.perms import PermissionDenied, is_system_admin
+        if template.property_id is None and not is_system_admin(self.request.user):
+            raise PermissionDenied('system_admin', 'Shared report templates can only be changed by a system administrator.')
 
     def perform_update(self, serializer):
         self._check_global_template(serializer.instance)

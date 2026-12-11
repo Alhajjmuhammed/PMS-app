@@ -16,6 +16,7 @@ from .cashier_shift_serializers import (
     CashierShiftReconcileSerializer
 )
 from api.permissions import IsAccountantOrAbove, IsAccountantOrPOS
+from api.perms import PermissionDenied, has_perm
 
 
 CARD_METHODS = ['CREDIT_CARD', 'DEBIT_CARD']
@@ -123,6 +124,7 @@ class OpenCashierShiftView(APIView):
 class CloseCashierShiftView(APIView):
     """Close a cashier shift."""
     permission_classes = [IsAuthenticated, IsAccountantOrPOS]
+    required_perms = {'POST': 'cashier.shift'}   # somebody else's shift: cashier.close_others
     
     def post(self, request, pk):
         try:
@@ -142,11 +144,8 @@ class CloseCashierShiftView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        if shift.user != request.user and not request.user.is_admin:
-            return Response(
-                {'error': 'You can only close your own shift'},
-                status=status.HTTP_403_FORBIDDEN
-            )
+        if shift.user_id != request.user.pk and not has_perm(request.user, 'cashier.close_others'):
+            raise PermissionDenied('cashier.close_others', 'You can only close your own shift.')
         
         serializer = CashierShiftCloseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

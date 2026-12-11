@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
+import { parseLocalDate, toLocalDateString } from '@/lib/dates';
 import clsx from 'clsx';
 import {
   PlusIcon,
@@ -154,7 +155,7 @@ function choiceLabel(choices: Choice[], val: string) {
 
 function formatDate(s: string) {
   if (!s) return '—';
-  return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return parseLocalDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 function formatDateTime(s: string | null) {
   if (!s) return '—';
@@ -166,7 +167,7 @@ const EMPTY_TASK_FORM = {
   task_type: 'CLEANING',
   priority: 'NORMAL',
   assigned_to: '',
-  scheduled_date: new Date().toISOString().slice(0, 10),
+  scheduled_date: toLocalDateString(),
   notes: '',
   special_instructions: '',
 };
@@ -286,7 +287,7 @@ export default function HousekeepingPage() {
 
   // ── Slide-overs ────────────────────────────────────────────────
   const [showTaskForm, setShowTaskForm] = useState(false);
-  const [taskForm, setTaskForm] = useState(EMPTY_TASK_FORM);
+  const [taskForm, setTaskForm] = useState(() => ({ ...EMPTY_TASK_FORM, scheduled_date: toLocalDateString() }));
   const [saving, setSaving] = useState(false);
   const [viewTask, setViewTask] = useState<Task | null>(null);
   const [showMoveForm, setShowMoveForm] = useState(false);
@@ -438,7 +439,7 @@ export default function HousekeepingPage() {
       await api.post('/api/v1/housekeeping/tasks/', payload);
       showToast('Task created');
       setShowTaskForm(false);
-      setTaskForm(EMPTY_TASK_FORM);
+      setTaskForm({ ...EMPTY_TASK_FORM, scheduled_date: toLocalDateString() });
       loadTasks();
     } catch (err: any) {
       const d = err?.response?.data;

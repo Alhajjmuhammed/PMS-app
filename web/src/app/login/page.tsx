@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
+import { loginErrorMessage } from '@/lib/authErrors';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 
 export default function LoginPage() {
@@ -22,7 +23,7 @@ export default function LoginPage() {
     try {
       await login(email, password);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Incorrect email or password, or the account is inactive.');
+      setError(loginErrorMessage(err));
     } finally {
       setLoading(false);
     }

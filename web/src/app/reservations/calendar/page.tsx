@@ -9,6 +9,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { PageHeader, Tabs, LoadingState, btnPrimary } from '@/components/ui';
 import api from '@/lib/api';
+import { stayOverlaps, toLocalDateString } from '@/lib/dates';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
 
 export default function ReservationCalendarPage() {
@@ -27,10 +28,14 @@ export default function ReservationCalendarPage() {
       const start = format(startOfMonth(currentDate), 'yyyy-MM-dd');
       const end = format(endOfMonth(currentDate), 'yyyy-MM-dd');
       
+      // Backend treats these two params as "stay overlaps [start, end]".
       const response = await api.get('/api/v1/reservations/', {
         params: { check_in_date__gte: start, check_out_date__lte: end }
       });
-      setReservations(response.data.results || response.data);
+      const all: any[] = response.data.results || response.data || [];
+      // Client-side fallback: keep only stays that touch this month, in case
+      // the server ignores / interprets the filter differently.
+      setReservations(all.filter((r) => stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
     } catch (error) {
       console.error('Failed to load reservations:', error);
     } finally {
@@ -43,11 +48,10 @@ export default function ReservationCalendarPage() {
   const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
   const getReservationsForDay = (day: Date) => {
-    return reservations.filter(res => {
-      const checkIn = new Date(res.check_in_date);
-      const checkOut = new Date(res.check_out_date);
-      return day >= checkIn && day <= checkOut;
-    });
+    // Compare local calendar dates as "YYYY-MM-DD" strings (new Date('YYYY-MM-DD')
+    // is UTC midnight and shifts the stay by a day in some time zones).
+    const dayStr = toLocalDateString(day);
+    return reservations.filter(res => stayOverlaps(res.check_in_date, res.check_out_date, dayStr, dayStr));
   };
 
   const previousMonth = () => {
@@ -146,7 +150,7 @@ export default function ReservationCalendarPage() {
                           onClick={() => router.push(`/reservations/${res.id}`)}
                           className="text-xs bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-brand-200 truncate"
                         >
-                          {res.guest?.first_name} - {res.room?.number}
+                          {res.guest?.first_name} - {res.assigned_room_number ?? res.rooms?.[0]?.room_number ?? res.room?.number ?? '—'}
                         </div>
                       ))}
                       {dayReservations.length > 3 && (

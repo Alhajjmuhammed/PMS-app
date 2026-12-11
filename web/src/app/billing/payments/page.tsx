@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage, fieldErrors, formatMoney } from '@/lib/format';
 import clsx from 'clsx';
 import { CreditCardIcon, ArrowLeftIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
 import {
@@ -37,6 +38,11 @@ function PaymentForm() {
   const folioId = params.get('folio_id');
   const [folio, setFolio] = useState<Folio | null>(null);
   const [loading, setLoading] = useState(false);
+  // Stays true after a successful submit so the form cannot be re-submitted
+  // during the delayed redirect (would record the payment twice).
+  const [submitted, setSubmitted] = useState(false);
+  const submittingRef = useRef(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [fetching, setFetching] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [form, setForm] = useState({
@@ -63,6 +69,9 @@ function PaymentForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!folioId) { showToast('No folio selected', false); return; }
+    if (submittingRef.current || submitted) return;
+    submittingRef.current = true;
+    setErrors({});
     setLoading(true);
     try {
       const payload: Record<string, unknown> = {
@@ -74,15 +83,13 @@ function PaymentForm() {
         payload.card_last_four = form.card_last_four;
 
       await api.post(`/api/v1/billing/folios/${folioId}/payments/`, payload);
+      setSubmitted(true);
       showToast('Payment recorded successfully');
       setTimeout(() => router.push(`/billing/${folioId}`), 1200);
     } catch (e: any) {
-      showToast(
-        e?.response?.data?.error ||
-        JSON.stringify(e?.response?.data) ||
-        'Payment failed',
-        false
-      );
+      submittingRef.current = false;
+      setErrors(fieldErrors(e?.response?.data));
+      showToast(apiErrorMessage(e?.response?.data, 'Payment failed'), false);
     } finally {
       setLoading(false);
     }
@@ -133,7 +140,7 @@ function PaymentForm() {
                     'text-xl font-bold',
                     parseFloat(folio.balance) > 0 ? 'text-red-600' : 'text-emerald-600'
                   )}>
-                    ${parseFloat(folio.balance).toFixed(2)}
+                    {formatMoney(folio.balance)}
                   </p>
                 </div>
               </div>
@@ -150,6 +157,7 @@ function PaymentForm() {
                     placeholder="0.00"
                     className={inputClass}
                   />
+                  {errors.amount && <p className="mt-1 text-xs text-red-600">{errors.amount}</p>}
                 </div>
                 <div>
                   <label className={labelClass}>Payment Method</label>
@@ -178,6 +186,7 @@ function PaymentForm() {
                     onChange={e => setForm(f => ({ ...f, card_last_four: e.target.value }))}
                     placeholder="1234"
                     className={inputClass} />
+                  {errors.card_last_four && <p className="mt-1 text-xs text-red-600">{errors.card_last_four}</p>}
                 </div>
               )}
             </FormSection>
@@ -186,8 +195,8 @@ function PaymentForm() {
               <button type="button" onClick={goBack} className={btnSecondary}>
                 Cancel
               </button>
-              <button type="submit" disabled={loading} className={btnPrimary}>
-                {loading ? 'Processing...' : 'Record Payment'}
+              <button type="submit" disabled={loading || submitted} className={btnPrimary}>
+                {loading ? 'Processing...' : submitted ? 'Payment recorded' : 'Record Payment'}
               </button>
             </div>
 

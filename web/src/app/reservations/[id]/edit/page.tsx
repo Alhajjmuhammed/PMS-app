@@ -14,9 +14,11 @@ export default function EditReservationPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  // Guest and room are shown read-only: PATCH /reservations/<id>/ ignores
+  // guest/room changes (guest and rooms are read-only in ReservationSerializer).
+  const [guestLabel, setGuestLabel] = useState('');
+  const [roomLabel, setRoomLabel] = useState('');
   const [formData, setFormData] = useState({
-    guest_id: '',
-    room_id: '',
     check_in_date: '',
     check_out_date: '',
     adults: 1,
@@ -33,9 +35,17 @@ export default function EditReservationPage() {
   const loadReservation = async () => {
     try {
       const data = await reservationService.getById(parseInt(params.id as string));
+      const guestName = [data.guest?.first_name, data.guest?.last_name].filter(Boolean).join(' ');
+      setGuestLabel(guestName || (data.guest?.id ? `Guest #${data.guest.id}` : '—'));
+      // The API returns rooms[] (ReservationRoom), not a single `room`
+      const firstRoom = data.rooms?.[0];
+      setRoomLabel(
+        data.assigned_room_number ||
+        firstRoom?.room_number ||
+        (firstRoom?.room_type_name ? `${firstRoom.room_type_name} (unassigned)` : '') ||
+        '—',
+      );
       setFormData({
-        guest_id: data.guest?.id || '',
-        room_id: data.room?.id || '',
         check_in_date: data.check_in_date,
         check_out_date: data.check_out_date,
         adults: data.adults || 1,
@@ -54,9 +64,17 @@ export default function EditReservationPage() {
     
     try {
       setLoading(true);
-      await reservationService.update(parseInt(params.id as string), formData);
+      // Only fields the reservation serializer accepts for update
+      await reservationService.update(parseInt(params.id as string), {
+        check_in_date: formData.check_in_date,
+        check_out_date: formData.check_out_date,
+        adults: formData.adults,
+        children: formData.children,
+        special_requests: formData.special_requests,
+      });
       setMessage({ text: 'Reservation updated successfully!', ok: true });
-      setTimeout(() => router.push(`/reservations/${params.id}`), 1000);
+      // /reservations/<id> only redirects to the list, so go there directly
+      setTimeout(() => router.push('/reservations'), 1000);
     } catch (error: any) {
       const d = error?.response?.data;
       const reason =
@@ -105,26 +123,17 @@ export default function EditReservationPage() {
             <FormSection title="Guest & Room">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Guest ID *</label>
-                  <input
-                    type="number"
-                    value={formData.guest_id}
-                    onChange={(e) => setFormData({ ...formData, guest_id: e.target.value })}
-                    required
-                    className={inputClass}
-                  />
+                  <label className={labelClass}>Guest</label>
+                  <input type="text" value={guestLabel} readOnly disabled className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>Room ID *</label>
-                  <input
-                    type="number"
-                    value={formData.room_id}
-                    onChange={(e) => setFormData({ ...formData, room_id: e.target.value })}
-                    required
-                    className={inputClass}
-                  />
+                  <label className={labelClass}>Room</label>
+                  <input type="text" value={roomLabel} readOnly disabled className={inputClass} />
                 </div>
               </div>
+              <p className="text-xs text-slate-500">
+                Guest and room cannot be changed here. Room assignment happens at check-in.
+              </p>
             </FormSection>
 
             <FormSection title="Stay Dates">

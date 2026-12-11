@@ -3,13 +3,17 @@
 import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authService } from '@/lib/auth';
+import { useAuth } from '@/contexts/AuthContext';
+import { clearMfaToken, isValidMfaCode, normalizeMfaCode, readMfaToken } from '@/lib/mfaCode';
 import { BuildingLibraryIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 
 function MFAForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const method = params.get('method') ?? 'EMAIL';
-  const mfaToken = params.get('mfa_token') ?? '';
+  const { refreshUser } = useAuth();
+  const method = params.get('method') || 'EMAIL';
+  // sessionStorage first; ?mfa_token= only for links from older builds
+  const [mfaToken] = useState(() => readMfaToken(params.get('mfa_token')));
 
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -25,10 +29,13 @@ function MFAForm() {
     setLoading(true);
     try {
       await authService.verifyMFALogin(mfaToken, code);
-      // Token stored — load user and go to dashboard
+      clearMfaToken();
+      // Token stored — load the user into AuthContext before navigating, or the
+      // dashboard sees user === null and bounces back to /login.
+      await refreshUser();
       router.push('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Invalid code. Please try again.');
+      setError(err.response?.data?.error || err.response?.data?.detail || 'Invalid code. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -73,7 +80,7 @@ function MFAForm() {
             </div>
             <h1 className="text-2xl font-bold text-slate-900">Verify your identity</h1>
             <p className="text-slate-500 mt-2 text-sm">
-              Enter the 6-digit code sent to {methodLabel[method] ?? 'your device'}.
+              Enter the 6-digit code sent to {methodLabel[method] ?? 'your device'}, or one of your 8-character backup codes.
             </p>
           </div>
 
@@ -90,11 +97,11 @@ function MFAForm() {
               </label>
               <input
                 type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setCode(normalizeMfaCode(e.target.value))}
                 placeholder="000000"
                 required
                 autoFocus
@@ -104,7 +111,7 @@ function MFAForm() {
 
             <button
               type="submit"
-              disabled={loading || code.length < 6}
+              disabled={loading || !isValidMfaCode(code)}
               className="w-full bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-2.5 rounded-xl transition-colors"
             >
               {loading ? 'Verifying…' : 'Verify & Sign In'}

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage, formatMoney } from '@/lib/format';
+import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -125,7 +127,7 @@ export default function FolioDetailPage() {
       setShowChargeForm(false);
       await load();
     } catch (e: any) {
-      showToast(e?.response?.data?.error || 'Failed to add charge', false);
+      showToast(apiErrorMessage(e?.response?.data, 'Failed to add charge'), false);
     } finally {
       setSavingCharge(false);
     }
@@ -146,7 +148,7 @@ export default function FolioDetailPage() {
       setShowPayForm(false);
       await load();
     } catch (e: any) {
-      showToast(e?.response?.data?.error || 'Failed to record payment', false);
+      showToast(apiErrorMessage(e?.response?.data, 'Failed to record payment'), false);
     } finally {
       setSavingPay(false);
     }
@@ -155,7 +157,7 @@ export default function FolioDetailPage() {
   const handleCloseFolio = () => {
     if (!folio) return;
     if (Number(folio.balance) > 0) {
-      showToast(`Cannot close — outstanding balance $${Number(folio.balance).toLocaleString()}`, false);
+      showToast(`Cannot close — outstanding balance ${formatMoney(folio.balance)}`, false);
       return;
     }
     setConfirmClose(true);
@@ -231,7 +233,7 @@ export default function FolioDetailPage() {
               isClosed ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200')}>
               {folio.status}
             </span>
-            {folio.guest_name}{folio.room_number ? ` · Room ${folio.room_number}` : ''} · Opened {format(new Date(folio.open_date), 'MMM d, yyyy')}
+            {folio.guest_name}{folio.room_number ? ` · Room ${folio.room_number}` : ''} · Opened {format(parseLocalDate(folio.open_date), 'MMM d, yyyy')}
           </>}
           actions={<>
             <button onClick={() => router.push('/billing')} className={btnSecondary}>
@@ -258,10 +260,10 @@ export default function FolioDetailPage() {
 
         {/* Balance summary */}
         <StatGrid>
-          <StatCard label="Charges" value={`$${Number(folio.total_charges).toLocaleString()}`} />
-          <StatCard label="Taxes" value={`$${Number(folio.total_taxes).toLocaleString()}`} />
-          <StatCard label="Payments" value={`$${Number(folio.total_payments).toLocaleString()}`} tone="green" />
-          <StatCard label="Balance" value={`$${balance.toLocaleString()}`} tone={balance > 0 ? 'red' : 'green'} />
+          <StatCard label="Charges" value={`${formatMoney(folio.total_charges)}`} />
+          <StatCard label="Taxes" value={`${formatMoney(folio.total_taxes)}`} />
+          <StatCard label="Payments" value={`${formatMoney(folio.total_payments)}`} tone="green" />
+          <StatCard label="Balance" value={`${formatMoney(balance)}`} tone={balance > 0 ? 'red' : 'green'} />
         </StatGrid>
 
         {/* Two-column: charges + payments */}
@@ -290,14 +292,14 @@ export default function FolioDetailPage() {
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
                       <td className={clsx(tdClass, 'text-slate-700')}>{c.description}</td>
                       <td className={clsx(tdClass, 'text-right text-slate-500')}>{Number(c.quantity)}</td>
-                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800')}>${Number(c.amount).toLocaleString()}</td>
+                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800')}>{formatMoney(c.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/60">
                     <td colSpan={3} className={clsx(tdClass, 'text-sm font-bold text-slate-700 text-right')}>Total Charges</td>
-                    <td className={clsx(tdClass, 'text-right font-bold text-slate-900')}>${Number(folio.total_charges).toLocaleString()}</td>
+                    <td className={clsx(tdClass, 'text-right font-bold text-slate-900')}>{formatMoney(folio.total_charges)}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -320,14 +322,14 @@ export default function FolioDetailPage() {
                       <p className="text-xs text-slate-400">{format(new Date(p.payment_date), 'MMM d, yyyy HH:mm')}</p>
                       {p.reference && <p className="text-xs text-slate-400">Ref: {p.reference}</p>}
                     </div>
-                    <span className="font-bold text-emerald-600">${Number(p.amount).toLocaleString()}</span>
+                    <span className="font-bold text-emerald-600">{formatMoney(p.amount)}</span>
                   </li>
                 ))}
               </ul>
             )}
             <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex justify-between items-center">
               <span className="text-sm font-bold text-slate-700">Total Paid</span>
-              <span className="font-bold text-emerald-600">${Number(folio.total_payments).toLocaleString()}</span>
+              <span className="font-bold text-emerald-600">{formatMoney(folio.total_payments)}</span>
             </div>
           </div>
 
@@ -387,7 +389,7 @@ export default function FolioDetailPage() {
         onClose={() => setShowPayForm(false)}
         icon={CreditCardIcon}
         title="Record Payment"
-        subtitle={`Balance due: $${balance.toLocaleString()}`}
+        subtitle={`Balance due: ${formatMoney(balance)}`}
         onSubmit={handleAddPayment}
         footer={<SlideOverActions onCancel={() => setShowPayForm(false)} saving={savingPay} saveLabel="Record Payment" />}
       >

@@ -147,6 +147,10 @@ export default function EmailTemplatesPage() {
           }
         />
 
+        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Saved on this device only.</strong> These templates are stored in this browser only. They are not sent to the server and are not used for emails the system sends.
+        </div>
+
         <StatGrid cols={3}>
           <StatCard label="Templates" value={templates.length} />
           <StatCard label="Active" value={templates.filter((t) => t.active).length} tone="green" />

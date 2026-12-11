@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { parseLocalDate } from '@/lib/dates';
 import { format, subMonths } from 'date-fns';
 import clsx from 'clsx';
 import { ChartBarIcon } from '@heroicons/react/24/outline';
@@ -110,7 +111,7 @@ export default function BillingReportsPage() {
               <tbody className={tbodyClass}>
                 {rows.map((r, i) => (
                   <tr key={i} className={trClass}>
-                    <td className={clsx(tdClass, 'text-slate-600 font-medium')}>{format(new Date(r.date), 'MMM d, yyyy')}</td>
+                    <td className={clsx(tdClass, 'text-slate-600 font-medium')}>{format(parseLocalDate(r.date), 'MMM d, yyyy')}</td>
                     <td className={clsx(tdClass, 'text-blue-600')}>${Number(r.room_revenue).toLocaleString()}</td>
                     <td className={clsx(tdClass, 'text-amber-600')}>${Number(r.fb_revenue).toLocaleString()}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>${Number(r.other_revenue).toLocaleString()}</td>

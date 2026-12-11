@@ -89,7 +89,7 @@ export default function NotificationsSettingsPage() {
   return (
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
-        <Toast toast={saved ? { msg: 'Notification settings updated successfully!', ok: true } : null} />
+        <Toast toast={saved ? { msg: 'Notification settings saved on this device.', ok: true } : null} />
 
         <PageHeader
           icon={BellIcon}
@@ -98,6 +98,10 @@ export default function NotificationsSettingsPage() {
           crumbs={[{ label: 'Settings', href: '/settings' }]}
           actions={saveButton}
         />
+
+        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Saved on this device only.</strong> These settings are stored in this browser only. They do not change which notifications the server sends and are not shared with your other devices.
+        </div>
 
         <div className={cardClass}>
           <FormSection title="Email Notifications">

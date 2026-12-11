@@ -6,6 +6,7 @@ import Layout from '@/components/Layout';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { format, parseISO } from 'date-fns';
+import { toLocalDateString } from '@/lib/dates';
 import {
   PlusIcon, EyeIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
@@ -330,7 +331,7 @@ export default function ReservationsPage() {
     }
   }
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = toLocalDateString(); // local day, not UTC
 
   /* ── Render ──────────────────────────────────────────────── */
   const countBy = (s: string) => reservations.filter(r => r.status === s).length;

@@ -70,6 +70,15 @@ export const authService = {
 
   // Logout
   async logout(): Promise<void> {
+    // Revoke the token server-side first (best effort - a network error or an
+    // already-expired token must not block the local logout).
+    if (api.getAccessToken()) {
+      try {
+        await api.post('/api/v1/auth/logout/');
+      } catch {
+        // ignore
+      }
+    }
     api.clearTokens();
     if (typeof window !== 'undefined') {
       window.location.href = '/login';

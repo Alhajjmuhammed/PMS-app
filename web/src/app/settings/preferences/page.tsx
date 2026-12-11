@@ -51,7 +51,7 @@ export default function PreferencesPage() {
     try {
       const key = `${STORAGE_KEY}_${user?.id ?? 'anon'}`;
       localStorage.setItem(key, JSON.stringify(preferences));
-      setMessage({ text: 'Preferences saved successfully!', ok: true });
+      setMessage({ text: 'Preferences saved on this device.', ok: true });
       setTimeout(() => setMessage(null), 3500);
     } catch (error) {
       console.error('Failed to save preferences:', error);
@@ -81,6 +81,10 @@ export default function PreferencesPage() {
             </button>
           </>}
         />
+
+        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Saved on this device only.</strong> These preferences are stored in this browser only and are not shared with your other devices.
+        </div>
 
         {/* Localization */}
         <div className={cardClass}>

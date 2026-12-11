@@ -2,6 +2,31 @@ import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+// Endpoints whose 401 means "wrong credentials / code", not "session expired".
+// Their errors must reach the calling page (login, MFA, password reset) instead
+// of triggering the global clear-tokens-and-redirect handling.
+const AUTH_ENDPOINTS = [
+  '/api/v1/auth/login/',
+  '/api/v1/auth/mfa/verify/',
+  '/api/v1/auth/logout/',
+  '/api/v1/accounts/password-reset/',
+];
+
+export function isAuthEndpoint(url?: string): boolean {
+  if (!url) return false;
+  const path = url.split('?')[0];
+  return AUTH_ENDPOINTS.some((ep) => path.includes(ep));
+}
+
+/**
+ * Whether a failed response should end the session (clear token + go to /login).
+ * Only a 401 on a request that actually carried a token, and not one of the
+ * auth endpoints above.
+ */
+export function shouldHandleUnauthorized(status: number | undefined, url: string | undefined, hadToken: boolean): boolean {
+  return status === 401 && hadToken && !isAuthEndpoint(url);
+}
+
 class APIClient {
   private client: AxiosInstance;
 
@@ -31,11 +56,18 @@ class APIClient {
       async (error) => {
         const originalRequest = error.config;
 
-        // If 401 - clear tokens and redirect to login
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        // If 401 on an authenticated request - session is gone: clear tokens and
+        // redirect to login. Auth endpoints (login, MFA verify, password reset)
+        // are excluded so the page can show the error.
+        const hadToken = !!originalRequest?.headers?.Authorization;
+        if (
+          originalRequest &&
+          !originalRequest._retry &&
+          shouldHandleUnauthorized(error.response?.status, originalRequest.url, hadToken)
+        ) {
           originalRequest._retry = true;
           this.clearTokens();
-          if (typeof window !== 'undefined') {
+          if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
             window.location.href = '/login';
           }
         }

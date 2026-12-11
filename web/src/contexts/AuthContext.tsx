@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { authService, User } from '@/lib/auth';
+import { storeMfaToken } from '@/lib/mfaCode';
 
 interface AuthContextType {
   user: User | null;
@@ -42,8 +43,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await authService.login({ email, password });
       
       if (response.mfa_required) {
-        // Redirect to MFA verification page, passing the temp token as query param
-        router.push(`/login/mfa?method=${response.mfa_method}&mfa_token=${encodeURIComponent(response.mfa_token ?? '')}`);
+        // Redirect to MFA verification page. The temp token goes via
+        // sessionStorage, not the URL (history / logs / Referer).
+        storeMfaToken(response.mfa_token ?? '');
+        router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}`);
       } else {
         await loadUser();
         router.push('/dashboard');

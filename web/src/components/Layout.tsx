@@ -79,8 +79,9 @@ const navGroups: NavGroup[] = [
     label: 'Finance',
     items: [
       { name: 'Billing',     href: '/billing',     icon: BanknotesIcon, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'FRONT_DESK'] },
-      { name: 'Reports',     href: '/reports',     icon: ChartBarIcon,  roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
-      { name: 'Night Audit', href: '/night-audit', icon: MoonIcon,      roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
+      // Reports and Night Audit APIs require IsAdminOrManager (403 for ACCOUNTANT)
+      { name: 'Reports',     href: '/reports',     icon: ChartBarIcon,  roles: ['ADMIN', 'MANAGER'] },
+      { name: 'Night Audit', href: '/night-audit', icon: MoonIcon,      roles: ['ADMIN', 'MANAGER'] },
     ],
   },
   {

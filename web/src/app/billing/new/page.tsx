@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/format';
 import { DocumentPlusIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass,
@@ -39,6 +40,10 @@ export default function NewFolioPage() {
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loadingRes, setLoadingRes] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Stays true after success so the form cannot create a second folio during
+  // the delayed redirect.
+  const [submitted, setSubmitted] = useState(false);
+  const submittingRef = useRef(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [form, setForm] = useState({
     folio_type: 'GUEST',
@@ -78,6 +83,8 @@ export default function NewFolioPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.guest) { showToast('Select a guest', false); return; }
+    if (submittingRef.current || submitted) return;
+    submittingRef.current = true;
     setLoading(true);
     try {
       const body: any = {
@@ -88,15 +95,12 @@ export default function NewFolioPage() {
       };
       if (form.reservation) body.reservation = parseInt(form.reservation);
       const resp = await api.post('/api/v1/billing/folios/', body);
+      setSubmitted(true);
       showToast('Folio created');
       setTimeout(() => router.push(`/billing/${resp.data.id}`), 1000);
     } catch (e: any) {
-      showToast(
-        e?.response?.data?.error ||
-        JSON.stringify(e?.response?.data) ||
-        'Failed to create folio',
-        false
-      );
+      submittingRef.current = false;
+      showToast(apiErrorMessage(e?.response?.data, 'Failed to create folio'), false);
     } finally {
       setLoading(false);
     }
@@ -190,8 +194,8 @@ export default function NewFolioPage() {
             <button type="button" onClick={() => router.back()} className={btnSecondary}>
               Cancel
             </button>
-            <button type="submit" disabled={loading} className={btnPrimary}>
-              {loading ? 'Creating...' : 'Create Folio'}
+            <button type="submit" disabled={loading || submitted} className={btnPrimary}>
+              {loading ? 'Creating...' : submitted ? 'Folio created' : 'Create Folio'}
             </button>
           </div>
 

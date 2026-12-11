@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
 import { ArrowLeftIcon, ClipboardDocumentListIcon, PlayIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import { PageHeader, LoadingState, DetailSection, btnPrimary, btnSecondary } from '@/components/ui';
@@ -46,14 +47,18 @@ export default function TaskDetailPage() {
   };
 
   const getPriorityBadge = (priority: string) => {
-    const colors = {
-      high: 'bg-red-100 text-red-800',
-      medium: 'bg-yellow-100 text-yellow-800',
-      low: 'bg-green-100 text-green-800',
+    // API priorities are upper-case: LOW / NORMAL / HIGH / URGENT
+    const colors: Record<string, string> = {
+      URGENT: 'bg-red-200 text-red-900',
+      HIGH: 'bg-red-100 text-red-800',
+      NORMAL: 'bg-yellow-100 text-yellow-800',
+      MEDIUM: 'bg-yellow-100 text-yellow-800',
+      LOW: 'bg-green-100 text-green-800',
     };
+    const key = (priority || 'NORMAL').toUpperCase();
     return (
-      <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${colors[priority as keyof typeof colors]}`}>
-        {priority.toUpperCase()}
+      <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${colors[key] ?? 'bg-slate-100 text-slate-700'}`}>
+        {key}
       </span>
     );
   };
@@ -82,7 +87,7 @@ export default function TaskDetailPage() {
         <PageHeader
           icon={ClipboardDocumentListIcon}
           title={`Task #${task?.id ?? ''}`}
-          subtitle={task?.room?.number ? `Room ${task.room.number}` : undefined}
+          subtitle={task?.room_number ? `Room ${task.room_number}` : undefined}
           crumbs={crumbs}
           actions={backButton}
         />
@@ -94,19 +99,21 @@ export default function TaskDetailPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
             <DetailSection title="Task Details" rows={[
-              ['Room Number', task?.room?.number || 'N/A'],
+              ['Room Number', task?.room_number || 'N/A'],
               ['Task Type', <span key="type" className="capitalize">{task?.task_type?.replace('_', ' ') || 'N/A'}</span>],
-              ['Priority', getPriorityBadge(task?.priority || 'medium')],
-              ['Status', <span key="status" className="capitalize">{task?.status || 'N/A'}</span>],
+              ['Priority', getPriorityBadge(task?.priority || 'NORMAL')],
+              ['Status', <span key="status" className="capitalize">{task?.status?.replace('_', ' ').toLowerCase() || 'N/A'}</span>],
             ]} />
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
             <DetailSection title="Assignment" rows={[
-              ['Assigned To', task?.assigned_to
-                ? `${task.assigned_to.first_name} ${task.assigned_to.last_name}`
-                : 'Unassigned'],
-              ['Created', task?.created_at ? format(new Date(task.created_at), 'PPpp') : 'N/A'],
+              // API returns assigned_to (id) + assigned_to_name, not a nested user
+              ['Assigned To', task?.assigned_to_name || (task?.assigned_to ? `User #${task.assigned_to}` : 'Unassigned')],
+              ['Scheduled', task?.scheduled_date ? format(parseLocalDate(task.scheduled_date), 'PP') : 'N/A'],
+              ...(task?.started_at
+                ? [['Started', format(new Date(task.started_at), 'PPpp')] as [string, string]]
+                : []),
               ...(task?.completed_at
                 ? [['Completed', format(new Date(task.completed_at), 'PPpp')] as [string, string]]
                 : []),

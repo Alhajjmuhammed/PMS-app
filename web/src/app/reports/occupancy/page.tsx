@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { parseLocalDate } from '@/lib/dates';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
 import { BuildingOfficeIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
@@ -110,7 +111,7 @@ export default function OccupancyReportPage() {
               <tbody className={tbodyClass}>
                 {rows.map((r, i) => (
                   <tr key={i} className={trClass}>
-                    <td className={clsx(tdClass, 'font-medium text-slate-700')}>{format(new Date(r.date), 'MMM d, yyyy')}</td>
+                    <td className={clsx(tdClass, 'font-medium text-slate-700')}>{format(parseLocalDate(r.date), 'MMM d, yyyy')}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>{r.rooms_sold}</td>
                     <td className={tdClass}>
                       <span className={clsx('font-semibold', Number(r.occupancy) >= 80 ? 'text-emerald-600' : Number(r.occupancy) >= 50 ? 'text-amber-600' : 'text-red-500')}>

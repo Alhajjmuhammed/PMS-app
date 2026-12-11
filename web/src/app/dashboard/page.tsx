@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
+import { formatMoney } from '@/lib/format';
 import Layout from '@/components/Layout';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -96,7 +97,7 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
         <StatCard label="Occupied Rooms"   value={`${stats?.occupied_rooms ?? 0} / ${stats?.total_rooms ?? 0}`} hint={`${stats?.available_rooms ?? 0} available`} tone="brand" />
         <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          hint={`${stats?.total_reservations_today ?? 0} total reservations`} tone="green" />
         <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         hint="Scheduled departures" tone="amber" />
-        <StatCard label="Revenue Today"    value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} hint="Today's earnings" tone="violet" />
+        <StatCard label="Revenue Today"    value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's earnings" tone="violet" />
       </StatGrid>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -326,7 +327,7 @@ function AccountantDashboard({ stats }: { stats: DashboardStats | null }) {
   return (
     <>
       <StatGrid>
-        <StatCard label="Revenue Today"      value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} hint="Today's earnings"                  tone="green" />
+        <StatCard label="Revenue Today"      value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's earnings"                  tone="green" />
         <StatCard label="Total Reservations" value={stats?.total_reservations_today ?? 0}               hint="Active today"                      tone="brand" />
         <StatCard label="Occupied Rooms"     value={stats?.occupied_rooms ?? 0}                         hint={`of ${stats?.total_rooms ?? 0} total`} tone="violet" />
         <StatCard label="Occupancy Rate"     value={`${stats?.occupancy_rate ?? 0}%`}                   hint="Current rate"                      tone="amber" />
@@ -335,9 +336,8 @@ function AccountantDashboard({ stats }: { stats: DashboardStats | null }) {
         <SectionHeader title="Finance Quick Actions" />
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-md">
           {[
+            // Reports / Night Audit are ADMIN/MANAGER only on the backend
             { label: 'Billing',     href: '/billing',     icon: BanknotesIcon,  bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-100', iconColor: 'bg-emerald-500' },
-            { label: 'Reports',     href: '/reports',     icon: ChartBarIcon,   bg: 'bg-violet-50 hover:bg-violet-100 border-violet-100',   iconColor: 'bg-violet-500' },
-            { label: 'Night Audit', href: '/night-audit', icon: MoonIcon,       bg: 'bg-slate-50 hover:bg-slate-100 border-slate-200',      iconColor: 'bg-slate-700' },
           ].map((a) => <QuickAction key={a.label} {...a} />)}
         </div>
       </div>
@@ -351,7 +351,7 @@ function PosStaffDashboard({ stats }: { stats: DashboardStats | null }) {
     <>
       <StatGrid cols={2}>
         <StatCard label="Active Guests"  value={stats?.occupied_rooms ?? 0}                          hint="Currently checked in" tone="brand" />
-        <StatCard label="Revenue Today"  value={`$${(stats?.revenue_today ?? 0).toLocaleString()}`} hint="Today's sales"        tone="green" />
+        <StatCard label="Revenue Today"  value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's sales"        tone="green" />
       </StatGrid>
       <div className={`${cardClass} max-w-sm`}>
         <SectionHeader title="Quick Actions" />

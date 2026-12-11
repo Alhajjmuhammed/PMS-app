@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { formatMoney } from '@/lib/format';
+import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -104,7 +106,7 @@ export default function BillingPage() {
 
         {/* Quick stats */}
         <StatGrid cols={3}>
-          <StatCard label="Total Outstanding" value={`$${totalBalance.toLocaleString()}`} tone="violet" />
+          <StatCard label="Total Outstanding" value={`${formatMoney(totalBalance)}`} tone="violet" />
           <StatCard label="Open Folios" value={openCount} tone="brand" />
           <StatCard label="Total Folios" value={folios.length} />
         </StatGrid>
@@ -161,15 +163,15 @@ export default function BillingPage() {
                       </td>
                       <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.guest_name}</td>
                       <td className={clsx(tdClass, 'text-slate-500')}>{f.room_number || '—'}</td>
-                      <td className={clsx(tdClass, 'text-slate-700')}>${Number(f.total_charges).toLocaleString()}</td>
-                      <td className={clsx(tdClass, 'text-emerald-700')}>${Number(f.total_payments).toLocaleString()}</td>
+                      <td className={clsx(tdClass, 'text-slate-700')}>{formatMoney(f.total_charges)}</td>
+                      <td className={clsx(tdClass, 'text-emerald-700')}>{formatMoney(f.total_payments)}</td>
                       <td className={tdClass}>
                         <span className={clsx('font-bold', Number(f.balance) > 0 ? 'text-red-600' : 'text-emerald-600')}>
-                          ${Number(f.balance).toLocaleString()}
+                          {formatMoney(f.balance)}
                         </span>
                       </td>
                       <td className={tdClass}><StatusBadge status={f.status} /></td>
-                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{format(new Date(f.open_date), 'MMM d, yyyy')}</td>
+                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{format(parseLocalDate(f.open_date), 'MMM d, yyyy')}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,24 +1,41 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Chip } from 'react-native-paper';
+import { Text, Card, Chip, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { useAuth } from '../../contexts/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
 
-// Properties are managed on the web; the mobile app only lists them.
-export default function PropertyListScreen() {
+// Properties are created / changed on the web; the mobile app lists them and
+// lets a system admin choose the property he works on (X-Property-Id).
+export default function PropertyListScreen({ navigation }: any) {
+  const { user, selectProperty } = useAuth();
+  const { isSystemAdmin } = usePermissions();
+  const actingId = user?.acting_property?.id ?? null;
+  const [switching, setSwitching] = React.useState<number | 'none' | null>(null);
+
   const { data: properties, isLoading, error, refetch } = useQuery({
     queryKey: ['properties'],
     queryFn: () => propertiesApi.list(),
   });
 
+  const choose = async (id: number | null) => {
+    setSwitching(id ?? 'none');
+    try {
+      await selectProperty(id);
+    } finally {
+      setSwitching(null);
+    }
+  };
+
   if (isLoading) return <Loading message="Loading properties..." />;
-  if (error) return <ErrorMessage message="Failed to load properties" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load properties" onRetry={refetch} />;
 
   const propertiesList: any[] = Array.isArray(properties?.data) ? properties.data : [];
 
   const renderProperty = ({ item }: any) => (
-    <Card style={styles.card}>
+    <Card style={styles.card} onPress={() => navigation.navigate('PropertyDetail', { id: item.id })}>
       <Card.Content>
         <View style={styles.header}>
           <Text variant="titleLarge">{item.name}</Text>
@@ -54,6 +71,22 @@ export default function PropertyListScreen() {
             </View>
           )}
         </View>
+        {isSystemAdmin && (
+          actingId === item.id ? (
+            <Chip icon="check" style={styles.acting}>Working on this property</Chip>
+          ) : (
+            <Button
+              mode="outlined"
+              icon="swap-horizontal"
+              style={styles.acting}
+              loading={switching === item.id}
+              disabled={switching !== null}
+              onPress={() => choose(item.id)}
+            >
+              Work on this property
+            </Button>
+          )
+        )}
       </Card.Content>
     </Card>
   );
@@ -64,7 +97,19 @@ export default function PropertyListScreen() {
         <Card.Content>
           <Text variant="headlineSmall">Properties</Text>
           <Text variant="titleLarge" style={styles.count}>{propertiesList.length}</Text>
+          {isSystemAdmin && (
+            <Text variant="bodyMedium" style={styles.countSub}>
+              {user?.acting_property ? `Working on: ${user.acting_property.name}` : 'Choose the property to work on'}
+            </Text>
+          )}
         </Card.Content>
+        {isSystemAdmin && !!actingId && (
+          <Card.Actions>
+            <Button textColor="white" disabled={switching !== null} onPress={() => choose(null)}>
+              Stop working on a property
+            </Button>
+          </Card.Actions>
+        )}
       </Card>
 
       <FlatList
@@ -94,6 +139,14 @@ const styles = StyleSheet.create({
     color: 'white',
     fontWeight: 'bold',
     marginTop: 8,
+  },
+  countSub: {
+    color: 'white',
+    marginTop: 4,
+  },
+  acting: {
+    marginTop: 12,
+    alignSelf: 'flex-start',
   },
   card: {
     marginHorizontal: 16,

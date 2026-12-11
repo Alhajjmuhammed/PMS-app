@@ -6,6 +6,7 @@ import { posApi } from '../../services/apiServices';
 import { useNavigation } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { money } from '../../utils/format';
+import { usePermissions } from '../../hooks/usePermissions';
 
 const safeDate = (value: any) => {
   if (!value) return '-';
@@ -14,6 +15,7 @@ const safeDate = (value: any) => {
 };
 
 export default function OrderHistoryScreen() {
+  const { can } = usePermissions();
   const navigation = useNavigation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -150,12 +152,14 @@ export default function OrderHistoryScreen() {
         }
       />
 
+      {can('pos.order') && (
       <FAB
         style={styles.fab}
         icon="plus"
         onPress={() => navigation.navigate('POSScreen' as never)}
         label="New Order"
       />
+      )}
     </View>
   );
 }

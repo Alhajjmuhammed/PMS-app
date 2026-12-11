@@ -5,17 +5,21 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import ImagePicker from '../../components/ImagePicker';
+import { useAuth } from '../../contexts/AuthContext';
+import { canWorkOnHousekeepingTask } from '../../utils/permissions';
+import { ErrorMessage } from '../../components';
 
 export default function HousekeepingTaskScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const queryClient = useQueryClient();
   const { taskId } = route.params;
+  const { user } = useAuth();
 
   const [notes, setNotes] = React.useState('');
   const [photos, setPhotos] = React.useState<string[]>([]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['housekeepingTask', taskId],
     queryFn: () => housekeepingApi.getTaskDetail(taskId),
   });
@@ -43,6 +47,9 @@ export default function HousekeepingTaskScreen() {
 
   const task = data?.data;
 
+  if (error) {
+    return <ErrorMessage error={error} message="Failed to load task" onRetry={refetch} />;
+  }
   if (isLoading || !task) {
     return (
       <View style={styles.loading}>
@@ -118,7 +125,7 @@ export default function HousekeepingTaskScreen() {
         </Card.Content>
       </Card>
 
-      {task.status === 'IN_PROGRESS' && (
+      {task.status === 'IN_PROGRESS' && canWorkOnHousekeepingTask(user, task, 'complete') && (
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
@@ -144,7 +151,7 @@ export default function HousekeepingTaskScreen() {
       )}
 
       <View style={styles.actions}>
-        {task.status === 'PENDING' && (
+        {task.status === 'PENDING' && canWorkOnHousekeepingTask(user, task, 'start') && (
           <Button
             mode="contained"
             onPress={() => startMutation.mutate()}
@@ -156,7 +163,7 @@ export default function HousekeepingTaskScreen() {
           </Button>
         )}
 
-        {task.status === 'IN_PROGRESS' && (
+        {task.status === 'IN_PROGRESS' && canWorkOnHousekeepingTask(user, task, 'complete') && (
           <Button
             mode="contained"
             onPress={() => completeMutation.mutate()}

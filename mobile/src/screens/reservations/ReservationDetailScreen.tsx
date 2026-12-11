@@ -5,10 +5,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomTypeName, roomNumber, money } from '../../utils/format';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function ReservationDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
 
   const { data: reservation, isLoading, error, refetch } = useQuery({
     queryKey: ['reservations', id],
@@ -39,7 +41,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
     ]);
 
   if (isLoading) return <Loading message="Loading reservation..." />;
-  if (error || !reservation?.data) return <ErrorMessage message="Failed to load reservation" onRetry={refetch} />;
+  if (error || !reservation?.data) return <ErrorMessage error={error} message="Failed to load reservation" onRetry={refetch} />;
 
   const res = reservation.data;
   const getStatusColor = (status: string) => {
@@ -144,7 +146,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {res.status === 'PENDING' && (
         <View style={styles.actions}>
-          <Button
+          {can('reservations.edit') && (<Button
             mode="contained"
             onPress={() => confirmMutation.mutate()}
             loading={confirmMutation.isPending}
@@ -152,15 +154,15 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
             style={styles.button}
           >
             Confirm Reservation
-          </Button>
-          <Button
+          </Button>)}
+          {can('reservations.edit') && (<Button
             mode="outlined"
             onPress={() => navigation.navigate('ReservationEdit', { id })}
             style={styles.button}
           >
             Edit Reservation
-          </Button>
-          <Button
+          </Button>)}
+          {can('reservations.cancel') && (<Button
             mode="outlined"
             onPress={askCancel}
             style={styles.button}
@@ -168,47 +170,47 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
             textColor="white"
           >
             Cancel Reservation
-          </Button>
+          </Button>)}
         </View>
       )}
 
       {res.status === 'CONFIRMED' && (
         <View style={styles.actions}>
-          <Button 
-            mode="contained" 
+          {can('frontdesk.checkin') && (<Button
+            mode="contained"
             onPress={() => navigation.navigate('CheckIn', { reservationId: id })}
             style={styles.button}
           >
             Check In
-          </Button>
-          <Button 
-            mode="outlined" 
+          </Button>)}
+          {can('reservations.edit') && (<Button
+            mode="outlined"
             onPress={() => navigation.navigate('ReservationEdit', { id })}
             style={styles.button}
           >
             Edit Reservation
-          </Button>
-          <Button 
-            mode="outlined" 
+          </Button>)}
+          {can('reservations.cancel') && (<Button
+            mode="outlined"
             onPress={askCancel}
             style={styles.button}
             buttonColor="#f44336"
             textColor="white"
           >
             Cancel Reservation
-          </Button>
+          </Button>)}
         </View>
       )}
 
       {res.status === 'CHECKED_IN' && (
         <View style={styles.actions}>
-          <Button 
-            mode="contained" 
+          {can('frontdesk.checkout') && (<Button
+            mode="contained"
             onPress={() => navigation.navigate('CheckOut', { reservationId: id })}
             style={styles.button}
           >
             Check Out
-          </Button>
+          </Button>)}
         </View>
       )}
     </ScrollView>

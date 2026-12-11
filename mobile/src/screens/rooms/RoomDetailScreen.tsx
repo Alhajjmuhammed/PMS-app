@@ -4,10 +4,14 @@ import { Text, Card, Button, Chip } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { roomsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function RoomDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
+  const canStatus = can('rooms.status');
+  const canBook = can('reservations.create');
 
   const { data: room, isLoading, error, refetch } = useQuery({
     queryKey: ['rooms', id],
@@ -26,7 +30,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
   });
 
   if (isLoading) return <Loading message="Loading room..." />;
-  if (error) return <ErrorMessage message="Failed to load room" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load room" onRetry={refetch} />;
 
   const r = room?.data;
   if (!r) return <ErrorMessage message="Room not found" onRetry={refetch} />;
@@ -121,10 +125,12 @@ export default function RoomDetailScreen({ route, navigation }: any) {
         </Card>
       )}
 
+      {(canStatus || canBook) && (
       <Card style={styles.card}>
         <Card.Title title="Quick Actions" />
         <Card.Content>
           <View style={styles.actions}>
+            {canStatus && (<>
             <Button 
               mode="contained" 
               icon="broom"
@@ -149,6 +155,8 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             >
               Out of Order
             </Button>
+            </>)}
+            {canBook && (
             <Button 
               mode="outlined" 
               icon="calendar-check"
@@ -157,9 +165,11 @@ export default function RoomDetailScreen({ route, navigation }: any) {
             >
               Create Reservation
             </Button>
+            )}
           </View>
         </Card.Content>
       </Card>
+      )}
     </ScrollView>
   );
 }

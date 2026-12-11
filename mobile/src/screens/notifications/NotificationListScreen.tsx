@@ -67,7 +67,7 @@ export default function NotificationListScreen({ navigation }: any) {
   };
 
   if (isLoading) return <Loading message="Loading notifications..." />;
-  if (error) return <ErrorMessage message="Failed to load notifications" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load notifications" onRetry={refetch} />;
 
   const renderNotification = ({ item }: any) => (
     <Card 

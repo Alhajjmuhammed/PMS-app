@@ -5,8 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { addLocalDays, toLocalDateString } from '../../utils/dates';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function ReportsScreen() {
+  const { can } = usePermissions();
+  // Revenue figures need reports.financial (server: /reports/revenue/)
+  const financial = can('reports.financial');
   const [view, setView] = useState('daily');
   const [refreshing, setRefreshing] = useState(false);
   const today = toLocalDateString(); // local day, not UTC
@@ -30,7 +34,7 @@ export default function ReportsScreen() {
   const { data: revenue, isLoading: loadingRevenue, error: errorRevenue, refetch: refetchRevenue } = useQuery({
     queryKey: ['revenueReport', range.start, range.end],
     queryFn: () => reportsApi.revenue(range),
-    enabled: view === 'revenue',
+    enabled: view === 'revenue' && financial,
   });
 
   const onRefresh = async () => {
@@ -251,7 +255,7 @@ export default function ReportsScreen() {
         buttons={[
           { value: 'daily', label: 'Daily' },
           { value: 'occupancy', label: 'Occupancy' },
-          { value: 'revenue', label: 'Revenue' },
+          ...(financial ? [{ value: 'revenue', label: 'Revenue' }] : []),
         ]}
         style={styles.segmented}
       />
@@ -260,12 +264,12 @@ export default function ReportsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {error ? (
-          <ErrorMessage message="Failed to load reports" onRetry={onRefresh} />
+          <ErrorMessage error={error} message="Failed to load reports" onRetry={onRefresh} />
         ) : (
           <>
             {view === 'daily' && renderDailyStats()}
             {view === 'occupancy' && renderOccupancyReport()}
-            {view === 'revenue' && renderRevenueReport()}
+            {view === 'revenue' && financial && renderRevenueReport()}
           </>
         )}
       </ScrollView>

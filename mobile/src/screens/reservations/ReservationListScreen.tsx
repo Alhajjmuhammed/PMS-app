@@ -5,8 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, money } from '../../utils/format';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function ReservationListScreen({ navigation }: any) {
+  const { can } = usePermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
@@ -40,7 +42,7 @@ export default function ReservationListScreen({ navigation }: any) {
   };
 
   if (isLoading) return <Loading message="Loading reservations..." />;
-  if (error) return <ErrorMessage message="Failed to load reservations" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load reservations" onRetry={refetch} />;
 
   const renderReservation = ({ item }: any) => (
     <Card 
@@ -118,11 +120,13 @@ export default function ReservationListScreen({ navigation }: any) {
         }
       />
 
+      {can('reservations.create') && (
       <FAB
         icon="plus"
         style={styles.fab}
         onPress={() => navigation.navigate('CreateReservation')}
       />
+      )}
     </View>
   );
 }

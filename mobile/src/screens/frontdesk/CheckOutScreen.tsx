@@ -40,7 +40,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
     ]);
 
   if (resQuery.isLoading) return <Loading message="Loading reservation..." />;
-  if (resQuery.error || !res) return <ErrorMessage message="Failed to load reservation" onRetry={resQuery.refetch} />;
+  if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message="Failed to load reservation" onRetry={resQuery.refetch} />;
 
   if (res.status !== 'CHECKED_IN') {
     return <ErrorMessage message={`Only checked-in guests can be checked out (this booking is ${res.status}).`} />;

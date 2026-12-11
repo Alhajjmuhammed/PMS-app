@@ -16,7 +16,7 @@ export default function DeparturesScreen({ navigation }: any) {
   });
 
   if (isLoading) return <Loading message="Loading departures..." />;
-  if (error) return <ErrorMessage message="Failed to load departures" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load departures" onRetry={refetch} />;
 
   const departuresList = departures?.data || [];
 

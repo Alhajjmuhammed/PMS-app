@@ -4,8 +4,10 @@ import { Card, Text, Chip, FAB, Searchbar, SegmentedButtons } from 'react-native
 import { useQuery } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function MaintenanceListScreen() {
+  const { can } = usePermissions();
   const navigation = useNavigation<any>();
   const [status, setStatus] = React.useState('PENDING');
   const [search, setSearch] = React.useState('');
@@ -142,11 +144,13 @@ export default function MaintenanceListScreen() {
         }
       />
 
+      {can('maintenance.report') && (
       <FAB
         icon="plus"
         style={styles.fab}
         onPress={() => navigation.navigate('CreateMaintenance')}
       />
+      )}
     </View>
   );
 }

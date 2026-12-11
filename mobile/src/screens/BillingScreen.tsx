@@ -43,7 +43,7 @@ export default function BillingScreen() {
   };
 
   if (isLoading) return <Loading message="Loading invoices..." />;
-  if (error) return <ErrorMessage message="Failed to load invoices" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load invoices" onRetry={refetch} />;
 
   return (
     <View style={styles.container}>

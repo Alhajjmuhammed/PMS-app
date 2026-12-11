@@ -217,3 +217,48 @@ def test_acting_property_never_saved(hotel, other):
     assert root.assigned_property_id == other.pk          # still acting in memory
     db_row = User.objects.get(pk=root.pk)
     assert db_row.assigned_property_id is None and db_row.first_name == 'Changed'
+
+
+# ── DRF helpers ───────────────────────────────────────────────────────────────
+
+def test_required_perms_and_perm_required_on_views(hotel):
+    from rest_framework.response import Response
+    from rest_framework.test import APIRequestFactory, force_authenticate
+    from rest_framework.views import APIView
+
+    class Declared(APIView):
+        required_perms = {'GET': 'rooms.view', 'POST': 'rooms.edit'}
+
+        def get(self, request):
+            return Response({'ok': 1})
+
+        def post(self, request):
+            return Response({'ok': 2})
+
+    class Decorated(APIView):
+        @P.perm_required('billing.charge')
+        def post(self, request):
+            return Response({'ok': 3})
+
+    class Undeclared(APIView):
+        def get(self, request):
+            return Response({'ok': 4})
+
+    rf = APIRequestFactory()
+    fd = mk(hotel, 'fd@e.test', 'FRONT_DESK')
+    acc = mk(hotel, 'acc@e.test', 'ACCOUNTANT')
+
+    def call(view, method, user):
+        req = getattr(rf, method)('/x/')
+        force_authenticate(req, user=user)
+        return view.as_view()(req)
+
+    assert call(Declared, 'get', fd).status_code == 200
+    resp = call(Declared, 'post', fd)
+    assert resp.status_code == 403 and resp.data['permission'] == 'rooms.edit'
+    assert call(Decorated, 'post', acc).status_code == 200
+    resp = call(Decorated, 'post', fd)
+    assert resp.status_code == 403 and resp.data['permission'] == 'billing.charge'
+    # no rule anywhere: refused (fail closed, default permission classes)
+    resp = call(Undeclared, 'get', mk(hotel, 'own@e.test', 'ADMIN'))
+    assert resp.status_code == 403 and resp.data['code'] == 'permission_denied'

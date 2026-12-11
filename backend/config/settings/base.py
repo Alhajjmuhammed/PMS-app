@@ -254,6 +254,7 @@ CORS_ALLOW_HEADERS = [
     'user-agent',
     'x-csrftoken',
     'x-requested-with',
+    'x-property-id',  # system admin: property to work on (api/perms.py)
 ]
 
 # CSRF Settings

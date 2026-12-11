@@ -273,7 +273,12 @@ class TestPOS:
         order = c.post('/api/v1/pos/orders/', {
             'outlet': outlet.id, 'items': [{'menu_item': item.id, 'quantity': 2}]},
             format='json').data
+        # Dec 2026: changing the discount of an order needs pos.discount (managers)
         resp = c.patch(f"/api/v1/pos/orders/{order['id']}/", {'discount': '20'}, format='json')
+        assert resp.status_code == 403
+        assert resp.data['permission'] == 'pos.discount'
+        mgr, _ = client_for(a['hotel'], 'mgr@a.example.com', 'MANAGER')
+        resp = mgr.patch(f"/api/v1/pos/orders/{order['id']}/", {'discount': '20'}, format='json')
         assert resp.status_code == 200, resp.data
         assert POSOrder.objects.get(pk=order['id']).total == Decimal('80')
 

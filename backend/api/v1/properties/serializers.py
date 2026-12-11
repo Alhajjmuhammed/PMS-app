@@ -125,12 +125,16 @@ class PropertySerializer(serializers.ModelSerializer):
             'id', 'name', 'code', 'property_type', 'address', 'city',
             'state', 'country', 'postal_code', 'phone', 'email',
             'website', 'check_in_time', 'check_out_time', 'currency',
-            'timezone', 'star_rating', 'is_active', 'buildings', 'total_rooms'
+            'timezone', 'star_rating', 'is_active', 'buildings', 'total_rooms',
+            'disabled_modules',
         ]
+        # switched through /api/v1/permissions/modules/ (system admin)
+        read_only_fields = ['disabled_modules']
 
     def validate(self, data):
-        # Auto-generate property code from name if not provided
-        if not data.get('code'):
+        # Auto-generate property code from name if not provided (on create only: a
+        # PATCH without a code must not change it)
+        if not data.get('code') and (self.instance is None or 'code' in data):
             import re
             import secrets
             name = data.get('name', '')

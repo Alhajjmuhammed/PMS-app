@@ -9,6 +9,9 @@ from apps.properties.models import Property, SystemSetting, Building, Floor, Dep
 from api.permissions import (
     CanManageProperties, IsAdminOrManager, IsFrontDeskOrAbove, IsAdminToCreateOrDeleteProperty,
 )
+from django.db import transaction
+from api.audit import audit
+from api.perms import PermissionDenied, is_system_admin
 from .serializers import (
     PropertySerializer, SystemSettingSerializer,
     BuildingSerializer, BuildingListSerializer, FloorSerializer,
@@ -17,27 +20,71 @@ from .serializers import (
 
 
 class PropertyListView(generics.ListCreateAPIView):
+    """Properties: the system admin sees and creates any; others see their own."""
     permission_classes = [IsAuthenticated, CanManageProperties, IsAdminToCreateOrDeleteProperty]
     serializer_class = PropertySerializer
     
     def get_queryset(self):
         if self.request.user.is_superuser:
             return Property.objects.all()
-        if self.request.user.assigned_property:
-            return Property.objects.filter(pk=self.request.user.assigned_property.pk)
-        return Property.objects.filter(is_active=True)
+        if self.request.user.assigned_property_id:
+            return Property.objects.filter(pk=self.request.user.assigned_property_id)
+        return Property.objects.none()
+
+    def perform_create(self, serializer):
+        prop = serializer.save()
+        audit(self.request, 'CREATE', f'Property {prop.name} created', target=prop, prop=prop)
 
 
 class PropertyDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """
+    Read: property.view. Change details: property.settings. Deactivate / delete: the
+    system admin only (a hotel cannot lock itself out or wipe itself).
+    """
     permission_classes = [IsAuthenticated, CanManageProperties, IsAdminToCreateOrDeleteProperty]
     serializer_class = PropertySerializer
 
     def get_queryset(self):
         if self.request.user.is_superuser:
             return Property.objects.all()
-        if self.request.user.assigned_property:
-            return Property.objects.filter(pk=self.request.user.assigned_property.pk)
+        if self.request.user.assigned_property_id:
+            return Property.objects.filter(pk=self.request.user.assigned_property_id)
         return Property.objects.none()
+
+    def perform_update(self, serializer):
+        prop = serializer.instance
+        if 'is_active' in serializer.validated_data \
+                and serializer.validated_data['is_active'] != prop.is_active \
+                and not is_system_admin(self.request.user):
+            raise PermissionDenied('system_admin', 'Only the system administrator can activate or deactivate a property.')
+        before = {f: getattr(prop, f) for f in serializer.validated_data}
+        saved = serializer.save()
+        changes = {f: [str(before[f]), str(getattr(saved, f))] for f in before if before[f] != getattr(saved, f)}
+        if changes:
+            audit(self.request, 'UPDATE', f'Property {saved.name} changed: ' + ', '.join(sorted(changes)),
+                  target=saved, prop=saved, extra={'changes': changes})
+
+    def destroy(self, request, *args, **kwargs):
+        from django.db.models import ProtectedError
+        prop = self.get_object()
+        users = prop.users.count()
+        if users:
+            return Response(
+                {'detail': f'This property still has {users} user account(s). Move or delete them first.',
+                 'code': 'property_in_use'},
+                status=status.HTTP_400_BAD_REQUEST)
+        name, pk = prop.name, prop.pk
+        try:
+            with transaction.atomic():
+                prop.delete()
+        except ProtectedError as exc:
+            kinds = sorted({type(o)._meta.verbose_name_plural for o in list(exc.protected_objects)[:50]})
+            return Response(
+                {'detail': 'This property cannot be deleted while it still has: ' + ', '.join(kinds)
+                           + '. Deactivate it instead.', 'code': 'property_in_use'},
+                status=status.HTTP_400_BAD_REQUEST)
+        audit(request, 'DELETE', f'Property {name} deleted', prop=None, model_name='Property', object_id=pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class SystemSettingView(APIView):
@@ -48,11 +95,10 @@ class SystemSettingView(APIView):
         # Get settings for user's property or global settings
         property_id = request.user.assigned_property_id if request.user.assigned_property else None
         
-        try:
-            settings = SystemSetting.objects.get(property_id=property_id)
-        except SystemSetting.DoesNotExist:
-            # Create default settings if they don't exist
-            settings = SystemSetting.objects.create(property_id=property_id)
+        settings = SystemSetting.objects.filter(property_id=property_id).first()
+        if settings is None:
+            # Defaults (not saved: reading never writes; the first POST creates the row)
+            settings = SystemSetting(property_id=property_id)
         
         serializer = SystemSettingSerializer(settings)
         return Response(serializer.data)
@@ -75,7 +121,10 @@ class SystemSettingView(APIView):
         
         if serializer.is_valid():
             serializer.validated_data.pop('property', None)
-            serializer.save(property_id=property_id)
+            changed = sorted(serializer.validated_data)
+            saved = serializer.save(property_id=property_id)
+            audit(request, 'UPDATE', 'Property settings changed: ' + ', '.join(changed), target=saved,
+                  extra={'fields': changed})
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

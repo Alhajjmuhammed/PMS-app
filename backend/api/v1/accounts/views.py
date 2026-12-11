@@ -22,7 +22,6 @@ from .serializers import (
     StaffProfileSerializer,
     StaffProfileCreateSerializer,
     ActivityLogSerializer,
-    ActivityLogCreateSerializer,
     MFASetupSerializer,
     MFASetupResponseSerializer,
     MFAVerifySerializer,
@@ -30,6 +29,7 @@ from .serializers import (
     UserMFAStatusSerializer,
 )
 from api.permissions import IsAdminOrManager
+from api.audit import audit
 from api.throttling import SensitiveRateThrottle
 
 User = get_user_model()
@@ -190,6 +190,7 @@ class MFAEnableView(APIView):
         # Enable MFA
         user.mfa_enabled = True
         user.save(update_fields=['mfa_enabled'])
+        audit(request, 'UPDATE', f'{user.email} turned on two-step sign-in ({method})', target=user)
         
         return Response({
             'message': 'MFA enabled successfully',
@@ -245,6 +246,7 @@ class MFADisableView(APIView):
         user.mfa_secret = ''
         user.backup_codes = []
         user.save(update_fields=['mfa_enabled', 'mfa_secret', 'backup_codes'])
+        audit(request, 'UPDATE', f'{user.email} turned off two-step sign-in', target=user)
         
         return Response({
             'message': 'MFA disabled successfully'
@@ -444,22 +446,39 @@ class StaffProfileByRoleView(generics.ListAPIView):
         return qs
 
 
-class ActivityLogListCreateView(generics.ListCreateAPIView):
+def _activity_logs(request):
+    """
+    Audit entries the caller may read: the system admin all (or the property chosen with
+    X-Property-Id); others their property's - entries filed under it, and older entries
+    (before the property column) by its staff.
+    """
+    from django.db.models import Q
+    from api.perms import is_system_admin
+    user = request.user
+    qs = ActivityLog.objects.select_related('user', 'property')
+    if is_system_admin(user) and not getattr(user, '_acting_property_id', None):
+        return qs
+    prop_id = user.assigned_property_id
+    if not prop_id:
+        return qs.none()
+    return qs.filter(Q(property_id=prop_id) | Q(property__isnull=True, user__assigned_property_id=prop_id))
+
+
+class ActivityLogListCreateView(generics.ListAPIView):
     """
     List activity logs. Read-only over the API: entries are written by the
-    server, so clients cannot forge audit-trail records.
+    server (api/audit.py), so clients cannot forge audit-trail records.
     """
     http_method_names = ['get', 'head', 'options']
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    serializer_class = ActivityLogSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['description', 'model_name', 'object_id']
     ordering_fields = ['timestamp']
     ordering = ['-timestamp']
 
     def get_queryset(self):
-        qs = ActivityLog.objects.select_related('user')
-        if not self.request.user.is_superuser:
-            qs = qs.filter(user__assigned_property=self.request.user.assigned_property)
+        qs = _activity_logs(self.request)
 
         # Filter by action (exact, UPPERCASE values match model's ActionType choices)
         action = self.request.query_params.get('action')
@@ -484,29 +503,6 @@ class ActivityLogListCreateView(generics.ListCreateAPIView):
         if end_date:
             qs = qs.filter(timestamp__date__lte=end_date)
         return qs
-    
-    def get_serializer_class(self):
-        if self.request.method == 'POST':
-            return ActivityLogCreateSerializer
-        return ActivityLogSerializer
-    
-    def perform_create(self, serializer):
-        # Auto-capture IP and user agent
-        request = self.request
-        serializer.save(
-            user=request.user,
-            ip_address=self.get_client_ip(request),
-            user_agent=request.META.get('HTTP_USER_AGENT', '')
-        )
-    
-    def get_client_ip(self, request):
-        """Get client IP address from request."""
-        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-        if x_forwarded_for:
-            ip = x_forwarded_for.split(',')[0]
-        else:
-            ip = request.META.get('REMOTE_ADDR')
-        return ip
 
 
 class ActivityLogDetailView(generics.RetrieveAPIView):
@@ -515,10 +511,7 @@ class ActivityLogDetailView(generics.RetrieveAPIView):
     serializer_class = ActivityLogSerializer
     
     def get_queryset(self):
-        qs = ActivityLog.objects.select_related('user')
-        if self.request.user.is_superuser:
-            return qs
-        return qs.filter(user__assigned_property=self.request.user.assigned_property)
+        return _activity_logs(self.request)
 
 
 class ActivityLogByUserView(generics.ListAPIView):
@@ -528,10 +521,7 @@ class ActivityLogByUserView(generics.ListAPIView):
     
     def get_queryset(self):
         user_id = self.kwargs.get('user_id')
-        return ActivityLog.objects.select_related('user').filter(
-            user__assigned_property=self.request.user.assigned_property,
-            user_id=user_id
-        ).order_by('-timestamp')
+        return _activity_logs(self.request).filter(user_id=user_id).order_by('-timestamp')
 
 
 class ActivityLogExportView(APIView):
@@ -539,9 +529,7 @@ class ActivityLogExportView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        queryset = ActivityLog.objects.select_related('user').filter(
-            user__assigned_property=request.user.assigned_property
-        )
+        queryset = _activity_logs(request)
         
         # Apply filters
         start_date = request.query_params.get('start_date')
@@ -695,6 +683,8 @@ class PasswordResetConfirmView(APIView):
 
         user.set_password(new_password)
         user.save(update_fields=['password'])
+        audit(request, 'PASSWORD', f'{user.email} reset the password with an emailed code', user=user,
+              target=user, prop=user.assigned_property)
 
         # Invalidate any existing auth tokens
         try:

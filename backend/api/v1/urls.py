@@ -10,6 +10,7 @@ urlpatterns = [
     # Authentication & Accounts
     path('auth/', include('api.v1.auth.urls')),
     path('accounts/', include('api.v1.accounts.urls')),
+    path('permissions/', include('api.v1.permissions.urls')),
     
     # Core modules
     path('properties/', include('api.v1.properties.urls')),

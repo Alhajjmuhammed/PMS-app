@@ -139,27 +139,10 @@ class ActivityLogSerializer(serializers.ModelSerializer):
         model = ActivityLog
         fields = [
             'id', 'user', 'user_email', 'user_name', 'action', 'action_display',
-            'model_name', 'object_id', 'description',
+            'model_name', 'object_id', 'description', 'property', 'extra',
             'ip_address', 'user_agent', 'timestamp'
         ]
-        read_only_fields = ['id', 'timestamp']
+        read_only_fields = fields
     
     def get_user_name(self, obj):
         return obj.user.get_full_name() if obj.user else 'System'
-
-
-class ActivityLogCreateSerializer(serializers.ModelSerializer):
-    """Serializer for creating activity logs."""
-    
-    class Meta:
-        model = ActivityLog
-        fields = [
-            'user', 'action', 'model_name', 'object_id', 'description',
-            'ip_address', 'user_agent'
-        ]
-    
-    def create(self, validated_data):
-        # Auto-set user from request if not provided
-        if 'user' not in validated_data and self.context.get('request'):
-            validated_data['user'] = self.context['request'].user
-        return super().create(validated_data)

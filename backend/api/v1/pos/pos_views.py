@@ -25,6 +25,7 @@ from .pos_serializers import (
     POSOrderCreateSerializer,
     OutletSerializer
 )
+from api.perms import require_perm
 from api.permissions import IsAdminOrManager, IsPOSStaff, IsFrontDeskOrPOS
 
 
@@ -343,6 +344,10 @@ class POSOrderDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     @transaction.atomic
     def perform_update(self, serializer):
+        # Changing the discount of an existing order needs its own permission
+        discount = serializer.validated_data.get('discount')
+        if discount is not None and discount != serializer.instance.discount:
+            require_perm(self.request, 'pos.discount')
         order = serializer.save()
         recalculate_order_totals(order)
 

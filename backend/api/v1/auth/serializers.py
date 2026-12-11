@@ -39,6 +39,57 @@ class UserSerializer(serializers.ModelSerializer):
                             'last_login', 'date_joined']
 
 
+class MeSerializer(UserSerializer):
+    """
+    The signed-in user (login, MFA verify, /auth/me): the user fields plus what he may
+    do. Clients decide what to show ONLY from `permissions` / `modules`.
+      permissions:       sorted permission codes (api/permission_registry.py)
+      modules:           modules switched on for his property
+      custom_role:       {id, name, base_role} or null
+      is_property_admin: hotel owner (ADMIN of his property)
+      is_system_admin:   superuser
+      acting_property:   property chosen with X-Property-Id (system admin), else null
+    """
+    permissions = serializers.SerializerMethodField()
+    modules = serializers.SerializerMethodField()
+    custom_role = serializers.SerializerMethodField()
+    is_property_admin = serializers.SerializerMethodField()
+    is_system_admin = serializers.SerializerMethodField()
+    acting_property = serializers.SerializerMethodField()
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + [
+            'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property',
+        ]
+
+    def get_permissions(self, obj):
+        from api.perms import effective_permissions
+        return sorted(effective_permissions(obj))
+
+    def get_modules(self, obj):
+        from api.perms import enabled_modules
+        return enabled_modules(obj)
+
+    def get_custom_role(self, obj):
+        if not obj.custom_role_id:
+            return None
+        cr = obj.custom_role
+        return {'id': cr.pk, 'name': cr.name, 'base_role': cr.base_role}
+
+    def get_is_property_admin(self, obj):
+        from api.perms import is_property_admin
+        return is_property_admin(obj)
+
+    def get_is_system_admin(self, obj):
+        from api.perms import is_system_admin
+        return is_system_admin(obj)
+
+    def get_acting_property(self, obj):
+        if getattr(obj, '_acting_property_id', None):
+            return {'id': obj.assigned_property.pk, 'name': obj.assigned_property.name}
+        return None
+
+
 class ChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(write_only=True)
     new_password = serializers.CharField(write_only=True, min_length=8)
@@ -57,18 +108,23 @@ class ChangePasswordSerializer(serializers.Serializer):
 
 
 class UserManagementSerializer(serializers.ModelSerializer):
-    """Serializer for user management (admin operations)."""
+    """
+    Serializer for user management (admin operations). Who may set what is checked in
+    the views with api/perm_admin.py (role / custom_role / property / status ceilings).
+    """
     property_name = serializers.CharField(source='assigned_property.name', read_only=True)
     password = serializers.CharField(write_only=True, required=False)
+    custom_role_name = serializers.CharField(source='custom_role.name', read_only=True, default=None)
 
     class Meta:
         model = User
         fields = [
             'id', 'email', 'first_name', 'last_name', 'role',
-            'assigned_property', 'property_name', 'phone', 'is_active',
+            'assigned_property', 'property_name', 'custom_role', 'custom_role_name',
+            'phone', 'is_active', 'is_superuser',
             'last_login', 'date_joined', 'password'
         ]
-        read_only_fields = ['id', 'last_login', 'date_joined']
+        read_only_fields = ['id', 'last_login', 'date_joined', 'is_superuser']
 
     def create(self, validated_data):
         password = validated_data.pop('password', None)

@@ -20,9 +20,12 @@ from api.endpoint_perms import SUPERUSER
 from api.ratelimit import client_ip_key
 from api.throttling import MFAVerifyThrottle
 from .serializers import (
-    LoginSerializer, MFAVerifySerializer, UserSerializer, ChangePasswordSerializer,
+    LoginSerializer, MFAVerifySerializer, MeSerializer, ChangePasswordSerializer,
     UserManagementSerializer, PermissionSerializer, RoleSerializer
 )
+from api import perm_admin
+from api.audit import audit
+from api.perms import PermissionDenied as PermDenied
 
 User = get_user_model()
 
@@ -143,11 +146,16 @@ class LoginView(APIView):
             # Always update token.created to reset expiration on login (sliding window)
             token.created = timezone.now()
             token.save(update_fields=['created'])
+            audit(request, 'LOGIN', f'{user.email} signed in', user=user, target=user)
             return Response({
                 'token': token.key,
-                'user': UserSerializer(user).data
+                'user': MeSerializer(user).data
             })
         
+        known = User.objects.filter(email__iexact=serializer.validated_data['email']) \
+            .select_related('assigned_property').first()
+        audit(request, 'LOGIN_FAILED', f'Failed sign-in for {serializer.validated_data["email"]}', user=None,
+              target=known, prop=known.assigned_property if known else None)
         return Response(
             {'error': 'Invalid credentials'},
             status=status.HTTP_401_UNAUTHORIZED
@@ -218,10 +226,11 @@ class MFAVerifyView(APIView):
             token, created = Token.objects.get_or_create(user=user)
             token.created = timezone.now()
             token.save(update_fields=['created'])
+            audit(request, 'LOGIN', f'{user.email} signed in (with MFA)', user=user, target=user)
             
             return Response({
                 'token': token.key,
-                'user': UserSerializer(user).data
+                'user': MeSerializer(user).data
             })
         
         # Cap wrong codes per MFA session: after N failures the mfa_token is
@@ -258,6 +267,7 @@ class LogoutView(APIView):
             request.user.auth_token.delete()
         except Token.DoesNotExist:
             pass
+        audit(request, 'LOGOUT', f'{request.user.email} signed out', target=request.user)
         return Response({'message': 'Logged out successfully'})
 
 
@@ -265,7 +275,7 @@ class ProfileView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        serializer = UserSerializer(request.user)
+        serializer = MeSerializer(request.user)
         return Response(serializer.data)
     
     def put(self, request):
@@ -282,9 +292,13 @@ class ProfileView(APIView):
                     {'error': 'Current password is required to change your email address.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-        serializer = UserSerializer(request.user, data=request.data, partial=True)
+        old_email = request.user.email
+        serializer = MeSerializer(request.user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if request.user.email != old_email:
+            audit(request, 'UPDATE', f'{old_email} changed the login email to {request.user.email}',
+                  target=request.user, extra={'before': old_email, 'after': request.user.email})
         return Response(serializer.data)
 
     def patch(self, request):
@@ -306,6 +320,7 @@ class ChangePasswordView(APIView):
         
         request.user.set_password(serializer.validated_data['new_password'])
         request.user.save()
+        audit(request, 'PASSWORD', f'{request.user.email} changed the password', target=request.user)
 
         # Invalidate the current auth token so the client must log in again
         try:
@@ -316,35 +331,63 @@ class ChangePasswordView(APIView):
         return Response({'message': 'Password changed successfully. Please log in again.'})
 
 
+def _deny(exc):
+    """perm_admin.PermError -> the standard 403 / a 400."""
+    from rest_framework.exceptions import ValidationError
+    if exc.status == 403:
+        raise PermDenied(exc.permission, str(exc))
+    raise ValidationError({'detail': str(exc)})
+
+
+def _staff_queryset(request):
+    """Accounts the caller may see: system admin all; others their property's, without
+    system admins (a delegate also does not see the owner accounts)."""
+    from api.perms import is_property_admin, is_system_admin
+    user = request.user
+    qs = User.objects.select_related('assigned_property', 'custom_role')
+    if is_system_admin(user):
+        if getattr(user, '_acting_property_id', None):
+            qs = qs.filter(assigned_property_id=user._acting_property_id)
+        return qs
+    if not user.assigned_property_id:
+        return qs.none()
+    qs = qs.filter(assigned_property_id=user.assigned_property_id).exclude(is_superuser=True)
+    if not is_property_admin(user):
+        qs = qs.exclude(role=User.Role.ADMIN)
+    return qs
+
+
+def _account_snapshot(u):
+    return {'role': u.role, 'custom_role': u.custom_role.name if u.custom_role_id else None,
+            'assigned_property': u.assigned_property_id, 'is_active': u.is_active, 'email': u.email}
+
+
 class UserListCreateView(generics.ListCreateAPIView):
-    """List and create users (admin only)."""
+    """List and create staff accounts (users.view / users.manage, see api/perm_admin.py)."""
     permission_classes = [IsAuthenticated, CanManageUsers]
     serializer_class = UserManagementSerializer
 
     def perform_create(self, serializer):
+        from api.perms import is_system_admin
         user = self.request.user
-        # Non-superadmins can only create users in their own property.
-        if not user.is_superuser and user.assigned_property:
-            # MANAGER cannot assign ADMIN or MANAGER roles (privilege escalation)
-            if user.role == 'MANAGER':
-                requested_role = serializer.validated_data.get('role', '')
-                if requested_role in ('ADMIN', 'MANAGER'):
-                    from rest_framework.exceptions import PermissionDenied
-                    raise PermissionDenied('Managers cannot create Admin or Manager accounts.')
-            serializer.save(assigned_property=user.assigned_property)
+        data = serializer.validated_data
+        if is_system_admin(user):
+            prop = data.get('assigned_property') or (
+                user.assigned_property if getattr(user, '_acting_property_id', None) else None)
         else:
-            serializer.save()
+            # Non-superadmins can only create users in their own property.
+            prop = user.assigned_property
+        role = data.get('role', User.Role.FRONT_DESK)
+        try:
+            perm_admin.check_user_create(user, prop, role, data.get('custom_role'))
+        except perm_admin.PermError as exc:
+            _deny(exc)
+        created = serializer.save(assigned_property=prop)
+        audit(self.request, 'CREATE', f'Account {created.email} created ({created.role})', target=created,
+              prop=prop, extra=_account_snapshot(created))
 
     def get_queryset(self):
-        queryset = User.objects.all().order_by('-date_joined')
-
-        # Superadmin sees everyone; others see only their property
-        if not self.request.user.is_superuser and self.request.user.assigned_property:
-            queryset = queryset.filter(assigned_property=self.request.user.assigned_property)
-
-        # MANAGER can only see roles they are allowed to manage (not ADMIN or MANAGER)
-        if not self.request.user.is_superuser and self.request.user.role == 'MANAGER':
-            queryset = queryset.exclude(role__in=('ADMIN', 'MANAGER'))
+        queryset = _staff_queryset(self.request).order_by('-date_joined')
 
         # Filter by role
         role = self.request.query_params.get('role')
@@ -360,41 +403,46 @@ class UserListCreateView(generics.ListCreateAPIView):
 
 
 class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update, or delete a user (admin only)."""
+    """Retrieve, update, or delete a staff account (see api/perm_admin.py for the rules)."""
     permission_classes = [IsAuthenticated, CanManageUsers]
     serializer_class = UserManagementSerializer
 
     def perform_update(self, serializer):
-        user = self.request.user
-        # Non-superadmins cannot move a user to a different property.
-        if not user.is_superuser and user.assigned_property:
-            # MANAGER cannot promote a user to ADMIN or MANAGER
-            if user.role == 'MANAGER':
-                requested_role = serializer.validated_data.get('role')
-                if requested_role in ('ADMIN', 'MANAGER'):
-                    from rest_framework.exceptions import PermissionDenied
-                    raise PermissionDenied('Managers cannot assign Admin or Manager roles.')
-            serializer.save(assigned_property=user.assigned_property)
+        actor = self.request.user
+        target = serializer.instance
+        changes = dict(serializer.validated_data)
+        try:
+            perm_admin.check_user_change(actor, target, changes)
+        except perm_admin.PermError as exc:
+            _deny(exc)
+        before = _account_snapshot(target)
+        password_changed = bool(changes.get('password'))
+        if 'assigned_property' not in changes:
+            saved = serializer.save()
         else:
-            serializer.save()
+            saved = serializer.save(assigned_property=changes['assigned_property'])
+        after = _account_snapshot(saved)
+        diff = {k: [before[k], after[k]] for k in before if before[k] != after[k]}
+        if diff or password_changed:
+            kind = 'PERMISSIONS' if set(diff) & {'role', 'custom_role', 'assigned_property', 'is_active'} \
+                else 'UPDATE'
+            desc = f'Account {saved.email} changed: ' + ', '.join(sorted(diff) + (['password'] if password_changed else []))
+            audit(self.request, kind, desc, target=saved, prop=saved.assigned_property,
+                  extra={'changes': diff, 'password_reset': password_changed})
 
     def get_queryset(self):
-        qs = User.objects.all()
-        if not self.request.user.is_superuser and self.request.user.assigned_property:
-            qs = qs.filter(assigned_property=self.request.user.assigned_property)
-        # Managers cannot view/edit/delete Admin or Manager accounts (same rule as the list)
-        if not self.request.user.is_superuser and self.request.user.role == 'MANAGER':
-            qs = qs.exclude(role__in=('ADMIN', 'MANAGER'))
-        # Nobody but a superuser can edit a superuser account through the API
-        if not self.request.user.is_superuser:
-            qs = qs.exclude(is_superuser=True)
-        return qs
+        return _staff_queryset(self.request)
 
     def perform_destroy(self, instance):
-        if instance.pk == self.request.user.pk:
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('You cannot delete your own account.')
+        try:
+            perm_admin.check_user_delete(self.request.user, instance)
+        except perm_admin.PermError as exc:
+            _deny(exc)
+        snap = _account_snapshot(instance)
+        prop, pk, email = instance.assigned_property, instance.pk, instance.email
         instance.delete()
+        audit(self.request, 'DELETE', f'Account {email} deleted', prop=prop, model_name='User', object_id=pk,
+              extra=snap)
 
 
 class PermissionListView(APIView):

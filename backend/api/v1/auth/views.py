@@ -446,8 +446,8 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class PermissionListView(APIView):
-    """List all available permissions."""
-    permission_classes = [IsAuthenticated]
+    """List all Django permissions (system admin only; property permissions: /api/v1/permissions/catalogue/)."""
+    permission_classes = [IsAuthenticated, HasPerm]
     
     def get(self, request):
         # Get all permissions

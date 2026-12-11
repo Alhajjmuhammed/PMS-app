@@ -8,7 +8,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_yasg.utils import swagger_auto_schema
+import hmac
+import logging
 import secrets
+import threading
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.conf import settings as django_settings
@@ -27,6 +30,7 @@ from .serializers import (
     UserMFAStatusSerializer,
 )
 from api.permissions import IsAdminOrManager
+from api.throttling import SensitiveRateThrottle
 
 User = get_user_model()
 
@@ -106,6 +110,12 @@ class MFASetupView(APIView):
         
         elif method == 'SMS':
             # Send SMS code
+            if not SMSMFA.is_available():
+                return Response(
+                    {'error': 'SMS verification is not available. Please choose the authenticator app or email method.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
             if not user.phone:
                 return Response(
                     {'error': 'Phone number required for SMS authentication'},
@@ -153,6 +163,12 @@ class MFAEnableView(APIView):
         if user.mfa_enabled:
             return Response(
                 {'error': 'MFA already enabled'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if method == 'SMS' and not SMSMFA.is_available():
+            return Response(
+                {'error': 'SMS verification is not available. Please choose the authenticator app or email method.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
@@ -210,16 +226,9 @@ class MFADisableView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Verify code
-        valid = False
-        if user.mfa_method == 'TOTP':
-            valid = MFAManager.verify_totp_code(user.mfa_secret, code)
-        elif user.mfa_method == 'EMAIL':
-            # User must already have a code sent — just verify what they submitted
-            valid = EmailMFA.verify_code(user, code)
-        elif user.mfa_method == 'SMS':
-            # User must already have a code sent — just verify what they submitted
-            valid = SMSMFA.verify_code(user, code)
+        # Verify code (user must already have a code sent for EMAIL/SMS).
+        # SMS users get email codes while no SMS provider is configured.
+        valid = MFAManager.verify_user_code(user, code)
         
         # Also check backup codes
         if not valid:
@@ -271,14 +280,9 @@ class MFAVerifyView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Verify code based on method
-        valid = False
-        if user.mfa_method == 'TOTP':
-            valid = MFAManager.verify_totp_code(user.mfa_secret, code)
-        elif user.mfa_method == 'EMAIL':
-            valid = EmailMFA.verify_code(user, code)
-        elif user.mfa_method == 'SMS':
-            valid = SMSMFA.verify_code(user, code)
+        # Verify code based on method (SMS falls back to email codes while
+        # no SMS provider is configured)
+        valid = MFAManager.verify_user_code(user, code)
         
         # Check backup codes if regular code failed
         if not valid and len(code) == 8:
@@ -341,12 +345,13 @@ class MFAResendCodeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        if user.mfa_method == 'EMAIL':
+        method = MFAManager.effective_method(user)
+        if method == 'EMAIL':
             if EmailMFA.send_code(user):
                 return Response({
                     'message': 'Verification code sent to your email'
                 }, status=status.HTTP_200_OK)
-        elif user.mfa_method == 'SMS':
+        elif method == 'SMS':
             if SMSMFA.send_code(user):
                 return Response({
                     'message': 'Verification code sent to your phone'
@@ -568,46 +573,93 @@ User = get_user_model()
 
 _RESET_CACHE_PREFIX = 'pwd_reset:'
 _RESET_TTL = 15 * 60  # 15 minutes
+_RESET_ATTEMPTS_PREFIX = 'pwd_reset_attempts:'
+_RESET_MAX_ATTEMPTS = 5  # wrong codes before the code is invalidated
+_RESET_REQUESTS_PREFIX = 'pwd_reset_requests:'
+_RESET_MAX_REQUESTS = 3  # codes mailed per email address ...
+_RESET_REQUESTS_WINDOW = 60 * 60  # ... per hour
+_RESET_GENERIC_MESSAGE = 'If that email is registered, a reset code has been sent.'
+
+logger = logging.getLogger(__name__)
+
+
+def _incr_counter(key, timeout):
+    """Increment a cache counter, creating it with `timeout` on first use."""
+    if cache.add(key, 1, timeout=timeout):
+        return 1
+    try:
+        return cache.incr(key)
+    except ValueError:  # expired between add() and incr()
+        cache.set(key, 1, timeout=timeout)
+        return 1
+
+
+def _send_reset_email(recipient, code):
+    if not recipient:
+        return  # unknown address: nothing to send (same work up to here)
+    try:
+        send_mail(
+            subject='Your password reset code',
+            message=f'Your 6-digit password reset code is: {code}\n\nThis code expires in 15 minutes.',
+            from_email=getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@pms.local'),
+            recipient_list=[recipient],
+            fail_silently=True,
+        )
+    except Exception:  # never let a mail error escape a background thread
+        logger.exception('Failed to send password reset email')
+
+
+def _dispatch_reset_email(recipient, code):
+    """
+    Send the reset email off the request path, so the response time is the
+    same whether or not the address has an account (SMTP takes seconds).
+    """
+    if getattr(django_settings, 'PASSWORD_RESET_EMAIL_ASYNC', True):
+        threading.Thread(target=_send_reset_email, args=(recipient, code), daemon=True).start()
+    else:
+        _send_reset_email(recipient, code)
 
 
 class PasswordResetRequestView(APIView):
     """Send a 6-digit reset code to the user's email."""
     permission_classes = [AllowAny]
     throttle_scope = 'sensitive'
+    throttle_classes = [SensitiveRateThrottle]
 
     def post(self, request):
         email = request.data.get('email', '').strip().lower()
         if not email:
             return Response({'error': 'Email is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            user = User.objects.get(email__iexact=email, is_active=True)
-        except User.DoesNotExist:
-            # Respond identically whether the email exists or not (anti-enumeration)
-            return Response({'message': 'If that email is registered, a reset code has been sent.'})
+        # Per-address cap on mailed codes. Over the cap we silently do nothing
+        # and return the usual response (no enumeration, no mail bombing).
+        if _incr_counter(f'{_RESET_REQUESTS_PREFIX}{email}', _RESET_REQUESTS_WINDOW) > _RESET_MAX_REQUESTS:
+            return Response({'message': _RESET_GENERIC_MESSAGE})
 
+        user = User.objects.filter(email__iexact=email, is_active=True).only('email').first()
+
+        # Do the same work whether or not the account exists, and always
+        # return the same response (anti-enumeration).
         code = ''.join(secrets.choice('0123456789') for _ in range(6))
-        cache.set(f'{_RESET_CACHE_PREFIX}{email}', code, timeout=_RESET_TTL)
+        # A fresh code gets a fresh set of attempts (also cleared for unknown
+        # addresses so both paths do the same cache work).
+        cache.delete(f'{_RESET_ATTEMPTS_PREFIX}{email}')
+        if user is not None:
+            cache.set(f'{_RESET_CACHE_PREFIX}{email}', code, timeout=_RESET_TTL)
+        _dispatch_reset_email(user.email if user is not None else None, code)
 
-        send_mail(
-            subject='Your password reset code',
-            message=f'Your 6-digit password reset code is: {code}\n\nThis code expires in 15 minutes.',
-            from_email=getattr(django_settings, 'DEFAULT_FROM_EMAIL', 'noreply@pms.local'),
-            recipient_list=[user.email],
-            fail_silently=True,
-        )
-
-        return Response({'message': 'If that email is registered, a reset code has been sent.'})
+        return Response({'message': _RESET_GENERIC_MESSAGE})
 
 
 class PasswordResetConfirmView(APIView):
     """Verify the reset code and set a new password."""
     permission_classes = [AllowAny]
     throttle_scope = 'sensitive'
+    throttle_classes = [SensitiveRateThrottle]
 
     def post(self, request):
         email = request.data.get('email', '').strip().lower()
-        code = request.data.get('code', '').strip()
+        code = str(request.data.get('code', '')).strip()
         new_password = request.data.get('new_password', '')
 
         if not email or not code or not new_password:
@@ -619,12 +671,21 @@ class PasswordResetConfirmView(APIView):
             return Response({'error': list(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         cache_key = f'{_RESET_CACHE_PREFIX}{email}'
+        attempts_key = f'{_RESET_ATTEMPTS_PREFIX}{email}'
         stored_code = cache.get(cache_key)
 
         if stored_code is None:
             return Response({'error': 'Reset code has expired. Please request a new one.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        if stored_code != code:
+        if not hmac.compare_digest(str(stored_code).encode(), code.encode()):
+            # Invalidate the code after too many wrong guesses (brute force).
+            if _incr_counter(attempts_key, _RESET_TTL) >= _RESET_MAX_ATTEMPTS:
+                cache.delete(cache_key)
+                cache.delete(attempts_key)
+                return Response(
+                    {'error': 'Too many invalid attempts. Please request a new reset code.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             return Response({'error': 'Invalid reset code.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
@@ -643,5 +704,6 @@ class PasswordResetConfirmView(APIView):
 
         # Consume the code so it cannot be reused
         cache.delete(cache_key)
+        cache.delete(attempts_key)
 
         return Response({'message': 'Password reset successfully. Please log in with your new password.'})

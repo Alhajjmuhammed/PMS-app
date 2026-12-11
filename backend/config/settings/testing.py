@@ -58,3 +58,6 @@ DATABASES = {
         'NAME': ':memory:',
     }
 }
+
+# ── Password reset: send synchronously so tests can inspect mail.outbox ──
+PASSWORD_RESET_EMAIL_ASYNC = False

@@ -26,12 +26,26 @@ CELERY_BEAT_SCHEDULE = {
         }
     },
     
-    # Generate night audit daily at 11:30 PM
+    # Generate night audit daily at 11:30 PM. Each property is audited on its
+    # own business date; the task also catches up on dates missed since the
+    # last completed audit (up to 7), so a late or missed run is not lost.
     'generate-night-audit': {
         'task': 'apps.core.tasks.generate_night_audit_task',
         'schedule': crontab(hour=23, minute=30),
         'options': {
-            'expires': 1800,  # Must complete within 30 minutes
+            # A run delayed past local midnight closes the previous business
+            # date (see apps.core.business_date), so a longer expiry is safe.
+            'expires': 6 * 3600,
+        }
+    },
+
+    # Morning catch-up: if last night's audit did not run, close that date
+    # before guests check out. A no-op when it already ran (idempotent).
+    'night-audit-catch-up': {
+        'task': 'apps.core.tasks.generate_night_audit_task',
+        'schedule': crontab(hour=5, minute=0),
+        'options': {
+            'expires': 3 * 3600,
         }
     },
     

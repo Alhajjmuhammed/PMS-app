@@ -2,7 +2,7 @@
 Custom throttling classes for rate limiting sensitive operations.
 """
 
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle, ScopedRateThrottle
 
 
 class WebhookThrottle(AnonRateThrottle):
@@ -64,3 +64,31 @@ class LoginThrottle(AnonRateThrottle):
     """
     scope = 'login'
     rate = '10/hour'
+
+
+class RealClientIPMixin:
+    """
+    Identify anonymous clients by their real IP (X-Real-IP from a trusted
+    proxy, see api.ratelimit.get_client_ip) instead of DRF's default, which
+    trusts any X-Forwarded-For value.
+    """
+
+    def get_ident(self, request):
+        from api.ratelimit import get_client_ip
+        return get_client_ip(request)
+
+
+class SensitiveRateThrottle(RealClientIPMixin, ScopedRateThrottle):
+    """
+    Per-IP throttle for unauthenticated sensitive endpoints (password reset).
+    Uses the view's throttle_scope ('sensitive'); the rate is configured in
+    REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['sensitive'].
+    """
+
+    def get_cache_key(self, request, view):
+        # Always key on the client IP (even if a session user is attached) so
+        # the limit cannot be sidestepped.
+        return self.cache_format % {
+            'scope': self.scope,
+            'ident': self.get_ident(request),
+        }

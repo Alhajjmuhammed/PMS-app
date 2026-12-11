@@ -7,6 +7,9 @@ import os
 
 DEBUG = False
 
+# API docs are staff-only in production unless explicitly opened up.
+SWAGGER_PUBLIC = os.environ.get('SWAGGER_PUBLIC', 'False').lower() in ['true', '1', 'yes']
+
 # Production Security - Explicit overrides
 SECURE_HSTS_SECONDS = 31536000  # 1 year
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
@@ -174,6 +177,12 @@ LOGGING = {
 REST_FRAMEWORK.update({
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
+    ],
+    # Token auth only. The web and mobile clients send "Authorization: Token"
+    # and never use cookies; keeping SessionAuthentication would let a Django
+    # admin session (which has no MFA) act on the whole API.
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'api.authentication.ExpiringTokenAuthentication',
     ],
 })
 # Deep-merge throttle rates so webhook/mfa_verify/mfa_send rates from base are kept

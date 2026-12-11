@@ -1,7 +1,7 @@
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import IsAuthenticated, AllowAny, BasePermission, SAFE_METHODS
 from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group, Permission
@@ -10,10 +10,12 @@ from django.utils import timezone
 from django.db import transaction
 from django.core.cache import cache
 from django_ratelimit.decorators import ratelimit
+from django_ratelimit.core import is_ratelimited
 import secrets
 
 from apps.accounts.mfa_utils import MFAManager, EmailMFA, SMSMFA
 from api.permissions import CanManageUsers, IsAdminOrManager
+from api.ratelimit import client_ip_key
 from api.throttling import MFAVerifyThrottle
 from .serializers import (
     LoginSerializer, MFAVerifySerializer, UserSerializer, ChangePasswordSerializer,
@@ -22,10 +24,28 @@ from .serializers import (
 
 User = get_user_model()
 
+# Brute-force limits for login / MFA. IP limits key on the real client IP
+# (X-Real-IP from nginx, see api.ratelimit.get_client_ip) - REMOTE_ADDR is
+# always 127.0.0.1 behind the proxy.
+LOGIN_IP_RATE = '10/m'
+LOGIN_EMAIL_RATES = ('5/m', '20/h')
+MFA_IP_RATE = '5/m'
+MFA_MAX_ATTEMPTS_PER_TOKEN = 5  # wrong codes before the mfa_token is invalidated
 
-@method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=False), name='dispatch')
+_TOO_MANY_LOGINS = 'Too many login attempts. Please try again later.'
+
+
+def _mfa_attempts_key(mfa_token):
+    return f"mfa_attempts:{mfa_token}"
+
+
+def _login_email_key(group, request):
+    return (request.data.get('email') or '').strip().lower() if hasattr(request, 'data') else ''
+
+
+@method_decorator(ratelimit(group='auth-login-ip', key=client_ip_key, rate=LOGIN_IP_RATE, method='POST', block=False), name='dispatch')
 class LoginView(APIView):
-    throttle_classes = []  # Rate limiting handled by django-ratelimit decorator above
+    throttle_classes = []  # Rate limiting handled by django-ratelimit (per IP + per email)
     """
     User login endpoint with MFA enforcement.
     
@@ -39,12 +59,24 @@ class LoginView(APIView):
         # Check if rate limited
         if getattr(request, 'limited', False):
             return Response(
-                {'error': 'Too many login attempts. Please try again later.'},
+                {'error': _TOO_MANY_LOGINS},
                 status=status.HTTP_429_TOO_MANY_REQUESTS
             )
         
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        # Per-account limit, so one account cannot be brute-forced from many IPs
+        email_limited = False
+        for rate in LOGIN_EMAIL_RATES:
+            if is_ratelimited(request, group=f'auth-login-email-{rate}', key=_login_email_key,
+                              rate=rate, method='POST', increment=True):
+                email_limited = True
+        if email_limited:
+            return Response(
+                {'error': _TOO_MANY_LOGINS},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
         
         user = authenticate(
             email=serializer.validated_data['email'],
@@ -71,15 +103,24 @@ class LoginView(APIView):
                 cache_key = f"mfa_session:{mfa_token}"
                 cache.set(cache_key, user.id, timeout=300)  # 5 minutes
                 
-                # Send MFA code based on user's MFA method
-                if user.mfa_method == 'TOTP':
+                # Send MFA code based on user's MFA method. SMS users get the
+                # code by email while no SMS provider is configured.
+                mfa_method = MFAManager.effective_method(user)
+                if mfa_method is None:
+                    cache.delete(cache_key)
+                    return Response(
+                        {'error': 'SMS verification is unavailable and no email address is on file. '
+                                  'Please contact your administrator.'},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE
+                    )
+                if mfa_method == 'TOTP':
                     # TOTP doesn't need to send anything, user has app
                     mfa_message = "Enter the 6-digit code from your authenticator app"
-                elif user.mfa_method == 'EMAIL':
+                elif mfa_method == 'EMAIL':
                     # Send email with code — call EmailMFA directly to avoid re-fetching user
                     EmailMFA.send_code(user)
                     mfa_message = f"A 6-digit code has been sent to {user.email}"
-                elif user.mfa_method == 'SMS':
+                elif mfa_method == 'SMS':
                     # Send SMS with code — call SMSMFA directly to avoid re-fetching user
                     SMSMFA.send_code(user)
                     mfa_message = f"A 6-digit code has been sent to {user.phone}"
@@ -89,7 +130,9 @@ class LoginView(APIView):
                 return Response({
                     'mfa_required': True,
                     'mfa_token': mfa_token,
-                    'mfa_method': user.mfa_method,
+                    # The method the code is actually delivered by (EMAIL for
+                    # SMS users while SMS is unavailable)
+                    'mfa_method': mfa_method,
                     'message': mfa_message
                 }, status=status.HTTP_200_OK)
             
@@ -109,7 +152,7 @@ class LoginView(APIView):
         )
 
 
-@method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=False), name='dispatch')
+@method_decorator(ratelimit(group='auth-mfa-verify-ip', key=client_ip_key, rate=MFA_IP_RATE, method='POST', block=False), name='dispatch')
 class MFAVerifyView(APIView):
     """
     Verify MFA code and complete login.
@@ -123,6 +166,12 @@ class MFAVerifyView(APIView):
 
     @transaction.atomic
     def post(self, request):
+        if getattr(request, 'limited', False):
+            return Response(
+                {'error': 'Too many verification attempts. Please try again later.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+
         serializer = MFAVerifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
@@ -147,15 +196,9 @@ class MFAVerifyView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED
             )
         
-        # Verify the MFA code based on method
-        is_valid = False
-        
-        if user.mfa_method == 'TOTP':
-            is_valid = MFAManager.verify_totp_code(user.mfa_secret, mfa_code)
-        elif user.mfa_method == 'EMAIL':
-            is_valid = MFAManager.verify_email_code(user.email, mfa_code)
-        elif user.mfa_method == 'SMS':
-            is_valid = MFAManager.verify_sms_code(user.phone, mfa_code)
+        # Verify the MFA code against the user being verified (never look the
+        # user up again by phone/email - phones are not unique)
+        is_valid = MFAManager.verify_user_code(user, mfa_code)
         
         # Also check backup codes
         if not is_valid and user.backup_codes:
@@ -167,6 +210,7 @@ class MFAVerifyView(APIView):
         if is_valid:
             # Delete the MFA session from cache
             cache.delete(cache_key)
+            cache.delete(_mfa_attempts_key(mfa_token))
             
             # Create auth token
             token, created = Token.objects.get_or_create(user=user)
@@ -178,6 +222,26 @@ class MFAVerifyView(APIView):
                 'user': UserSerializer(user).data
             })
         
+        # Cap wrong codes per MFA session: after N failures the mfa_token is
+        # invalidated and the user has to log in (password) again.
+        attempts_key = _mfa_attempts_key(mfa_token)
+        if cache.add(attempts_key, 1, timeout=300):
+            attempts = 1
+        else:
+            try:
+                attempts = cache.incr(attempts_key)
+            except ValueError:
+                attempts = 1
+                cache.set(attempts_key, 1, timeout=300)
+        if attempts >= MFA_MAX_ATTEMPTS_PER_TOKEN:
+            cache.delete(cache_key)
+            cache.delete(attempts_key)
+            # 401 like an expired MFA session, which clients already handle
+            return Response(
+                {'error': 'Too many invalid codes. Please log in again.'},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
         return Response(
             {'error': 'Invalid verification code'},
             status=status.HTTP_401_UNAUTHORIZED
@@ -203,6 +267,19 @@ class ProfileView(APIView):
         return Response(serializer.data)
     
     def put(self, request):
+        # Changing the login email requires the current password (a stolen
+        # token must not be enough to take over the account via reset).
+        new_email = request.data.get('email')
+        if (
+            isinstance(new_email, str)
+            and new_email.strip().lower() != (request.user.email or '').lower()
+        ):
+            current_password = request.data.get('current_password')
+            if not current_password or not request.user.check_password(current_password):
+                return Response(
+                    {'error': 'Current password is required to change your email address.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
         serializer = UserSerializer(request.user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -329,9 +406,24 @@ class PermissionListView(APIView):
         return Response(serializer.data)
 
 
+class CanModifyGlobalRoles(BasePermission):
+    """
+    Django Groups are global (shared by every property) and can carry any
+    permission, so only superusers and ADMINs may create / rename / delete
+    them or change their permissions. MANAGERs keep read access.
+    """
+    message = 'Only administrators can modify roles.'
+
+    def has_permission(self, request, view):
+        if request.method in SAFE_METHODS:
+            return True
+        user = request.user
+        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
+
+
 class RoleListCreateView(APIView):
     """List and create roles (groups)."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
+    permission_classes = [IsAuthenticated, IsAdminOrManager, CanModifyGlobalRoles]
     
     def get(self, request):
         groups = Group.objects.prefetch_related('permissions').all()
@@ -377,7 +469,7 @@ class RoleListCreateView(APIView):
 
 class RoleDetailView(APIView):
     """Retrieve, update, or delete a role (group)."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
+    permission_classes = [IsAuthenticated, IsAdminOrManager, CanModifyGlobalRoles]
     
     def get(self, request, pk):
         try:

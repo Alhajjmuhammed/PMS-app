@@ -207,6 +207,7 @@ REST_FRAMEWORK = {
         'mfa_verify': '5/minute',  # MFA verification: 5 attempts per minute (brute force protection)
         'mfa_send': '3/minute',  # MFA code sending: 3 per minute (SMS bombing protection)
         'login': '10/hour',  # Login attempts: 10 per hour per IP (brute force protection)
+        'sensitive': os.getenv('THROTTLE_SENSITIVE_RATE', '20/hour'),  # Password reset request/confirm, per real client IP
     },
 }
 
@@ -395,6 +396,30 @@ else:
 
 # Tell django-ratelimit which cache to use
 RATELIMIT_USE_CACHE = 'default'
+
+# Resolve key='ip' in django-ratelimit to the real client IP. Behind nginx
+# REMOTE_ADDR is always 127.0.0.1, so X-Real-IP is used - but only when the
+# request comes from one of these trusted proxy addresses.
+RATELIMIT_IP_META_KEY = 'api.ratelimit.get_client_ip'
+RATELIMIT_TRUSTED_PROXIES = [
+    ip.strip() for ip in os.getenv('RATELIMIT_TRUSTED_PROXIES', '127.0.0.1,::1').split(',') if ip.strip()
+]
+
+# SMS provider for SMS MFA. When TWILIO_ACCOUNT_SID is empty SMS MFA is
+# unavailable: SMS setup is refused and existing SMS users get their login
+# code by email instead.
+TWILIO_ACCOUNT_SID = os.getenv('TWILIO_ACCOUNT_SID', '')
+TWILIO_AUTH_TOKEN = os.getenv('TWILIO_AUTH_TOKEN', '')
+TWILIO_PHONE_NUMBER = os.getenv('TWILIO_PHONE_NUMBER', '')
+
+# API docs (/swagger/, /redoc/, /api/schema/) are public only when this is
+# true; otherwise they require a staff user (is_staff). Defaults to public
+# only in DEBUG.
+SWAGGER_PUBLIC = os.getenv('SWAGGER_PUBLIC', 'True' if DEBUG else 'False').lower() in ['true', '1', 'yes']
+
+# Send password-reset emails from a background thread so the response time
+# does not reveal whether the email address has an account.
+PASSWORD_RESET_EMAIL_ASYNC = True
 
 # Session Configuration
 SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'

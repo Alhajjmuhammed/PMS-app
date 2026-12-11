@@ -154,25 +154,60 @@ class MFAManager:
     
     @staticmethod
     def send_sms_code(phone):
-        """Generate and send SMS MFA code."""
+        """
+        Generate and send SMS MFA code.
+
+        Deprecated: phone numbers are not unique, prefer SMSMFA.send_code(user).
+        """
         from django.contrib.auth import get_user_model
         User = get_user_model()
         try:
             user = User.objects.get(phone=phone)
             return SMSMFA.send_code(user)
-        except User.DoesNotExist:
+        except (User.DoesNotExist, User.MultipleObjectsReturned):
             return False
     
     @staticmethod
     def verify_sms_code(phone, code):
-        """Verify SMS MFA code."""
+        """
+        Verify SMS MFA code.
+
+        Deprecated: phone numbers are not unique (several users may share a
+        hotel phone), prefer SMSMFA.verify_code(user, code).
+        """
         from django.contrib.auth import get_user_model
         User = get_user_model()
         try:
             user = User.objects.get(phone=phone)
             return SMSMFA.verify_code(user, code)
-        except User.DoesNotExist:
+        except (User.DoesNotExist, User.MultipleObjectsReturned):
             return False
+
+    @staticmethod
+    def effective_method(user):
+        """
+        The MFA method actually used to deliver/verify codes for this user.
+
+        Users set up with SMS while no SMS provider is configured get their
+        codes by email instead (SMS would silently never arrive). Returns
+        None if SMS is unavailable and the user has no email address.
+        """
+        method = user.mfa_method
+        if method == 'SMS' and not SMSMFA.is_available():
+            return 'EMAIL' if user.email else None
+        return method
+
+    @staticmethod
+    def verify_user_code(user, code):
+        """Verify a TOTP / email / SMS code for the user's effective method."""
+        method = MFAManager.effective_method(user)
+        if method == 'TOTP':
+            return bool(user.mfa_secret) and MFAManager.verify_totp_code(user.mfa_secret, code)
+        if method == 'EMAIL':
+            return EmailMFA.verify_code(user, code)
+        if method == 'SMS':
+            return SMSMFA.verify_code(user, code)
+        return False
 
 
 class EmailMFA:
@@ -270,9 +305,23 @@ class SMSMFA:
         return ''.join(secrets.choice(string.digits) for _ in range(6))
     
     @staticmethod
-    def _get_cache_key(phone):
-        """Generate cache key for SMS code."""
-        return f"mfa:sms:{phone}"
+    def _get_cache_key(user):
+        """
+        Generate cache key for SMS code.
+
+        Keyed by user id (not only phone): several users can share one phone
+        number, and a code sent to one of them must not verify another.
+        """
+        return f"mfa:sms:{user.pk}:{user.phone}"
+
+    @staticmethod
+    def is_available():
+        """True only if an SMS provider (Twilio) is fully configured."""
+        return bool(
+            getattr(settings, 'TWILIO_ACCOUNT_SID', '')
+            and getattr(settings, 'TWILIO_AUTH_TOKEN', '')
+            and getattr(settings, 'TWILIO_PHONE_NUMBER', '')
+        )
     
     @staticmethod
     def send_code(user):
@@ -283,48 +332,38 @@ class SMSMFA:
             user: User instance
             
         Returns:
-            bool: True if sent successfully
+            bool: True only if the SMS was actually handed to the provider.
+            False if the user has no phone, no provider is configured, or
+            sending failed. The code itself is never logged.
         """
+        import logging
+        logger = logging.getLogger(__name__)
+
         if not user.phone:
+            return False
+
+        if not SMSMFA.is_available():
+            logger.warning("SMS MFA requested for user %s but no SMS provider is configured", user.id)
             return False
         
         code = SMSMFA.generate_sms_code()
         
-        # Store code in cache with 10-minute expiry
-        cache_key = SMSMFA._get_cache_key(user.phone)
-        cache.set(cache_key, code, timeout=SMSMFA.CODE_EXPIRY_MINUTES * 60)
-        
-        # TODO: Integrate with Twilio when credentials available
-        # Log SMS attempt without exposing the code (security)
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.info(f"SMS verification code sent to user {user.id} (phone: {user.phone[-4:]}***)")
-        
-        # In development (no Twilio configured), log the code as a warning so developers
-        # can complete MFA flows without a real SMS provider
-        from django.conf import settings as _settings
-        twilio_configured = bool(getattr(_settings, 'TWILIO_ACCOUNT_SID', None))
-        if not twilio_configured:
-            logger.warning(
-                "SMS not configured — MFA code for user %s: %s (dev-only, never log in production)",
-                user.id, code
+        try:
+            from twilio.rest import Client
+            client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+            client.messages.create(
+                body=f'Your verification code is: {code}',
+                from_=settings.TWILIO_PHONE_NUMBER,
+                to=user.phone
             )
-        
-        # Uncomment when Twilio is configured:
-        # try:
-        #     from twilio.rest import Client
-        #     client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        #     message = client.messages.create(
-        #         body=f'Your verification code is: {code}',
-        #         from_=settings.TWILIO_PHONE_NUMBER,
-        #         to=user.phone
-        #     )
-        #     return True
-        # except Exception as e:
-        #     print(f"Failed to send SMS: {e}")
-        #     return False
-        
-        return True  # Development mode always succeeds
+        except Exception as e:  # ImportError (twilio not installed) or provider error
+            logger.error("Failed to send SMS MFA code to user %s: %s", user.id, type(e).__name__)
+            return False
+
+        # Store code in cache with 10-minute expiry (only once it was sent)
+        cache.set(SMSMFA._get_cache_key(user), code, timeout=SMSMFA.CODE_EXPIRY_MINUTES * 60)
+        logger.info("SMS verification code sent to user %s", user.id)
+        return True
     
     @staticmethod
     def verify_code(user, code):
@@ -341,7 +380,7 @@ class SMSMFA:
         if not user.phone:
             return False
         
-        cache_key = SMSMFA._get_cache_key(user.phone)
+        cache_key = SMSMFA._get_cache_key(user)
         stored_code = cache.get(cache_key)
         
         if not stored_code:

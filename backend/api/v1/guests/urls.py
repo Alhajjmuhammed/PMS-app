@@ -4,10 +4,14 @@ URLs for Guests Enhanced API
 from django.urls import path
 from . import views
 from . import guests_views
+from . import media_views
 
 app_name = 'guests'
 
 urlpatterns = [
+    # ===== Protected files (ID documents, registration cards, signatures) =====
+    path('files/<path:name>', media_views.ProtectedMediaView.as_view(), name='protected_media'),
+
     # ===== Guest Preferences =====
     path('preferences/', guests_views.GuestPreferenceListCreateView.as_view(), name='preference_list'),
     path('preferences/<int:pk>/', guests_views.GuestPreferenceDetailView.as_view(), name='preference_detail'),

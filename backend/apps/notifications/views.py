@@ -110,9 +110,12 @@ def send_notification(user, title, message, priority='NORMAL', link=''):
     )
 
 
-def send_email(to_email, subject, body, template=None, related_type='', related_id=None):
+def send_email(to_email, subject, body, template=None, related_type='', related_id=None, property=None):
     """Log email for sending."""
+    if property is None and template is not None:
+        property = template.property
     return EmailLog.objects.create(
+        property=property,
         template=template,
         to_email=to_email,
         subject=subject,

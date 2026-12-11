@@ -92,6 +92,12 @@ class EmailLog(models.Model):
         BOUNCED = 'BOUNCED', _('Bounced')
     
     template = models.ForeignKey(NotificationTemplate, on_delete=models.SET_NULL, null=True, blank=True)
+    # Property the email was sent for; used to scope the log API. NULL for
+    # rows created before this field existed (visible to global admins only).
+    property = models.ForeignKey(
+        'properties.Property', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='email_logs', verbose_name=_('property'),
+    )
     
     to_email = models.EmailField(_('to'))
     cc_email = models.EmailField(_('CC'), blank=True)
@@ -159,6 +165,12 @@ class SMSLog(models.Model):
         DELIVERED = 'DELIVERED', _('Delivered')
         FAILED = 'FAILED', _('Failed')
     
+    # Property the SMS was sent for; used to scope the log API. NULL for rows
+    # created before this field existed (visible to global admins only).
+    property = models.ForeignKey(
+        'properties.Property', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='sms_logs', verbose_name=_('property'),
+    )
     to_number = models.CharField(_('to'), max_length=20)
     message = models.TextField(_('message'))
     

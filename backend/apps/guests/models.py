@@ -5,6 +5,8 @@ Guest Models for Hotel PMS
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from .storage import guest_document_upload_to, protected_media_storage
+
 
 class Guest(models.Model):
     """Guest profile model."""
@@ -179,7 +181,11 @@ class GuestDocument(models.Model):
     issuing_country = models.CharField(_('issuing country'), max_length=100, blank=True)
     issue_date = models.DateField(_('issue date'), null=True, blank=True)
     expiry_date = models.DateField(_('expiry date'), null=True, blank=True)
-    document_file = models.FileField(_('document file'), upload_to='guest_documents/', blank=True, null=True)
+    # Random file names + authenticated download URL (see apps/guests/storage.py)
+    document_file = models.FileField(
+        _('document file'), upload_to=guest_document_upload_to,
+        storage=protected_media_storage, blank=True, null=True,
+    )
     
     class Meta:
         verbose_name = _('guest document')

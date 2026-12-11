@@ -6,6 +6,10 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
 
+from apps.guests.storage import (
+    protected_media_storage, registration_card_upload_to, signature_upload_to,
+)
+
 
 class CheckIn(models.Model):
     """Check-in record."""
@@ -37,8 +41,15 @@ class CheckIn(models.Model):
     
     # Registration
     registration_number = models.CharField(_('registration number'), max_length=50, unique=True)
-    registration_card = models.FileField(_('registration card'), upload_to='registration_cards/', blank=True, null=True)
-    signature = models.ImageField(_('signature'), upload_to='signatures/', blank=True, null=True)
+    # Random file names + authenticated download URL (see apps/guests/storage.py)
+    registration_card = models.FileField(
+        _('registration card'), upload_to=registration_card_upload_to,
+        storage=protected_media_storage, blank=True, null=True,
+    )
+    signature = models.ImageField(
+        _('signature'), upload_to=signature_upload_to,
+        storage=protected_media_storage, blank=True, null=True,
+    )
     
     # Key card
     key_card_number = models.CharField(_('key card number'), max_length=50, blank=True)

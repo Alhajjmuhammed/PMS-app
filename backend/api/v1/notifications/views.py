@@ -6,6 +6,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Q
 from apps.notifications.models import (
     Notification, PushDeviceToken, NotificationTemplate,
     EmailLog, SMSLog
@@ -156,14 +157,39 @@ class NotificationTemplateDetailView(generics.RetrieveUpdateDestroyAPIView):
         return NotificationTemplateSerializer
 
 
+def _log_scope(user):
+    """
+    Property a log query must be limited to, or None for global users.
+
+    EmailLog/SMSLog carry a ``property`` (set when created through this API).
+    Property-bound staff only see their own property's logs: rows with that
+    property, plus older rows without one whose template belongs to the
+    property. Rows that can't be attributed to a property are visible to
+    superusers and users without an assigned property (global admins) only.
+    """
+    if user.is_superuser:
+        return None
+    return getattr(user, 'assigned_property', None)
+
+
+def _email_logs_for(user):
+    qs = EmailLog.objects.select_related('template')
+    prop = _log_scope(user)
+    if prop is not None:
+        qs = qs.filter(Q(property=prop) | Q(property__isnull=True, template__property=prop))
+    return qs
+
+
+def _sms_logs_for(user):
+    qs = SMSLog.objects.all()
+    prop = _log_scope(user)
+    if prop is not None:
+        qs = qs.filter(property=prop)
+    return qs
+
+
 class EmailLogListCreateView(generics.ListCreateAPIView):
-    """
-    List all email logs or create a new one.
-    
-    NOTE: Intentionally SYSTEM-WIDE - EmailLog model has no property field.
-    Email logs are tracked globally for system auditing. To make property-scoped,
-    would need to add a 'property' ForeignKey to the EmailLog model.
-    """
+    """List email logs of the user's property or create a new one."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['template', 'status']
@@ -171,33 +197,32 @@ class EmailLogListCreateView(generics.ListCreateAPIView):
     ordering = ['-created_at']
     
     def get_queryset(self):
-        # Intentionally system-wide - no property field in model
-        return EmailLog.objects.select_related('template')
+        return _email_logs_for(self.request.user)
     
     def get_serializer_class(self):
         if self.request.method == 'POST':
             return EmailLogCreateSerializer
         return EmailLogSerializer
 
+    def perform_create(self, serializer):
+        serializer.save(property=self.request.user.assigned_property)
+
 
 class EmailLogDetailView(generics.RetrieveAPIView):
-    """
-    Retrieve an email log.
-    
-    NOTE: Intentionally SYSTEM-WIDE - EmailLog model has no property field.
-    """
+    """Retrieve an email log (same scoping as the list)."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = EmailLogSerializer
-    queryset = EmailLog.objects.select_related('template')
+
+    def get_queryset(self):
+        return _email_logs_for(self.request.user)
 
 
 class SMSLogListCreateView(generics.ListCreateAPIView):
     """
-    List all SMS logs or create a new one.
-    
-    NOTE: Intentionally SYSTEM-WIDE - SMSLog model has no property field.
-    SMS logs are tracked globally for system auditing and billing. To make
-    property-scoped, would need to add a 'property' ForeignKey to SMSLog model.
+    List SMS logs of the user's property or create a new one.
+
+    SMS logs have no template, so rows created before ``property`` existed are
+    visible to global admins only.
     """
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -206,29 +231,24 @@ class SMSLogListCreateView(generics.ListCreateAPIView):
     ordering = ['-created_at']
     
     def get_queryset(self):
-        # Intentionally system-wide - no property field in model
-        return SMSLog.objects.all()
+        return _sms_logs_for(self.request.user)
     
     def get_serializer_class(self):
         if self.request.method == 'POST':
             return SMSLogCreateSerializer
         return SMSLogSerializer
 
+    def perform_create(self, serializer):
+        serializer.save(property=self.request.user.assigned_property)
+
 
 class SMSLogDetailView(generics.RetrieveAPIView):
-    """
-    Retrieve an SMS log.
-    
-    NOTE: Intentionally SYSTEM-WIDE - SMSLog model has no property field.
-    SMS logs are system-wide. To make this multi-tenant, would need to
-    add a property ForeignKey to SMSLog model.
-    """
+    """Retrieve an SMS log (same scoping as the list)."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = SMSLogSerializer
     
     def get_queryset(self):
-        # Intentionally system-wide - no property field in model
-        return SMSLog.objects.all()
+        return _sms_logs_for(self.request.user)
 
 
 class SendPushNotificationView(APIView):

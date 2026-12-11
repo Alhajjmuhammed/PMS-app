@@ -181,8 +181,11 @@ REST_FRAMEWORK = {
         'api.authentication.ExpiringTokenAuthentication',  # Custom expiring tokens
         'rest_framework.authentication.SessionAuthentication',
     ],
+    # Fail closed: a view that does not choose its own permission classes needs a
+    # signed-in user AND a permission rule (api/endpoint_perms.py or required_perms).
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
+        'api.perms.HasPerm',
     ],
     'DEFAULT_FILTER_BACKENDS': [
         'django_filters.rest_framework.DjangoFilterBackend',

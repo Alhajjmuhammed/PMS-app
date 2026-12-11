@@ -161,8 +161,13 @@ class TestPropertyPermissions:
         assert response.status_code == status.HTTP_200_OK
 
     def test_admin_can_create_property(self, api_client, admin_user):
-        """Admin can create properties"""
+        """Dec 2026: only the system admin creates properties (a hotel ADMIN cannot)"""
         api_client.force_authenticate(user=admin_user)
+        response = api_client.post(
+            '/api/v1/properties/', {'name': 'Owner Try', 'address': '1 Rd', 'phone': '1'})
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        api_client.force_authenticate(user=User.objects.create_superuser(
+            email='root_rbac@test.com', password='testpass123', first_name='R', last_name='S'))
         response = api_client.post(
             '/api/v1/properties/',
             {

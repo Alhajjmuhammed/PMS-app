@@ -1,250 +1,127 @@
 """
-Custom permission classes for role-based access control.
+DRF permission classes (Dec 2026: all decided by permissions, see api/perms.py).
+
+Every class below asks the permission engine for the permission the view needs for
+this request (view.required_perms, a @perm_required handler, or the endpoint table in
+api/endpoint_perms.py). So a view guarded by, say, IsFrontDeskOrAbove follows the
+permissions of the property - custom roles, role sets and module switches included -
+without any change to the view.
+
+Only when a view has no rule at all does a class fall back to its own permission(s),
+chosen so that the built-in roles keep exactly the access the old role list gave them:
+
+    class                     old roles (+ superuser)       fallback permission
+    IsAdminOrManager          ADMIN MANAGER                 users.manage
+    IsFrontDeskOrAbove        + FRONT_DESK                  reservations.create
+    IsHousekeepingStaff       + HOUSEKEEPING                housekeeping.view
+    IsMaintenanceStaff        + MAINTENANCE                 maintenance.view
+    IsAccountantOrAbove       + ACCOUNTANT                  billing.charge
+    IsPOSStaff                + POS_STAFF                   pos.order
+    IsAccountantOrPOS         + ACCOUNTANT POS_STAFF        cashier.shift
+    IsFrontDeskOrPOS          + FRONT_DESK POS_STAFF        pos.view
+    IsFrontDeskOrMaintenance  + FRONT_DESK MAINTENANCE      maintenance.report
+    IsAccountantOrFrontDesk   + ACCOUNTANT FRONT_DESK       billing.close
+    IsFrontDeskOrHousekeeping + FD HOUSEKEEPING MAINTENANCE rooms.view
+    CanViewBilling / CanViewInvoices: read billing.view, write billing.edit
+    CanManageUsers            ADMIN MANAGER                 users.manage
+    CanManageProperties       ADMIN MANAGER                 property.settings
+    IsAdminForWrite           read: other classes decide; write: system admin
+    IsAdminToCreateOrDeleteProperty  POST/DELETE: system admin
+
+New code: use HasPerm with ``required_perms`` on the view (see api/endpoint_perms.py).
 """
 from rest_framework.permissions import BasePermission
 
+from api.endpoint_perms import SUPERUSER
+from api.perms import HasPerm, is_system_admin, perm_required, PermissionDenied  # noqa: F401
+
+SAFE = ('GET', 'HEAD', 'OPTIONS')
+
 
 class IsSuperuser(BasePermission):
-    """
-    Permission class that allows access only to superusers.
-    Used for: Properties, Users, System Settings
-    """
+    """The system administrator only."""
     def has_permission(self, request, view):
-        return request.user and request.user.is_superuser
+        return is_system_admin(request.user)
 
 
-class IsAdminOrManager(BasePermission):
-    """
-    Permission class that allows access to Admin and Manager roles.
-    Used for: Property management, Staff management
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        return request.user.is_superuser or request.user.role in ['ADMIN', 'MANAGER']
+class IsAdminOrManager(HasPerm):
+    fallback = 'users.manage'
 
 
-class IsFrontDeskOrAbove(BasePermission):
-    """
-    Permission class for Front Desk staff and above.
-    Used for: Reservations, Guest management, Check-in/out
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'FRONT_DESK']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsFrontDeskOrAbove(HasPerm):
+    fallback = 'reservations.create'
 
 
-class IsHousekeepingStaff(BasePermission):
-    """
-    Permission class for Housekeeping staff.
-    Used for: Housekeeping tasks, Room status updates
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'HOUSEKEEPING']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsHousekeepingStaff(HasPerm):
+    fallback = 'housekeeping.view'
 
 
-class IsMaintenanceStaff(BasePermission):
-    """
-    Permission class for Maintenance staff.
-    Used for: Maintenance requests, Work orders
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'MAINTENANCE']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsMaintenanceStaff(HasPerm):
+    fallback = 'maintenance.view'
 
 
-class IsAccountantOrAbove(BasePermission):
-    """
-    Permission class for Accountants and above.
-    Used for: Financial reports, Billing, Revenue data
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'ACCOUNTANT']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsAccountantOrAbove(HasPerm):
+    fallback = 'billing.charge'
 
 
-class IsPOSStaff(BasePermission):
-    """
-    Permission class for POS staff.
-    Used for: POS operations, Menu management, Order processing
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'POS_STAFF']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsPOSStaff(HasPerm):
+    fallback = 'pos.order'
 
 
-class IsAccountantOrPOS(BasePermission):
-    """
-    Permission class for Accountants and POS staff.
-    Used for: Cashier shifts — both POS staff (open/close drawer) and
-    Accountants (reconciliation) need access.
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'POS_STAFF']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsAccountantOrPOS(HasPerm):
+    fallback = 'cashier.shift'
 
 
 class IsGuest(BasePermission):
-    """
-    Permission class for Guest users.
-    Used for: Guest portal, View own reservations, Own bills
-    """
+    """Guest accounts (no staff permissions). Unused by the API today."""
     def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        return request.user.role == 'GUEST'
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active and getattr(user, 'role', None) == 'GUEST')
 
 
-class CanViewInvoices(BasePermission):
-    """
-    Permission class for viewing invoices.
-    Front Desk can view invoices for check-out, but not full billing access.
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'FRONT_DESK']
-        # Front desk can only read invoices, not create/modify
-        if request.user.role == 'FRONT_DESK':
-            return request.method in ['GET', 'HEAD', 'OPTIONS']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class CanViewInvoices(HasPerm):
+    fallback = {'GET': 'billing.view', 'WRITE': 'billing.edit'}
 
 
 class IsReadOnly(BasePermission):
-    """
-    Permission class that allows read-only access.
-    Allows: GET, HEAD, OPTIONS
-    Denies: POST, PUT, PATCH, DELETE
-    """
+    """Allows only GET, HEAD, OPTIONS."""
     def has_permission(self, request, view):
-        return request.method in ['GET', 'HEAD', 'OPTIONS']
+        return request.method in SAFE
 
 
-class CanManageUsers(BasePermission):
-    """
-    Permission class for user management.
-    Superusers and Admins can manage users system-wide.
-    Managers can manage staff within their own property (view filters queryset accordingly).
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class CanManageUsers(HasPerm):
+    fallback = 'users.manage'
 
 
-class CanManageProperties(BasePermission):
-    """
-    Permission class for property management.
-    Superusers, Admins, and Managers can manage properties.
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        
-        # Superusers, Admins, Managers can do everything
-        allowed_roles = ['ADMIN', 'MANAGER']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class CanManageProperties(HasPerm):
+    fallback = 'property.settings'
 
 
-class IsFrontDeskOrPOS(BasePermission):
-    """
-    Permission class for POS order read access.
-    FRONT_DESK staff need to view POS orders (e.g. to post charges to rooms).
-    POS_STAFF, ADMIN, MANAGER can also access.
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'FRONT_DESK', 'POS_STAFF']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsFrontDeskOrPOS(HasPerm):
+    fallback = 'pos.view'
 
 
-class IsFrontDeskOrMaintenance(BasePermission):
-    """
-    Permission for submitting maintenance requests.
-    FRONT_DESK can report issues; MAINTENANCE workers can create/manage tasks.
-    ADMIN and MANAGER have full access.
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'FRONT_DESK', 'MAINTENANCE']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsFrontDeskOrMaintenance(HasPerm):
+    fallback = 'maintenance.report'
 
 
-class IsAccountantOrFrontDesk(BasePermission):
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'FRONT_DESK']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsAccountantOrFrontDesk(HasPerm):
+    fallback = 'billing.close'
 
 
-class IsFrontDeskOrHousekeeping(BasePermission):
-    """
-    Permission class for rooms listing (read-only list).
-    ADMIN, MANAGER, FRONT_DESK, HOUSEKEEPING and MAINTENANCE can list rooms
-    (maintenance staff report issues by room).
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        allowed_roles = ['ADMIN', 'MANAGER', 'FRONT_DESK', 'HOUSEKEEPING', 'MAINTENANCE']
-        return request.user.is_superuser or request.user.role in allowed_roles
+class IsFrontDeskOrHousekeeping(HasPerm):
+    fallback = 'rooms.view'
 
 
-class CanViewBilling(BasePermission):
-    """
-    ADMIN, MANAGER, ACCOUNTANT: full access.
-    FRONT_DESK: read-only (GET/HEAD/OPTIONS).
-    """
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
-        if request.user.is_superuser or request.user.role in ('ADMIN', 'MANAGER', 'ACCOUNTANT'):
-            return True
-        if request.user.role == 'FRONT_DESK':
-            return request.method in ('GET', 'HEAD', 'OPTIONS')
-        return False
+class CanViewBilling(HasPerm):
+    fallback = {'GET': 'billing.view', 'WRITE': 'billing.edit'}
 
 
-class IsAdminForWrite(BasePermission):
-    """
-    Read for anyone the other permission classes allow; create/update/delete only
-    for superusers and the ADMIN role. Used for global master data shared by all
-    properties (e.g. OTA channels) - a property manager must not change it.
-    """
-    SAFE = ('GET', 'HEAD', 'OPTIONS')
-
-    def has_permission(self, request, view):
-        if request.method in self.SAFE:
-            return True
-        user = request.user
-        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
+class IsAdminForWrite(HasPerm):
+    """Global master data: writes by the system admin only (reads: the view's rule)."""
+    fallback = {'GET': '@authenticated', 'WRITE': SUPERUSER}
 
 
-class IsAdminToCreateOrDeleteProperty(BasePermission):
-    """
-    Creating a new property or deleting one (which cascades and wipes all of its
-    data) is limited to superusers and the ADMIN role. Managers may still edit
-    their own property.
-    """
-    def has_permission(self, request, view):
-        if request.method not in ('POST', 'DELETE'):
-            return True
-        user = request.user
-        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
+class IsAdminToCreateOrDeleteProperty(HasPerm):
+    """Creating or deleting a property: the system admin only."""
+    fallback = {'GET': 'property.view', 'POST': SUPERUSER, 'DELETE': SUPERUSER, 'WRITE': 'property.settings'}

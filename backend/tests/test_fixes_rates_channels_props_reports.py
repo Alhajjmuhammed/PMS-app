@@ -152,7 +152,12 @@ class TestChannels:
         assert not Channel.objects.filter(code='EVIL').exists()
 
     def test_admin_can_create_master_channel(self, home):
+        # Dec 2026: channels are global master data -> system admin only
         c, _ = client_for(home, 'admin@example.com', role='ADMIN')
+        resp = c.post('/api/v1/channels/channels/', {
+            'name': 'Expedia', 'code': 'EXP', 'channel_type': 'OTA'}, format='json')
+        assert resp.status_code == 403
+        c.force_authenticate(User.objects.create_superuser(email='root@example.com', password='x-pass-123'))
         resp = c.post('/api/v1/channels/channels/', {
             'name': 'Expedia', 'code': 'EXP', 'channel_type': 'OTA'}, format='json')
         assert resp.status_code == 201

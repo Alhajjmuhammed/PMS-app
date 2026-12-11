@@ -77,6 +77,15 @@ class User(AbstractUser):
         null=True
     )
     is_active = models.BooleanField(_('active'), default=True)
+    # A custom role replaces the permissions of the user's role (see api/perms.py).
+    custom_role = models.ForeignKey(
+        'accounts.CustomRole',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_users',
+        verbose_name=_('custom role')
+    )
     
     # Multi-Factor Authentication fields
     mfa_enabled = models.BooleanField(_('MFA enabled'), default=False)
@@ -166,10 +175,14 @@ class StaffProfile(models.Model):
 
 
 class ActivityLog(models.Model):
-    """Track user activities for audit purposes."""
+    """
+    Audit trail. Written by the server only (api/audit.py); the API has no way to
+    create or change entries.
+    """
     
     class ActionType(models.TextChoices):
         LOGIN = 'LOGIN', _('Login')
+        LOGIN_FAILED = 'LOGIN_FAILED', _('Failed login')
         LOGOUT = 'LOGOUT', _('Logout')
         CREATE = 'CREATE', _('Create')
         UPDATE = 'UPDATE', _('Update')
@@ -177,6 +190,8 @@ class ActivityLog(models.Model):
         VIEW = 'VIEW', _('View')
         PRINT = 'PRINT', _('Print')
         EXPORT = 'EXPORT', _('Export')
+        PASSWORD = 'PASSWORD', _('Password change')
+        PERMISSIONS = 'PERMISSIONS', _('Permissions change')
     
     user = models.ForeignKey(
         User,
@@ -184,6 +199,16 @@ class ActivityLog(models.Model):
         null=True,
         related_name='activity_logs'
     )
+    # The property the entry belongs to (the actor's, or the one changed by a
+    # system admin). Null: platform-level entries.
+    property = models.ForeignKey(
+        'properties.Property',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='activity_logs'
+    )
+    extra = models.JSONField(_('details'), default=dict, blank=True)
     action = models.CharField(_('action'), max_length=20, choices=ActionType.choices)
     model_name = models.CharField(_('model name'), max_length=100, blank=True)
     object_id = models.CharField(_('object ID'), max_length=100, blank=True)
@@ -199,3 +224,69 @@ class ActivityLog(models.Model):
     
     def __str__(self):
         return f"{self.user} - {self.action} - {self.timestamp}"
+
+
+def _role_choices():
+    from api.permission_registry import CONFIGURABLE_ROLES
+    return list(CONFIGURABLE_ROLES)
+
+
+class RolePermissionSet(models.Model):
+    """
+    A property's own permissions for one built-in role (replaces the role's defaults
+    from api/permission_registry.py ROLE_DEFAULTS). No row: the defaults apply.
+    """
+    property = models.ForeignKey(
+        'properties.Property', on_delete=models.CASCADE, related_name='role_permission_sets'
+    )
+    role_code = models.CharField(_('role'), max_length=20, choices=_role_choices())
+    permissions = models.JSONField(_('permissions'), default=list, blank=True)
+    updated_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+    updated_at = models.DateTimeField(_('updated at'), auto_now=True)
+
+    class Meta:
+        verbose_name = _('role permission set')
+        verbose_name_plural = _('role permission sets')
+        constraints = [
+            models.UniqueConstraint(fields=['property', 'role_code'], name='uniq_role_permission_set'),
+        ]
+
+    def __str__(self):
+        return f"{self.property_id}: {self.role_code}"
+
+
+class CustomRole(models.Model):
+    """
+    A role made by a property (e.g. "Night Auditor"): any combination of permissions.
+    A user with a custom role has exactly its permissions (within the modules his
+    property has). base_role is the built-in role it resembles (dashboard flavour).
+    """
+    property = models.ForeignKey(
+        'properties.Property', on_delete=models.CASCADE, related_name='custom_roles'
+    )
+    name = models.CharField(_('name'), max_length=100)
+    description = models.CharField(_('description'), max_length=255, blank=True)
+    base_role = models.CharField(_('based on role'), max_length=20, choices=_role_choices())
+    permissions = models.JSONField(_('permissions'), default=list, blank=True)
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    updated_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+'
+    )
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+    updated_at = models.DateTimeField(_('updated at'), auto_now=True)
+
+    class Meta:
+        verbose_name = _('custom role')
+        verbose_name_plural = _('custom roles')
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['property', 'name'], name='uniq_custom_role_name'),
+        ]
+
+    def __str__(self):
+        return self.name

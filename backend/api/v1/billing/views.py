@@ -12,19 +12,19 @@ from apps.billing.services import (
     InsufficientBalanceError
 )
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
-from rest_framework.permissions import BasePermission, SAFE_METHODS
+from api.perms import HasPerm
+from api.endpoint_perms import SUPERUSER
 
 
-class ChargeCodeWritePermission(BasePermission):
+class ChargeCodeWritePermission(HasPerm):
     """
     Charge codes are global master data shared by every property: anyone with
-    billing access may read them, but only Admins (or superusers) may change them.
+    billing access may read them, only the system admin may change them
+    (see api/endpoint_perms.py).
     """
-    def has_permission(self, request, view):
-        if request.method in SAFE_METHODS:
-            return True
-        user = request.user
-        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
+    fallback = {'GET': 'billing.view', 'WRITE': SUPERUSER}
+
+
 from .serializers import (
     FolioSerializer, FolioListSerializer, FolioCreateSerializer,
     ChargeCodeSerializer, ChargeCodeCreateSerializer,

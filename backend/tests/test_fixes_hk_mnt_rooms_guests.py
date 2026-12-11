@@ -247,8 +247,11 @@ class TestGuests:
     def test_loyalty_bad_points_is_400(self, hotel, points):
         g = Guest.objects.create(first_name='A', last_name='B', phone='1', email='a@b.com',
                                  home_property=hotel)
-        c = client_for(make_user(hotel, 'desk@example.com', 'FRONT_DESK'))
-        for action in ('earn', 'redeem'):
+        # Dec 2026: earning (any number of) points needs loyalty.adjust (managers);
+        # front desk keeps redeem
+        desk = client_for(make_user(hotel, 'desk@example.com', 'FRONT_DESK'))
+        mgr = client_for(make_user(hotel, 'mgr@example.com', 'MANAGER'))
+        for action, c in (('earn', mgr), ('redeem', desk)):
             resp = c.post(f'/api/v1/guests/{g.id}/loyalty/{action}/', {'points': points},
                           format='json')
             assert resp.status_code == 400
@@ -256,7 +259,10 @@ class TestGuests:
     def test_loyalty_earn_valid(self, hotel):
         g = Guest.objects.create(first_name='A', last_name='B', phone='1', email='a@b.com',
                                  home_property=hotel)
-        c = client_for(make_user(hotel, 'desk@example.com', 'FRONT_DESK'))
+        desk = client_for(make_user(hotel, 'desk@example.com', 'FRONT_DESK'))
+        resp = desk.post(f'/api/v1/guests/{g.id}/loyalty/earn/', {'points': '25'}, format='json')
+        assert resp.status_code == 403   # Dec 2026: loyalty.adjust (managers) only
+        c = client_for(make_user(hotel, 'mgr@example.com', 'MANAGER'))
         resp = c.post(f'/api/v1/guests/{g.id}/loyalty/earn/', {'points': '25'}, format='json')
         assert resp.status_code == 201
         g.refresh_from_db()

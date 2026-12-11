@@ -28,13 +28,6 @@ def api_client():
 def setup_test_data(db):
     """Setup test data for API endpoint tests."""
     # Create user (email is username in this system)
-    user = User.objects.create_user(
-        email='test@example.com',
-        password='testpass123',
-        first_name='Test',
-        last_name='User'
-    )
-    
     # Create property
     property_obj = Property.objects.create(
         name='Test Hotel',
@@ -42,6 +35,15 @@ def setup_test_data(db):
         address='123 Test St',
         city='Test City',
         country='Test Country'
+    )
+
+    # Staff always belong to a property (users without one have no permissions)
+    user = User.objects.create_user(
+        email='test@example.com',
+        password='testpass123',
+        first_name='Test',
+        last_name='User',
+        assigned_property=property_obj,
     )
     
     # Create room type and room
@@ -63,7 +65,8 @@ def setup_test_data(db):
     guest = Guest.objects.create(
         first_name='John',
         last_name='Doe',
-        email='john@example.com'
+        email='john@example.com',
+        home_property=property_obj,
     )
     
     # Create POS outlet

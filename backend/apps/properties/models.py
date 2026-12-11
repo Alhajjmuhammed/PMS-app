@@ -61,6 +61,10 @@ class Property(models.Model):
     
     # Status
     is_active = models.BooleanField(_('active'), default=True)
+    # Modules the system admin switched off for this property (module codes from
+    # api/permission_registry.py MODULES). Nobody there has their permissions, the
+    # owner included. Changed only through the permissions API (superuser).
+    disabled_modules = models.JSONField(_('disabled modules'), default=list, blank=True)
     created_at = models.DateTimeField(_('created at'), auto_now_add=True)
     updated_at = models.DateTimeField(_('updated at'), auto_now=True)
     

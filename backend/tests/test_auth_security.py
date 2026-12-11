@@ -404,7 +404,8 @@ class TestRoles:
         g = Group.objects.create(name='Existing')
         c = APIClient()
         c.force_authenticate(mgr)
-        assert c.get('/api/v1/auth/roles/').status_code == 200
+        # Dec 2026: Django groups are global -> system admin only (even reading)
+        assert c.get('/api/v1/auth/roles/').status_code == 403
         assert c.post('/api/v1/auth/roles/', {'name': 'Evil'}, format='json').status_code == 403
         assert c.patch(f'/api/v1/auth/roles/{g.id}/', {'name': 'Renamed'}, format='json').status_code == 403
         assert c.delete(f'/api/v1/auth/roles/{g.id}/').status_code == 403
@@ -412,9 +413,14 @@ class TestRoles:
         assert not Group.objects.filter(name='Evil').exists()
 
     def test_admin_can_modify_roles(self, hotel):
+        # Dec 2026: Django groups are global -> only the system admin changes them;
+        # a hotel ADMIN (owner) manages his property's roles under /api/v1/permissions/.
         adm = mk(hotel, 'adm@example.com', 'ADMIN')
         c = APIClient()
         c.force_authenticate(adm)
+        assert c.post('/api/v1/auth/roles/', {'name': 'Owner Try'}, format='json').status_code == 403
+        root = User.objects.create_superuser(email='root-roles@example.com', password='x-pass-123')
+        c.force_authenticate(root)
         r = c.post('/api/v1/auth/roles/', {'name': 'Night Audit'}, format='json')
         assert r.status_code == 201
         assert c.delete(f"/api/v1/auth/roles/{r.json()['id']}/").status_code == 204

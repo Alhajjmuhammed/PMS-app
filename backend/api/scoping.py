@@ -14,8 +14,9 @@ in ~50 serializers, this module is applied once to ``GenericAPIView.get_serializ
    to the user's own property on create and made read-only on update, so an
    object can never be moved to another property.
 
-Superusers and users without an assigned property (global admins) are not
-restricted, matching the existing view-level behaviour.
+Superusers are not restricted unless they work on one property through the
+X-Property-Id header (api/perms.py). Users without an assigned property have no
+permissions at all (api/perms.py), so they never get this far.
 
 APIViews that build serializers by hand can call ``scope_serializer`` directly.
 """
@@ -102,7 +103,13 @@ def property_path(model):
 
 def _user_property(request):
     user = getattr(request, 'user', None)
-    if not user or not user.is_authenticated or user.is_superuser:
+    if not user or not user.is_authenticated:
+        return None
+    if user.is_superuser:
+        # A system admin working on one property (X-Property-Id, see api/perms.py)
+        # is held to it like its staff; otherwise unrestricted.
+        if getattr(user, '_acting_property_id', None):
+            return getattr(user, 'assigned_property', None)
         return None
     return getattr(user, 'assigned_property', None)
 

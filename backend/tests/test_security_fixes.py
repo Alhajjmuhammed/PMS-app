@@ -63,7 +63,10 @@ class TestRoleEscalation:
         admin.save()
         resp = login(admin).patch(f'/api/v1/auth/users/{root.id}/', {'is_active': False},
                                   format='json')
-        assert resp.status_code == 404
+        # Dec 2026: an ADMIN without a property has no permissions at all (403)
+        assert resp.status_code in (403, 404)
+        root.refresh_from_db()
+        assert root.is_active
 
     def test_cannot_delete_self(self, hotel):
         admin = mk(hotel, 'admin@example.com', 'ADMIN')

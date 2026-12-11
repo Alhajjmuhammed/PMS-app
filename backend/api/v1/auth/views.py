@@ -15,6 +15,8 @@ import secrets
 
 from apps.accounts.mfa_utils import MFAManager, EmailMFA, SMSMFA
 from api.permissions import CanManageUsers, IsAdminOrManager
+from api.perms import HasPerm
+from api.endpoint_perms import SUPERUSER
 from api.ratelimit import client_ip_key
 from api.throttling import MFAVerifyThrottle
 from .serializers import (
@@ -406,19 +408,13 @@ class PermissionListView(APIView):
         return Response(serializer.data)
 
 
-class CanModifyGlobalRoles(BasePermission):
+class CanModifyGlobalRoles(HasPerm):
     """
-    Django Groups are global (shared by every property) and can carry any
-    permission, so only superusers and ADMINs may create / rename / delete
-    them or change their permissions. MANAGERs keep read access.
+    Django Groups are global (shared by every property) and can carry any Django
+    permission: the system admin only (see api/endpoint_perms.py). The apps do not use
+    them; property roles are managed under /api/v1/permissions/.
     """
-    message = 'Only administrators can modify roles.'
-
-    def has_permission(self, request, view):
-        if request.method in SAFE_METHODS:
-            return True
-        user = request.user
-        return bool(user and user.is_authenticated and (user.is_superuser or user.role == 'ADMIN'))
+    fallback = SUPERUSER
 
 
 class RoleListCreateView(APIView):

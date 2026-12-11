@@ -198,8 +198,13 @@ class TestFolioAndInvoice:
         assert mgr.post('/api/v1/billing/charge-codes/', {
             'code': 'MINI', 'name': 'Minibar', 'category': 'MINIBAR'}, format='json').status_code == 403
         assert mgr.get('/api/v1/billing/charge-codes/').status_code == 200
+        # Dec 2026: charge codes are global master data -> system admin only
         adm, _ = client_for(a['hotel'], 'adm@a.example.com', 'ADMIN')
         assert adm.post('/api/v1/billing/charge-codes/', {
+            'code': 'MINI', 'name': 'Minibar', 'category': 'MINIBAR'}, format='json').status_code == 403
+        root = APIClient()
+        root.force_authenticate(User.objects.create_superuser(email='root@a.example.com', password='x-pass-123'))
+        assert root.post('/api/v1/billing/charge-codes/', {
             'code': 'MINI', 'name': 'Minibar', 'category': 'MINIBAR'}, format='json').status_code == 201
 
 
@@ -274,7 +279,8 @@ class TestPOS:
 
     def test_category_in_other_property_outlet_rejected(self, a, b):
         outlet_b, _ = self._menu(b['hotel'])
-        c, _ = client_for(a['hotel'], 'pos@a.example.com', 'POS_STAFF')
+        # Dec 2026: creating menu categories needs pos.menu (managers by default)
+        c, _ = client_for(a['hotel'], 'mgr@a.example.com', 'MANAGER')
         resp = c.post('/api/v1/pos/categories/', {'outlet': outlet_b.id, 'name': 'Hack'},
                       format='json')
         assert resp.status_code == 400

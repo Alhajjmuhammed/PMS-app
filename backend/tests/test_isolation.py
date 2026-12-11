@@ -463,6 +463,11 @@ class TestRoomIsolation:
         assert room_b.id not in ids, "Hotel B room appears in Hotel A staff's room list!"
 
     def test_superadmin_can_see_all_rooms(self, superadmin, room_b):
+        # Dec 2026: an ADMIN without a property has no permissions (fail closed);
+        # only the system admin (is_superuser) sees every property.
+        assert client_for(superadmin).get(f"/api/v1/rooms/{room_b.id}/").status_code == 403
+        superadmin.is_superuser = True
+        superadmin.save()
         r = client_for(superadmin).get(f"/api/v1/rooms/{room_b.id}/")
         assert r.status_code == http_status.HTTP_200_OK, (
             f"Superadmin should see all rooms but got {r.status_code}"

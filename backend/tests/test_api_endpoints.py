@@ -16,14 +16,16 @@ class TestReservationAPI:
     """Test reservation API endpoints."""
     
     @pytest.fixture
-    def api_client(self):
+    def api_client(self, setup_data):
         """Create API client with authenticated user."""
         client = APIClient()
+        # Staff always belong to a property (users without one have no permissions)
         user = User.objects.create_user(
             email='test@example.com',
             password='testpass123',
             first_name='Test',
-            last_name='User'
+            last_name='User',
+            assigned_property=setup_data['hotel'],
         )
         client.force_authenticate(user=user)
         return client, user
@@ -215,9 +217,12 @@ class TestGuestAPI:
     def api_client(self):
         """Create API client."""
         client = APIClient()
+        # Staff always belong to a property (users without one have no permissions)
+        client.hotel = Property.objects.create(name='Guest Hotel', code='GH001')
         user = User.objects.create_user(
             email='test@example.com',
-            password='testpass123'
+            password='testpass123',
+            assigned_property=client.hotel,
         )
         client.force_authenticate(user=user)
         return client
@@ -243,7 +248,8 @@ class TestGuestAPI:
             first_name='John',
             last_name='Doe',
             email='duplicate@example.com',
-            phone='+1234567890'
+            phone='+1234567890',
+            home_property=api_client.hotel,
         )
         
         data = {
@@ -263,7 +269,8 @@ class TestGuestAPI:
             first_name='John',
             last_name='Doe',
             email='john@example.com',
-            phone='+1234567890'
+            phone='+1234567890',
+            home_property=api_client.hotel,
         )
         
         response = api_client.get('/api/v1/guests/?search=John')

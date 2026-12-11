@@ -845,6 +845,15 @@ class StartNightAuditView(APIView):
         
         serializer = StartNightAuditSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        # Never close a future business date, nor today's before the cutoff
+        from .serializers import night_audit_date_error
+        date_error = night_audit_date_error(
+            night_audit.property, night_audit.business_date, request.user,
+            serializer.validated_data.get('force', False),
+        )
+        if date_error:
+            return Response({'error': date_error}, status=status.HTTP_400_BAD_REQUEST)
         
         # Start the audit (or resume if already IN_PROGRESS)
         if night_audit.status == NightAudit.Status.PENDING:
@@ -969,29 +978,13 @@ class StartNightAuditView(APIView):
                         }
                     )
                     
-                    # Calculate room rate for this night
+                    # Calculate room rate for this night - once per booked
+                    # room per night (same marker as check-in / auto audit)
+                    from apps.billing.services import post_room_night
                     for res_room in reservation.rooms.all():
-                        # Guard: skip if charge already posted for this folio/date/room
-                        already_posted = FolioCharge.objects.filter(
-                            folio=folio,
-                            charge_code=charge_code,
-                            charge_date=business_date,
-                            description__contains=str(business_date)
-                        ).exists()
-                        if already_posted:
-                            continue
-
-                        rate = res_room.rate_per_night
-                        FolioCharge.objects.create(
-                            folio=folio,
-                            charge_code=charge_code,
-                            description=f'Room rate for {business_date} - Room {res_room.room.room_number if res_room.room else res_room.room_type.name}',
-                            unit_price=rate,
-                            quantity=1,
-                            charge_date=business_date,
-                            posted_by=user
-                        )
-                        room_rate_count += 1
+                        if post_room_night(folio, res_room, business_date,
+                                           posted_by=user, charge_code=charge_code):
+                            room_rate_count += 1
                         
                 except (ValidationError, ValueError, AttributeError) as e:
                     logger.error(f"Error posting room rate for {reservation.confirmation_number}: {str(e)}")

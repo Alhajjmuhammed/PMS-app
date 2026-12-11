@@ -15,7 +15,8 @@ from apps.channels.models import (
     AvailabilityUpdate, RateUpdate, ChannelReservation
 )
 from apps.channels.services import (
-    sync_channel_rates, sync_channel_availability, process_channel_webhook
+    sync_channel_rates, sync_channel_availability, process_channel_webhook,
+    handle_channel_webhook, ChannelBookingRejected,
 )
 from apps.channels.webhook_utils import WebhookValidator, log_webhook_attempt
 from api.permissions import IsAdminOrManager
@@ -510,18 +511,29 @@ class ChannelWebhookView(APIView):
                 )
             
             # Process the webhook
-            result = process_channel_webhook(property_channel_id, request.data)
+            try:
+                result, outcome = handle_channel_webhook(property_channel, request.data)
+            except ChannelBookingRejected as e:
+                # Bad payload / unknown room code / no room for a modification:
+                # a client error, logged in SyncLog by the service.
+                logger.warning(f"Webhook rejected for PropertyChannel {property_channel_id}: {e}")
+                return Response(
+                    {'success': False, 'error': str(e)},
+                    status=e.status_code,
+                )
             
             logger.info(
                 f"Successfully processed webhook for PropertyChannel {property_channel_id}, "
-                f"created reservation {result.id}"
+                f"{outcome} reservation {result.id}"
             )
             
             return Response({
                 'success': True,
                 'reservation_id': result.id,
-                'confirmation_number': result.confirmation_number
-            }, status=status.HTTP_201_CREATED)
+                'confirmation_number': result.confirmation_number,
+                'status': result.status,
+                'outcome': outcome,
+            }, status=status.HTTP_201_CREATED if outcome in ('created', 'overbooked') else status.HTTP_200_OK)
             
         except PropertyChannel.DoesNotExist:
             logger.error(f"Webhook received for non-existent PropertyChannel {property_channel_id}")

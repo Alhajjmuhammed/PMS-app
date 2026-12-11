@@ -5,7 +5,8 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
-from django.db.models import Sum
+from django.db.models import Q, Sum
+from decimal import Decimal
 
 from apps.billing.models import CashierShift, Payment
 from .cashier_shift_serializers import (
@@ -15,6 +16,34 @@ from .cashier_shift_serializers import (
     CashierShiftReconcileSerializer
 )
 from api.permissions import IsAccountantOrAbove, IsAccountantOrPOS
+
+
+CARD_METHODS = ['CREDIT_CARD', 'DEBIT_CARD']
+
+
+def shift_payments(shift, end_time=None):
+    """
+    Completed payments taken by this shift's cashier during the shift, on
+    folios of the shift's property (the reservation's hotel; for folios with
+    no reservation, the guest's home property).
+    """
+    end_time = end_time or shift.shift_end or timezone.now()
+    return Payment.objects.filter(
+        Q(folio__reservation__hotel_id=shift.property_id)
+        | Q(folio__reservation__isnull=True, folio__guest__home_property_id=shift.property_id),
+        received_by_id=shift.user_id,
+        status=Payment.Status.COMPLETED,
+        payment_date__gte=shift.shift_start,
+        payment_date__lte=end_time,
+    )
+
+
+def shift_totals(shift, end_time=None):
+    """(cash received, card received) for the shift."""
+    payments = shift_payments(shift, end_time)
+    cash = payments.filter(payment_method='CASH').aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    card = payments.filter(payment_method__in=CARD_METHODS).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+    return cash, card
 
 
 class CashierShiftListView(generics.ListAPIView):
@@ -125,9 +154,13 @@ class CloseCashierShiftView(APIView):
         # Close the shift
         shift.shift_end = timezone.now()
         shift.closing_balance = serializer.validated_data['closing_balance']
-        
-        # Calculate expected closing
-        expected_closing = shift.opening_balance + shift.total_cash_received + shift.total_card_received
+
+        # Totals come from the cashier's own payments during the shift. Card
+        # money never enters the drawer, so the counted cash is compared with
+        # opening float + cash taken only. (Refunded payments are excluded;
+        # there is no separate cash payout record.)
+        shift.total_cash_received, shift.total_card_received = shift_totals(shift)
+        expected_closing = shift.opening_balance + shift.total_cash_received
         shift.variance = shift.closing_balance - expected_closing
         shift.is_balanced = abs(shift.variance) < 1  # Within $1 tolerance
         
@@ -158,20 +191,8 @@ class ReconcileCashierShiftView(APIView):
         serializer = CashierShiftReconcileSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         
-        # Calculate actual totals from payments
-        cash_payments = Payment.objects.filter(
-            payment_method='CASH',
-            payment_date__gte=shift.shift_start,
-            payment_date__lte=shift.shift_end if shift.shift_end else timezone.now(),
-            folio__guest__home_property=request.user.assigned_property
-        ).aggregate(total=Sum('amount'))['total'] or 0
-        
-        card_payments = Payment.objects.filter(
-            payment_method__in=['CREDIT_CARD', 'DEBIT_CARD'],
-            payment_date__gte=shift.shift_start,
-            payment_date__lte=shift.shift_end if shift.shift_end else timezone.now(),
-            folio__guest__home_property=request.user.assigned_property
-        ).aggregate(total=Sum('amount'))['total'] or 0
+        # Calculate actual totals from this cashier's payments in the shift
+        cash_payments, card_payments = shift_totals(shift)
         
         shift.total_cash_received = cash_payments
         shift.total_card_received = card_payments
@@ -242,11 +263,7 @@ class CashierShiftSummaryView(APIView):
         # Get payments during shift
         end_time = shift.shift_end if shift.shift_end else timezone.now()
         
-        payments = Payment.objects.filter(
-            payment_date__gte=shift.shift_start,
-            payment_date__lte=end_time,
-            folio__guest__home_property=request.user.assigned_property
-        )
+        payments = shift_payments(shift, end_time)
         
         total_payments = payments.count()
         total_amount = payments.aggregate(total=Sum('amount'))['total'] or 0

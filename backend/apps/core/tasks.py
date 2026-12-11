@@ -102,257 +102,287 @@ def cleanup_old_activity_logs(days=90):
     return f"Deleted {count} old activity logs"
 
 
+# How many un-audited business dates the automatic audit will catch up on.
+NIGHT_AUDIT_MAX_CATCHUP_DAYS = 7
+
+
 @shared_task
 def generate_night_audit_task(property_id=None):
     """
     Generate night audit for properties.
 
     Runs nightly to:
-    - Post nightly room rate charges to every open guest folio
-    - Process no-shows (CONFIRMED reservations that never checked in)
+    - Post nightly room rate charges to every open guest folio (one charge per
+      booked room per night, including guests staying past their check-out date)
+    - Process no-shows (PENDING/CONFIRMED arrivals that never checked in)
     - Flag overdue departures
-    - Verify folio settlement for today's check-outs
+    - Verify folio settlement for the day's check-outs
     - Capture DailyStatistics snapshot (occupancy, ADR, RevPAR)
+
+    Each property is audited on its own business date (Property.timezone).
+    Business dates missed since the last completed audit (a worker that was
+    down, an expired task) are processed first, oldest first, up to
+    NIGHT_AUDIT_MAX_CATCHUP_DAYS back. Completed dates are never re-run.
     """
+    return run_night_audit(property_id=property_id)
+
+
+def night_audit_dates(prop, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_DAYS):
+    """Business dates still to audit for ``prop``, oldest first."""
+    from apps.core.business_date import audit_business_date
+    from apps.reports.models import NightAudit
+
+    business_date = audit_business_date(prop, now)
+    last_completed = NightAudit.objects.filter(
+        property=prop, status='COMPLETED', business_date__lte=business_date,
+    ).order_by('-business_date').values_list('business_date', flat=True).first()
+
+    if last_completed is None:
+        first = business_date
+    else:
+        first = max(last_completed + timedelta(days=1),
+                    business_date - timedelta(days=max(max_catchup_days, 1) - 1))
+
+    dates = []
+    day = first
+    while day <= business_date:
+        dates.append(day)
+        day += timedelta(days=1)
+    return dates
+
+
+def run_night_audit(property_id=None, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_DAYS):
     from apps.properties.models import Property
-    from apps.reports.models import NightAudit, DailyStatistics
-    from apps.reservations.models import Reservation
-    from apps.rooms.models import Room
-    from apps.billing.models import FolioCharge, ChargeCode
 
-    audit_date = date.today()
     properties = Property.objects.filter(is_active=True)
-
     if property_id:
         properties = properties.filter(id=property_id)
 
     results = []
-
     for prop in properties:
-        audit = None
-        try:
-            with transaction.atomic():
-                # Skip if audit already completed for this date
-                if NightAudit.objects.filter(
-                    property=prop, business_date=audit_date, status='COMPLETED'
-                ).exists():
-                    logger.warning(f"Night audit already completed for {prop.name} on {audit_date}")
+        for audit_date in night_audit_dates(prop, now, max_catchup_days):
+            result = _audit_property_date(prop, audit_date)
+            if result is None:
+                continue
+            results.append(result)
+            if result['status'] == 'failed':
+                # Later dates build on this one - retry them on the next run
+                break
+    return results
+
+
+def _audit_property_date(prop, audit_date):
+    """Audit one business date of one property. Returns a result dict, or None if already done."""
+    from apps.reports.models import NightAudit, DailyStatistics
+    from apps.reservations.models import Reservation
+    from apps.rooms.models import Room
+    from apps.billing.services import get_room_charge_code, post_room_night
+
+    audit = None
+    try:
+        with transaction.atomic():
+            # Skip if audit already completed for this date
+            if NightAudit.objects.filter(
+                property=prop, business_date=audit_date, status='COMPLETED'
+            ).exists():
+                logger.warning(f"Night audit already completed for {prop.name} on {audit_date}")
+                return None
+
+            # Create (or re-use a stuck PENDING/IN_PROGRESS) audit record
+            audit, _ = NightAudit.objects.get_or_create(
+                property=prop,
+                business_date=audit_date,
+                defaults={
+                    'status': 'IN_PROGRESS',
+                    'started_at': timezone.now(),
+                },
+            )
+            if audit.status not in ('IN_PROGRESS', 'PENDING'):
+                # Already rolled back — reset for retry
+                audit.status = 'IN_PROGRESS'
+                audit.started_at = timezone.now()
+                audit.save(update_fields=['status', 'started_at'])
+
+            # ----------------------------------------------------------------
+            # Room counts
+            # ----------------------------------------------------------------
+            total_rooms = Room.objects.filter(hotel=prop).count()
+
+            # Every in-house stay occupies a room tonight - including guests
+            # still checked in on/after their check-out date (overstays).
+            occupied_reservations = Reservation.objects.filter(
+                hotel=prop,
+                check_in_date__lte=audit_date,
+                status='CHECKED_IN',
+            ).prefetch_related('rooms__room', 'rooms__room_type')
+
+            occupied_rooms = occupied_reservations.count()
+
+            arrivals = Reservation.objects.filter(
+                hotel=prop,
+                check_in_date=audit_date,
+                status__in=['CONFIRMED', 'CHECKED_IN'],
+            ).count()
+
+            departures = Reservation.objects.filter(
+                hotel=prop,
+                check_out_date=audit_date,
+                status__in=['CHECKED_IN', 'CHECKED_OUT'],
+            ).count()
+
+            # ----------------------------------------------------------------
+            # Step 1 — Post nightly room rate charges to every open folio
+            # ----------------------------------------------------------------
+            room_charge_code = get_room_charge_code()
+
+            room_revenue = Decimal('0')
+            for reservation in occupied_reservations:
+                try:
+                    folio = reservation.folio
+                except Exception:
+                    # No folio attached to this reservation — skip
                     continue
 
-                # Create (or re-use a stuck PENDING/IN_PROGRESS) audit record
-                audit, _ = NightAudit.objects.get_or_create(
-                    property=prop,
-                    business_date=audit_date,
-                    defaults={
-                        'status': 'IN_PROGRESS',
-                        'started_at': timezone.now(),
-                    },
-                )
-                if audit.status not in ('IN_PROGRESS', 'PENDING'):
-                    # Already rolled back — reset for retry
-                    audit.status = 'IN_PROGRESS'
-                    audit.started_at = timezone.now()
-                    audit.save(update_fields=['status', 'started_at'])
+                if folio.status == 'CLOSED':
+                    continue
 
-                # ----------------------------------------------------------------
-                # Room counts
-                # ----------------------------------------------------------------
-                total_rooms = Room.objects.filter(hotel=prop).count()
+                for res_room in reservation.rooms.all():
+                    # Overstays (past check-out date) are charged at the
+                    # room's booked nightly rate, like any other night.
+                    room_revenue += res_room.rate_per_night or Decimal('0')
+                    # Idempotent per (folio, night, reservation room)
+                    post_room_night(folio, res_room, audit_date, charge_code=room_charge_code)
 
-                occupied_reservations = Reservation.objects.filter(
-                    hotel=prop,
-                    check_in_date__lte=audit_date,
-                    check_out_date__gt=audit_date,
-                    status='CHECKED_IN',
-                ).prefetch_related('rooms__room', 'rooms__room_type')
+            audit.room_rates_posted = True
+            audit.save(update_fields=['room_rates_posted'])
 
-                occupied_rooms = occupied_reservations.count()
+            # ----------------------------------------------------------------
+            # Step 2 — Flag overdue departures (checked-in past check-out date)
+            # ----------------------------------------------------------------
+            overdue_count = Reservation.objects.filter(
+                hotel=prop,
+                check_out_date__lte=audit_date,
+                status='CHECKED_IN',
+            ).count()
+            audit.departures_checked = True
+            audit.save(update_fields=['departures_checked'])
 
-                arrivals = Reservation.objects.filter(
-                    hotel=prop,
-                    check_in_date=audit_date,
-                    status__in=['CONFIRMED', 'CHECKED_IN'],
-                ).count()
+            # ----------------------------------------------------------------
+            # Step 3 — Process no-shows
+            # Arrivals due on or before this date that never checked in and
+            # whose stay is not over yet: they would otherwise keep holding
+            # inventory. Covers unconfirmed (PENDING) bookings too. A manager
+            # can reinstate a late arrival (POST /reservations/<id>/reinstate/).
+            # ----------------------------------------------------------------
+            no_show_count = Reservation.objects.filter(
+                hotel=prop,
+                check_in_date__lte=audit_date,
+                check_out_date__gt=audit_date,
+                status__in=['PENDING', 'CONFIRMED'],
+            ).update(status='NO_SHOW', updated_at=timezone.now())
+            audit.no_shows_processed = True
+            audit.save(update_fields=['no_shows_processed'])
 
-                departures = Reservation.objects.filter(
-                    hotel=prop,
-                    check_out_date=audit_date,
-                    status__in=['CHECKED_IN', 'CHECKED_OUT'],
-                ).count()
-
-                # ----------------------------------------------------------------
-                # Step 1 — Post nightly room rate charges to every open folio
-                # ----------------------------------------------------------------
-                room_charge_code, _ = ChargeCode.objects.get_or_create(
-                    code='ROOM',
-                    defaults={
-                        'name': 'Room Rate',
-                        'category': 'ROOM',
-                        'default_amount': Decimal('0'),
-                    },
-                )
-
-                room_revenue = Decimal('0')
-                for reservation in occupied_reservations:
-                    try:
-                        folio = reservation.folio
-                    except Exception:
-                        # No folio attached to this reservation — skip
-                        continue
-
-                    if folio.status == 'CLOSED':
-                        continue
-
-                    for res_room in reservation.rooms.all():
-                        # Idempotency guard: skip if a ROOM charge already exists
-                        # for this folio on today's date
-                        already_posted = FolioCharge.objects.filter(
-                            folio=folio,
-                            charge_code=room_charge_code,
-                            charge_date=audit_date,
-                        ).exists()
-
-                        rate = res_room.rate_per_night or Decimal('0')
-                        room_revenue += rate
-
-                        if already_posted:
-                            continue
-
-                        room_label = (
-                            res_room.room.room_number
-                            if res_room.room
-                            else (res_room.room_type.name if res_room.room_type else 'Room')
-                        )
-                        FolioCharge.objects.create(
-                            folio=folio,
-                            charge_code=room_charge_code,
-                            description=f'Room rate for {audit_date} - Room {room_label}',
-                            unit_price=rate,
-                            quantity=1,
-                            charge_date=audit_date,
-                        )
-
-                audit.room_rates_posted = True
-                audit.save(update_fields=['room_rates_posted'])
-
-                # ----------------------------------------------------------------
-                # Step 2 — Flag overdue departures (checked-in past check-out date)
-                # ----------------------------------------------------------------
-                overdue_count = Reservation.objects.filter(
-                    hotel=prop,
-                    check_out_date__lt=audit_date,
-                    status='CHECKED_IN',
-                ).count()
-                audit.departures_checked = True
-                audit.save(update_fields=['departures_checked'])
-
-                # ----------------------------------------------------------------
-                # Step 3 — Process no-shows
-                # ----------------------------------------------------------------
-                no_show_count = Reservation.objects.filter(
-                    hotel=prop,
-                    check_in_date=audit_date,
-                    status='CONFIRMED',
-                ).update(status='NO_SHOW')
-                audit.no_shows_processed = True
-                audit.save(update_fields=['no_shows_processed'])
-
-                # ----------------------------------------------------------------
-                # Step 4 — Check folio settlement for today's check-outs
-                # ----------------------------------------------------------------
-                unsettled_count = 0
-                for res in Reservation.objects.filter(
-                    hotel=prop,
-                    check_out_date=audit_date,
-                    status='CHECKED_OUT',
-                ):
-                    try:
-                        if res.folio.balance > 0:
-                            unsettled_count += 1
-                    except Exception:
-                        pass
-                audit.folios_settled = (unsettled_count == 0)
-                audit.save(update_fields=['folios_settled'])
-
-                # ----------------------------------------------------------------
-                # Compute key metrics
-                # ----------------------------------------------------------------
-                occupancy_rate = (
-                    Decimal(occupied_rooms) / Decimal(total_rooms) * 100
-                    if total_rooms > 0
-                    else Decimal('0')
-                )
-                adr = room_revenue / occupied_rooms if occupied_rooms > 0 else Decimal('0')
-                revpar = room_revenue / total_rooms if total_rooms > 0 else Decimal('0')
-
-                # ----------------------------------------------------------------
-                # Finalise NightAudit record
-                # ----------------------------------------------------------------
-                notes_parts = [f"Processed {no_show_count} no-shows."]
-                if overdue_count:
-                    notes_parts.append(f"{overdue_count} overdue departure(s).")
-                if unsettled_count:
-                    notes_parts.append(f"{unsettled_count} unsettled folio(s).")
-
-                audit.status = 'COMPLETED'
-                audit.rooms_sold = occupied_rooms
-                audit.arrivals_count = arrivals
-                audit.departures_count = departures
-                audit.room_revenue = room_revenue
-                audit.total_revenue = room_revenue
-                audit.completed_at = timezone.now()
-                audit.notes = ' '.join(notes_parts)
-                audit.save()
-
-                # ----------------------------------------------------------------
-                # Create / update DailyStatistics snapshot
-                # ----------------------------------------------------------------
-                DailyStatistics.objects.update_or_create(
-                    property=prop,
-                    date=audit_date,
-                    defaults={
-                        'total_rooms': total_rooms,
-                        'rooms_sold': occupied_rooms,
-                        'available_rooms': max(total_rooms - occupied_rooms, 0),
-                        'occupancy_percent': occupancy_rate,
-                        'room_revenue': room_revenue,
-                        'total_revenue': room_revenue,
-                        'arrivals': arrivals,
-                        'departures': departures,
-                        'in_house': occupied_rooms,
-                        'adr': adr,
-                        'revpar': revpar,
-                    },
-                )
-
-                results.append({
-                    'property': prop.name,
-                    'status': 'success',
-                    'occupancy': float(occupancy_rate),
-                    'revenue': float(room_revenue),
-                    'no_shows': no_show_count,
-                    'overdue_departures': overdue_count,
-                    'unsettled_folios': unsettled_count,
-                })
-
-                logger.info(f"Night audit completed for {prop.name}: {occupied_rooms} rooms sold, revenue {room_revenue}")
-
-        except Exception as e:
-            logger.error(f"Night audit failed for {prop.name}: {str(e)}")
-            if audit is not None:
+            # ----------------------------------------------------------------
+            # Step 4 — Check folio settlement for today's check-outs
+            # ----------------------------------------------------------------
+            unsettled_count = 0
+            for res in Reservation.objects.filter(
+                hotel=prop,
+                check_out_date=audit_date,
+                status='CHECKED_OUT',
+            ):
                 try:
-                    audit.status = 'ROLLED_BACK'
-                    audit.notes = f"Failed: {str(e)}"
-                    audit.save(update_fields=['status', 'notes'])
+                    if res.folio.balance > 0:
+                        unsettled_count += 1
                 except Exception:
                     pass
-            results.append({
-                'property': prop.name,
-                'status': 'failed',
-                'error': str(e),
-            })
+            audit.folios_settled = (unsettled_count == 0)
+            audit.save(update_fields=['folios_settled'])
 
-    return results
+            # ----------------------------------------------------------------
+            # Compute key metrics
+            # ----------------------------------------------------------------
+            occupancy_rate = (
+                Decimal(occupied_rooms) / Decimal(total_rooms) * 100
+                if total_rooms > 0
+                else Decimal('0')
+            )
+            adr = room_revenue / occupied_rooms if occupied_rooms > 0 else Decimal('0')
+            revpar = room_revenue / total_rooms if total_rooms > 0 else Decimal('0')
+
+            # ----------------------------------------------------------------
+            # Finalise NightAudit record
+            # ----------------------------------------------------------------
+            notes_parts = [f"Processed {no_show_count} no-shows."]
+            if overdue_count:
+                notes_parts.append(f"{overdue_count} overdue departure(s).")
+            if unsettled_count:
+                notes_parts.append(f"{unsettled_count} unsettled folio(s).")
+
+            audit.status = 'COMPLETED'
+            audit.rooms_sold = occupied_rooms
+            audit.arrivals_count = arrivals
+            audit.departures_count = departures
+            audit.room_revenue = room_revenue
+            audit.total_revenue = room_revenue
+            audit.completed_at = timezone.now()
+            audit.notes = ' '.join(notes_parts)
+            audit.save()
+
+            # ----------------------------------------------------------------
+            # Create / update DailyStatistics snapshot
+            # ----------------------------------------------------------------
+            DailyStatistics.objects.update_or_create(
+                property=prop,
+                date=audit_date,
+                defaults={
+                    'total_rooms': total_rooms,
+                    'rooms_sold': occupied_rooms,
+                    'available_rooms': max(total_rooms - occupied_rooms, 0),
+                    'occupancy_percent': occupancy_rate,
+                    'room_revenue': room_revenue,
+                    'total_revenue': room_revenue,
+                    'arrivals': arrivals,
+                    'departures': departures,
+                    'in_house': occupied_rooms,
+                    'adr': adr,
+                    'revpar': revpar,
+                },
+            )
+
+            logger.info(
+                f"Night audit completed for {prop.name} on {audit_date}: "
+                f"{occupied_rooms} rooms sold, revenue {room_revenue}"
+            )
+            return {
+                'property': prop.name,
+                'business_date': audit_date.isoformat(),
+                'status': 'success',
+                'occupancy': float(occupancy_rate),
+                'revenue': float(room_revenue),
+                'no_shows': no_show_count,
+                'overdue_departures': overdue_count,
+                'unsettled_folios': unsettled_count,
+            }
+
+    except Exception as e:
+        logger.error(f"Night audit failed for {prop.name} on {audit_date}: {str(e)}")
+        if audit is not None:
+            try:
+                # The atomic block was rolled back; record the failure outside it
+                NightAudit.objects.update_or_create(
+                    property=prop, business_date=audit_date,
+                    defaults={'status': 'ROLLED_BACK', 'notes': f"Failed: {str(e)}"},
+                )
+            except Exception:
+                pass
+        return {
+            'property': prop.name,
+            'business_date': audit_date.isoformat(),
+            'status': 'failed',
+            'error': str(e),
+        }
 
 
 @shared_task

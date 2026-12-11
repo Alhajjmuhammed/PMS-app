@@ -177,10 +177,18 @@ class AvailableMenuItemsView(generics.ListAPIView):
     search_fields = ['name']
     
     def get_queryset(self):
-        return MenuItem.objects.filter(
+        qs = MenuItem.objects.filter(
             category__outlet__property=self.request.user.assigned_property,
             is_available=True
         ).select_related('category')
+        # ?outlet=<id> - only that outlet's menu (ignored if not a number)
+        outlet_id = self.request.query_params.get('outlet')
+        if outlet_id:
+            try:
+                qs = qs.filter(category__outlet_id=int(outlet_id))
+            except (TypeError, ValueError):
+                pass
+        return qs
 
 
 # ===== POS Orders =====
@@ -280,6 +288,13 @@ class POSOrderListCreateView(generics.ListCreateAPIView):
                     return Response(
                         {'error': f"Menu item {item_data['menu_item']} not found in your property"},
                         status=status.HTTP_404_NOT_FOUND
+                    )
+                if menu_item.category.outlet_id != outlet.id:
+                    # Each outlet sells its own menu (and books its own revenue)
+                    transaction.set_rollback(True)
+                    return Response(
+                        {'error': f"Menu item {menu_item.id} is not on the menu of outlet {outlet.name}"},
+                        status=status.HTTP_400_BAD_REQUEST
                     )
                 quantity = item_data['quantity']
                 unit_price = menu_item.price
@@ -384,9 +399,11 @@ class PostToRoomView(APIView):
     """Post POS order to room."""
     permission_classes = [IsAuthenticated, IsPOSStaff]
     
+    @transaction.atomic
     def post(self, request, pk):
         try:
-            order = POSOrder.objects.get(
+            # Lock the order row: two taps / two terminals must not both post it
+            order = POSOrder.objects.select_for_update(of=('self',)).get(
                 pk=pk,
                 outlet__property=request.user.assigned_property
             )
@@ -463,7 +480,7 @@ class PostToRoomView(APIView):
             # includes tax) plus tax_amount charged the tax twice.
             net_amount = max(order.subtotal - (order.discount or Decimal('0')), Decimal('0'))
             with transaction.atomic():
-                FolioCharge.objects.create(
+                charge = FolioCharge(
                     folio=folio,
                     charge_code=charge_code,
                     description=f'POS Order #{order.pk} - {outlet_name}',
@@ -473,6 +490,9 @@ class PostToRoomView(APIView):
                     reference=str(order.pk),
                     posted_by=request.user,
                 )
+                # Keep the order's tax (worked out per taxable item); don't let
+                # the folio recompute it on the whole amount.
+                charge.save(keep_tax_amount=True)
 
                 order.is_posted_to_room = True
                 order.posted_at = timezone.now()
@@ -527,6 +547,9 @@ class POSOrderItemCreateView(generics.CreateAPIView):
         if order.status != POSOrder.Status.OPEN or order.is_posted_to_room:
             from rest_framework.exceptions import ValidationError
             raise ValidationError({'order': 'Items can only be added to open orders.'})
+        if menu_item.category.outlet_id != order.outlet_id:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'menu_item': "This item is not on this outlet's menu."})
         # Price always comes from the menu, never from the client
         order_item = serializer.save(unit_price=menu_item.price)
 

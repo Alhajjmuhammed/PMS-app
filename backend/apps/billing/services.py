@@ -430,3 +430,75 @@ def generate_folio_pdf(*args, **kwargs):
 def process_invoice_payment(*args, **kwargs):
     """Convenience function - delegates to InvoiceService."""
     return InvoiceService.process_invoice_payment(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# Nightly room charges
+# ---------------------------------------------------------------------------
+# Each night of each booked room is posted once. The charge carries a
+# reference marker "ROOMNIGHT:<reservation_room_id>:<date>" so the check-in
+# posting, the automatic night audit and the manual night audit all agree on
+# what has already been charged - per room, not per folio, and without other
+# ROOM-coded charges (upgrades, manual adjustments) hiding a night.
+
+ROOM_NIGHT_REF_PREFIX = 'ROOMNIGHT'
+
+
+def room_night_reference(res_room, night):
+    return f'{ROOM_NIGHT_REF_PREFIX}:{res_room.pk}:{night.isoformat()}'
+
+
+def room_night_description(res_room, night):
+    if res_room.room_id:
+        label = res_room.room.room_number
+    elif res_room.room_type_id:
+        label = res_room.room_type.name
+    else:
+        label = 'Room'
+    return f'Room rate for {night} - Room {label}'
+
+
+def get_room_charge_code():
+    charge_code, _ = ChargeCode.objects.get_or_create(
+        code='ROOM',
+        defaults={
+            'name': 'Room Rate',
+            'category': 'ROOM',
+            'default_amount': Decimal('0'),
+        },
+    )
+    return charge_code
+
+
+def room_night_posted(folio, res_room, night, charge_code=None):
+    """
+    True if this room's charge for ``night`` is already on the folio. Charges
+    posted before the reference marker existed are recognised by their exact
+    standard description (and an empty reference).
+    """
+    from django.db.models import Q
+
+    charge_code = charge_code or get_room_charge_code()
+    return FolioCharge.objects.filter(
+        folio=folio, charge_code=charge_code, charge_date=night,
+    ).filter(
+        Q(reference=room_night_reference(res_room, night))
+        | Q(reference='', description=room_night_description(res_room, night))
+    ).exists()
+
+
+def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
+    """Post one night for one reservation room. Returns the charge, or None if already posted."""
+    charge_code = charge_code or get_room_charge_code()
+    if room_night_posted(folio, res_room, night, charge_code):
+        return None
+    return FolioCharge.objects.create(
+        folio=folio,
+        charge_code=charge_code,
+        description=room_night_description(res_room, night),
+        unit_price=res_room.rate_per_night or Decimal('0'),
+        quantity=1,
+        charge_date=night,
+        reference=room_night_reference(res_room, night),
+        posted_by=posted_by,
+    )

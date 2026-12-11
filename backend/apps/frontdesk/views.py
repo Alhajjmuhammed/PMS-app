@@ -175,26 +175,10 @@ class CheckInView(LoginRequiredMixin, View):
         form = CheckInForm(request.POST, request.FILES)
         
         if form.is_valid():
-            check_in = form.save(commit=False)
-            check_in.reservation = reservation
-            check_in.guest = reservation.guest
-            check_in.registration_number = f"REG-{uuid.uuid4().hex[:8].upper()}"
-            check_in.checked_in_by = request.user
-            check_in.save()
-            
-            # Update reservation status
-            reservation.status = Reservation.Status.CHECKED_IN
-            reservation.save()
-            
-            # Update room status
-            room = check_in.room
-            room.fo_status = Room.FrontOfficeStatus.OCCUPIED
-            room.status = Room.RoomStatus.OCCUPIED_CLEAN
-            room.save()
-            
-            messages.success(request, f'Guest checked in successfully. Registration: {check_in.registration_number}')
-            return redirect('frontdesk:dashboard')
-        
+            from django.db import transaction
+            with transaction.atomic():
+                return self._check_in(request, reservation, form)
+
         context = {
             'reservation': reservation,
             'form': form,
@@ -205,6 +189,39 @@ class CheckInView(LoginRequiredMixin, View):
             ),
         }
         return render(request, self.template_name, context)
+
+    def _check_in(self, request, reservation, form):
+        # Lock the room and reservation and re-check them inside the
+        # transaction so two desks can't check guests into the same room.
+        room = Room.objects.select_for_update().get(pk=form.cleaned_data['room'].pk)
+        reservation = Reservation.objects.select_for_update().get(pk=reservation.pk)
+        busy = (
+            not room.is_active
+            or room.status in ('OC', 'OD', 'OOO', 'OOS')
+            or room.fo_status == Room.FrontOfficeStatus.OCCUPIED
+        )
+        if busy or reservation.status not in (Reservation.Status.CONFIRMED, Reservation.Status.PENDING):
+            messages.error(request, 'Room or reservation is no longer available for check-in.')
+            return redirect('frontdesk:dashboard')
+        check_in = form.save(commit=False)
+        check_in.room = room
+        check_in.reservation = reservation
+        check_in.guest = reservation.guest
+        check_in.registration_number = f"REG-{uuid.uuid4().hex[:8].upper()}"
+        check_in.checked_in_by = request.user
+        check_in.save()
+
+        # Update reservation status
+        reservation.status = Reservation.Status.CHECKED_IN
+        reservation.save()
+
+        # Update room status
+        room.fo_status = Room.FrontOfficeStatus.OCCUPIED
+        room.status = Room.RoomStatus.OCCUPIED_CLEAN
+        room.save()
+
+        messages.success(request, f'Guest checked in successfully. Registration: {check_in.registration_number}')
+        return redirect('frontdesk:dashboard')
 
 
 class CheckOutView(LoginRequiredMixin, View):

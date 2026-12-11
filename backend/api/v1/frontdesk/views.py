@@ -92,8 +92,10 @@ class CheckInView(APIView):
         
         prop = request.user.assigned_property
         try:
-            res_qs = Reservation.objects.all()
-            room_qs = Room.objects.all()
+            # Row locks (inside this transaction) so two concurrent check-ins
+            # can't both see the room / reservation as free.
+            res_qs = Reservation.objects.select_for_update()
+            room_qs = Room.objects.select_for_update()
             if prop:
                 res_qs = res_qs.filter(hotel=prop)
                 room_qs = room_qs.filter(hotel=prop)
@@ -184,36 +186,17 @@ class CheckInView(APIView):
             )
 
         # Post first night's room rate charge immediately (international standard)
-        charge_date = check_in.check_in_time.date() if check_in.check_in_time else date.today()
-        charge_code, _ = ChargeCode.objects.get_or_create(
-            code='ROOM',
-            defaults={
-                'name': 'Room Rate',
-                'category': 'ROOM',
-                'default_amount': Decimal('0'),
-            }
+        # - once per booked room per night (shared with the night audit)
+        from apps.billing.services import get_room_charge_code, post_room_night
+        from apps.core.business_date import property_now
+        charge_date = (
+            property_now(reservation.hotel, check_in.check_in_time).date()
+            if check_in.check_in_time else property_now(reservation.hotel).date()
         )
+        charge_code = get_room_charge_code()
         for res_room in reservation.rooms.all():
-            already_posted = FolioCharge.objects.filter(
-                folio=folio,
-                charge_code=charge_code,
-                charge_date=charge_date,
-                description__contains=str(charge_date),
-            ).exists()
-            if already_posted:
-                continue
-            room_label = res_room.room.room_number if res_room.room else (
-                res_room.room_type.name if res_room.room_type else 'Room'
-            )
-            FolioCharge.objects.create(
-                folio=folio,
-                charge_code=charge_code,
-                description=f'Room rate for {charge_date} - Room {room_label}',
-                unit_price=res_room.rate_per_night,
-                quantity=1,
-                charge_date=charge_date,
-                posted_by=request.user,
-            )
+            post_room_night(folio, res_room, charge_date,
+                            posted_by=request.user, charge_code=charge_code)
         
         response_data = CheckInSerializer(check_in).data
         response_data['folio_id'] = folio.id

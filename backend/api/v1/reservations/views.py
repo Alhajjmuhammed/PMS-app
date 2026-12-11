@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.core.exceptions import ValidationError
 from django_ratelimit.decorators import ratelimit
+from api.ratelimit import token_user_or_ip_key
 from datetime import date, datetime, timedelta
 import logging
 
@@ -21,7 +22,7 @@ from apps.rates.models import RoomRate
 from apps.guests.models import Guest
 from apps.rooms.models import RoomType
 from apps.channels.models import Channel
-from api.permissions import IsFrontDeskOrAbove
+from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from .serializers import (
     ReservationSerializer, ReservationCreateSerializer,
     GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer
@@ -30,7 +31,7 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-@method_decorator(ratelimit(key='user', rate='100/m', method='GET', block=False), name='dispatch')
+@method_decorator(ratelimit(key=token_user_or_ip_key, rate='100/m', method='GET', block=False), name='dispatch')
 class ReservationListView(generics.ListCreateAPIView):
     """
     List all reservations or create a new reservation.
@@ -115,8 +116,27 @@ class ReservationListView(generics.ListCreateAPIView):
             qs = qs.filter(check_in_date__gte=start_date)
         if end_date:
             qs = qs.filter(check_out_date__lte=end_date)
-        
+
+        # Calendar range (the web calendar sends the first and last day of the
+        # month in these): every stay touching the window, inclusive - it ends
+        # on/after the window start and starts on/before the window end.
+        range_start = self._date_param('check_in_date__gte')
+        range_end = self._date_param('check_out_date__lte')
+        if range_start:
+            qs = qs.filter(check_out_date__gte=range_start)
+        if range_end:
+            qs = qs.filter(check_in_date__lte=range_end)
+
         return qs
+
+    def _date_param(self, name):
+        value = self.request.query_params.get(name)
+        if not value:
+            return None
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            raise DRFValidationError({name: 'Invalid date. Use YYYY-MM-DD.'})
 
 
 class NoAvailability(APIException):
@@ -338,7 +358,7 @@ class ReservationCreateView(APIView):
         )
 
 
-@method_decorator(ratelimit(key='user', rate='30/m', method='POST', block=False), name='dispatch')
+@method_decorator(ratelimit(key=token_user_or_ip_key, rate='30/m', method='POST', block=False), name='dispatch')
 class CancelReservationView(APIView):
     """
     Cancel an existing reservation.
@@ -388,7 +408,14 @@ class CancelReservationView(APIView):
                 {'error': 'Cannot cancel checked-in reservation'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
+        # Finished / already-closed bookings can't be cancelled either (a
+        # no-show has to be reinstated first).
+        if reservation.status in ('CHECKED_OUT', 'NO_SHOW', 'CANCELLED'):
+            return Response(
+                {'error': f'Cannot cancel a reservation with status {reservation.status}'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         reservation.status = 'CANCELLED'
         reservation.cancelled_at = timezone.now()
         reservation.cancelled_by = request.user
@@ -445,6 +472,73 @@ class NoShowView(APIView):
         reservation.status = 'NO_SHOW'
         reservation.modified_by = request.user
         reservation.save(update_fields=['status', 'modified_by'])
+        return Response(ReservationSerializer(reservation).data)
+
+
+class ReinstateNoShowView(APIView):
+    """
+    Put a NO_SHOW reservation back to CONFIRMED (late arrival, or a no-show
+    set by the night audit by mistake). Manager/Admin only. The room type
+    inventory is re-checked under the same lock new bookings use; the stay
+    must not be over yet.
+    """
+    permission_classes = [IsAuthenticated, IsAdminOrManager]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        from apps.core.business_date import property_today
+        from apps.reservations.models import ReservationLog
+
+        qs = Reservation.objects.select_for_update()
+        if request.user.assigned_property:
+            qs = qs.filter(hotel=request.user.assigned_property)
+        reservation = qs.filter(pk=pk).first()
+        if reservation is None:
+            return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if reservation.status != Reservation.Status.NO_SHOW:
+            return Response(
+                {'error': f'Only no-show reservations can be reinstated (status is {reservation.status})'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if reservation.check_out_date <= property_today(reservation.hotel):
+            return Response(
+                {'error': 'The stay dates are already over; create a new reservation instead.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        needed = {}
+        for rr in reservation.rooms.all():
+            needed[rr.room_type_id] = needed.get(rr.room_type_id, 0) + 1
+        room_types = RoomType.objects.select_for_update().filter(id__in=needed).order_by('id')
+        for rt in room_types:
+            free = AvailabilityService.room_type_free_count(
+                reservation.hotel_id, rt.id, reservation.check_in_date, reservation.check_out_date,
+                exclude_reservation_id=reservation.id,
+            )
+            if free < needed[rt.id]:
+                return Response(
+                    {
+                        'error': f'No {rt.name} rooms available for '
+                                 f'{reservation.check_in_date.isoformat()} to '
+                                 f'{reservation.check_out_date.isoformat()}.',
+                        'code': 'NO_AVAILABILITY',
+                        'available': free,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        reservation.status = Reservation.Status.CONFIRMED
+        reservation.modified_by = request.user
+        reservation.save(update_fields=['status', 'modified_by', 'updated_at'])
+        ReservationLog.objects.create(
+            reservation=reservation,
+            action='REINSTATED',
+            old_value='NO_SHOW',
+            new_value='CONFIRMED',
+            notes=str(request.data.get('reason', '') or '')[:1000],
+            user=request.user,
+        )
         return Response(ReservationSerializer(reservation).data)
 
 

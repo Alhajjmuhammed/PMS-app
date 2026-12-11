@@ -2,6 +2,33 @@ from rest_framework import serializers
 from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, AuditLog
 
 
+def night_audit_date_error(prop, business_date, user=None, force=False):
+    """
+    Why a night audit may not be run for ``business_date`` now, or None.
+
+    - a future business date is always refused;
+    - today's date is refused before the night-audit cutoff hour (property
+      local time) unless an ADMIN (or superuser) passes force=true.
+    """
+    from apps.core.business_date import (
+        night_audit_cutoff_hour, property_now,
+    )
+    local_now = property_now(prop)
+    today = local_now.date()
+    if business_date > today:
+        return 'Business date cannot be in the future.'
+    if business_date == today and local_now.hour < night_audit_cutoff_hour():
+        is_admin = bool(user and (getattr(user, 'is_superuser', False)
+                                  or getattr(user, 'role', None) == 'ADMIN'))
+        if force and is_admin:
+            return None
+        return (
+            f"Today's night audit can only run after {night_audit_cutoff_hour():02d}:00 "
+            f"(property time). An admin can override with \"force\": true."
+        )
+    return None
+
+
 class DailyStatisticsSerializer(serializers.ModelSerializer):
     """Serializer for daily statistics."""
     
@@ -150,18 +177,29 @@ class NightAuditSerializer(serializers.ModelSerializer):
 
 class NightAuditCreateSerializer(serializers.ModelSerializer):
     """Create serializer for night audit."""
+
+    # ADMIN-only override for running today's audit before the cutoff hour
+    force = serializers.BooleanField(write_only=True, required=False, default=False)
     
     class Meta:
         model = NightAudit
-        fields = ['property', 'business_date', 'notes']
+        fields = ['property', 'business_date', 'notes', 'force']
         extra_kwargs = {
             'property': {'required': False},
         }
     
     def validate(self, data):
+        force = data.pop('force', False)
         # Property may be injected by the view after validation; skip unique check if missing
         prop = data.get('property')
         business_date = data.get('business_date')
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if business_date:
+            date_prop = getattr(user, 'assigned_property', None) or prop
+            error = night_audit_date_error(date_prop, business_date, user, force)
+            if error:
+                raise serializers.ValidationError({'business_date': error})
         if prop and business_date:
             if NightAudit.objects.filter(
                 property=prop,
@@ -191,9 +229,11 @@ class StartNightAuditSerializer(serializers.Serializer):
     """Serializer for starting night audit."""
     
     auto_process = serializers.BooleanField(default=True, required=False)
+    # ADMIN-only override for running today's audit before the cutoff hour
+    force = serializers.BooleanField(default=False, required=False)
     
     class Meta:
-        fields = ['auto_process']
+        fields = ['auto_process', 'force']
 
 
 class RevenueDataSerializer(serializers.Serializer):

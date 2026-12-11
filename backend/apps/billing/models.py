@@ -135,7 +135,12 @@ class FolioCharge(models.Model):
     def __str__(self):
         return f"{self.folio.folio_number} - {self.description}: {self.amount}"
     
-    def save(self, *args, **kwargs):
+    def save(self, *args, keep_tax_amount=False, **kwargs):
+        """
+        ``keep_tax_amount=True`` keeps the tax_amount set by the caller (e.g. a
+        POS order whose tax was already worked out per item) instead of
+        recomputing it from the property's TaxConfiguration.
+        """
         self.amount = self.quantity * self.unit_price
 
         # Auto-compute tax from the property's TaxConfiguration when the
@@ -143,7 +148,7 @@ class FolioCharge(models.Model):
         # tax rows apply (room vs. services).
         try:
             from apps.properties.models import TaxConfiguration
-            if self.charge_code_id and self.charge_code.is_taxable:
+            if not keep_tax_amount and self.charge_code_id and self.charge_code.is_taxable:
                 prop = None
                 if self.folio_id:
                     if self.folio.reservation_id:

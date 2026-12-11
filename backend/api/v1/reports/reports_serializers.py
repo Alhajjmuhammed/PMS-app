@@ -163,6 +163,27 @@ class NightAuditSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'property': {'required': False},
         }
+
+    def to_internal_value(self, data):
+        # Optional ADMIN override for today's audit before the cutoff hour.
+        # Read here (not a declared field) so the output shape is unchanged.
+        force = data.get('force') if hasattr(data, 'get') else None
+        self._force = str(force).lower() in ('true', '1', 'yes') if force is not None else False
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        business_date = attrs.get('business_date')
+        if business_date is not None:
+            from .serializers import night_audit_date_error
+            request = self.context.get('request')
+            user = getattr(request, 'user', None)
+            prop = (getattr(user, 'assigned_property', None) or attrs.get('property')
+                    or getattr(self.instance, 'property', None))
+            error = night_audit_date_error(prop, business_date, user, getattr(self, '_force', False))
+            if error:
+                raise serializers.ValidationError({'business_date': error})
+        return attrs
     
     def get_duration_minutes(self, obj):
         """Calculate audit duration in minutes."""

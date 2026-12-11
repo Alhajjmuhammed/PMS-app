@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.core.cache import cache
 from django.utils.decorators import method_decorator
 from django_ratelimit.decorators import ratelimit
+from api.ratelimit import token_user_or_ip_key
 from datetime import date, timedelta
 from apps.rooms.models import Room, RoomType, RoomStatusLog, RoomImage, RoomAmenity, RoomTypeAmenity
 from apps.reservations.models import Reservation, ReservationRoom
@@ -173,7 +174,7 @@ class RoomTypeDetailView(generics.RetrieveUpdateDestroyAPIView):
         return qs
 
 
-@method_decorator(ratelimit(key='user', rate='100/m', method='GET', block=False), name='dispatch')
+@method_decorator(ratelimit(key=token_user_or_ip_key, rate='100/m', method='GET', block=False), name='dispatch')
 class AvailabilityView(APIView):
     """
     Check room availability for a date range.

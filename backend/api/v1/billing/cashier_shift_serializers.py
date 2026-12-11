@@ -43,7 +43,9 @@ class CashierShiftSerializer(serializers.ModelSerializer):
         return None
     
     def get_expected_closing(self, obj):
-        return obj.opening_balance + obj.total_cash_received + obj.total_card_received
+        # Card money never enters the drawer: expected cash = float + cash taken
+        # (same rule CloseCashierShiftView uses for variance / is_balanced).
+        return obj.opening_balance + obj.total_cash_received
     
     def get_is_open(self, obj):
         return obj.shift_end is None

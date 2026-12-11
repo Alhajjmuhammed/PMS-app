@@ -306,6 +306,29 @@ class TestManualNightAuditDates:
         assert resp.status_code == 200, resp.data
         assert room_charges(folio).filter(charge_date=D).count() == 2
 
+    def test_manual_audit_follows_automatic_rules(self, h):
+        # overstay: still checked in on its check-out date -> charged, counted
+        over = make_res(h, D - timedelta(days=2), D, status='CHECKED_IN', assign=True, rate=80)
+        over_folio = folio_for(over, 'F-MOVR')
+        # unconfirmed arrival due today, and a confirmed one due yesterday
+        pending = make_res(h, D, D + timedelta(days=2), status='PENDING')
+        late = make_res(h, D - timedelta(days=1), D + timedelta(days=1), status='CONFIRMED')
+        # stay already over: left alone
+        past = make_res(h, D - timedelta(days=3), D, status='CONFIRMED')
+        # future arrival: left alone
+        future = make_res(h, D + timedelta(days=1), D + timedelta(days=2), status='CONFIRMED')
+        audit = NightAudit.objects.create(property=h['hotel'], business_date=D)
+        c, _ = client_for(h['hotel'], 'mgr@a.example.com')
+        resp = c.post(f'{self.URL}{audit.id}/start/', {}, format='json')
+        assert resp.status_code == 200, resp.data
+        assert room_charges(over_folio).get(charge_date=D).amount == Decimal('80')
+        for res, expected in ((pending, 'NO_SHOW'), (late, 'NO_SHOW'),
+                              (past, 'CONFIRMED'), (future, 'CONFIRMED')):
+            res.refresh_from_db()
+            assert res.status == expected, (res.check_in_date, res.status)
+        audit.refresh_from_db()
+        assert audit.rooms_sold == 1
+
 
 # ---------------------------------------------------------------------------
 # Finding 4 - OTA webhook
@@ -479,6 +502,8 @@ class TestCashierShift:
         assert shift.total_card_received == Decimal('70')
         assert shift.variance == Decimal('0')
         assert shift.is_balanced is True
+        # The response must agree with variance: card money is not in the drawer
+        assert Decimal(str(resp.data['expected_closing'])) == Decimal('150')
 
         summary = c.get(f'/api/v1/billing/cashier-shifts/{shift.id}/summary/')
         assert summary.status_code == 200
@@ -677,3 +702,12 @@ class TestPOSOutlets:
         resp = c.post('/api/v1/pos/order-items/', {
             'order': order.id, 'menu_item': soup.id, 'quantity': 1}, format='json')
         assert resp.status_code == 400
+        # the older add-item route applies the same rule
+        resp = c.post(f'/api/v1/pos/orders/{order.id}/add-item/',
+                      {'menu_item_id': soup.id, 'quantity': 1}, format='json')
+        assert resp.status_code == 400
+        assert order.items.count() == 0
+        resp = c.post(f'/api/v1/pos/orders/{order.id}/add-item/',
+                      {'menu_item_id': beer.id, 'quantity': 1}, format='json')
+        assert resp.status_code == 200, resp.data
+        assert order.items.count() == 1

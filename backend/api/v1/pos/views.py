@@ -150,6 +150,12 @@ class AddItemView(APIView):
             )
         except MenuItem.DoesNotExist:
             return Response({'error': 'Menu item not found'}, status=status.HTTP_404_NOT_FOUND)
+        if menu_item.category.outlet_id != order.outlet_id:
+            # Each outlet sells its own menu (and books its own revenue)
+            return Response(
+                {'error': f"Menu item {menu_item.id} is not on the menu of outlet {order.outlet.name}"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         POSOrderItem.objects.create(
             order=order,

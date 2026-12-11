@@ -214,7 +214,12 @@ export default function POSPage() {
             {outlets.length > 1 && (
               <select
                 value={selectedOutlet ?? ''}
-                onChange={e => setSelectedOutlet(Number(e.target.value))}
+                onChange={e => {
+                  // Each outlet sells its own menu; the server rejects a mix.
+                  if (cart.length > 0 && !window.confirm('Switching outlet clears the current order. Continue?')) return;
+                  setCart([]);
+                  setSelectedOutlet(Number(e.target.value));
+                }}
                 className="border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-300 bg-white text-slate-700"
               >
                 {outlets.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}

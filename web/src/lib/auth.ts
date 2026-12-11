@@ -70,15 +70,10 @@ export const authService = {
 
   // Logout
   async logout(): Promise<void> {
-    // Revoke the token server-side first (best effort - a network error or an
-    // already-expired token must not block the local logout).
-    if (api.getAccessToken()) {
-      try {
-        await api.post('/api/v1/auth/logout/');
-      } catch {
-        // ignore
-      }
-    }
+    // Local logout only. The backend keeps ONE token per user (shared by the
+    // mobile app and every other browser of that account), so revoking it here
+    // would log the same account out everywhere - e.g. a shared front-desk
+    // login on several PCs. Tokens still expire server-side after 24h idle.
     api.clearTokens();
     if (typeof window !== 'undefined') {
       window.location.href = '/login';

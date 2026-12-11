@@ -890,11 +890,14 @@ class StartNightAuditView(APIView):
                 message='Processing no-show reservations'
             )
             
-            # Find reservations that should have checked in but didn't
+            # Same rule as the automatic audit (apps.core.tasks): arrivals due
+            # on or before this date that never checked in and whose stay is
+            # not over yet, including unconfirmed (PENDING) bookings.
             no_show_reservations = Reservation.objects.select_related('folio').filter(
                 hotel=property_obj,
-                check_in_date=business_date,
-                status=Reservation.Status.CONFIRMED
+                check_in_date__lte=business_date,
+                check_out_date__gt=business_date,
+                status__in=[Reservation.Status.PENDING, Reservation.Status.CONFIRMED],
             )
             
             no_show_count = 0
@@ -951,14 +954,15 @@ class StartNightAuditView(APIView):
                 message='Posting room rates for in-house guests'
             )
             
-            # Find all checked-in guests for this date
+            # Every in-house stay occupies a room tonight - including guests
+            # still checked in on/after their check-out date (overstays), the
+            # same rule as the automatic audit.
             in_house_reservations = Reservation.objects.select_related('folio').prefetch_related(
                 'rooms__room', 'rooms__room_type'
             ).filter(
                 hotel=property_obj,
                 status=Reservation.Status.CHECKED_IN,
                 check_in_date__lte=business_date,
-                check_out_date__gt=business_date
             )
             
             room_rate_count = 0
@@ -1117,7 +1121,6 @@ class StartNightAuditView(APIView):
             reservations = Reservation.objects.filter(
                 hotel=property_obj,
                 check_in_date__lte=business_date,
-                check_out_date__gt=business_date,
                 status=Reservation.Status.CHECKED_IN
             )
             night_audit.rooms_sold = reservations.count()

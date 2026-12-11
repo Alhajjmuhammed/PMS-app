@@ -10,31 +10,18 @@ describe('authService.logout', () => {
     localStorage.clear();
   });
 
-  it('revokes the token server-side before clearing it locally', async () => {
+  // The backend has one token per user, shared by the mobile app and other
+  // browsers. Web logout must not revoke it, or the same account is logged
+  // out on every device.
+  it('clears the token locally without revoking it on the server', async () => {
     localStorage.setItem('access_token', 'tok');
-    const calls: { url: string; method: string; auth: string; tokenAtCall: string | null }[] = [];
+    const calls: string[] = [];
     client.defaults.adapter = async (config: any) => {
-      calls.push({
-        url: config.url,
-        method: config.method,
-        auth: config.headers?.Authorization,
-        tokenAtCall: localStorage.getItem('access_token'),
-      });
+      calls.push(config.url);
       return { status: 200, data: {}, statusText: 'OK', headers: {}, config };
     };
     await authService.logout();
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe('/api/v1/auth/logout/');
-    expect(calls[0].method).toBe('post');
-    expect(calls[0].auth).toBe('Token tok');
-    expect(calls[0].tokenAtCall).toBe('tok');
-    expect(localStorage.getItem('access_token')).toBeNull();
-  });
-
-  it('still clears the token locally when the server call fails', async () => {
-    localStorage.setItem('access_token', 'tok');
-    client.defaults.adapter = async () => { throw new Error('Network Error'); };
-    await authService.logout();
+    expect(calls).toHaveLength(0);
     expect(localStorage.getItem('access_token')).toBeNull();
   });
 });

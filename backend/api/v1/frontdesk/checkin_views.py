@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from api.params import parse_date
+from api.v1.reports.financial import FinancialRedactionMixin
 
 
 class CheckInListCreateView(generics.ListCreateAPIView):
@@ -545,8 +546,8 @@ class ConvertWalkInView(APIView):
             )
 
 
-class FrontDeskDashboardView(APIView):
-    """Get front desk dashboard statistics."""
+class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
+    """Front desk dashboard statistics (revenue_today is null without reports.financial)."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def get(self, request):

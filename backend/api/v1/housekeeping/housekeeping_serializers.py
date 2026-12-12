@@ -2,6 +2,8 @@
 Comprehensive Serializers for Housekeeping Module
 """
 from rest_framework import serializers
+
+from api.unique import PropertyUniqueMixin
 from apps.housekeeping.models import (
     HousekeepingTask,
     RoomInspection,
@@ -114,7 +116,7 @@ class RoomInspectionSerializer(serializers.ModelSerializer):
         return data
 
 
-class LinenInventorySerializer(serializers.ModelSerializer):
+class LinenInventorySerializer(PropertyUniqueMixin, serializers.ModelSerializer):
     """Serializer for linen inventory."""
     
     hotel_name = serializers.CharField(source='hotel.name', read_only=True)
@@ -144,10 +146,11 @@ class LinenInventorySerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate linen inventory."""
+        data = super().validate(data)   # PropertyUniqueMixin
         return data
 
 
-class AmenityInventorySerializer(serializers.ModelSerializer):
+class AmenityInventorySerializer(PropertyUniqueMixin, serializers.ModelSerializer):
     """Serializer for amenity inventory."""
     
     hotel_name = serializers.CharField(source='hotel.name', read_only=True)
@@ -176,6 +179,7 @@ class AmenityInventorySerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate amenity inventory."""
+        data = super().validate(data)   # PropertyUniqueMixin
         return data
 
 

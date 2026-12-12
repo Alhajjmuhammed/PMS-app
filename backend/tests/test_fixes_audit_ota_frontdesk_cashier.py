@@ -639,7 +639,8 @@ def test_dashboard_revenue_today_counts_todays_payments(h):
     other = make_hotel('BBB')
     other_folio = folio_for(make_res(other, today, today + timedelta(days=1)), 'F-OTH')
     Payment.objects.create(folio=other_folio, payment_method='CASH', amount=Decimal('999'))
-    c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
+    # revenue_today needs reports.financial (Dec 2026, test_review_round2): a manager has it
+    c, _ = client_for(h['hotel'], 'mgr@a.example.com', 'MANAGER')
     resp = c.get('/api/v1/frontdesk/dashboard-stats/')
     assert resp.status_code == 200
     assert resp.data['revenue_today'] == 120

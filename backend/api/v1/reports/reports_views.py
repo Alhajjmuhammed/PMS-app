@@ -335,7 +335,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
 
 # ===== Night Audit =====
 
-class NightAuditListCreateView(generics.ListCreateAPIView):
+class NightAuditListCreateView(FinancialRedactionMixin, generics.ListCreateAPIView):
     """List all night audits or create new audit."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = NightAuditSerializer
@@ -374,7 +374,7 @@ class NightAuditListCreateView(generics.ListCreateAPIView):
             )
 
 
-class NightAuditDetailView(generics.RetrieveUpdateDestroyAPIView):
+class NightAuditDetailView(FinancialRedactionMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a night audit."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = NightAuditSerializer
@@ -392,7 +392,7 @@ class NightAuditDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance.delete()
 
 
-class PendingNightAuditsView(generics.ListAPIView):
+class PendingNightAuditsView(FinancialRedactionMixin, generics.ListAPIView):
     """List pending night audits."""
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     serializer_class = NightAuditSerializer
@@ -404,7 +404,7 @@ class PendingNightAuditsView(generics.ListAPIView):
         ).select_related('property').order_by('business_date')
 
 
-class StartNightAuditView(APIView):
+class StartNightAuditView(FinancialRedactionMixin, APIView):
     """Start a night audit process."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -442,7 +442,7 @@ class StartNightAuditView(APIView):
             )
 
 
-class CompleteNightAuditView(APIView):
+class CompleteNightAuditView(FinancialRedactionMixin, APIView):
     """Complete a night audit process."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -498,7 +498,7 @@ class AuditLogListView(generics.ListAPIView):
 
 # ===== Dashboard & Stats =====
 
-class NightAuditDashboardView(APIView):
+class NightAuditDashboardView(FinancialRedactionMixin, APIView):
     """Get night audit dashboard statistics."""
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     

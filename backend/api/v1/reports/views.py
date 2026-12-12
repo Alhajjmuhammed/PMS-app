@@ -779,7 +779,7 @@ class MonthlyStatisticsDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 # ============= Night Audit Views =============
 
-class NightAuditListCreateView(generics.ListCreateAPIView):
+class NightAuditListCreateView(FinancialRedactionMixin, generics.ListCreateAPIView):
     """List all night audits or create a new one."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
@@ -809,7 +809,7 @@ class NightAuditListCreateView(generics.ListCreateAPIView):
             serializer.save()
 
 
-class NightAuditDetailView(generics.RetrieveUpdateDestroyAPIView):
+class NightAuditDetailView(FinancialRedactionMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a night audit."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -827,7 +827,7 @@ class NightAuditDetailView(generics.RetrieveUpdateDestroyAPIView):
         return NightAuditSerializer
 
 
-class StartNightAuditView(APIView):
+class StartNightAuditView(FinancialRedactionMixin, APIView):
     """Start the night audit process."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -1154,7 +1154,7 @@ class StartNightAuditView(APIView):
             raise
 
 
-class CompleteNightAuditView(APIView):
+class CompleteNightAuditView(FinancialRedactionMixin, APIView):
     """Complete the night audit and roll to next business date."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -1248,7 +1248,7 @@ class CompleteNightAuditView(APIView):
         return Response(NightAuditSerializer(night_audit).data)
 
 
-class RollbackNightAuditView(APIView):
+class RollbackNightAuditView(FinancialRedactionMixin, APIView):
     """Rollback a completed night audit."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     

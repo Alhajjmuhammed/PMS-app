@@ -7,7 +7,8 @@
  *
  * Fallback for an old server that does not send `permissions`: the built-in role
  * defaults below (a copy of backend/api/permission_registry.py ROLE_DEFAULTS /
- * IMPLIES - keep them in step).
+ * IMPLIES - keep them in step; src/utils/__tests__/permissionRegistry.test.ts
+ * compares them with that file).
  */
 
 export type UserRole =
@@ -42,15 +43,16 @@ export const ALL_PERMISSIONS: readonly string[] = [
   'frontdesk.view', 'frontdesk.checkin', 'frontdesk.checkout', 'frontdesk.room_move', 'frontdesk.convert',
   'frontdesk.messages',
   'housekeeping.view', 'housekeeping.work', 'housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.stock',
-  'housekeeping.inventory', 'housekeeping.manage',
-  'maintenance.view', 'maintenance.report', 'maintenance.work', 'maintenance.assign', 'maintenance.manage',
+  'housekeeping.inventory', 'housekeeping.supervise', 'housekeeping.manage',
+  'maintenance.view', 'maintenance.report', 'maintenance.work', 'maintenance.supervise', 'maintenance.assign',
+  'maintenance.manage',
   'billing.view', 'billing.edit', 'billing.charge', 'billing.payment', 'billing.close',
-  'cashier.shift', 'cashier.reconcile',
+  'cashier.shift', 'cashier.reconcile', 'cashier.close_others',
   'pos.view', 'pos.order', 'pos.discount', 'pos.void', 'pos.menu',
   'rates.view', 'rates.manage',
   'channels.updates', 'channels.view', 'channels.manage',
   'reports.view', 'reports.financial', 'reports.export',
-  'night_audit.view', 'night_audit.run', 'night_audit.rollback',
+  'night_audit.view', 'night_audit.run', 'night_audit.rollback', 'night_audit.force',
   'notifications.templates', 'notifications.logs', 'notifications.send',
 ];
 
@@ -84,15 +86,19 @@ export const IMPLIES: Record<string, readonly string[]> = {
   'housekeeping.inspect': ['housekeeping.view'],
   'housekeeping.stock': ['housekeeping.view'],
   'housekeeping.inventory': ['housekeeping.stock'],
-  'housekeeping.manage': ['housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory'],
+  'housekeeping.supervise': ['housekeeping.view'],
+  'housekeeping.manage': ['housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory',
+    'housekeeping.supervise'],
   'maintenance.work': ['maintenance.view', 'maintenance.report'],
-  'maintenance.assign': ['maintenance.work'],
+  'maintenance.supervise': ['maintenance.view'],
+  'maintenance.assign': ['maintenance.work', 'maintenance.supervise'],
   'maintenance.manage': ['maintenance.assign'],
   'billing.edit': ['billing.view'],
   'billing.charge': ['billing.view'],
   'billing.payment': ['billing.view'],
   'billing.close': ['billing.view'],
   'cashier.reconcile': ['cashier.shift'],
+  'cashier.close_others': ['cashier.shift'],
   'pos.order': ['pos.view'],
   'pos.discount': ['pos.order'],
   'pos.void': ['pos.order'],
@@ -104,12 +110,16 @@ export const IMPLIES: Record<string, readonly string[]> = {
   'reports.export': ['reports.view'],
   'night_audit.run': ['night_audit.view'],
   'night_audit.rollback': ['night_audit.run'],
+  'night_audit.force': ['night_audit.run'],
   'notifications.send': ['notifications.logs'],
 };
 
+/** Only the owner (ADMIN) has these by default (server OWNER_ONLY_BY_DEFAULT). */
+export const OWNER_ONLY_BY_DEFAULT: readonly string[] = ['roles.manage', 'cashier.close_others', 'night_audit.force'];
+
 /** Built-in role defaults (server ROLE_DEFAULTS). ADMIN: everything; GUEST: nothing. */
 export const ROLE_DEFAULTS: Record<string, readonly string[]> = {
-  MANAGER: ALL_PERMISSIONS.filter((c) => c !== 'roles.manage'),
+  MANAGER: ALL_PERMISSIONS.filter((c) => !OWNER_ONLY_BY_DEFAULT.includes(c)),
   FRONT_DESK: [
     'rooms.view',
     'reservations.view', 'reservations.create', 'reservations.edit', 'reservations.cancel',
@@ -297,18 +307,28 @@ export function maintenanceStartScreen(user: PermUser | null | undefined): 'Main
   return can(user, 'maintenance.view') ? 'MaintenanceList' : 'CreateMaintenance';
 }
 
-// ── record-level rules ──────────────────────────────────────────────────────
+// ── record-level rules (backend/api/object_perms.py) ────────────────────────
 
-const assigneeId = (record: any): number | null => {
-  const a = record?.assigned_to;
-  if (a === null || a === undefined || a === '') return null;
-  if (typeof a === 'object') return a.id ?? null;
-  return Number(a);
+const userId = (value: any): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'object') return value.id ?? null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 };
 
+const isMe = (user: { id?: number }, value: any): boolean => {
+  const id = userId(value);
+  return id !== null && user.id !== undefined && id === user.id;
+};
+
+/** A task is "own" when it is assigned to the user or the user created it. */
+const isOwnHousekeepingTask = (user: { id?: number }, task: any): boolean =>
+  isMe(user, task?.assigned_to) || isMe(user, task?.created_by);
+
 /**
- * Housekeeping start / complete: housekeeping.work on your own task (or an
- * unassigned one when starting); housekeeping.manage on anyone's.
+ * Housekeeping start / complete (housekeeping.work): with housekeeping.supervise on
+ * any task; without it only on own tasks (assigned to or created by the user).
+ * An unassigned task may be started (the server then assigns it to the user).
  */
 export function canWorkOnHousekeepingTask(
   user: (PermUser & { id?: number }) | null | undefined,
@@ -317,23 +337,35 @@ export function canWorkOnHousekeepingTask(
 ): boolean {
   if (!user || !task) return false;
   if (!can(user, 'housekeeping.work')) return false;
-  if (can(user, 'housekeeping.manage')) return true;
-  const owner = assigneeId(task);
-  if (owner === null) return action === 'start';
-  return owner === user.id;
+  if (can(user, 'housekeeping.supervise')) return true;
+  if (isOwnHousekeepingTask(user, task)) return true;
+  return action === 'start' && userId(task.assigned_to) === null;
+}
+
+/** Change / delete a housekeeping task: housekeeping.tasks, and supervise for other people's tasks. */
+export function canEditHousekeepingTask(
+  user: (PermUser & { id?: number }) | null | undefined,
+  task: any,
+): boolean {
+  if (!user || !task) return false;
+  if (!can(user, 'housekeeping.tasks')) return false;
+  return can(user, 'housekeeping.supervise') || isOwnHousekeepingTask(user, task);
 }
 
 /**
- * Maintenance start / complete: maintenance.work on your own or an unassigned
- * request; maintenance.assign (or manage) on anyone's.
+ * Maintenance work (maintenance.work): with maintenance.supervise on any request;
+ * without it only on requests the user reported or is assigned to. Starting also
+ * works on an unassigned request (the server then assigns it to the user).
+ * 'work' covers complete, on hold, resume, work logs and editing the request.
  */
 export function canWorkOnMaintenanceRequest(
   user: (PermUser & { id?: number }) | null | undefined,
   request: any,
+  action: 'start' | 'work' = 'work',
 ): boolean {
   if (!user || !request) return false;
   if (!can(user, 'maintenance.work')) return false;
-  if (can(user, 'maintenance.assign')) return true;
-  const owner = assigneeId(request);
-  return owner === null || owner === user.id;
+  if (can(user, 'maintenance.supervise')) return true;
+  if (isMe(user, request.assigned_to) || isMe(user, request.reported_by)) return true;
+  return action === 'start' && userId(request.assigned_to) === null;
 }

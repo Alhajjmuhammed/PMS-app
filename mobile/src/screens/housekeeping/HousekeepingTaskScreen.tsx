@@ -4,9 +4,8 @@ import { Card, Text, Button, Chip, Divider, TextInput } from 'react-native-paper
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import ImagePicker from '../../components/ImagePicker';
 import { useAuth } from '../../contexts/AuthContext';
-import { canWorkOnHousekeepingTask } from '../../utils/permissions';
+import { canEditHousekeepingTask, canWorkOnHousekeepingTask } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 
 export default function HousekeepingTaskScreen() {
@@ -17,7 +16,6 @@ export default function HousekeepingTaskScreen() {
   const { user } = useAuth();
 
   const [notes, setNotes] = React.useState('');
-  const [photos, setPhotos] = React.useState<string[]>([]);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['housekeepingTask', taskId],
@@ -34,7 +32,16 @@ export default function HousekeepingTaskScreen() {
   });
 
   const completeMutation = useMutation({
-    mutationFn: () => housekeepingApi.completeTask(taskId, { notes, photos }),
+    // The complete action reads no body: notes are added to the task first (PATCH,
+    // which needs housekeeping.tasks - the notes field is shown only then)
+    mutationFn: async () => {
+      const extra = notes.trim();
+      if (extra && canEditHousekeepingTask(user, task)) {
+        const current = String(task?.notes || '').trim();
+        await housekeepingApi.updateTask(taskId, { notes: current ? `${current}\n${extra}` : extra });
+      }
+      return housekeepingApi.completeTask(taskId);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['housekeepingTask', taskId] });
       queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
@@ -125,7 +132,8 @@ export default function HousekeepingTaskScreen() {
         </Card.Content>
       </Card>
 
-      {task.status === 'IN_PROGRESS' && canWorkOnHousekeepingTask(user, task, 'complete') && (
+      {task.status === 'IN_PROGRESS' && canWorkOnHousekeepingTask(user, task, 'complete')
+        && canEditHousekeepingTask(user, task) && (
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
@@ -139,12 +147,6 @@ export default function HousekeepingTaskScreen() {
               value={notes}
               onChangeText={setNotes}
               style={styles.notesInput}
-            />
-            
-            <ImagePicker
-              onImagesSelected={setPhotos}
-              maxImages={5}
-              existingImages={photos}
             />
           </Card.Content>
         </Card>

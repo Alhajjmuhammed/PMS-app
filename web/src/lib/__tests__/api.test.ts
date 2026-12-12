@@ -57,3 +57,44 @@ describe('401 interceptor', () => {
     expect(localStorage.getItem('access_token')).toBeNull();
   });
 });
+
+describe('403 and the acting property', () => {
+  const client: any = (api as any).client;
+  const originalAdapter = client.defaults.adapter;
+  afterEach(() => {
+    client.defaults.adapter = originalAdapter;
+    localStorage.clear();
+  });
+
+  it('announces the server message on 403 and keeps the session', async () => {
+    localStorage.setItem('access_token', 'tok');
+    client.defaults.adapter = async (config: any) => {
+      const response = {
+        status: 403, data: { detail: 'No rooms.edit', code: 'permission_denied', permission: 'rooms.edit' },
+        statusText: '', headers: {}, config,
+      };
+      throw new AxiosError('fail', '403', config, null, response as any);
+    };
+    const seen: any[] = [];
+    const onNotice = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener('pms:api-notice', onNotice);
+    await expect(api.patch('/api/v1/rooms/1/', {})).rejects.toBeTruthy();
+    window.removeEventListener('pms:api-notice', onNotice);
+    expect(seen).toEqual([{ message: 'No rooms.edit', status: 403, permission: 'rooms.edit' }]);
+    expect(localStorage.getItem('access_token')).toBe('tok');
+  });
+
+  it('sends X-Property-Id when a property is chosen, unless the request asks without it', async () => {
+    localStorage.setItem('access_token', 'tok');
+    localStorage.setItem('acting_property', JSON.stringify({ id: 7, name: 'H' }));
+    const sent: any[] = [];
+    client.defaults.adapter = async (config: any) => {
+      sent.push(config.headers['X-Property-Id']);
+      return { status: 200, data: {}, statusText: '', headers: {}, config };
+    };
+    await api.post('/api/v1/rooms/create/', {});
+    await api.get('/api/v1/properties/', { headers: { 'X-Property-Id': '' } });
+    expect(sent[0]).toBe('7');
+    expect(sent[1]).toBeUndefined();
+  });
+});

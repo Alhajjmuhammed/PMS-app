@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import clsx from 'clsx';
 import {
   UserCircleIcon,
@@ -77,7 +78,9 @@ export default function ProfilePage() {
 
   const avatarColor = AVATAR_COLORS[(user?.id ?? 0) % AVATAR_COLORS.length];
   const initials = `${user?.first_name?.[0] ?? ''}${user?.last_name?.[0] ?? ''}`.toUpperCase() || '?';
-  const roleLabel = user?.is_superuser ? 'SUPERADMIN' : (user?.role ?? '');
+  const roleLabel = user?.is_superuser
+    ? 'SYSTEM ADMIN'
+    : (user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'OWNER (ADMIN)' : (user?.role ?? '')));
   const roleColor = user?.is_superuser
     ? 'bg-amber-100 text-amber-800'
     : (ROLE_COLORS[user?.role ?? ''] ?? 'bg-slate-100 text-slate-600');
@@ -90,8 +93,8 @@ export default function ProfilePage() {
       await refreshUser();
       setEditMode(false);
       showToast('Profile updated successfully');
-    } catch {
-      showToast('Failed to update profile', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to update profile'), false);
     } finally {
       setSavingProfile(false);
     }
@@ -118,14 +121,7 @@ export default function ProfilePage() {
       setShowPwSection(false);
       showToast('Password changed successfully. Please log in again.');
     } catch (err: any) {
-      const detail = err?.response?.data;
-      const msg =
-        typeof detail === 'string'
-          ? detail
-          : typeof detail === 'object'
-          ? Object.values(detail).flat().join(' ')
-          : 'Failed to change password';
-      showToast(msg as string, false);
+      showToast(apiErrorMessage(err, 'Failed to change password'), false);
     } finally {
       setSavingPw(false);
     }
@@ -176,7 +172,7 @@ export default function ProfilePage() {
                     roleColor,
                   )}
                 >
-                  {roleLabel.replace('_', ' ')}
+                  {roleLabel.replace(/_/g, ' ')}
                 </span>
               </div>
             </div>
@@ -205,7 +201,7 @@ export default function ProfilePage() {
                 </Row>
                 <Row icon={<ShieldCheckIcon className="w-4 h-4" />} label="Role">
                   <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', roleColor)}>
-                    {roleLabel.replace('_', ' ')}
+                    {roleLabel.replace(/_/g, ' ')}
                   </span>
                 </Row>
                 {user?.assigned_property && (

@@ -1,4 +1,6 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
+import { getActingProperty, setActingProperty } from './actingProperty';
+import { API_NOTICE_EVENT, ApiNotice, PERMISSIONS_STALE_EVENT, apiErrorMessage } from './apiErrors';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -27,6 +29,19 @@ export function shouldHandleUnauthorized(status: number | undefined, url: string
   return status === 401 && hadToken && !isAuthEndpoint(url);
 }
 
+/**
+ * A 403 must never be silent: every page gets the server's message as a toast
+ * (components/ApiNotices.tsx). Auth endpoints are left to their pages (login
+ * shows "property inactive" itself). A 403 never ends the session.
+ */
+export function shouldAnnounceForbidden(status: number | undefined, url: string | undefined): boolean {
+  return status === 403 && !isAuthEndpoint(url);
+}
+
+function emit(name: string, detail?: any) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail }));
+}
+
 class APIClient {
   private client: AxiosInstance;
 
@@ -44,6 +59,17 @@ class APIClient {
         const token = this.getAccessToken();
         if (token) {
           config.headers.Authorization = `Token ${token}`;
+          // System admin working on one property (ignored by the server for others).
+          // A request may pass X-Property-Id: '' to ask without the property.
+          const headers: any = config.headers;
+          const explicit = typeof headers.get === 'function' ? headers.get('X-Property-Id') : headers['X-Property-Id'];
+          const acting = getActingProperty();
+          if (explicit === '' || explicit === null) {
+            if (typeof headers.delete === 'function') headers.delete('X-Property-Id');
+            else delete headers['X-Property-Id'];
+          } else if (explicit === undefined && acting) {
+            headers['X-Property-Id'] = String(acting.id);
+          }
         }
         return config;
       },
@@ -70,6 +96,23 @@ class APIClient {
           if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
             window.location.href = '/login';
           }
+        }
+
+        const status = error.response?.status;
+        const data = error.response?.data;
+        if (shouldAnnounceForbidden(status, originalRequest?.url)) {
+          const notice: ApiNotice = {
+            message: apiErrorMessage(error, 'You do not have permission to do this.'),
+            status: 403,
+            permission: data?.permission ?? null,
+          };
+          emit(API_NOTICE_EVENT, notice);
+          // What the user may do might have changed: re-read /auth/me.
+          emit(PERMISSIONS_STALE_EVENT);
+        } else if (status === 400 && data?.code === 'bad_property' && getActingProperty()) {
+          // The chosen property no longer exists.
+          setActingProperty(null);
+          emit(API_NOTICE_EVENT, { message: 'The chosen property does not exist any more. Choose another one.', status: 400 });
         }
 
         return Promise.reject(error);
@@ -104,6 +147,7 @@ class APIClient {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
+      localStorage.removeItem('acting_property');
     }
   }
 

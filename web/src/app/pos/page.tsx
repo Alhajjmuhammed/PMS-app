@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import {
   ShoppingCartIcon,
   CurrencyDollarIcon,
@@ -38,10 +39,11 @@ type Tab = 'order' | 'orders' | 'dashboard';
 const cardClass = 'bg-white rounded-2xl border border-slate-100 shadow-sm';
 
 export default function POSPage() {
-  const { user } = useAuth();
-  const canManage = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const { can } = usePermissions();
+  // pos.view: see outlets, open orders, dashboard. pos.order: take, close and post orders.
+  const canOrder = can('pos.order');
 
-  const [activeTab, setActiveTab] = useState<Tab>('order');
+  const [activeTab, setActiveTab] = useState<Tab>(canOrder ? 'order' : 'orders');
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [selectedOutlet, setSelectedOutlet] = useState<number | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -79,7 +81,7 @@ export default function POSPage() {
       const list: Outlet[] = r.data.results || r.data;
       setOutlets(list);
       if (list.length > 0 && !selectedOutlet) setSelectedOutlet(list[0].id);
-    } catch { showToast('Failed to load outlets', 'error'); }
+    } catch (e) { showToast(apiErrorMessage(e, 'Failed to load outlets'), 'error'); }
   }, []);
 
   const loadCategories = useCallback(async (outletId: number) => {
@@ -88,7 +90,7 @@ export default function POSPage() {
       const list: Category[] = r.data.results || r.data;
       setCategories(list);
       setSelectedCategory(list.length > 0 ? list[0].id : null);
-    } catch { setCategories([]); }
+    } catch (e) { setCategories([]); showToast(apiErrorMessage(e, 'Failed to load the menu categories'), 'error'); }
   }, []);
 
   const loadMenuItems = useCallback(async (outletId: number, categoryId?: number | null) => {
@@ -97,21 +99,21 @@ export default function POSPage() {
       if (categoryId) params.set('category', String(categoryId));
       const r = await api.get(`/api/v1/pos/menu-items/available/?${params}`);
       setMenuItems(r.data.results || r.data);
-    } catch { setMenuItems([]); }
+    } catch (e) { setMenuItems([]); showToast(apiErrorMessage(e, 'Failed to load the menu'), 'error'); }
   }, []);
 
   const loadOpenOrders = useCallback(async () => {
     try {
       const r = await api.get('/api/v1/pos/orders/open/');
       setOpenOrders(r.data.results || r.data);
-    } catch { setOpenOrders([]); }
+    } catch (e) { setOpenOrders([]); showToast(apiErrorMessage(e, 'Failed to load open orders'), 'error'); }
   }, []);
 
   const loadStats = useCallback(async () => {
     try {
       const r = await api.get('/api/v1/pos/dashboard/');
       setStats(r.data);
-    } catch { setStats(null); }
+    } catch (e) { setStats(null); showToast(apiErrorMessage(e, 'Failed to load the POS dashboard'), 'error'); }
   }, []);
 
   // Initial load
@@ -125,16 +127,16 @@ export default function POSPage() {
     })();
   }, [loadOutlets, loadOpenOrders, loadStats]);
 
-  // When outlet changes → reload categories + items
+  // When outlet changes → reload categories + items (only needed to take orders)
   useEffect(() => {
-    if (selectedOutlet) {
+    if (selectedOutlet && canOrder) {
       loadCategories(selectedOutlet);
     }
   }, [selectedOutlet, loadCategories]);
 
   // When category changes → reload items
   useEffect(() => {
-    if (selectedOutlet) {
+    if (selectedOutlet && canOrder) {
       loadMenuItems(selectedOutlet, selectedCategory);
     }
   }, [selectedOutlet, selectedCategory, loadMenuItems]);
@@ -174,7 +176,7 @@ export default function POSPage() {
       await loadOpenOrders();
       await loadStats();
     } catch (e: any) {
-      showToast(e?.response?.data?.error || 'Failed to place order', 'error');
+      showToast(apiErrorMessage(e, 'Failed to place order'), 'error');
     } finally { setSubmitting(false); }
   };
 
@@ -185,7 +187,7 @@ export default function POSPage() {
       setSelectedOrder(null);
       await loadOpenOrders();
       await loadStats();
-    } catch (e: any) { showToast(e?.response?.data?.error || 'Failed to close order', 'error'); }
+    } catch (e: any) { showToast(apiErrorMessage(e, 'Failed to close order'), 'error'); }
   };
 
   const handlePostToRoom = async (orderId: number) => {
@@ -196,7 +198,7 @@ export default function POSPage() {
       setSelectedOrder(null);
       await loadOpenOrders();
       await loadStats();
-    } catch (e: any) { showToast(e?.response?.data?.error || 'Failed to post to room', 'error'); }
+    } catch (e: any) { showToast(apiErrorMessage(e, 'Failed to post to room'), 'error'); }
     finally { setPostingRoom(null); }
   };
 
@@ -208,7 +210,7 @@ export default function POSPage() {
         <PageHeader
           icon={ShoppingCartIcon}
           title="Point of Sale"
-          subtitle="Manage orders and menu items"
+          subtitle={canOrder ? "Take and manage orders" : "Orders (view only)"}
           actions={<>
             {/* Outlet selector */}
             {outlets.length > 1 && (
@@ -235,14 +237,14 @@ export default function POSPage() {
           active={activeTab}
           onChange={setActiveTab}
           tabs={[
-            { key: 'order', label: 'New Order', icon: ShoppingCartIcon },
+            ...(canOrder ? [{ key: 'order' as Tab, label: 'New Order', icon: ShoppingCartIcon }] : []),
             { key: 'orders', label: 'Open Orders', icon: ClockIcon, count: openOrders.length },
             { key: 'dashboard', label: 'Dashboard', icon: CurrencyDollarIcon },
           ]}
         />
 
         {/* === NEW ORDER TAB === */}
-        {activeTab === 'order' && (
+        {activeTab === 'order' && canOrder && (
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
             {/* Left: Menu */}
             <div className="xl:col-span-2 space-y-4">
@@ -437,7 +439,7 @@ export default function POSPage() {
                       <span>Tax: ${parseFloat(order.tax_amount).toFixed(2)}</span>
                       <span>Total: ${parseFloat(order.total).toFixed(2)}</span>
                     </div>
-                    <div className="flex gap-2 pt-1">
+                    {canOrder && <div className="flex gap-2 pt-1">
                       {order.room_number && !order.is_posted_to_room && (
                         <button
                           onClick={e => { e.stopPropagation(); handlePostToRoom(order.id); }}
@@ -455,7 +457,7 @@ export default function POSPage() {
                         <CheckCircleIcon className="h-4 w-4" />
                         Close Order
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 )}
               </div>

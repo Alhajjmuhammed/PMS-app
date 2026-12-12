@@ -5,6 +5,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
+import { isRouteAllowed } from '@/lib/routes';
+import { PropertySwitcher } from './PropertyPicker';
 import {
   HomeIcon,
   CalendarDaysIcon,
@@ -25,10 +27,9 @@ import {
   Cog6ToothIcon,
   Bars3Icon,
   XMarkIcon,
-  BellIcon,
+  ShieldCheckIcon,
+  Squares2X2Icon,
   UserCircleIcon,
-  GlobeAltIcon,
-  ServerStackIcon,
 } from '@heroicons/react/24/outline';
 
 interface LayoutProps {
@@ -36,16 +37,10 @@ interface LayoutProps {
   title?: string;
 }
 
-const ALL_ROLES = [
-  'ADMIN', 'MANAGER', 'FRONT_DESK', 'HOUSEKEEPING',
-  'MAINTENANCE', 'ACCOUNTANT', 'POS_STAFF', 'GUEST',
-];
-
 type NavItem = {
   name: string;
   href: string;
   icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
-  roles: string[];
 };
 
 type NavGroup = {
@@ -53,56 +48,61 @@ type NavGroup = {
   items: NavItem[];
 };
 
-const navGroups: NavGroup[] = [
+/**
+ * The menu. An item is shown when the route map (lib/routes.ts) lets the user
+ * open its page - i.e. only from permissions, never from role names.
+ */
+const NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { name: 'Dashboard', href: '/dashboard', icon: HomeIcon, roles: ALL_ROLES },
+      { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
     ],
   },
   {
     label: 'Front Office',
     items: [
-      { name: 'Reservations', href: '/reservations', icon: CalendarDaysIcon,  roles: ['ADMIN', 'MANAGER', 'FRONT_DESK'] },
-      { name: 'Rooms',        href: '/rooms',        icon: BuildingOfficeIcon, roles: ['ADMIN', 'MANAGER', 'FRONT_DESK', 'HOUSEKEEPING'] },
-      { name: 'Guests',       href: '/guests',       icon: UsersIcon,          roles: ['ADMIN', 'MANAGER', 'FRONT_DESK'] },
+      { name: 'Reservations', href: '/reservations', icon: CalendarDaysIcon },
+      { name: 'Rooms',        href: '/rooms',        icon: BuildingOfficeIcon },
+      { name: 'Guests',       href: '/guests',       icon: UsersIcon },
     ],
   },
   {
     label: 'Operations',
     items: [
-      { name: 'Housekeeping', href: '/housekeeping', icon: SparklesIcon,          roles: ['ADMIN', 'MANAGER', 'HOUSEKEEPING'] },
-      { name: 'Maintenance',  href: '/maintenance',  icon: WrenchScrewdriverIcon, roles: ['ADMIN', 'MANAGER', 'MAINTENANCE'] },
-      { name: 'POS',          href: '/pos',          icon: ShoppingCartIcon,      roles: ['ADMIN', 'MANAGER', 'POS_STAFF'] },
+      { name: 'Housekeeping', href: '/housekeeping', icon: SparklesIcon },
+      { name: 'Maintenance',  href: '/maintenance',  icon: WrenchScrewdriverIcon },
+      { name: 'POS',          href: '/pos',          icon: ShoppingCartIcon },
     ],
   },
   {
     label: 'Finance',
     items: [
-      { name: 'Billing',     href: '/billing',     icon: BanknotesIcon, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'FRONT_DESK'] },
-      // Reports and Night Audit APIs require IsAdminOrManager (403 for ACCOUNTANT)
-      { name: 'Reports',     href: '/reports',     icon: ChartBarIcon,  roles: ['ADMIN', 'MANAGER'] },
-      { name: 'Night Audit', href: '/night-audit', icon: MoonIcon,      roles: ['ADMIN', 'MANAGER'] },
+      { name: 'Billing',     href: '/billing',     icon: BanknotesIcon },
+      { name: 'Reports',     href: '/reports',     icon: ChartBarIcon },
+      { name: 'Night Audit', href: '/night-audit', icon: MoonIcon },
     ],
   },
   {
     label: 'Management',
     items: [
-      { name: 'Channels',   href: '/channels',   icon: SignalIcon,                roles: ['ADMIN', 'MANAGER'] },
-      { name: 'Rates',      href: '/rates',      icon: TagIcon,                   roles: ['ADMIN', 'MANAGER'] },
-      { name: 'Users',      href: '/users',      icon: UserGroupIcon,             roles: ['ADMIN', 'MANAGER'] },
-      { name: 'Property',   href: '/property',   icon: BuildingLibraryIcon,       roles: ['ADMIN'] },
-      { name: 'Audit Logs', href: '/audit-logs', icon: ClipboardDocumentListIcon, roles: ['ADMIN'] },
+      { name: 'Channels',              href: '/channels',   icon: SignalIcon },
+      { name: 'Rates',                 href: '/rates',      icon: TagIcon },
+      { name: 'Users',                 href: '/users',      icon: UserGroupIcon },
+      { name: 'Roles & Permissions',   href: '/roles',      icon: ShieldCheckIcon },
+      { name: 'Property',              href: '/property',   icon: BuildingLibraryIcon },
+      { name: 'Modules',               href: '/modules',    icon: Squares2X2Icon },
+      { name: 'Audit Logs',            href: '/audit-logs', icon: ClipboardDocumentListIcon },
     ],
   },
   {
     items: [
-      { name: 'Settings', href: '/settings', icon: Cog6ToothIcon, roles: ALL_ROLES },
+      { name: 'Settings', href: '/settings', icon: Cog6ToothIcon },
     ],
   },
 ];
 
 export default function Layout({ children, title }: LayoutProps) {
-  const { user, logout } = useAuth();
+  const { user, logout, permissions, isSystemAdmin, actingProperty } = useAuth();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -117,55 +117,30 @@ export default function Layout({ children, title }: LayoutProps) {
     localStorage.setItem('sidebarCollapsed', String(sidebarCollapsed));
   }, [sidebarCollapsed]);
 
-  const allItems = navGroups.flatMap((g) => g.items);
+  const allItems = NAV_GROUPS.flatMap((g) => g.items);
 
-  const isSuperAdmin = user?.is_superuser === true;
+  const isSuperAdmin = isSystemAdmin;
 
-  // Superadmin gets a dedicated system-level menu — NOT per-hotel menus
-  const superAdminNavGroups: NavGroup[] = [
-    {
-      items: [
-        { name: 'Dashboard', href: '/dashboard', icon: HomeIcon, roles: [] },
-      ],
-    },
-    {
-      label: 'Properties',
-      items: [
-        { name: 'All Properties', href: '/property',   icon: GlobeAltIcon,          roles: [] },
-        { name: 'System Users',   href: '/users',      icon: UserGroupIcon,         roles: [] },
-      ],
-    },
-    {
-      label: 'System',
-      items: [
-        { name: 'Reports',    href: '/reports',     icon: ChartBarIcon,              roles: [] },
-        { name: 'Audit Logs', href: '/audit-logs',  icon: ClipboardDocumentListIcon, roles: [] },
-        { name: 'Settings',   href: '/settings',    icon: Cog6ToothIcon,             roles: [] },
-      ],
-    },
-  ];
-
-  const visibleGroups = isSuperAdmin
-    ? superAdminNavGroups
-    : navGroups
-        .map((group) => ({
-          ...group,
-          items: group.items.filter((item) => user?.role && item.roles.includes(user.role)),
-        }))
-        .filter((group) => group.items.length > 0);
+  const visibleGroups = NAV_GROUPS
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => isRouteAllowed(item.href, user, permissions)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   const currentItem = allItems.find(
     (item) =>
       pathname === item.href ||
       (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')),
   );
-  const isAllowed = isSuperAdmin || !currentItem || !user?.role || currentItem.roles.includes(user.role);
   const currentTitle = title || currentItem?.name || 'Dashboard';
 
   const userInitials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase()
     : '?';
-  const roleLabel = isSuperAdmin ? 'Super Admin' : (user?.role?.replace('_', ' ') ?? '');
+  const roleLabel = isSuperAdmin
+    ? 'System Admin'
+    : (user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'Owner (Admin)' : user?.role?.replace(/_/g, ' ') ?? ''));
   const todayLabel = new Date().toLocaleDateString('en-GB', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
@@ -190,7 +165,9 @@ export default function Layout({ children, title }: LayoutProps) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">EasyFix <span className="text-accent-400">PMS</span></p>
             <p className="truncate text-xs text-white/60">
-              {isSuperAdmin ? 'System Administrator' : (user?.assigned_property?.name ?? 'Property Management')}
+              {isSuperAdmin
+                ? (actingProperty ? actingProperty.name : 'System Administrator · no property')
+                : (user?.assigned_property?.name ?? 'Property Management')}
             </p>
           </div>
         )}
@@ -291,9 +268,7 @@ export default function Layout({ children, title }: LayoutProps) {
             <p className="hidden truncate text-sm text-ink-500 sm:block" suppressHydrationWarning>{todayLabel}</p>
           </div>
 
-          <button className="relative rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-900" aria-label="Notifications" title="Notifications">
-            <BellIcon className="h-5 w-5" />
-          </button>
+          <PropertySwitcher className="hidden sm:flex" />
 
           <div className="relative">
             <button
@@ -340,21 +315,15 @@ export default function Layout({ children, title }: LayoutProps) {
 
         {/* Page content */}
         <main className="flex-1 overflow-y-auto">
-          {isAllowed ? (
-            children
-          ) : (
-            <div className="flex flex-col items-center justify-center h-full gap-4 p-8">
-              <div className="w-20 h-20 bg-red-50 rounded-3xl flex items-center justify-center">
-                <XMarkIcon className="w-10 h-10 text-red-400" />
-              </div>
-              <div className="text-center">
-                <h2 className="text-xl font-bold text-slate-800">Access Denied</h2>
-                <p className="text-slate-500 mt-1 text-sm">
-                  You don&apos;t have permission to view this page.
-                </p>
-              </div>
+          {isSuperAdmin && (
+            <div className="border-b border-brand-100 bg-brand-50/70 px-4 py-2 text-xs text-brand-800 sm:px-6 lg:px-8">
+              {actingProperty
+                ? <>Working on property <strong>{actingProperty.name}</strong> as system administrator.</>
+                : <>No property chosen: hotel pages ask you to choose one.</>}
+              <PropertySwitcher className="mt-1.5 sm:hidden" />
             </div>
           )}
+          {children}
         </main>
       </div>
     </div>

@@ -70,7 +70,7 @@ export default function PreferencesPage() {
         <PageHeader
           icon={AdjustmentsHorizontalIcon}
           title="User Preferences"
-          subtitle="Customize your application experience"
+          subtitle="Customize your application experience - this browser only"
           crumbs={[{ label: 'Settings', href: '/settings' }]}
           actions={<>
             <button onClick={() => setPreferences(defaultPreferences)} className={btnSecondary}>
@@ -81,6 +81,11 @@ export default function PreferencesPage() {
             </button>
           </>}
         />
+
+        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Saved in this browser only - not shared with other devices or staff.</strong> These preferences change
+          how this browser shows the app; they are not stored on the server.
+        </div>
 
         <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <strong>Saved on this device only.</strong> These preferences are stored in this browser only and are not shared with your other devices.
@@ -184,26 +189,6 @@ export default function PreferencesPage() {
                   onChange={(e) => setPreferences({ ...preferences, itemsPerPage: parseInt(e.target.value) })}
                 />
               </div>
-            </div>
-          </FormSection>
-        </div>
-
-        {/* Email Settings */}
-        <div className={cardClass}>
-          <FormSection title="Email Settings">
-            <div>
-              <label className={labelClass}>Email Digest Frequency</label>
-              <select
-                className={inputClass}
-                value={preferences.emailDigest}
-                onChange={(e) => setPreferences({ ...preferences, emailDigest: e.target.value })}
-              >
-                <option value="never">Never</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </select>
-              <p className="text-xs text-slate-500 mt-1">Receive summary emails of your activity</p>
             </div>
           </FormSection>
         </div>

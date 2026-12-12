@@ -1,5 +1,7 @@
 'use client';
 
+import { apiErrorMessage } from '@/lib/apiErrors';
+
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
@@ -67,7 +69,7 @@ export default function CreateRoomPage() {
       await roomService.create(payload);
       router.push('/rooms');
     } catch (error: any) {
-      setError(error?.response?.data ? JSON.stringify(error.response.data) : 'Failed to create room');
+      setError(apiErrorMessage(error, 'Failed to create room'));
     } finally {
       setLoading(false);
     }

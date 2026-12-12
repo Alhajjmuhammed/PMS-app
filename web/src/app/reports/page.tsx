@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { isRouteAllowed } from '@/lib/routes';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -13,6 +16,8 @@ import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from 
 
 export default function ReportsPage() {
   const router = useRouter();
+  const { user, permissions, can } = useAuth();
+  const financial = can('reports.financial');
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -35,8 +40,8 @@ export default function ReportsPage() {
         params: { start: dateRange.start, end: dateRange.end },
       });
       setSummary(resp.data);
-    } catch {
-      showToast('Failed to load summary', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load summary'), false);
     } finally {
       setLoading(false);
     }
@@ -50,7 +55,7 @@ export default function ReportsPage() {
     { href: '/reports/occupancy', icon: BuildingOfficeIcon,    label: 'Occupancy Report', desc: 'Room occupancy & ADR trends', color: 'bg-blue-100 text-blue-600' },
     { href: '/reports/guests',    icon: UsersIcon,             label: 'Guest Analytics',  desc: 'Guest behaviour & demographics', color: 'bg-emerald-100 text-emerald-600' },
     { href: '/reports/export',    icon: TableCellsIcon,        label: 'Export Center',    desc: 'Download CSV / JSON reports', color: 'bg-amber-100 text-amber-600' },
-  ];
+  ].filter((l) => isRouteAllowed(l.href, user, permissions));
 
   return (
     <Layout>
@@ -92,7 +97,7 @@ export default function ReportsPage() {
                 <StatCard label="Occupancy" value={`${today.occupancy_percent ?? 0}%`} tone="violet" />
                 <StatCard label="Arrivals" value={today.arrivals ?? 0} tone="amber" />
                 <StatCard label="Departures" value={today.departures ?? 0} tone="red" />
-                <StatCard label="Today's Rev" value={`$${Number(today.revenue ?? 0).toLocaleString()}`} tone="violet" />
+                {financial && <StatCard label="Today's Rev" value={`$${Number(today.revenue ?? 0).toLocaleString()}`} tone="violet" />}
               </StatGrid>
             </section>
 
@@ -102,10 +107,12 @@ export default function ReportsPage() {
                 Period — {period.start} → {period.end}
               </p>
               <StatGrid>
-                <StatCard label="Total Revenue" value={`$${Number(period.total_revenue ?? 0).toLocaleString()}`} tone="violet" />
-                <StatCard label="Room Revenue" value={`$${Number(period.room_revenue ?? 0).toLocaleString()}`} tone="brand" />
-                <StatCard label="F&B Revenue" value={`$${Number(period.fb_revenue ?? 0).toLocaleString()}`} tone="amber" />
-                <StatCard label="Other Revenue" value={`$${Number(period.other_revenue ?? 0).toLocaleString()}`} />
+                {financial && <>
+                  <StatCard label="Total Revenue" value={`$${Number(period.total_revenue ?? 0).toLocaleString()}`} tone="violet" />
+                  <StatCard label="Room Revenue" value={`$${Number(period.room_revenue ?? 0).toLocaleString()}`} tone="brand" />
+                  <StatCard label="F&B Revenue" value={`$${Number(period.fb_revenue ?? 0).toLocaleString()}`} tone="amber" />
+                  <StatCard label="Other Revenue" value={`$${Number(period.other_revenue ?? 0).toLocaleString()}`} />
+                </>}
                 <StatCard label="Reservations" value={period.total_reservations ?? 0} tone="green" />
                 <StatCard label="Avg Occupancy" value={`${period.avg_occupancy ?? 0}%`} tone="violet" />
                 <StatCard label="Avg ADR" value={`$${Number(period.avg_adr ?? 0).toLocaleString()}`} tone="brand" />
@@ -113,7 +120,7 @@ export default function ReportsPage() {
             </section>
 
             {/* Report links */}
-            <section>
+            {reportLinks.length > 0 && <section>
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Detailed Reports</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {reportLinks.map(({ href, icon: Icon, label, desc, color }) => (
@@ -127,7 +134,7 @@ export default function ReportsPage() {
                   </button>
                 ))}
               </div>
-            </section>
+            </section>}
           </>
         )}
 

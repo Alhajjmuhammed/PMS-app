@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { useAuth } from '@/contexts/AuthContext';
 import clsx from 'clsx';
 import { GlobeAltIcon, PlusIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import {
@@ -22,6 +24,10 @@ const PRESET_CHANNELS = [
 ];
 
 export default function ChannelManagerPage() {
+  const { can, isSystemAdmin } = useAuth();
+  const canManage = can('channels.manage');
+  // New channel types (channels/channels/ POST) are system-wide: system admin only.
+  const canAddChannel = isSystemAdmin;
   const [channels, setChannels] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -45,7 +51,7 @@ export default function ChannelManagerPage() {
       const response = await api.get('/api/v1/channels/property-channels/');
       setChannels(response.data.results || response.data);
     } catch (error) {
-      console.error('Failed to load channels:', error);
+      showToast(apiErrorMessage(error, 'Failed to load channels'), false);
     } finally {
       setLoading(false);
     }
@@ -56,7 +62,7 @@ export default function ChannelManagerPage() {
       await api.patch(`/api/v1/channels/property-channels/${channelId}/`, { is_active: !isActive });
       await loadChannels();
     } catch (error) {
-      showToast('Failed to update channel', false);
+      showToast(apiErrorMessage(error, 'Failed to update channel'), false);
     }
   };
 
@@ -65,7 +71,7 @@ export default function ChannelManagerPage() {
       await api.post(`/api/v1/channels/property-channels/${channelId}/sync/`);
       showToast('Sync initiated successfully!');
     } catch (error) {
-      showToast('Failed to sync channel', false);
+      showToast(apiErrorMessage(error, 'Failed to sync channel'), false);
     }
   };
 
@@ -86,7 +92,7 @@ export default function ChannelManagerPage() {
       setShowAddModal(false);
       await loadChannels();
     } catch (e: any) {
-      showToast(e?.response?.data?.detail || e?.response?.data?.code?.[0] || 'Failed to add channel', false);
+      showToast(apiErrorMessage(e, 'Failed to add channel'), false);
     } finally {
       setSaving(false);
     }
@@ -120,11 +126,11 @@ export default function ChannelManagerPage() {
           icon={GlobeAltIcon}
           title="Channel Manager"
           subtitle={`${channels.length} channel${channels.length !== 1 ? 's' : ''} configured`}
-          actions={
+          actions={canAddChannel ? (
             <button onClick={() => setShowAddModal(true)} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" /> Add Channel
             </button>
-          }
+          ) : undefined}
         />
 
         <StatGrid cols={3}>
@@ -137,7 +143,7 @@ export default function ChannelManagerPage() {
           <LoadingState />
         ) : channels.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
-            <EmptyState icon={GlobeAltIcon} title="No channels configured" text="Pick one of the available channels below to connect it." />
+            <EmptyState icon={GlobeAltIcon} title="No channels configured" text={canAddChannel ? "Pick one of the available channels below to connect it." : undefined} />
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -173,7 +179,7 @@ export default function ChannelManagerPage() {
                   </div>
                 </dl>
 
-                <div className="flex gap-2">
+                {canManage && <div className="flex gap-2">
                   <button
                     onClick={() => syncChannel(channel.id)}
                     className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors"
@@ -191,13 +197,13 @@ export default function ChannelManagerPage() {
                   >
                     {channel.is_active ? 'Disable' : 'Enable'}
                   </button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>
         )}
 
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+        {canAddChannel && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Available Channels</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {PRESET_CHANNELS.map((name) => (
@@ -211,7 +217,7 @@ export default function ChannelManagerPage() {
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
 
       <SlideOver

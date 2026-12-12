@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { format, subDays } from 'date-fns';
 import { UsersIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import {
@@ -44,8 +45,8 @@ export default function GuestReportsPage() {
         params: dates,
       });
       setData(resp.data);
-    } catch {
-      showToast('Failed to generate guest report', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to generate guest report'), false);
     } finally {
       setLoading(false);
       setHasGenerated(true);

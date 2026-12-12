@@ -94,13 +94,13 @@ export default function NotificationsSettingsPage() {
         <PageHeader
           icon={BellIcon}
           title="Notification Settings"
-          subtitle="Choose how and when you are notified"
+          subtitle="Which notifications you want to see - this browser only"
           crumbs={[{ label: 'Settings', href: '/settings' }]}
           actions={saveButton}
         />
 
         <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <strong>Saved on this device only.</strong> These settings are stored in this browser only. They do not change which notifications the server sends and are not shared with your other devices.
+          <strong>Saved in this browser only - not shared with other devices or staff.</strong> These choices do not change which emails, SMS or push notifications the server sends.
         </div>
 
         <div className={cardClass}>

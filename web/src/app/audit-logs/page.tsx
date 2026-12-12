@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { format } from 'date-fns';
 import {
   ClipboardDocumentListIcon, ArrowDownTrayIcon, DocumentArrowDownIcon,
@@ -63,8 +64,8 @@ export default function AuditLogsPage() {
       const response = await api.get('/api/v1/accounts/activity-logs/', { params });
       setLogs(response.data.results || response.data);
       setTotalPages(Math.ceil((response.data.count || 1) / 20));
-    } catch {
-      showToast('Failed to load audit logs', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load audit logs'), false);
     } finally {
       setLoading(false);
     }
@@ -151,8 +152,8 @@ export default function AuditLogsPage() {
       a.click();
       URL.revokeObjectURL(url);
       showToast(`Exported ${exportedLogs.length} log${exportedLogs.length !== 1 ? 's' : ''}`);
-    } catch {
-      showToast('Failed to export audit logs', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to export audit logs'), false);
     }
   };
 
@@ -191,9 +192,6 @@ export default function AuditLogsPage() {
           actions={<>
             <button onClick={handleExport} className={btnSecondary}>
               <ArrowDownTrayIcon className="w-4 h-4" /> Export CSV
-            </button>
-            <button onClick={() => showToast('PDF export is not available — please use Export CSV', false)} className={btnSecondary}>
-              <DocumentArrowDownIcon className="w-4 h-4" /> Export PDF
             </button>
           </>}
         />

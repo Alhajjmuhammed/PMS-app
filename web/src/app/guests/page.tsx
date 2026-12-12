@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import { guestService } from '@/lib/services';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import clsx from 'clsx';
 import {
   PlusIcon, EyeIcon, PencilSquareIcon, TrashIcon,
@@ -130,6 +132,9 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 
 /* ── Page ── */
 export default function GuestsPage() {
+  const { can } = usePermissions();
+  const canEdit = can('guests.edit');     // create / edit
+  const canDelete = can('guests.delete');
   const [guests, setGuests] = useState<Guest[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -159,14 +164,19 @@ export default function GuestsPage() {
       const params = searchTerm ? { search: searchTerm } : {};
       const data = await guestService.getAll(params);
       setGuests(data.results || data);
-    } catch {
-      showToast('Failed to load guests', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load guests'), false);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // /guests?new=1 (from /guests/new) opens the form
+    if (canEdit && new URLSearchParams(window.location.search).get('new') === '1') openNew();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { setPage(1); }, [search, perPage]);
 
   const totalPages = Math.max(1, Math.ceil(guests.length / perPage));
@@ -239,9 +249,7 @@ export default function GuestsPage() {
       closePanel();
       await load(search || undefined);
     } catch (err: any) {
-      const detail = err?.response?.data;
-      const msg = typeof detail === 'object' ? Object.values(detail).flat().join(' ') : 'Failed to save guest';
-      showToast(msg as string, false);
+      showToast(apiErrorMessage(err, 'Failed to save guest'), false);
     } finally {
       setSaving(false);
     }
@@ -256,8 +264,9 @@ export default function GuestsPage() {
       setDeleteConfirm(null);
       setViewingGuest(null);
       await load(search || undefined);
-    } catch {
-      showToast('Failed to delete guest', false);
+    } catch (err) {
+      setDeleteConfirm(null);
+      showToast(apiErrorMessage(err, 'Failed to delete guest'), false);
     }
   };
 
@@ -280,11 +289,11 @@ export default function GuestsPage() {
           icon={UserIcon}
           title="Guests"
           subtitle={`${guests.length} guest${guests.length !== 1 ? 's' : ''}`}
-          actions={
+          actions={canEdit ? (
             <button onClick={openNew} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" /> New Guest
             </button>
-          }
+          ) : undefined}
         />
 
         <StatGrid cols={3}>
@@ -359,14 +368,18 @@ export default function GuestsPage() {
                             className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors">
                             <EyeIcon className="w-4 h-4" />
                           </button>
-                          <button onClick={() => openEdit(guest)} title="Edit"
-                            className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
-                            <PencilSquareIcon className="w-4 h-4" />
-                          </button>
-                          <button onClick={() => setDeleteConfirm(guest)} title="Delete"
-                            className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
-                            <TrashIcon className="w-4 h-4" />
-                          </button>
+                          {canEdit && (
+                            <button onClick={() => openEdit(guest)} title="Edit"
+                              className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
+                              <PencilSquareIcon className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button onClick={() => setDeleteConfirm(guest)} title="Delete"
+                              className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
+                              <TrashIcon className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -487,14 +500,18 @@ export default function GuestsPage() {
         title={viewingGuest ? `${viewingGuest.first_name} ${viewingGuest.last_name}` : ''}
         subtitle={viewingGuest?.email || viewingGuest?.phone}
         footer={viewingGuest && <>
-          <button onClick={() => { setViewingGuest(null); openEdit(viewingGuest); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-            <PencilSquareIcon className="w-4 h-4" /> Edit
-          </button>
-          <button onClick={() => { setDeleteConfirm(viewingGuest); setViewingGuest(null); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
-            <TrashIcon className="w-4 h-4" /> Delete
-          </button>
+          {canEdit && (
+            <button onClick={() => { setViewingGuest(null); openEdit(viewingGuest); }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
+              <PencilSquareIcon className="w-4 h-4" /> Edit
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={() => { setDeleteConfirm(viewingGuest); setViewingGuest(null); }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
+              <TrashIcon className="w-4 h-4" /> Delete
+            </button>
+          )}
           <button onClick={() => setViewingGuest(null)}
             className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
             Close

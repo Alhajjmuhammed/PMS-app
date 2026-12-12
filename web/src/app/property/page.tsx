@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
 import clsx from 'clsx';
 import {
@@ -218,8 +219,10 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 }
 
 /* ── Superadmin: full property manager ── */
+/** System admin: every property; create / deactivate / delete are system-admin-only actions. */
 function PropertiesManager() {
-  const { user } = useAuth();
+  const { can, actingProperty } = useAuth();
+  const canEditSettings = can('property.settings');
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -243,11 +246,12 @@ function PropertiesManager() {
   const load = async () => {
     setLoading(true);
     try {
-      const r = await api.get<any>('/api/v1/properties/');
+      // No X-Property-Id: list every property, whichever one is chosen.
+      const r = await api.get<any>('/api/v1/properties/', { headers: { 'X-Property-Id': '' } });
       const list = Array.isArray(r.data) ? r.data : (r.data.results ?? []);
       setProperties(list);
-    } catch {
-      showToast('Failed to load properties', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load properties'), false);
     } finally {
       setLoading(false);
     }
@@ -278,8 +282,8 @@ function PropertiesManager() {
       }
       await load();
       closePanel();
-    } catch {
-      showToast('Failed to save property', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to save property'), false);
     } finally {
       setSaving(false);
     }
@@ -290,8 +294,8 @@ function PropertiesManager() {
       await api.patch(`/api/v1/properties/${p.id}/`, { is_active: !p.is_active });
       showToast(`${p.name} ${!p.is_active ? 'activated' : 'deactivated'}`);
       await load();
-    } catch {
-      showToast('Failed to update status', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to update status'), false);
     }
   };
 
@@ -302,8 +306,9 @@ function PropertiesManager() {
       showToast(`${deleteConfirm.name} deleted`);
       setDeleteConfirm(null);
       await load();
-    } catch {
-      showToast('Failed to delete property', false);
+    } catch (err) {
+      setDeleteConfirm(null);
+      showToast(apiErrorMessage(err, 'Failed to delete property'), false);
     }
   };
 
@@ -356,8 +361,8 @@ function PropertiesManager() {
         {/* Content */}
         {section === 'buildings' ? (
           <BuildingsFloors
-            canManage
-            assignedPropertyId={user?.assigned_property?.id}
+            canManage={canEditSettings}
+            assignedPropertyId={actingProperty?.id}
             properties={properties.map((p) => ({ id: p.id, name: p.name }))}
           />
         ) : loading ? (
@@ -655,14 +660,16 @@ function PropertiesManager() {
   );
 }
 
+/** One property (the user's own, or the one a system admin chose): property.view to see, property.settings to edit. */
 function SinglePropertySettings() {
-  const { user } = useAuth();
+  const { can, actingProperty } = useAuth();
+  const propertyId = actingProperty?.id;
   const [saving, setSaving] = useState(false);
   const [property, setProperty] = useState<any>(null);
   const [form, setForm] = useState<any>({});
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [tab, setTab] = useState<'settings' | 'buildings'>('settings');
-  const canManage = !!user?.role && ['ADMIN', 'MANAGER'].includes(user.role);
+  const canManage = can('property.settings');
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -670,11 +677,11 @@ function SinglePropertySettings() {
   };
 
   useEffect(() => {
-    if (!user?.assigned_property?.id) return;
-    api.get(`/api/v1/properties/${user.assigned_property.id}/`)
+    if (!propertyId) return;
+    api.get(`/api/v1/properties/${propertyId}/`)
       .then((r) => { setProperty(r.data); setForm(r.data); })
-      .catch(() => showToast('Failed to load property', false));
-  }, [user]);
+      .catch((err) => showToast(apiErrorMessage(err, 'Failed to load property'), false));
+  }, [propertyId]);
 
   const f = (key: string) => ({
     value: form[key] ?? '',
@@ -688,8 +695,8 @@ function SinglePropertySettings() {
     try {
       await api.patch(`/api/v1/properties/${property.id}/`, form);
       showToast('Settings saved successfully');
-    } catch {
-      showToast('Failed to save settings', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to save settings'), false);
     } finally {
       setSaving(false);
     }
@@ -704,7 +711,7 @@ function SinglePropertySettings() {
         <PageHeader
           icon={BuildingOfficeIcon}
           title="Property Settings"
-          subtitle={user?.assigned_property?.name}
+          subtitle={`${actingProperty?.name ?? ''}${canManage ? '' : ' · view only'}`}
         />
 
         <Tabs
@@ -717,11 +724,12 @@ function SinglePropertySettings() {
         />
 
         {tab === 'buildings' ? (
-          <BuildingsFloors canManage={canManage} assignedPropertyId={user?.assigned_property?.id} />
+          <BuildingsFloors canManage={canManage} assignedPropertyId={propertyId} />
         ) : !property ? (
           <LoadingState />
         ) : (
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+          <form onSubmit={handleSubmit}>
+          <fieldset disabled={!canManage} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
             {/* Left column — Basic + Contact */}
             <div className="lg:col-span-2 space-y-5">
               <div className={cardClass}>
@@ -800,10 +808,13 @@ function SinglePropertySettings() {
                 </FormSection>
               </div>
 
-              <button type="submit" disabled={saving} className={clsx(btnPrimary, 'w-full')}>
-                {saving ? 'Saving…' : 'Save Settings'}
-              </button>
+              {canManage && (
+                <button type="submit" disabled={saving} className={clsx(btnPrimary, 'w-full')}>
+                  {saving ? 'Saving…' : 'Save Settings'}
+                </button>
+              )}
             </div>
+          </fieldset>
           </form>
         )}
       </div>
@@ -813,8 +824,7 @@ function SinglePropertySettings() {
 
 /* ── Page entry point ── */
 export default function PropertyPage() {
-  const { user } = useAuth();
-  const isSuperAdmin = user?.is_superuser === true;
+  const { isSystemAdmin: isSuperAdmin } = useAuth();
 
   return (
     <Layout>

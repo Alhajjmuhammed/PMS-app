@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate } from '@/lib/dates';
 import { format, subMonths } from 'date-fns';
 import clsx from 'clsx';
@@ -39,8 +40,8 @@ export default function BillingReportsPage() {
     try {
       const resp = await api.get('/api/v1/reports/revenue/', { params: { start: dates.start, end: dates.end } });
       setRows(resp.data.data ?? resp.data.results ?? resp.data);
-    } catch {
-      showToast('Failed to generate report', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to generate report'), false);
     } finally {
       setLoading(false);
     }

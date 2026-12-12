@@ -7,12 +7,25 @@ export interface User {
   last_name: string;
   role: string;
   is_superuser?: boolean;
+  is_active?: boolean;
+  phone?: string;
   assigned_property?: {
     id: number;
     name: string;
-  };
+  } | null;
   mfa_enabled?: boolean;
   mfa_method?: string;
+  /** Effective permission codes (implied ones included). Missing on old servers. */
+  permissions?: string[];
+  /** Modules switched on for the user's property. */
+  modules?: string[];
+  custom_role?: { id: number; name: string; base_role: string } | null;
+  /** Hotel owner (ADMIN of his property). */
+  is_property_admin?: boolean;
+  /** Superuser. */
+  is_system_admin?: boolean;
+  /** The property chosen with X-Property-Id (system admin), else null. */
+  acting_property?: { id: number; name: string } | null;
 }
 
 export interface LoginCredentials {

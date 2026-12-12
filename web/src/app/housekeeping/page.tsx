@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
 import { parseLocalDate, toLocalDateString } from '@/lib/dates';
 import clsx from 'clsx';
@@ -104,7 +105,8 @@ interface StockMovement {
   created_at: string;
 }
 
-interface StaffUser { id: number; first_name: string; last_name: string; }
+/** /housekeeping/assignable-staff/ */
+interface StaffUser { id: number; name: string; email: string; role: string; }
 interface Room { id: number; room_number: string; }
 
 // ── Fallback constants (used until choices loaded) ─────────────────
@@ -246,8 +248,16 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 
 // ── Main Page ─────────────────────────────────────────────────────
 export default function HousekeepingPage() {
-  const { user } = useAuth();
-  const canManage = user?.role && ['ADMIN', 'MANAGER'].includes(user.role);
+  const { can, actingProperty, user } = useAuth();
+  const canTasks = can('housekeeping.tasks');        // create tasks
+  const canWork = can('housekeeping.work');          // start / complete
+  // Without housekeeping.supervise only one's own / created / unassigned tasks (server: api/object_perms.py).
+  const canSupervise = can('housekeeping.supervise');
+  const canWorkOn = (t: { assigned_to: number | null; created_by?: number | null }) =>
+    canWork && (canSupervise || t.assigned_to === null || t.assigned_to === user?.id || t.created_by === user?.id);
+  const canAssign = can('housekeeping.tasks'); // assignee picker: /housekeeping/assignable-staff/
+  const canInventory = can('housekeeping.inventory'); // linen / amenity items
+  const canStock = can('housekeeping.stock');         // stock movements
 
   // ── Choices (dynamic from backend) ────────────────────────────
   const [choices, setChoices] = useState<Choices>({
@@ -339,7 +349,7 @@ export default function HousekeepingPage() {
       ]);
       setTasks(Array.isArray(tRes.data?.results ?? tRes.data) ? (tRes.data?.results ?? tRes.data) : []);
       setStats(sRes.data);
-    } catch { showToast('Failed to load tasks', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to load tasks'), false); }
     finally { setLoading(false); }
   }, [statusFilter, priorityFilter]);
 
@@ -353,7 +363,7 @@ export default function HousekeepingPage() {
       ]);
       setLinens(lRes.data?.results ?? lRes.data ?? []);
       setAmenities(aRes.data?.results ?? aRes.data ?? []);
-    } catch { showToast('Failed to load inventory', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to load inventory'), false); }
     finally { setInvLoading(false); }
   }, []);
 
@@ -363,21 +373,28 @@ export default function HousekeepingPage() {
     try {
       const r = await api.get('/api/v1/housekeeping/inventory/movements/');
       setMovements(r.data?.results ?? r.data ?? []);
-    } catch { showToast('Failed to load movements', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to load movements'), false); }
     finally { setMovLoading(false); }
   }, []);
 
   // ── Load rooms + staff for forms ───────────────────────────────
+  // Only for users who create tasks, and only what they may read.
+  const canReadRooms = can('rooms.view');
   useEffect(() => {
-    if (!canManage) return;
+    if (!canTasks) return;
     Promise.all([
-      api.get('/api/v1/rooms/').catch(() => null),
-      api.get('/api/v1/auth/users/?role=HOUSEKEEPING').catch(() => null),
+      canReadRooms ? api.get('/api/v1/rooms/').catch(() => null) : Promise.resolve(null),
+      canAssign ? api.get('/api/v1/housekeeping/assignable-staff/').catch(() => null) : Promise.resolve(null),
     ]).then(([rR, sR]) => {
       if (rR) setRooms(Array.isArray(rR.data?.results ?? rR.data) ? (rR.data?.results ?? rR.data) : []);
       if (sR) setStaff(Array.isArray(sR.data?.results ?? sR.data) ? (sR.data?.results ?? sR.data) : []);
     });
-  }, [canManage]);
+  }, [canTasks, canAssign, canReadRooms]);
+
+  // /housekeeping?new=1 (e.g. from /housekeeping/new or quick actions) opens the New Task panel.
+  useEffect(() => {
+    if (canTasks && new URLSearchParams(window.location.search).get('new') === '1') setShowTaskForm(true);
+  }, [canTasks]);
 
   // ── Filtered movements (date range) ───────────────────────────
   const filteredMovements = useMemo(() => {
@@ -418,7 +435,7 @@ export default function HousekeepingPage() {
       await api.post(`/api/v1/housekeeping/tasks/${task.id}/start/`);
       showToast('Task started');
       loadTasks();
-    } catch { showToast('Failed to start task', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to start task'), false); }
   };
 
   const handleComplete = async (task: Task) => {
@@ -427,7 +444,7 @@ export default function HousekeepingPage() {
       showToast('Task completed');
       if (viewTask?.id === task.id) setViewTask(null);
       loadTasks();
-    } catch { showToast('Failed to complete task', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to complete task'), false); }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -435,15 +452,14 @@ export default function HousekeepingPage() {
     setSaving(true);
     try {
       const payload: any = { ...taskForm };
-      if (!payload.assigned_to) delete payload.assigned_to;
+      if (!payload.assigned_to || !canAssign) delete payload.assigned_to;
       await api.post('/api/v1/housekeeping/tasks/', payload);
       showToast('Task created');
       setShowTaskForm(false);
       setTaskForm({ ...EMPTY_TASK_FORM, scheduled_date: toLocalDateString() });
       loadTasks();
     } catch (err: any) {
-      const d = err?.response?.data;
-      showToast(typeof d === 'object' ? Object.values(d).flat().join(' ') : 'Failed to create task', false);
+      showToast(apiErrorMessage(err, 'Failed to create task'), false);
     } finally { setSaving(false); }
   };
 
@@ -475,7 +491,7 @@ export default function HousekeepingPage() {
   const handleSaveLinen = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const propertyId = user?.assigned_property?.id;
+    const propertyId = actingProperty?.id;
     if (!propertyId) { showToast('No property assigned to your account', false); setSaving(false); return; }
     try {
       const payload = {
@@ -497,8 +513,7 @@ export default function HousekeepingPage() {
       setShowLinenForm(false);
       loadInventory();
     } catch (err: any) {
-      const d = err?.response?.data;
-      showToast(typeof d === 'object' ? Object.values(d).flat().join(' ') : 'Failed to save linen', false);
+      showToast(apiErrorMessage(err, 'Failed to save linen'), false);
     } finally { setSaving(false); }
   };
 
@@ -508,7 +523,7 @@ export default function HousekeepingPage() {
       await api.delete(`/api/v1/housekeeping/inventory/linens/${l.id}/`);
       showToast('Linen deleted');
       loadInventory();
-    } catch { showToast('Failed to delete linen', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to delete linen'), false); }
   };
 
   // ── Open amenity form ──────────────────────────────────────────
@@ -533,7 +548,7 @@ export default function HousekeepingPage() {
   const handleSaveAmenity = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const propertyId = user?.assigned_property?.id;
+    const propertyId = actingProperty?.id;
     if (!propertyId) { showToast('No property assigned to your account', false); setSaving(false); return; }
     try {
       const payload = {
@@ -555,8 +570,7 @@ export default function HousekeepingPage() {
       setShowAmenityForm(false);
       loadInventory();
     } catch (err: any) {
-      const d = err?.response?.data;
-      showToast(typeof d === 'object' ? Object.values(d).flat().join(' ') : 'Failed to save amenity', false);
+      showToast(apiErrorMessage(err, 'Failed to save amenity'), false);
     } finally { setSaving(false); }
   };
 
@@ -566,7 +580,7 @@ export default function HousekeepingPage() {
       await api.delete(`/api/v1/housekeeping/inventory/amenities/${a.id}/`);
       showToast('Amenity deleted');
       loadInventory();
-    } catch { showToast('Failed to delete amenity', false); }
+    } catch (err) { showToast(apiErrorMessage(err, 'Failed to delete amenity'), false); }
   };
 
   // Stock movements are an audit trail and cannot be deleted - record a correcting movement instead.
@@ -694,8 +708,7 @@ export default function HousekeepingPage() {
       loadMovements();
       loadInventory(); // refresh stock numbers
     } catch (err: any) {
-      const d = err?.response?.data;
-      showToast(typeof d === 'object' ? Object.values(d).flat().join(' ') : 'Failed to log movement', false);
+      showToast(apiErrorMessage(err, 'Failed to log movement'), false);
     } finally { setSaving(false); }
   };
 
@@ -722,13 +735,13 @@ export default function HousekeepingPage() {
                 : `${filteredMovements.length} movement${filteredMovements.length !== 1 ? 's' : ''}`
           }
           actions={<>
-            {tab === 'movements' && (
+            {tab === 'movements' && canStock && (
               <button onClick={() => setShowMoveForm(true)} className={btnPrimary}>
                 <ArrowsRightLeftIcon className="w-4 h-4" />
                 Log Movement
               </button>
             )}
-            {tab === 'inventory' && inventoryTab === 'linens' && canManage && (
+            {tab === 'inventory' && inventoryTab === 'linens' && canInventory && (
               choices.linen_types.length > linens.length ? (
                 <button onClick={() => openLinenForm()} className={btnPrimary}>
                   <PlusIcon className="w-4 h-4" />
@@ -738,13 +751,13 @@ export default function HousekeepingPage() {
                 <span className="text-xs text-slate-400 italic">All types added — use ✏️ to edit quantities</span>
               )
             )}
-            {tab === 'inventory' && inventoryTab === 'amenities' && canManage && (
+            {tab === 'inventory' && inventoryTab === 'amenities' && canInventory && (
               <button onClick={() => openAmenityForm()} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
                 Add Amenity
               </button>
             )}
-            {tab === 'tasks' && canManage && (
+            {tab === 'tasks' && canTasks && (
               <button onClick={() => setShowTaskForm(true)} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
                 New Task
@@ -850,13 +863,13 @@ export default function HousekeepingPage() {
                           <td className={clsx(tdClass, 'text-xs text-slate-500 hidden lg:table-cell')}>{formatDate(task.scheduled_date)}</td>
                           <td className={clsx(tdClass, 'text-right')}>
                             <div className="flex items-center justify-end gap-0.5">
-                              {task.status === 'PENDING' && (
+                              {canWorkOn(task) && task.status === 'PENDING' && (
                                 <button onClick={() => handleStart(task)} title="Start"
                                   className={clsx(iconBtn, 'text-blue-500 hover:text-blue-700 hover:bg-blue-50')}>
                                   <PlayIcon className="w-4 h-4" />
                                 </button>
                               )}
-                              {(task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
+                              {canWork && (task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
                                 <button onClick={() => handleComplete(task)} title="Complete"
                                   className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
                                   <CheckCircleIcon className="w-4 h-4" />
@@ -905,7 +918,7 @@ export default function HousekeepingPage() {
                         <th className={clsx(thClass, 'text-right hidden md:table-cell')}>Damaged</th>
                         <th className={clsx(thClass, 'text-right')}>Reorder At</th>
                         <th className={thClass}>Stock</th>
-                        {canManage && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                        {canInventory && <th className={clsx(thClass, 'text-right')}>Actions</th>}
                       </tr>
                     </thead>
                     <tbody className={tbodyClass}>
@@ -928,7 +941,7 @@ export default function HousekeepingPage() {
                                 {low ? `Low (${avail})` : `OK (${avail})`}
                               </span>
                             </td>
-                            {canManage && (
+                            {canInventory && (
                               <td className={clsx(tdClass, 'text-right')}>
                                 <div className="flex items-center justify-end gap-0.5">
                                   <button onClick={() => openLinenForm(l)} title="Edit"
@@ -963,7 +976,7 @@ export default function HousekeepingPage() {
                       <th className={clsx(thClass, 'text-right')}>Reorder At</th>
                       <th className={clsx(thClass, 'text-right hidden lg:table-cell')}>Unit Cost</th>
                       <th className={thClass}>Stock</th>
-                      {canManage && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                      {canInventory && <th className={clsx(thClass, 'text-right')}>Actions</th>}
                     </tr>
                   </thead>
                   <tbody className={tbodyClass}>
@@ -985,7 +998,7 @@ export default function HousekeepingPage() {
                               {low ? 'Low' : 'OK'}
                             </span>
                           </td>
-                          {canManage && (
+                          {canInventory && (
                             <td className={clsx(tdClass, 'text-right')}>
                               <div className="flex items-center justify-end gap-0.5">
                                 <button onClick={() => openAmenityForm(a)} title="Edit"
@@ -1155,7 +1168,7 @@ export default function HousekeepingPage() {
 
         {/* ── Add/Edit Linen slide-over ─────────────────────────── */}
         <SlideOver
-          open={showLinenForm && !!canManage}
+          open={showLinenForm && canInventory}
           onClose={() => setShowLinenForm(false)}
           icon={Square3Stack3DIcon}
           title={editLinen ? 'Edit Linen' : 'Add Linen'}
@@ -1220,7 +1233,7 @@ export default function HousekeepingPage() {
 
         {/* ── Add/Edit Amenity slide-over ───────────────────────── */}
         <SlideOver
-          open={showAmenityForm && !!canManage}
+          open={showAmenityForm && canInventory}
           onClose={() => setShowAmenityForm(false)}
           icon={SparklesIcon}
           title={editAmenity ? 'Edit Amenity' : 'Add Amenity'}
@@ -1284,7 +1297,7 @@ export default function HousekeepingPage() {
 
         {/* ── Create Task slide-over ─────────────────────────────── */}
         <SlideOver
-          open={showTaskForm && !!canManage}
+          open={showTaskForm && canTasks}
           onClose={() => setShowTaskForm(false)}
           icon={ClipboardDocumentListIcon}
           title="New Housekeeping Task"
@@ -1319,14 +1332,16 @@ export default function HousekeepingPage() {
             </div>
           </FormSection>
           <FormSection title="Assignment & Schedule">
-            <div>
-              <label className={labelClass}>Assign To</label>
-              <select value={taskForm.assigned_to} onChange={(e) => setTaskForm((p) => ({ ...p, assigned_to: e.target.value }))}
-                className={inputClass}>
-                <option value="">— Unassigned —</option>
-                {staff.map((s) => <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>)}
-              </select>
-            </div>
+            {canAssign && (
+              <div>
+                <label className={labelClass}>Assign To</label>
+                <select value={taskForm.assigned_to} onChange={(e) => setTaskForm((p) => ({ ...p, assigned_to: e.target.value }))}
+                  className={inputClass}>
+                  <option value="">— Unassigned —</option>
+                  {staff.map((s) => <option key={s.id} value={s.id}>{s.name || s.email}</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className={labelClass}>Scheduled Date</label>
               <input type="date" required value={taskForm.scheduled_date}
@@ -1350,7 +1365,7 @@ export default function HousekeepingPage() {
 
         {/* ── Log Movement slide-over ────────────────────────────── */}
         <SlideOver
-          open={showMoveForm}
+          open={showMoveForm && canStock}
           onClose={() => setShowMoveForm(false)}
           icon={ArrowsRightLeftIcon}
           title="Log Stock Movement"
@@ -1470,13 +1485,13 @@ export default function HousekeepingPage() {
           title={`Task #${viewTask?.id ?? ''}`}
           subtitle={viewTask ? (viewTask.room_number ? `Room ${viewTask.room_number}` : `Room #${viewTask.room}`) : ''}
           footer={viewTask && <>
-            {viewTask.status === 'PENDING' && (
+            {canWorkOn(viewTask) && viewTask.status === 'PENDING' && (
               <button onClick={() => handleStart(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
                 <PlayIcon className="w-4 h-4" /> Start Task
               </button>
             )}
-            {(viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
+            {canWork && (viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
               <button onClick={() => handleComplete(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors shadow-sm">
                 <CheckCircleIcon className="w-4 h-4" /> Complete

@@ -3,10 +3,13 @@
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Layout from '@/components/Layout';
+import Link from 'next/link';
 import { authService } from '@/lib/auth';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { isRouteAllowed } from '@/lib/routes';
 import {
   Cog6ToothIcon, ShieldCheckIcon, DevicePhoneMobileIcon, EnvelopeIcon, ChatBubbleLeftRightIcon,
-  ShieldExclamationIcon,
+  ShieldExclamationIcon, KeyIcon, AdjustmentsHorizontalIcon, BellIcon, ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, Tabs, SlideOver, SlideOverActions, FormSection, DetailSection, Toast,
@@ -14,7 +17,13 @@ import {
 } from '@/components/ui';
 
 export default function SettingsPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, permissions, isSystemAdmin, actingProperty } = useAuth();
+  const moreLinks = [
+    { href: '/settings/password', label: 'Change password', desc: 'Set a new password for your account', icon: KeyIcon },
+    { href: '/settings/preferences', label: 'Display preferences', desc: 'Language, date format and look (this browser only)', icon: AdjustmentsHorizontalIcon },
+    { href: '/settings/notifications', label: 'Notification preferences', desc: 'Which alerts this browser shows (this browser only)', icon: BellIcon },
+    { href: '/settings/email-templates', label: 'Email templates', desc: 'Emails sent to guests by the property', icon: EnvelopeIcon },
+  ].filter((l) => isRouteAllowed(l.href, user, permissions));
   const [showMFASetup, setShowMFASetup] = useState(false);
   const [mfaMethod, setMfaMethod] = useState<'TOTP' | 'EMAIL' | 'SMS'>('TOTP');
   const [qrCode, setQrCode] = useState('');
@@ -41,7 +50,7 @@ export default function SettingsPage() {
       setBackupCodes(response.backup_codes);
       setShowMFASetup(true);
     } catch (error: any) {
-      showMfaMsg(error.response?.data?.error || 'Failed to setup MFA', false);
+      showMfaMsg(apiErrorMessage(error, 'Failed to setup MFA'), false);
     } finally {
       setLoading(false);
     }
@@ -61,7 +70,7 @@ export default function SettingsPage() {
       setShowMFASetup(false);
       await refreshUser();
     } catch (error: any) {
-      showMfaMsg(error.response?.data?.error || 'Failed to enable MFA', false);
+      showMfaMsg(apiErrorMessage(error, 'Failed to enable MFA'), false);
     } finally {
       setLoading(false);
     }
@@ -80,7 +89,7 @@ export default function SettingsPage() {
       setDisableCode('');
       await refreshUser();
     } catch (error: any) {
-      showMfaMsg(error.response?.data?.error || 'Failed to disable MFA', false);
+      showMfaMsg(apiErrorMessage(error, 'Failed to disable MFA'), false);
     }
   };
 
@@ -99,15 +108,15 @@ export default function SettingsPage() {
           <DetailSection title="Profile Information" rows={[
             ['Name', `${user?.first_name ?? ''} ${user?.last_name ?? ''}`.trim()],
             ['Email', user?.email],
-            ['Role', user?.is_superuser ? (
+            ['Role', isSystemAdmin ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
-                ★ Super Admin
+                ★ System Admin
               </span>
             ) : (
-              user?.role?.replace('_', ' ')
+              user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'Owner (Admin)' : user?.role?.replace(/_/g, ' '))
             )],
-            ['Property', user?.is_superuser
-              ? <span className="text-purple-700 font-medium">All Properties (Platform)</span>
+            ['Property', isSystemAdmin
+              ? <span className="text-purple-700 font-medium">{actingProperty ? `${actingProperty.name} (chosen)` : 'All Properties (Platform)'}</span>
               : user?.assigned_property?.name || 'N/A'],
           ]} />
         </div>
@@ -155,6 +164,25 @@ export default function SettingsPage() {
             />
           )}
         </div>
+
+        {moreLinks.length > 0 && (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-2">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">More settings</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {moreLinks.map(({ href, label, desc, icon: Icon }) => (
+                <Link key={href} href={href}
+                  className="flex items-center gap-3 rounded-xl border border-slate-100 px-4 py-3 hover:border-brand-200 hover:bg-brand-50/40">
+                  <Icon className="w-5 h-5 text-brand-600 flex-shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-slate-800">{label}</span>
+                    <span className="block text-xs text-slate-500">{desc}</span>
+                  </span>
+                  <ChevronRightIcon className="w-4 h-4 text-slate-400" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* MFA Setup panel */}

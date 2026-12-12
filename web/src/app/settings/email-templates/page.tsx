@@ -1,71 +1,79 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import Layout from '@/components/Layout';
 import { EnvelopeIcon, PlusIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
-  SlideOver, SlideOverActions, FormSection, ConfirmDialog,
+  SlideOver, SlideOverActions, FormSection, ConfirmDialog, Toast,
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 
-const STORAGE_KEY = 'pms_email_templates';
-
-const DEFAULT_TEMPLATES: EmailTemplate[] = [
-  { id: 1, name: 'Reservation Confirmation', subject: 'Your reservation is confirmed', body: 'Dear {{guest_name}},\n\nYour reservation has been confirmed...', category: 'confirmation', active: true, created_at: new Date().toISOString() },
-  { id: 2, name: 'Check-in Reminder', subject: 'Your check-in is tomorrow', body: 'Dear {{guest_name}},\n\nThis is a reminder that your check-in is scheduled for tomorrow...', category: 'reminder', active: true, created_at: new Date().toISOString() },
-];
+/** Server templates: /api/v1/notifications/templates/ (permission notifications.templates). */
+const BASE = '/api/v1/notifications/templates/';
 
 interface EmailTemplate {
   id: number;
   name: string;
   subject: string;
   body: string;
-  category: string;
-  active: boolean;
-  created_at: string;
+  trigger_event: string;
+  trigger_event_display?: string;
+  template_type: string;
+  is_active: boolean;
 }
 
-function loadFromStorage(): EmailTemplate[] {
-  if (typeof window === 'undefined') return DEFAULT_TEMPLATES;
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : DEFAULT_TEMPLATES;
-  } catch { return DEFAULT_TEMPLATES; }
-}
+const TRIGGER_EVENTS = [
+  { value: 'RESERVATION_CREATED', label: 'Reservation created' },
+  { value: 'RESERVATION_CONFIRMED', label: 'Reservation confirmed' },
+  { value: 'RESERVATION_CANCELLED', label: 'Reservation cancelled' },
+  { value: 'CHECK_IN', label: 'Check-in' },
+  { value: 'CHECK_OUT', label: 'Check-out' },
+  { value: 'PRE_ARRIVAL', label: 'Pre-arrival' },
+  { value: 'POST_STAY', label: 'Post-stay feedback' },
+  { value: 'PAYMENT_RECEIVED', label: 'Payment received' },
+  { value: 'INVOICE_GENERATED', label: 'Invoice generated' },
+  { value: 'HOUSEKEEPING_COMPLETE', label: 'Housekeeping complete' },
+  { value: 'MAINTENANCE_ASSIGNED', label: 'Maintenance assigned' },
+  { value: 'MAINTENANCE_COMPLETE', label: 'Maintenance complete' },
+  { value: 'CUSTOM', label: 'Custom (sent by hand)' },
+];
 
-function saveToStorage(templates: EmailTemplate[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
-}
+const EMPTY_FORM = { name: '', subject: '', body: '', trigger_event: 'RESERVATION_CONFIRMED', is_active: true };
 
 export default function EmailTemplatesPage() {
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<EmailTemplate | null>(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    subject: '',
-    body: '',
-    category: 'reservation',
-    active: true,
-  });
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
-  useEffect(() => {
-    setTemplates(loadFromStorage());
-    setLoading(false);
-  }, []);
+  const showToast = (msg: string, ok = true) => {
+    setToast({ msg, ok });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const load = async () => {
+    try {
+      const r = await api.get<any>(BASE, { params: { template_type: 'EMAIL' } });
+      setTemplates(Array.isArray(r.data) ? r.data : (r.data?.results ?? []));
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load the templates'), false);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
 
   const handleCreate = () => {
     setEditingTemplate(null);
-    setFormData({
-      name: '',
-      subject: '',
-      body: '',
-      category: 'reservation',
-      active: true,
-    });
+    setFormData(EMPTY_FORM);
     setShowModal(true);
   };
 
@@ -73,51 +81,48 @@ export default function EmailTemplatesPage() {
     setEditingTemplate(template);
     setFormData({
       name: template.name,
-      subject: template.subject,
-      body: template.body,
-      category: template.category,
-      active: template.active,
+      subject: template.subject ?? '',
+      body: template.body ?? '',
+      trigger_event: template.trigger_event || 'CUSTOM',
+      is_active: template.is_active,
     });
     setShowModal(true);
   };
 
   const handleSave = async () => {
-    let updated: EmailTemplate[];
-    if (editingTemplate) {
-      updated = templates.map((t) =>
-        t.id === editingTemplate.id ? { ...t, ...formData } : t
-      );
-    } else {
-      const newTpl: EmailTemplate = {
-        ...formData,
-        id: Date.now(),
-        created_at: new Date().toISOString(),
-      };
-      updated = [...templates, newTpl];
+    if (!formData.name.trim() || !formData.subject.trim() || !formData.body.trim()) {
+      showToast('Name, subject and body are required', false);
+      return;
     }
-    saveToStorage(updated);
-    setTemplates(updated);
-    setShowModal(false);
+    setSaving(true);
+    const payload = { ...formData, template_type: 'EMAIL' };
+    try {
+      if (editingTemplate) await api.patch(`${BASE}${editingTemplate.id}/`, payload);
+      else await api.post(BASE, payload);
+      showToast(editingTemplate ? 'Template updated' : 'Template created');
+      setShowModal(false);
+      await load();
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to save the template'), false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Confirmation is shown by the ConfirmDialog below (replaces window.confirm).
   const handleDelete = async (id: number) => {
     setDeleteConfirm(null);
-    const updated = templates.filter((t) => t.id !== id);
-    saveToStorage(updated);
-    setTemplates(updated);
+    try {
+      await api.delete(`${BASE}${id}/`);
+      showToast('Template deleted');
+      await load();
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to delete the template'), false);
+    }
   };
 
-  const categories = [
-    { value: 'reservation', label: 'Reservation' },
-    { value: 'check_in', label: 'Check-in' },
-    { value: 'check_out', label: 'Check-out' },
-    { value: 'payment', label: 'Payment' },
-    { value: 'confirmation', label: 'Confirmation' },
-    { value: 'reminder', label: 'Reminder' },
-    { value: 'marketing', label: 'Marketing' },
-    { value: 'feedback', label: 'Feedback' },
-  ];
+  const eventLabel = (t: EmailTemplate) =>
+    t.trigger_event_display || TRIGGER_EVENTS.find((e) => e.value === t.trigger_event)?.label || t.trigger_event || '—';
 
   const variables = [
     '{{guest_name}}',
@@ -135,10 +140,11 @@ export default function EmailTemplatesPage() {
   return (
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
+        <Toast toast={toast} />
         <PageHeader
           icon={EnvelopeIcon}
           title="Email Templates"
-          subtitle="Manage automated email templates"
+          subtitle="Emails the property sends to guests (saved on the server)"
           crumbs={[{ label: 'Settings', href: '/settings' }]}
           actions={
             <button onClick={handleCreate} className={btnPrimary}>
@@ -147,14 +153,10 @@ export default function EmailTemplatesPage() {
           }
         />
 
-        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <strong>Saved on this device only.</strong> These templates are stored in this browser only. They are not sent to the server and are not used for emails the system sends.
-        </div>
-
         <StatGrid cols={3}>
           <StatCard label="Templates" value={templates.length} />
-          <StatCard label="Active" value={templates.filter((t) => t.active).length} tone="green" />
-          <StatCard label="Inactive" value={templates.filter((t) => !t.active).length} />
+          <StatCard label="Active" value={templates.filter((t) => t.is_active).length} tone="green" />
+          <StatCard label="Inactive" value={templates.filter((t) => !t.is_active).length} />
         </StatGrid>
 
         {/* Templates Table */}
@@ -168,7 +170,7 @@ export default function EmailTemplatesPage() {
               <thead>
                 <tr className={theadRowClass}>
                   <th className={thClass}>Template Name</th>
-                  <th className={thClass}>Category</th>
+                  <th className={thClass}>Sent on</th>
                   <th className={`${thClass} hidden md:table-cell`}>Subject</th>
                   <th className={thClass}>Status</th>
                   <th className={`${thClass} !text-right`}>Actions</th>
@@ -179,18 +181,18 @@ export default function EmailTemplatesPage() {
                   <tr key={template.id} className={trClass}>
                     <td className={`${tdClass} font-semibold text-slate-800`}>{template.name}</td>
                     <td className={tdClass}>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 capitalize">
-                        {template.category.replace('_', ' ')}
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                        {eventLabel(template)}
                       </span>
                     </td>
                     <td className={`${tdClass} text-xs text-slate-600 hidden md:table-cell`}>{template.subject}</td>
                     <td className={tdClass}>
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                          template.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                          template.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        {template.active ? 'Active' : 'Inactive'}
+                        {template.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
                     <td className={`${tdClass} text-right`}>
@@ -221,7 +223,7 @@ export default function EmailTemplatesPage() {
         title={editingTemplate ? 'Edit Template' : 'Create Template'}
         subtitle={editingTemplate ? 'Update the email template' : 'Fill in the details below'}
         wide
-        footer={<SlideOverActions onCancel={() => setShowModal(false)} onSave={handleSave} saveLabel={editingTemplate ? 'Update Template' : 'Create Template'} />}
+        footer={<SlideOverActions onCancel={() => setShowModal(false)} onSave={handleSave} saving={saving} saveLabel={editingTemplate ? 'Update Template' : 'Create Template'} />}
       >
         <FormSection title="Template Details">
           <div>
@@ -236,15 +238,15 @@ export default function EmailTemplatesPage() {
           </div>
 
           <div>
-            <label className={labelClass}>Category</label>
+            <label className={labelClass}>Sent on</label>
             <select
               className={inputClass}
-              value={formData.category}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+              value={formData.trigger_event}
+              onChange={(e) => setFormData({ ...formData, trigger_event: e.target.value })}
             >
-              {categories.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
+              {TRIGGER_EVENTS.map((ev) => (
+                <option key={ev.value} value={ev.value}>
+                  {ev.label}
                 </option>
               ))}
             </select>
@@ -254,8 +256,8 @@ export default function EmailTemplatesPage() {
             <input
               type="checkbox"
               id="active"
-              checked={formData.active}
-              onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
+              checked={formData.is_active}
+              onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
               className="h-4 w-4 text-brand-600 focus:ring-brand-500 border-gray-300 rounded"
             />
             <label htmlFor="active" className="ml-2 block text-sm text-gray-700">

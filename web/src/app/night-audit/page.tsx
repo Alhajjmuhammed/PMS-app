@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -14,7 +15,9 @@ import {
 import { PageHeader, StatGrid, StatCard, ConfirmDialog, Toast, inputClass } from '@/components/ui';
 
 export default function NightAuditPage() {
-  const { user } = useAuth();
+  const { can, actingProperty } = useAuth();
+  const canRun = can('night_audit.run');
+  const canReports = can('reports.view');
   const [loading, setLoading] = useState(false);
   const [auditDate, setAuditDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [summary, setSummary] = useState<any>(null);
@@ -33,12 +36,15 @@ export default function NightAuditPage() {
       const allList: any[] = resp.data.results ?? resp.data;
       const forDate = allList.filter((a: any) => a.business_date === date);
       setExistingAudit(forDate.length > 0 ? forDate[0] : null);
-    } catch {
+    } catch (err) {
       setExistingAudit(null);
+      showToast(apiErrorMessage(err, 'Could not load the night audit.'), false);
     }
   };
 
   const loadSummary = async () => {
+    // The daily figures come from the reports module.
+    if (!canReports) return;
     try {
       const response = await api.get('/api/v1/reports/daily/', { params: { date: auditDate } });
       const d = response.data;
@@ -52,8 +58,8 @@ export default function NightAuditPage() {
           : (d.available_rooms ?? 0),
         fnb_revenue: d.fb_revenue ?? d.fnb_revenue ?? 0,
       });
-    } catch {
-      console.error('Failed to load summary');
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Could not load the daily summary.'), false);
     }
   };
 
@@ -64,6 +70,7 @@ export default function NightAuditPage() {
 
   const runNightAudit = async () => {
     setConfirmRun(false);
+    if (!canRun) return;
     try {
       setLoading(true);
       const existing = await api.get('/api/v1/reports/night-audits/', { params: { business_date: auditDate } });
@@ -88,7 +95,7 @@ export default function NightAuditPage() {
         } else {
           const createResp = await api.post('/api/v1/reports/night-audits/', {
             business_date: auditDate,
-            property: user?.assigned_property?.id,
+            property: actingProperty?.id,
           });
           auditId = createResp.data.id;
         }
@@ -100,12 +107,7 @@ export default function NightAuditPage() {
       await loadSummary();
       await loadAuditStatus(auditDate);
     } catch (error: any) {
-      const data = error?.response?.data;
-      const msg = typeof data === 'string'
-        ? data
-        : data?.error || data?.detail || data?.non_field_errors?.[0]
-          || JSON.stringify(data) || 'Unknown error';
-      showToast(`Failed: ${msg}`, false);
+      showToast(`Failed: ${apiErrorMessage(error, 'Unknown error')}`, false);
     } finally {
       setLoading(false);
     }
@@ -310,6 +312,10 @@ export default function NightAuditPage() {
                     {format(new Date(auditDate + 'T00:00:00'), 'MMMM d, yyyy')}
                   </p>
                 </div>
+              ) : !canRun ? (
+                <p className="text-sm text-slate-500">
+                  View only: running the night audit needs the &quot;Run night audit&quot; permission.
+                </p>
               ) : (
                 <div className="space-y-3">
                   <p className="text-sm text-slate-500">

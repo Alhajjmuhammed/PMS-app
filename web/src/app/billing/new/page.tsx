@@ -4,7 +4,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/format';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { usePermissions } from '@/contexts/AuthContext';
 import { DocumentPlusIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass,
@@ -36,6 +37,10 @@ const FOLIO_TYPES = [
 
 export default function NewFolioPage() {
   const router = useRouter();
+  const { can } = usePermissions();
+  const canPickGuest = can('guests.view');
+  const canSeeReservations = can('reservations.view');
+  const [resError, setResError] = useState('');
   const [guests, setGuests] = useState<Guest[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loadingRes, setLoadingRes] = useState(false);
@@ -59,22 +64,26 @@ export default function NewFolioPage() {
   };
 
   useEffect(() => {
+    if (!canPickGuest) return;
     api.get('/api/v1/guests/')
       .then(r => setGuests(r.data.results ?? r.data))
-      .catch(() => showToast('Failed to load guests', false));
+      .catch((err) => showToast(apiErrorMessage(err, 'Failed to load guests'), false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleGuestChange = async (guestId: string) => {
     setForm(f => ({ ...f, guest: guestId, reservation: '' }));
     setReservations([]);
-    if (!guestId) return;
+    setResError('');
+    if (!guestId || !canSeeReservations) return;
     setLoadingRes(true);
     try {
       const resp = await api.get(`/api/v1/reservations/?guest=${guestId}&page_size=50`);
       const items: Reservation[] = resp.data.results ?? resp.data;
       setReservations(items);
-    } catch {
-      // silently ignore — reservation is optional
+    } catch (err) {
+      // the reservation is optional, but say why the list is empty
+      setResError(apiErrorMessage(err, 'Could not load the guest\'s reservations.'));
     } finally {
       setLoadingRes(false);
     }
@@ -100,7 +109,7 @@ export default function NewFolioPage() {
       setTimeout(() => router.push(`/billing/${resp.data.id}`), 1000);
     } catch (e: any) {
       submittingRef.current = false;
-      showToast(apiErrorMessage(e?.response?.data, 'Failed to create folio'), false);
+      showToast(apiErrorMessage(e, 'Failed to create folio'), false);
     } finally {
       setLoading(false);
     }
@@ -123,6 +132,13 @@ export default function NewFolioPage() {
             </button>
           }
         />
+
+        {!canPickGuest && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 max-w-2xl">
+            Creating a folio needs a guest, and your account may not see guests (permission &quot;View guests&quot;).
+            Ask your manager for it.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6 max-w-2xl">
 
@@ -151,7 +167,9 @@ export default function NewFolioPage() {
               </div>
             </div>
 
-            {form.guest && (
+            {resError && <p className="text-sm text-red-600">{resError}</p>}
+
+            {form.guest && canSeeReservations && (
               <div>
                 <label className={labelClass}>
                   Link to Reservation

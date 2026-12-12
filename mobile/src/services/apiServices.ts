@@ -88,11 +88,6 @@ export const guestsApi = {
   search: (query: string) => api.get('/guests/', { params: { search: query } }),
 };
 
-// Staff (users.view)
-export const usersApi = {
-  list: (params?: any) => api.get('/auth/users/', { params }),
-};
-
 // Account API
 export const accountApi = {
   changePassword: (data: { old_password: string; new_password: string; confirm_password: string }) =>

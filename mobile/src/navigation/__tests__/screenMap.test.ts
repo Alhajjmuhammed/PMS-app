@@ -100,9 +100,28 @@ describe('fixed flows (source checks)', () => {
   });
 
   it('maintenance completion sends the server field names', () => {
+    // /maintenance/requests/<id>/complete/ (CompleteMaintenanceView) reads
+    // resolution_notes (required), parts_cost and labor_hours
     const text = read('screens/maintenance/MaintenanceRequestScreen.tsx');
-    expect(text).toMatch(/notes: notes\.trim\(\)/);
-    expect(text).toMatch(/actual_cost: cost/);
-    expect(text).not.toMatch(/resolution_notes:/);
+    expect(text).toMatch(/resolution_notes: notes\.trim\(\)/);
+    expect(text).toMatch(/parts_cost: cost/);
+    expect(text).toMatch(/labor_hours: hours/);
+    expect(text).not.toMatch(/actual_cost/);
+  });
+
+  it('assign pickers use the assignable-staff endpoints, not the staff list', () => {
+    const api = read('services/api.ts') + read('services/apiServices.ts');
+    expect(api).toContain("'/maintenance/assignable-staff/'");
+    expect(api).toContain("'/housekeeping/assignable-staff/'");
+    expect(api).not.toContain("'/auth/users/'");
+    const text = read('screens/maintenance/MaintenanceRequestScreen.tsx');
+    expect(text).toMatch(/getAssignableStaff\(\)/);
+    expect(text).not.toMatch(/users\.view/);
+  });
+
+  it('push registration sends the server field names', () => {
+    const text = read('services/notifications.ts');
+    expect(text).toMatch(/platform:/);
+    expect(text).not.toMatch(/device_type:/);
   });
 });

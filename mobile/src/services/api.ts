@@ -130,6 +130,14 @@ export function isForbidden(error: any): boolean {
   return (error?.statusCode ?? error?.response?.status) === 403;
 }
 
+/** A row of the "assign to" pickers (GET .../assignable-staff/). */
+export interface AssignableStaff {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+}
+
 // Auth API
 export const authApi = {
   login: (email: string, password: string) =>
@@ -147,8 +155,12 @@ export const housekeepingApi = {
   getMyTasks: () => api.get('/housekeeping/tasks/my-tasks/'),
   getTaskDetail: (id: number) => api.get(`/housekeeping/tasks/${id}/`),
   startTask: (id: number) => api.post(`/housekeeping/tasks/${id}/start/`),
-  completeTask: (id: number, data?: { notes?: string; photos?: string[] }) =>
-    api.post(`/housekeeping/tasks/${id}/complete/`, data),
+  // The server reads no body here; notes are saved on the task (PATCH notes)
+  completeTask: (id: number) => api.post(`/housekeeping/tasks/${id}/complete/`),
+  // PATCH needs housekeeping.tasks (and supervise for other people's tasks)
+  updateTask: (id: number, data: { notes?: string }) => api.patch(`/housekeeping/tasks/${id}/`, data),
+  // "Assign to" picker: staff who can do housekeeping work (needs housekeeping.tasks)
+  getAssignableStaff: () => api.get<AssignableStaff[]>('/housekeeping/assignable-staff/'),
   getRoomStatus: (floor?: number) =>
     api.get('/housekeeping/room-status/', { params: { floor } }),
 };
@@ -164,8 +176,13 @@ export const maintenanceApi = {
   claimRequest: (id: number) => api.post(`/maintenance/requests/${id}/claim/`),
   assignRequest: (id: number, assignedTo: number) =>
     api.post(`/maintenance/requests/${id}/assign/`, { assigned_to: assignedTo }),
-  completeRequest: (id: number, data: { notes?: string; actual_cost?: string }) =>
-    api.post(`/maintenance/requests/${id}/complete/`, data),
+  // Server fields: resolution_notes (required), parts_cost and labor_hours (numbers >= 0)
+  completeRequest: (
+    id: number,
+    data: { resolution_notes: string; parts_cost?: string; labor_hours?: string },
+  ) => api.post(`/maintenance/requests/${id}/complete/`, data),
+  // "Assign to" picker: staff who can do maintenance work (needs maintenance.assign)
+  getAssignableStaff: () => api.get<AssignableStaff[]>('/maintenance/assignable-staff/'),
 };
 
 // Front Desk API

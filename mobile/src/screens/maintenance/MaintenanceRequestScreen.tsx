@@ -2,13 +2,11 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Card, Text, Button, Chip, Divider, TextInput, Portal, Dialog, List } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { maintenanceApi } from '../../services/api';
+import { maintenanceApi, AssignableStaff } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import ImagePicker from '../../components/ImagePicker';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
-import { usersApi } from '../../services/apiServices';
 import { ErrorMessage } from '../../components';
 
 export default function MaintenanceRequestScreen() {
@@ -18,13 +16,13 @@ export default function MaintenanceRequestScreen() {
   const { requestId } = route.params;
   const { user } = useAuth();
   const { can } = usePermissions();
-  // Assigning needs the staff list too (users.view)
-  const canAssign = can('maintenance.assign') && can('users.view');
+  // The picker uses /maintenance/assignable-staff/ (maintenance.assign is enough)
+  const canAssign = can('maintenance.assign');
   const [assignOpen, setAssignOpen] = React.useState(false);
 
   const [notes, setNotes] = React.useState('');
   const [cost, setCost] = React.useState('');
-  const [photos, setPhotos] = React.useState<string[]>([]);
+  const [hours, setHours] = React.useState('');
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['maintenanceRequest', requestId],
@@ -55,10 +53,10 @@ export default function MaintenanceRequestScreen() {
 
   const staffQuery = useQuery({
     queryKey: ['staff', 'assignable'],
-    queryFn: () => usersApi.list({ is_active: true }),
+    queryFn: () => maintenanceApi.getAssignableStaff(),
     enabled: assignOpen && canAssign,
   });
-  const staff: any[] = Array.isArray(staffQuery.data?.data) ? staffQuery.data!.data : [];
+  const staff: AssignableStaff[] = Array.isArray(staffQuery.data?.data) ? staffQuery.data!.data : [];
 
   const assignMutation = useMutation({
     mutationFn: (userId: number) => maintenanceApi.assignRequest(requestId, userId),
@@ -70,11 +68,12 @@ export default function MaintenanceRequestScreen() {
   });
 
   const completeMutation = useMutation({
-    // Server fields: notes (resolution notes) and actual_cost (parts cost)
+    // Server fields (CompleteMaintenanceView): resolution_notes, parts_cost, labor_hours
     mutationFn: () =>
       maintenanceApi.completeRequest(requestId, {
-        notes: notes.trim(),
-        ...(cost ? { actual_cost: cost } : {}),
+        resolution_notes: notes.trim(),
+        ...(cost.trim() ? { parts_cost: cost.trim() } : {}),
+        ...(hours.trim() ? { labor_hours: hours.trim() } : {}),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequest', requestId] });
@@ -103,6 +102,8 @@ export default function MaintenanceRequestScreen() {
     );
   }
 
+  // Others' requests need maintenance.supervise; unassigned ones may be started (taken)
+  const canStart = canWorkOnMaintenanceRequest(user, request, 'start');
   const canWork = canWorkOnMaintenanceRequest(user, request);
   const unassigned = request.assigned_to === null || request.assigned_to === undefined;
   const open = ['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(request.status);
@@ -234,11 +235,13 @@ export default function MaintenanceRequestScreen() {
               onChangeText={setCost}
               style={styles.input}
             />
-            
-            <ImagePicker
-              onImagesSelected={setPhotos}
-              maxImages={5}
-              existingImages={photos}
+            <TextInput
+              mode="outlined"
+              label="Labour Hours (optional)"
+              keyboardType="decimal-pad"
+              value={hours}
+              onChangeText={setHours}
+              style={styles.input}
             />
           </Card.Content>
         </Card>
@@ -269,7 +272,7 @@ export default function MaintenanceRequestScreen() {
           </Button>
         )}
 
-        {(request.status === 'PENDING' || request.status === 'ASSIGNED') && canWork && (
+        {(request.status === 'PENDING' || request.status === 'ASSIGNED') && canStart && (
           <Button
             mode="contained"
             onPress={() => startMutation.mutate()}
@@ -288,6 +291,13 @@ export default function MaintenanceRequestScreen() {
               if (!notes.trim()) {
                 Alert.alert('Resolution notes required', 'Describe the work done before completing.');
                 return;
+              }
+              for (const [label, value] of [['Parts cost', cost], ['Labour hours', hours]]) {
+                const n = Number(value.trim());
+                if (value.trim() && !(Number.isFinite(n) && n >= 0)) {
+                  Alert.alert('Invalid number', `${label} must be a number of 0 or more.`);
+                  return;
+                }
               }
               completeMutation.mutate();
             }}
@@ -309,11 +319,11 @@ export default function MaintenanceRequestScreen() {
               {!!staffQuery.error && (
                 <Text style={styles.assignInfo}>{(staffQuery.error as any)?.message || 'Failed to load staff'}</Text>
               )}
-              {staff.map((u: any) => (
+              {staff.map((u) => (
                 <List.Item
                   key={u.id}
-                  title={[u.first_name, u.last_name].filter(Boolean).join(' ') || u.email}
-                  description={u.custom_role_name || u.role || ''}
+                  title={u.name || u.email}
+                  description={u.role || ''}
                   onPress={() => assignMutation.mutate(u.id)}
                   disabled={assignMutation.isPending}
                 />

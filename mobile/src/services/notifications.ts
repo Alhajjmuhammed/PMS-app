@@ -69,9 +69,10 @@ export const registerForPushNotifications = async (): Promise<string | null> => 
     });
 
     // Register token with backend
+    // Server fields: token, platform (IOS / ANDROID / WEB), device_name
     await api.post('/notifications/register-device/', {
       token,
-      device_type: Platform.OS,
+      platform: Platform.OS === 'ios' ? 'IOS' : Platform.OS === 'android' ? 'ANDROID' : 'WEB',
     });
 
     console.log('✅ Push notifications registered successfully');

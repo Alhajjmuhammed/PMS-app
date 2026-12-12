@@ -8,6 +8,7 @@ import {
   canAny,
   canAll,
   canAccessScreen,
+  canEditHousekeepingTask,
   canWorkOnHousekeepingTask,
   canWorkOnMaintenanceRequest,
   effectivePermissions,
@@ -50,6 +51,12 @@ describe('permission helpers', () => {
     expect(can(role('POS_STAFF'), 'pos.order')).toBe(true);
     expect(can(role('POS_STAFF'), 'pos.discount')).toBe(false);
     expect(can(role('MANAGER'), 'roles.manage')).toBe(false);
+    expect(can(role('MANAGER'), 'cashier.close_others')).toBe(false);
+    expect(can(role('MANAGER'), 'night_audit.force')).toBe(false);
+    expect(can(role('MANAGER'), 'housekeeping.supervise')).toBe(true);
+    expect(can(role('MANAGER'), 'maintenance.supervise')).toBe(true);
+    expect(can(role('ADMIN'), 'night_audit.force')).toBe(true);
+    expect(can(role('MAINTENANCE'), 'maintenance.supervise')).toBe(false);
     expect(can(role('MANAGER'), 'reports.financial')).toBe(true);
     expect(can(role('ADMIN'), 'roles.manage')).toBe(true);
     expect(can(role('MAINTENANCE'), 'maintenance.manage')).toBe(false);
@@ -146,29 +153,52 @@ describe('screens', () => {
   });
 });
 
-describe('record rules', () => {
+describe('record rules (backend/api/object_perms.py)', () => {
   const hk = role('HOUSEKEEPING', { id: 5, permissions: ['housekeeping.view', 'housekeeping.work'] });
+  const hkTasks = role('HOUSEKEEPING', { id: 5, permissions: ['housekeeping.tasks'] });
+  const hkSupervisor = role('X', { id: 9, permissions: ['housekeeping.work', 'housekeeping.supervise'] });
   const hkManager = role('MANAGER', { id: 9, permissions: ['housekeeping.manage'] });
   const viewer = role('X', { id: 5, permissions: ['housekeeping.view'] });
 
-  it('housekeeping: own or unassigned tasks only, unless manage', () => {
+  it('housekeeping: own (assigned or created) or unassigned tasks only, unless supervise', () => {
     expect(canWorkOnHousekeepingTask(hk, { assigned_to: null }, 'start')).toBe(true);
     expect(canWorkOnHousekeepingTask(hk, { assigned_to: 5 }, 'start')).toBe(true);
     expect(canWorkOnHousekeepingTask(hk, { assigned_to: 6 }, 'start')).toBe(false);
     expect(canWorkOnHousekeepingTask(hk, { assigned_to: 5 }, 'complete')).toBe(true);
+    expect(canWorkOnHousekeepingTask(hk, { assigned_to: { id: 5 } }, 'complete')).toBe(true);
     expect(canWorkOnHousekeepingTask(hk, { assigned_to: 6 }, 'complete')).toBe(false);
+    expect(canWorkOnHousekeepingTask(hk, { assigned_to: 6, created_by: 5 }, 'complete')).toBe(true);
     expect(canWorkOnHousekeepingTask(hk, { assigned_to: null }, 'complete')).toBe(false);
+    expect(canWorkOnHousekeepingTask(hkSupervisor, { assigned_to: 6 }, 'complete')).toBe(true);
     expect(canWorkOnHousekeepingTask(hkManager, { assigned_to: 6 }, 'complete')).toBe(true);
     expect(canWorkOnHousekeepingTask(viewer, { assigned_to: 5 }, 'start')).toBe(false);
+    // the HOUSEKEEPING default has no supervise
+    expect(canWorkOnHousekeepingTask(role('HOUSEKEEPING', { id: 5 }), { assigned_to: 6 }, 'complete')).toBe(false);
   });
 
-  it('maintenance: own or unassigned requests, anyone with assign', () => {
+  it('housekeeping edit: tasks permission, own tasks unless supervise', () => {
+    expect(canEditHousekeepingTask(hk, { assigned_to: 5 })).toBe(false);
+    expect(canEditHousekeepingTask(hkTasks, { assigned_to: 5 })).toBe(true);
+    expect(canEditHousekeepingTask(hkTasks, { assigned_to: 6, created_by: 5 })).toBe(true);
+    expect(canEditHousekeepingTask(hkTasks, { assigned_to: 6 })).toBe(false);
+    expect(canEditHousekeepingTask(hkManager, { assigned_to: 6 })).toBe(true);
+  });
+
+  it('maintenance: reported / assigned requests (pool only to start), anyone with supervise', () => {
     const tech = role('MAINTENANCE', { id: 5 });
-    expect(canWorkOnMaintenanceRequest(tech, { assigned_to: null })).toBe(true);
+    expect(canWorkOnMaintenanceRequest(tech, { assigned_to: null }, 'start')).toBe(true);
+    expect(canWorkOnMaintenanceRequest(tech, { assigned_to: null })).toBe(false);
+    expect(canWorkOnMaintenanceRequest(tech, { assigned_to: null, reported_by: 5 })).toBe(true);
     expect(canWorkOnMaintenanceRequest(tech, { assigned_to: 5 })).toBe(true);
     expect(canWorkOnMaintenanceRequest(tech, { assigned_to: 8 })).toBe(false);
+    expect(canWorkOnMaintenanceRequest(tech, { assigned_to: 8 }, 'start')).toBe(false);
+    expect(canWorkOnMaintenanceRequest(tech, { assigned_to: 8, reported_by: 5 })).toBe(true);
+    const supervisor = role('X', { id: 1, permissions: ['maintenance.work', 'maintenance.supervise'] });
+    expect(canWorkOnMaintenanceRequest(supervisor, { assigned_to: 8 })).toBe(true);
+    // maintenance.assign implies supervise
+    expect(canWorkOnMaintenanceRequest(role('X', { id: 1, permissions: ['maintenance.assign'] }), { assigned_to: 8 })).toBe(true);
     expect(canWorkOnMaintenanceRequest(role('MANAGER', { id: 1 }), { assigned_to: 8 })).toBe(true);
-    expect(canWorkOnMaintenanceRequest(role('FRONT_DESK', { id: 5 }), { assigned_to: null })).toBe(false);
+    expect(canWorkOnMaintenanceRequest(role('FRONT_DESK', { id: 5 }), { assigned_to: null }, 'start')).toBe(false);
   });
 });
 

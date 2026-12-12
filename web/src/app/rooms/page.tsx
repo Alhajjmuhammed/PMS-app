@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
-import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { roomService, roomTypeService, floorService, Room } from '@/lib/services';
 import clsx from 'clsx';
 import {
@@ -94,9 +95,12 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 /* ── Page ── */
 export default function RoomsPage() {
   const router = useRouter();
-  const { user } = useAuth();
-  const canManage = user?.role && ['ADMIN', 'MANAGER'].includes(user.role);
-  const isHousekeeping = user?.role === 'HOUSEKEEPING';
+  const { can } = usePermissions();
+  const canEdit = can('rooms.edit');
+  const canDelete = can('rooms.delete');
+  const canStatus = can('rooms.status');
+  // Status-only users (housekeeping) open the panel to change the status only.
+  const canOpenEdit = canEdit || canStatus;
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomTypes, setRoomTypes] = useState<any[]>([]);
   const [floors, setFloors] = useState<any[]>([]);
@@ -135,9 +139,7 @@ export default function RoomsPage() {
       setRoomTypes(typesData.results || typesData);
       setFloors((floorsData as any).results || floorsData || []);
     } catch (err: any) {
-      const detail = err?.response?.data?.detail || err?.response?.data?.error || err?.message;
-      const status = err?.response?.status;
-      showToast(detail ? `Failed to load rooms: ${detail}` : status ? `Failed to load rooms (${status})` : 'Failed to load rooms — check connection', false);
+      showToast(`Failed to load rooms: ${apiErrorMessage(err)}`, false);
     } finally {
       setLoading(false);
     }
@@ -189,9 +191,9 @@ export default function RoomsPage() {
       } else {
         // status is changed through the room-status endpoint (logged), not the edit
         const { status: newStatus, ...fields } = payload;
-        await roomService.update(editingId as number, fields);
+        if (canEdit) await roomService.update(editingId as number, fields);
         const original = rooms.find((r: any) => r.id === editingId);
-        if (newStatus && original && original.status !== newStatus) {
+        if (canStatus && newStatus && original && original.status !== newStatus) {
           await roomService.updateStatus(editingId as number, newStatus);
         }
         showToast('Room updated successfully');
@@ -199,9 +201,7 @@ export default function RoomsPage() {
       closePanel();
       await load();
     } catch (err: any) {
-      const detail = err?.response?.data;
-      const msg = typeof detail === 'object' ? Object.values(detail).flat().join(' ') : 'Failed to save room';
-      showToast(msg as string, false);
+      showToast(apiErrorMessage(err, 'Failed to save room'), false);
     } finally {
       setSaving(false);
     }
@@ -216,8 +216,9 @@ export default function RoomsPage() {
       setDeleteConfirm(null);
       setViewingRoom(null);
       await load();
-    } catch {
-      showToast('Failed to delete room', false);
+    } catch (err) {
+      setDeleteConfirm(null);
+      showToast(apiErrorMessage(err, 'Failed to delete room'), false);
     }
   };
 
@@ -239,10 +240,8 @@ export default function RoomsPage() {
           title="Rooms"
           subtitle={`${filtered.length} room${filtered.length !== 1 ? 's' : ''}${statusFilter !== 'all' ? ` · ${statusFilter}` : ''}`}
           actions={<>
-            {!isHousekeeping && (
-              <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>Room Types</button>
-            )}
-            {canManage && (
+            <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>Room Types</button>
+            {canEdit && (
               <button onClick={openNew} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" /> New Room
               </button>
@@ -313,17 +312,17 @@ export default function RoomsPage() {
                               className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors">
                               <EyeIcon className="w-4 h-4" />
                             </button>
-                            {canManage && (
-                              <>
-                                <button onClick={() => openEdit(room)} title="Edit"
-                                  className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
-                                  <PencilSquareIcon className="w-4 h-4" />
-                                </button>
-                                <button onClick={() => setDeleteConfirm(room)} title="Delete"
-                                  className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
-                                  <TrashIcon className="w-4 h-4" />
-                                </button>
-                              </>
+                            {canOpenEdit && (
+                              <button onClick={() => openEdit(room)} title={canEdit ? 'Edit' : 'Change status'}
+                                className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
+                                <PencilSquareIcon className="w-4 h-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button onClick={() => setDeleteConfirm(room)} title="Delete"
+                                className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
+                                <TrashIcon className="w-4 h-4" />
+                              </button>
                             )}
                           </div>
                         </td>
@@ -343,8 +342,8 @@ export default function RoomsPage() {
           open={editingId !== null}
           onClose={closePanel}
           icon={HomeModernIcon}
-          title={editingId === 'new' ? 'Add New Room' : 'Edit Room'}
-          subtitle={editingId === 'new' ? 'Fill in the details below' : 'Update room details'}
+          title={editingId === 'new' ? 'Add New Room' : canEdit ? 'Edit Room' : 'Change Room Status'}
+          subtitle={editingId === 'new' ? 'Fill in the details below' : canEdit ? 'Update room details' : 'You may change the status only'}
           onSubmit={handleSave}
           footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? 'Create Room' : 'Save Changes'} />}
         >
@@ -353,17 +352,17 @@ export default function RoomsPage() {
                   <div className="space-y-3">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Room Number *</label>
-                      <input {...inp('room_number')} required placeholder="101" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                      <input {...inp('room_number')} required disabled={!canEdit} placeholder="101" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Room Type {editingId === 'new' && '*'}</label>
-                      <select {...inp('room_type')} required={editingId === 'new'} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                      <select {...inp('room_type')} required={editingId === 'new'} disabled={!canEdit} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
                         <option value="">Select a room type…</option>
                         {roomTypes.map((rt) => (
                           <option key={rt.id} value={rt.id}>{rt.name} — ${rt.base_rate}/night · {rt.max_occupancy} guests</option>
                         ))}
                       </select>
-                      {roomTypes.length === 0 && (
+                      {roomTypes.length === 0 && canEdit && (
                         <p className="mt-1 text-xs text-amber-600">No room types found. <a href="/rooms/types/new" className="underline">Create one first.</a></p>
                       )}
                     </div>
@@ -374,7 +373,7 @@ export default function RoomsPage() {
                   <div className="space-y-3">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Floor <span className="text-gray-400 font-normal">(optional)</span></label>
-                      <select {...inp('floor')} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                      <select {...inp('floor')} disabled={!canEdit} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
                         <option value="">— No floor assigned —</option>
                         {floors.map((f: any) => (
                           <option key={f.id} value={f.id}>Floor {f.number}{f.name ? ` — ${f.name}` : ''}</option>
@@ -383,13 +382,13 @@ export default function RoomsPage() {
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                      <select {...inp('status')} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                      <select {...inp('status')} disabled={editingId !== 'new' && !canStatus} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
                         {STATUS_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.value} — {s.label}</option>)}
                       </select>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                      <textarea {...inp('notes')} rows={3} placeholder="Optional notes…"
+                      <textarea {...inp('notes')} rows={3} disabled={!canEdit} placeholder="Optional notes…"
                         className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" />
                     </div>
                   </div>
@@ -404,12 +403,14 @@ export default function RoomsPage() {
           title={`Room ${viewingRoom?.room_number ?? ''}`}
           subtitle={viewingRoom?.room_type_name || 'No room type'}
           footer={viewingRoom && <>
-            {canManage && (
+            {canOpenEdit && (
+              <button onClick={() => { setViewingRoom(null); openEdit(viewingRoom); }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
+                <PencilSquareIcon className="w-4 h-4" /> {canEdit ? 'Edit' : 'Change status'}
+              </button>
+            )}
+            {canDelete && (
               <>
-                <button onClick={() => { setViewingRoom(null); openEdit(viewingRoom); }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-                  <PencilSquareIcon className="w-4 h-4" /> Edit
-                </button>
                 <button onClick={() => { setDeleteConfirm(viewingRoom); setViewingRoom(null); }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
                   <TrashIcon className="w-4 h-4" /> Delete

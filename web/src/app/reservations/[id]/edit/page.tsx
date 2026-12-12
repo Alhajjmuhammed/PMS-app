@@ -8,6 +8,7 @@ import {
   PageHeader, LoadingState, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { reservationService } from '@/lib/services';
+import { apiErrorMessage } from '@/lib/apiErrors';
 
 export default function EditReservationPage() {
   const params = useParams();
@@ -53,7 +54,7 @@ export default function EditReservationPage() {
         special_requests: data.special_requests || '',
       });
     } catch (error) {
-      setMessage({ text: 'Failed to load reservation.', ok: false });
+      setMessage({ text: apiErrorMessage(error, 'Failed to load reservation.'), ok: false });
     } finally {
       setLoading(false);
     }
@@ -76,14 +77,7 @@ export default function EditReservationPage() {
       // /reservations/<id> only redirects to the list, so go there directly
       setTimeout(() => router.push('/reservations'), 1000);
     } catch (error: any) {
-      const d = error?.response?.data;
-      const reason =
-        d?.error ||
-        d?.detail ||
-        (d && typeof d === 'object'
-          ? Object.values(d).flat().filter((v) => typeof v === 'string').join(' ')
-          : '');
-      setMessage({ text: reason || 'Failed to update reservation.', ok: false });
+      setMessage({ text: apiErrorMessage(error, 'Failed to update reservation.'), ok: false });
     } finally {
       setLoading(false);
     }

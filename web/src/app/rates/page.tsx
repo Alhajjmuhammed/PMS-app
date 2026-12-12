@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   TagIcon, PlusIcon,
   PencilSquareIcon, TrashIcon,
@@ -16,6 +18,9 @@ import {
 const EMPTY_FORM = { name: '', code: '', rate_type: 'BAR', description: '' };
 
 export default function RatesPage() {
+  const { can } = useAuth();
+  // rates.manage: all plans + create / edit / delete. rates.view: the active plans, read only.
+  const canManage = can('rates.manage');
   const [rates, setRates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<number | null>(null);
@@ -35,10 +40,10 @@ export default function RatesPage() {
 
   const loadRates = async () => {
     try {
-      const response = await api.get('/api/v1/rates/rate-plans/');
+      const response = await api.get(canManage ? '/api/v1/rates/rate-plans/' : '/api/v1/rates/plans/active/');
       setRates(response.data.results || response.data);
-    } catch {
-      showToast('Failed to load rate plans', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load rate plans'), false);
     } finally {
       setLoading(false);
     }
@@ -58,8 +63,8 @@ export default function RatesPage() {
       setEditing(null);
       setPanelOpen(false);
       await loadRates();
-    } catch {
-      showToast('Failed to save rate plan', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to save rate plan'), false);
     }
   };
 
@@ -93,8 +98,9 @@ export default function RatesPage() {
       showToast(`"${deleteConfirm.name}" deleted`);
       setDeleteConfirm(null);
       await loadRates();
-    } catch {
-      showToast('Failed to delete rate plan', false);
+    } catch (err) {
+      setDeleteConfirm(null);
+      showToast(apiErrorMessage(err, 'Failed to delete rate plan'), false);
     }
   };
 
@@ -108,12 +114,12 @@ export default function RatesPage() {
         <PageHeader
           icon={TagIcon}
           title="Rate Management"
-          subtitle={`${rates.length} rate plan${rates.length !== 1 ? 's' : ''}`}
-          actions={
+          subtitle={`${rates.length} rate plan${rates.length !== 1 ? 's' : ''}${canManage ? '' : ' · active plans, view only'}`}
+          actions={canManage ? (
             <button onClick={openNew} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" /> New Rate Plan
             </button>
-          }
+          ) : undefined}
         />
 
         <StatGrid cols={2}>
@@ -134,7 +140,7 @@ export default function RatesPage() {
                   <th className={thClass}>Code</th>
                   <th className={thClass}>Type</th>
                   <th className={`${thClass} hidden md:table-cell`}>Description</th>
-                  <th className={`${thClass} !text-right`}>Actions</th>
+                  {canManage && <th className={`${thClass} !text-right`}>Actions</th>}
                 </tr>
               </thead>
               <tbody className={tbodyClass}>
@@ -144,7 +150,7 @@ export default function RatesPage() {
                     <td className={`${tdClass} text-xs text-slate-500 font-mono`}>{rate.code}</td>
                     <td className={`${tdClass} text-xs text-slate-600 capitalize`}>{rate.rate_type}</td>
                     <td className={`${tdClass} text-xs text-slate-500 hidden md:table-cell`}>{rate.description || '—'}</td>
-                    <td className={`${tdClass} text-right`}>
+                    {canManage && <td className={`${tdClass} text-right`}>
                       <div className="flex items-center justify-end gap-0.5">
                         <button
                           onClick={() => handleEdit(rate)}
@@ -161,7 +167,7 @@ export default function RatesPage() {
                           <TrashIcon className="w-4 h-4" />
                         </button>
                       </div>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>

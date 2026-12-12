@@ -4,7 +4,8 @@ import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { apiErrorMessage, fieldErrors, formatMoney } from '@/lib/format';
+import { fieldErrors, formatMoney } from '@/lib/format';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import clsx from 'clsx';
 import { CreditCardIcon, ArrowLeftIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
 import {
@@ -62,7 +63,7 @@ function PaymentForm() {
     setFetching(true);
     api.get(`/api/v1/billing/folios/${folioId}/`)
       .then(r => setFolio(r.data))
-      .catch(() => showToast('Failed to load folio', false))
+      .catch((err) => showToast(apiErrorMessage(err, 'Failed to load folio'), false))
       .finally(() => setFetching(false));
   }, [folioId]);
 
@@ -89,7 +90,7 @@ function PaymentForm() {
     } catch (e: any) {
       submittingRef.current = false;
       setErrors(fieldErrors(e?.response?.data));
-      showToast(apiErrorMessage(e?.response?.data, 'Payment failed'), false);
+      showToast(apiErrorMessage(e, 'Payment failed'), false);
     } finally {
       setLoading(false);
     }
@@ -120,7 +121,7 @@ function PaymentForm() {
 
         {!folioId ? (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm max-w-2xl">
-            <EmptyState icon={DocumentTextIcon} title="No folio selected." text="Use ?folio_id=X to specify a folio." />
+            <EmptyState icon={DocumentTextIcon} title="No folio selected." text="Open a folio in Billing and use Add Payment." />
           </div>
         ) : fetching ? (
           <LoadingState />

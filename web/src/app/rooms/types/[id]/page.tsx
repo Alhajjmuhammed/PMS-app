@@ -9,12 +9,17 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { roomTypeService } from '@/lib/services';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 
 const BED_TYPES = ['single', 'double', 'queen', 'king', 'twin', 'suite'];
 
 export default function RoomTypeDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { can } = usePermissions();
+  const canEdit = can('rooms.edit');
+  const canDelete = can('rooms.delete');
   const [roomType, setRoomType] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -41,8 +46,8 @@ export default function RoomTypeDetailPage() {
         bed_type: data.bed_type || 'double',
         is_active: data.is_active ?? true,
       });
-    } catch {
-      setError('Failed to load room type. Please refresh.');
+    } catch (err) {
+      setError(`Failed to load room type: ${apiErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -59,7 +64,7 @@ export default function RoomTypeDetailPage() {
       setRoomType(updated);
       setEditing(false);
     } catch (error: any) {
-      setError(error?.response?.data ? JSON.stringify(error.response.data) : 'Failed to save changes');
+      setError(apiErrorMessage(error, 'Failed to save changes'));
     } finally {
       setSaving(false);
     }
@@ -70,9 +75,9 @@ export default function RoomTypeDetailPage() {
       setDeleting(true);
       await roomTypeService.delete(parseInt(params.id as string));
       router.push('/rooms/types');
-    } catch {
+    } catch (err) {
       setConfirmDelete(false);
-      setError('Failed to delete room type. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to delete room type. Please try again.'));
       setDeleting(false);
     }
   };
@@ -114,13 +119,17 @@ export default function RoomTypeDetailPage() {
           actions={!editing ? (
             <>
               <button onClick={() => router.back()} className={btnSecondary}>Back</button>
-              <button onClick={() => setEditing(true)} className={btnSecondary}>
-                <PencilSquareIcon className="w-4 h-4" /> Edit
-              </button>
-              <button onClick={() => setConfirmDelete(true)} disabled={deleting}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
-                <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
-              </button>
+              {canEdit && (
+                <button onClick={() => setEditing(true)} className={btnSecondary}>
+                  <PencilSquareIcon className="w-4 h-4" /> Edit
+                </button>
+              )}
+              {canDelete && (
+                <button onClick={() => setConfirmDelete(true)} disabled={deleting}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
+                  <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
+                </button>
+              )}
             </>
           ) : (
             <>

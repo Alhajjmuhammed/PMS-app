@@ -1,5 +1,7 @@
 'use client';
 
+import { apiErrorMessage } from '@/lib/apiErrors';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
@@ -36,7 +38,7 @@ export default function CreateRoomTypePage() {
       });
       router.push('/rooms/types');
     } catch (error: any) {
-      setError(error?.response?.data ? JSON.stringify(error.response.data) : 'Failed to create room type');
+      setError(apiErrorMessage(error, 'Failed to create room type'));
     } finally {
       setLoading(false);
     }

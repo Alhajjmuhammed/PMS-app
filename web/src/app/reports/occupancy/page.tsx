@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate } from '@/lib/dates';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
@@ -41,8 +42,8 @@ export default function OccupancyReportPage() {
       });
       setRows(resp.data.data ?? []);
       setAverages(resp.data.averages ?? null);
-    } catch {
-      showToast('Failed to generate occupancy report', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to generate occupancy report'), false);
     } finally {
       setLoading(false);
       setHasGenerated(true);

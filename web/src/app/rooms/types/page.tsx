@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import { roomTypeService } from '@/lib/services';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import clsx from 'clsx';
 import {
   PlusIcon, EyeIcon, PencilSquareIcon, TrashIcon,
@@ -94,6 +96,10 @@ export default function RoomTypesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const { can } = usePermissions();
+  const canEdit = can('rooms.edit');
+  const canDelete = can('rooms.delete');
+
   // Panels
   const [editingId, setEditingId] = useState<number | 'new' | null>(null);
   const [viewingType, setViewingType] = useState<RoomType | null>(null);
@@ -117,8 +123,8 @@ export default function RoomTypesPage() {
     try {
       const data = await roomTypeService.getAll();
       setRoomTypes(data.results || data);
-    } catch {
-      showToast('Failed to load room types', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load room types'), false);
     } finally {
       setLoading(false);
     }
@@ -182,9 +188,7 @@ export default function RoomTypesPage() {
       closePanel();
       await load();
     } catch (err: any) {
-      const detail = err?.response?.data;
-      const msg = typeof detail === 'object' ? Object.values(detail).flat().join(' ') : 'Failed to save room type';
-      showToast(msg as string, false);
+      showToast(apiErrorMessage(err, 'Failed to save room type'), false);
     } finally {
       setSaving(false);
     }
@@ -199,8 +203,9 @@ export default function RoomTypesPage() {
       setDeleteConfirm(null);
       setViewingType(null);
       await load();
-    } catch {
-      showToast('Failed to delete room type', false);
+    } catch (err) {
+      setDeleteConfirm(null);
+      showToast(apiErrorMessage(err, 'Failed to delete room type'), false);
     }
   };
 
@@ -218,9 +223,11 @@ export default function RoomTypesPage() {
           crumbs={[{ label: 'Rooms', href: '/rooms' }]}
           actions={<>
             <button onClick={() => router.push('/rooms')} className={btnSecondary}>Rooms</button>
-            <button onClick={openNew} className={btnPrimary}>
-              <PlusIcon className="w-4 h-4" /> New Room Type
-            </button>
+            {canEdit && (
+              <button onClick={openNew} className={btnPrimary}>
+                <PlusIcon className="w-4 h-4" /> New Room Type
+              </button>
+            )}
           </>}
         />
 
@@ -228,7 +235,7 @@ export default function RoomTypesPage() {
         {loading ? (
           <LoadingState />
         ) : roomTypes.length === 0 ? (
-          <EmptyState icon={TagIcon} title="No room types yet" text="Add your first room type to get started" />
+          <EmptyState icon={TagIcon} title="No room types yet" text={canEdit ? 'Add your first room type to get started' : undefined} />
         ) : (
           <>
             <TableCard>
@@ -279,14 +286,18 @@ export default function RoomTypesPage() {
                             className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors">
                             <EyeIcon className="w-4 h-4" />
                           </button>
-                          <button onClick={() => openEdit(rt)} title="Edit"
-                            className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
-                            <PencilSquareIcon className="w-4 h-4" />
-                          </button>
-                          <button onClick={() => setDeleteConfirm(rt)} title="Delete"
-                            className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
-                            <TrashIcon className="w-4 h-4" />
-                          </button>
+                          {canEdit && (
+                            <button onClick={() => openEdit(rt)} title="Edit"
+                              className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
+                              <PencilSquareIcon className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button onClick={() => setDeleteConfirm(rt)} title="Delete"
+                              className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
+                              <TrashIcon className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -352,14 +363,18 @@ export default function RoomTypesPage() {
         title={viewingType?.name ?? ''}
         subtitle={viewingType ? `${viewingType.code}${viewingType.description ? ` · ${viewingType.description}` : ''}` : undefined}
         footer={viewingType && <>
-          <button onClick={() => { setViewingType(null); openEdit(viewingType); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-            <PencilSquareIcon className="w-4 h-4" /> Edit
-          </button>
-          <button onClick={() => { setDeleteConfirm(viewingType); setViewingType(null); }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
-            <TrashIcon className="w-4 h-4" /> Delete
-          </button>
+          {canEdit && (
+            <button onClick={() => { setViewingType(null); openEdit(viewingType); }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
+              <PencilSquareIcon className="w-4 h-4" /> Edit
+            </button>
+          )}
+          {canDelete && (
+            <button onClick={() => { setDeleteConfirm(viewingType); setViewingType(null); }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
+              <TrashIcon className="w-4 h-4" /> Delete
+            </button>
+          )}
           <button onClick={() => setViewingType(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
             Close
           </button>

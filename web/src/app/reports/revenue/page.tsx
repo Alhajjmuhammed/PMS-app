@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate } from '@/lib/dates';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
@@ -52,8 +53,8 @@ export default function RevenueReportPage() {
       });
       setRows(resp.data.data ?? []);
       setTotals(resp.data.totals ?? null);
-    } catch {
-      showToast('Failed to generate revenue report', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to generate revenue report'), false);
     } finally {
       setLoading(false);
       setHasGenerated(true);

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import Layout from '@/components/Layout';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
@@ -146,6 +148,13 @@ function StatusBadge({ status }: { status: string }) {
 /* ═══════════════════════════════════════════════════════════ */
 export default function ReservationsPage() {
   const router = useRouter();
+  const { can } = usePermissions();
+  // What the user may do (each matches the permission of its API call).
+  const canCreate   = can('reservations.create') && can('guests.view') && can('rooms.view');
+  const canEdit     = can('reservations.edit');     // confirm
+  const canCancel   = can('reservations.cancel');   // cancel, no-show
+  const canCheckIn  = can('frontdesk.checkin') && can('rooms.view');
+  const canCheckOut = can('frontdesk.checkout');
   const [reservations, setReservations]     = useState<Reservation[]>([]);
   const [loading, setLoading]               = useState(true);
   const [statusFilter, setStatusFilter]     = useState('ALL');
@@ -153,7 +162,7 @@ export default function ReservationsPage() {
   const [page, setPage]                     = useState(1);
   const [panel, setPanel]                   = useState<Panel>('none');
   const [selected, setSelected]             = useState<Reservation | null>(null);
-  const [toast, setToast]                   = useState('');
+  const [toast, setToast]                   = useState<{ msg: string; ok: boolean } | null>(null);
   const [saving, setSaving]                 = useState(false);
   const [cancelReason, setCancelReason]     = useState('');
   const [form, setForm]                     = useState({ ...EMPTY_FORM });
@@ -165,31 +174,42 @@ export default function ReservationsPage() {
   const [pendingAction, setPendingAction]   = useState<{ kind: 'checkout' | 'noshow'; r: Reservation } | null>(null);
 
   /* load data */
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => {
+    loadAll();
+    // ?status=CONFIRMED preselects a tab, ?new=1 opens the create form
+    // (read from the URL directly: useSearchParams would need a Suspense boundary)
+    const searchParams = new URLSearchParams(window.location.search);
+    const st = searchParams.get('status');
+    if (st && STATUS_TABS.includes(st)) setStatusFilter(st);
+    if (searchParams.get('new') === '1' && canCreate) openCreate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function loadAll() {
     setLoading(true);
     try {
+      // Form data only for what the user can do (a read-only user triggers no 403s).
+      const empty = Promise.resolve([] as any);
       const [resData, guestData, rtData, roomData] = await Promise.all([
         reservationService.getAll({ page_size: 500 }),
-        guestService.getAll({ page_size: 500 }),
-        roomTypeService.getAll(),
-        roomService.getAll({ page_size: 500 }),
+        canCreate ? guestService.getAll({ page_size: 500 }) : empty,
+        canCreate ? roomTypeService.getAll() : empty,
+        canCheckIn ? roomService.getAll({ page_size: 500 }) : empty,
       ]);
       setReservations(resData.results ?? resData);
       setGuests(guestData.results ?? guestData);
       setRoomTypes(rtData.results ?? rtData);
       setRooms(roomData.results ?? roomData);
-    } catch {
-      showToast('Failed to load data');
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load data'), false);
     } finally {
       setLoading(false);
     }
   }
 
-  function showToast(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+  function showToast(msg: string, ok = true) {
+    setToast({ msg, ok });
+    setTimeout(() => setToast(null), 3500);
   }
 
   /* filtering */
@@ -244,8 +264,7 @@ export default function ReservationsPage() {
       closePanel();
       loadAll();
     } catch (err: any) {
-      const msg = err?.response?.data;
-      setFormError(typeof msg === 'string' ? msg : JSON.stringify(msg) ?? 'Failed to create reservation');
+      setFormError(apiErrorMessage(err, 'Failed to create reservation'));
     } finally {
       setSaving(false);
     }
@@ -261,7 +280,7 @@ export default function ReservationsPage() {
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to cancel reservation');
+      showToast(apiErrorMessage(err, 'Failed to cancel reservation'), false);
     } finally {
       setSaving(false);
     }
@@ -277,7 +296,7 @@ export default function ReservationsPage() {
       // refresh selected if panel is open
       setSelected(prev => prev?.id === r.id ? { ...prev, status: 'CONFIRMED' } : prev);
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to confirm');
+      showToast(apiErrorMessage(err, 'Failed to confirm'), false);
     } finally {
       setSaving(false);
     }
@@ -293,7 +312,7 @@ export default function ReservationsPage() {
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to check in');
+      showToast(apiErrorMessage(err, 'Failed to check in'), false);
     } finally {
       setSaving(false);
     }
@@ -309,7 +328,7 @@ export default function ReservationsPage() {
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to check out');
+      showToast(apiErrorMessage(err, 'Failed to check out'), false);
     } finally {
       setSaving(false);
     }
@@ -325,7 +344,7 @@ export default function ReservationsPage() {
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to mark no-show');
+      showToast(apiErrorMessage(err, 'Failed to mark no-show'), false);
     } finally {
       setSaving(false);
     }
@@ -349,7 +368,7 @@ export default function ReservationsPage() {
 
   return (
     <Layout>
-      <Toast toast={toast ? { msg: toast, ok: true } : null} />
+      <Toast toast={toast} />
 
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
@@ -360,9 +379,11 @@ export default function ReservationsPage() {
             <button onClick={() => router.push('/reservations/calendar')} className={btnSecondary}>
               <CalendarIcon className="w-4 h-4" /> Calendar
             </button>
-            <button onClick={openCreate} className={btnPrimary}>
-              <PlusIcon className="w-4 h-4" /> New Reservation
-            </button>
+            {canCreate && (
+              <button onClick={openCreate} className={btnPrimary}>
+                <PlusIcon className="w-4 h-4" /> New Reservation
+              </button>
+            )}
           </>}
         />
 
@@ -460,7 +481,7 @@ export default function ReservationsPage() {
                           >
                             <EyeIcon className="w-4 h-4" />
                           </button>
-                          {!['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(r.status) && (
+                          {canCancel && !['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(r.status) && (
                             <button
                               onClick={() => openCancel(r)}
                               title="Cancel"
@@ -506,31 +527,31 @@ export default function ReservationsPage() {
         title={selected?.confirmation_number ?? ''}
         subtitle="Reservation Details"
         footer={selected && <>
-          {selected.status === 'PENDING' && (
+          {canEdit && selected.status === 'PENDING' && (
             <button onClick={() => handleConfirm(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
               <CheckCircleIcon className="w-4 h-4" /> Confirm
             </button>
           )}
-          {selected.status === 'CONFIRMED' && (
+          {canCheckIn && selected.status === 'CONFIRMED' && (
             <button onClick={() => openCheckin(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors">
               <ArrowRightCircleIcon className="w-4 h-4" /> Check In
             </button>
           )}
-          {selected.status === 'CHECKED_IN' && (
+          {canCheckOut && selected.status === 'CHECKED_IN' && (
             <button onClick={() => setPendingAction({ kind: 'checkout', r: selected })} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
               <ArrowLeftCircleIcon className="w-4 h-4" /> Check Out
             </button>
           )}
-          {['PENDING', 'CONFIRMED'].includes(selected.status) && (
+          {canCancel && ['PENDING', 'CONFIRMED'].includes(selected.status) && (
             <button onClick={() => setPendingAction({ kind: 'noshow', r: selected })} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-orange-600 border border-orange-200 hover:bg-orange-50 disabled:opacity-60 transition-colors">
               <ClockIcon className="w-4 h-4" /> No-Show
             </button>
           )}
-          {!['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(selected.status) && (
+          {canCancel && !['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(selected.status) && (
             <button onClick={() => openCancel(selected)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
               <XCircleIcon className="w-4 h-4" /> Cancel

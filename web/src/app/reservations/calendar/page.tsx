@@ -9,6 +9,8 @@ import {
 } from '@heroicons/react/24/outline';
 import { PageHeader, Tabs, LoadingState, btnPrimary } from '@/components/ui';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { usePermissions } from '@/contexts/AuthContext';
 import { stayOverlaps, toLocalDateString } from '@/lib/dates';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
 
@@ -17,6 +19,8 @@ export default function ReservationCalendarPage() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [reservations, setReservations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const { can } = usePermissions();
 
   useEffect(() => {
     loadReservations();
@@ -25,6 +29,7 @@ export default function ReservationCalendarPage() {
   const loadReservations = async () => {
     try {
       setLoading(true);
+      setError('');
       const start = format(startOfMonth(currentDate), 'yyyy-MM-dd');
       const end = format(endOfMonth(currentDate), 'yyyy-MM-dd');
       
@@ -37,7 +42,7 @@ export default function ReservationCalendarPage() {
       // the server ignores / interprets the filter differently.
       setReservations(all.filter((r) => stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
     } catch (error) {
-      console.error('Failed to load reservations:', error);
+      setError(apiErrorMessage(error, 'Failed to load reservations.'));
     } finally {
       setLoading(false);
     }
@@ -70,12 +75,14 @@ export default function ReservationCalendarPage() {
           title="Reservation Calendar"
           subtitle={`${reservations.length} reservation${reservations.length !== 1 ? 's' : ''} in ${format(currentDate, 'MMMM yyyy')}`}
           crumbs={[{ label: 'Reservations', href: '/reservations' }]}
-          actions={
+          actions={can('reservations.create') ? (
             <button onClick={() => router.push('/reservations/new')} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" /> New Reservation
             </button>
-          }
+          ) : undefined}
         />
+
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
         <Tabs
           active="calendar"

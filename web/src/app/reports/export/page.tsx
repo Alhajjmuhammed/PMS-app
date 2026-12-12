@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { useAuth } from '@/contexts/AuthContext';
 import { format, subDays } from 'date-fns';
 import {
   ArrowDownTrayIcon,
@@ -17,6 +19,8 @@ interface ExportItem {
   title: string;
   description: string;
   endpoint: string;
+  /** Permission the endpoint needs. */
+  perm: string;
   params: (start: string, end: string) => Record<string, string>;
 }
 
@@ -26,6 +30,7 @@ const EXPORTS: ExportItem[] = [
     title: 'Revenue Report',
     description: 'Daily revenue breakdown by category (CSV)',
     endpoint: '/api/v1/reports/revenue/',
+    perm: 'reports.financial',
     params: (start, end) => ({ start, end }),
   },
   {
@@ -33,6 +38,7 @@ const EXPORTS: ExportItem[] = [
     title: 'Occupancy Report',
     description: 'Daily occupancy, ADR and RevPAR (CSV)',
     endpoint: '/api/v1/reports/occupancy/',
+    perm: 'reports.view',
     params: (start, end) => ({ start, end }),
   },
   {
@@ -40,6 +46,7 @@ const EXPORTS: ExportItem[] = [
     title: 'Guest Analytics',
     description: 'Guest counts and nationality breakdown (CSV)',
     endpoint: '/api/v1/reports/guests/',
+    perm: 'reports.view',
     params: (start, end) => ({ start_date: start, end_date: end }),
   },
   {
@@ -47,6 +54,7 @@ const EXPORTS: ExportItem[] = [
     title: 'Reservations',
     description: 'All reservations for this property (CSV)',
     endpoint: '/api/v1/reservations/',
+    perm: 'reservations.view',
     params: (start, end) => ({ start_date: start, end_date: end }),
   },
 ];
@@ -89,6 +97,8 @@ function jsonToCsv(data: unknown): string {
 
 export default function ExportCenterPage() {
   const router = useRouter();
+  const { can } = useAuth();
+  const exports = EXPORTS.filter((e) => can(e.perm));
   const [loading, setLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
@@ -117,8 +127,8 @@ export default function ExportCenterPage() {
       a.click();
       URL.revokeObjectURL(url);
       showToast(`${item.title} exported`, true);
-    } catch {
-      showToast(`Failed to export ${item.title}`, false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, `Failed to export ${item.title}`), false);
     } finally {
       setLoading(null);
     }
@@ -160,7 +170,8 @@ export default function ExportCenterPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {EXPORTS.map(item => (
+          {exports.length === 0 && <p className="text-sm text-slate-500">You have no reports to export.</p>}
+          {exports.map(item => (
             <div key={item.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-center gap-4">
               <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0">
                 {ICONS[item.id]}

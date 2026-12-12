@@ -10,6 +10,8 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { roomService, roomTypeService, floorService } from '@/lib/services';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 
 const STATUS_OPTIONS = [
   { value: 'VC', label: 'Vacant Clean' },
@@ -33,6 +35,10 @@ export default function RoomDetailPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { can } = usePermissions();
+  const canEdit = can('rooms.edit');
+  const canDelete = can('rooms.delete');
+  const canStatus = can('rooms.status');
   const [room, setRoom] = useState<any>(null);
   const [roomTypes, setRoomTypes] = useState<any[]>([]);
   const [floors, setFloors] = useState<any[]>([]);
@@ -53,10 +59,10 @@ export default function RoomDetailPage() {
   }, [params.id]);
 
   useEffect(() => {
-    if (searchParams.get('edit') === '1') {
+    if (searchParams.get('edit') === '1' && canEdit) {
       setEditing(true);
     }
-  }, [searchParams]);
+  }, [searchParams, canEdit]);
 
   const loadRoom = async () => {
     try {
@@ -69,8 +75,8 @@ export default function RoomDetailPage() {
         status: data.status,
         notes: data.notes || '',
       });
-    } catch {
-      setPageError('Failed to load room details. Please refresh.');
+    } catch (err) {
+      setPageError(`Failed to load room details: ${apiErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -118,14 +124,14 @@ export default function RoomDetailPage() {
       const { status: newStatus, ...fields } = payload;
       const roomId = parseInt(params.id as string);
       let updated = await roomService.update(roomId, fields);
-      if (newStatus && room && room.status !== newStatus) {
+      if (canStatus && newStatus && room && room.status !== newStatus) {
         await roomService.updateStatus(roomId, newStatus);
         updated = { ...updated, status: newStatus };
       }
       setRoom(updated);
       setEditing(false);
     } catch (error: any) {
-      setSaveError(error?.response?.data ? JSON.stringify(error.response.data) : 'Failed to save changes');
+      setSaveError(apiErrorMessage(error, 'Failed to save changes'));
     } finally {
       setSaving(false);
     }
@@ -138,7 +144,7 @@ export default function RoomDetailPage() {
       await roomService.updateStatus(parseInt(params.id as string), newStatus);
       setRoom({ ...room, status: newStatus });
     } catch (error: any) {
-      setSaveError(error?.response?.data ? JSON.stringify(error.response.data) : 'Failed to update status');
+      setSaveError(apiErrorMessage(error, 'Failed to update status'));
     } finally {
       setStatusUpdating(false);
     }
@@ -149,9 +155,9 @@ export default function RoomDetailPage() {
       setDeleting(true);
       await roomService.delete(parseInt(params.id as string));
       router.push('/rooms');
-    } catch {
+    } catch (err) {
       setConfirmDelete(false);
-      setSaveError('Failed to delete room. Please try again.');
+      setSaveError(apiErrorMessage(err, 'Failed to delete room. Please try again.'));
       setDeleting(false);
     }
   };
@@ -208,13 +214,17 @@ export default function RoomDetailPage() {
           actions={!editing ? (
             <>
               <button onClick={() => router.push('/rooms')} className={btnSecondary}>Back to Rooms</button>
-              <button onClick={() => setEditing(true)} className={btnSecondary}>
-                <PencilSquareIcon className="w-4 h-4" /> Edit
-              </button>
-              <button onClick={() => setConfirmDelete(true)} disabled={deleting}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
-                <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
-              </button>
+              {canEdit && (
+                <button onClick={() => setEditing(true)} className={btnSecondary}>
+                  <PencilSquareIcon className="w-4 h-4" /> Edit
+                </button>
+              )}
+              {canDelete && (
+                <button onClick={() => setConfirmDelete(true)} disabled={deleting}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
+                  <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -234,7 +244,7 @@ export default function RoomDetailPage() {
         )}
 
         {/* ── Quick Status Switcher (view mode only) ── */}
-        {!editing && (
+        {!editing && canStatus && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Quick Status Update</p>
             <div className="flex gap-2 flex-wrap">
@@ -361,6 +371,7 @@ export default function RoomDetailPage() {
                 <label className={labelClass}>Status</label>
                 <select
                   value={formData.status}
+                  disabled={!canStatus}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                   className={inputClass}
                 >

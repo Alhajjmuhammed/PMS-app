@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { apiErrorMessage, formatMoney } from '@/lib/format';
+import { formatMoney } from '@/lib/format';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { usePermissions } from '@/contexts/AuthContext';
 import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
 import clsx from 'clsx';
@@ -64,6 +66,10 @@ const PAYMENT_METHODS: Record<string, string> = {
 export default function FolioDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { can } = usePermissions();
+  const canCharge = can('billing.charge');
+  const canPay = can('billing.payment');
+  const canClose = can('billing.close');
   const [folio, setFolio] = useState<Folio | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -93,8 +99,8 @@ export default function FolioDetailPage() {
       setLoading(true);
       const resp = await api.get(`/api/v1/billing/folios/${params.id}/`);
       setFolio(resp.data);
-    } catch {
-      showToast('Failed to load folio', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load folio'), false);
     } finally {
       setLoading(false);
     }
@@ -104,11 +110,15 @@ export default function FolioDetailPage() {
     try {
       const resp = await api.get('/api/v1/billing/charge-codes/');
       setChargeCodes(resp.data.results ?? resp.data);
-    } catch {}
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load charge codes'), false);
+    }
   };
 
   useEffect(() => {
-    if (params.id) { load(); loadCodes(); }
+    // charge codes are only needed (and loaded) by people who can post charges
+    if (params.id) { load(); if (canCharge) loadCodes(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
   const handleAddCharge = async (e: React.FormEvent) => {
@@ -127,7 +137,7 @@ export default function FolioDetailPage() {
       setShowChargeForm(false);
       await load();
     } catch (e: any) {
-      showToast(apiErrorMessage(e?.response?.data, 'Failed to add charge'), false);
+      showToast(apiErrorMessage(e, 'Failed to add charge'), false);
     } finally {
       setSavingCharge(false);
     }
@@ -148,7 +158,7 @@ export default function FolioDetailPage() {
       setShowPayForm(false);
       await load();
     } catch (e: any) {
-      showToast(apiErrorMessage(e?.response?.data, 'Failed to record payment'), false);
+      showToast(apiErrorMessage(e, 'Failed to record payment'), false);
     } finally {
       setSavingPay(false);
     }
@@ -171,7 +181,7 @@ export default function FolioDetailPage() {
       setConfirmClose(false);
       await load();
     } catch (e: any) {
-      showToast(e?.response?.data?.error || 'Failed to close folio', false);
+      showToast(apiErrorMessage(e, 'Failed to close folio'), false);
       setConfirmClose(false);
     } finally {
       setClosing(false);
@@ -189,8 +199,14 @@ export default function FolioDetailPage() {
       a.download = `folio-${folio?.folio_number ?? params.id}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
-      showToast('Export failed', false);
+    } catch (err: any) {
+      // a blob response carries the server's JSON error as a Blob
+      let msg = apiErrorMessage(err, 'Export failed');
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try { msg = apiErrorMessage({ response: { ...err.response, data: JSON.parse(await data.text()) } }, 'Export failed'); } catch {}
+      }
+      showToast(msg, false);
     }
   };
 
@@ -244,15 +260,21 @@ export default function FolioDetailPage() {
             </button>
             {!isClosed && (
               <>
-                <button onClick={() => setShowChargeForm(true)} className={btnSecondary}>
-                  <PlusIcon className="w-4 h-4" /> Add Charge
-                </button>
-                <button onClick={handleCloseFolio} className={btnSecondary}>
-                  <LockClosedIcon className="w-4 h-4" /> Close Folio
-                </button>
-                <button onClick={() => setShowPayForm(true)} className={btnPrimary}>
-                  <CreditCardIcon className="w-4 h-4" /> Add Payment
-                </button>
+                {canCharge && (
+                  <button onClick={() => setShowChargeForm(true)} className={btnSecondary}>
+                    <PlusIcon className="w-4 h-4" /> Add Charge
+                  </button>
+                )}
+                {canClose && (
+                  <button onClick={handleCloseFolio} className={btnSecondary}>
+                    <LockClosedIcon className="w-4 h-4" /> Close Folio
+                  </button>
+                )}
+                {canPay && (
+                  <button onClick={() => setShowPayForm(true)} className={btnPrimary}>
+                    <CreditCardIcon className="w-4 h-4" /> Add Payment
+                  </button>
+                )}
               </>
             )}
           </>}

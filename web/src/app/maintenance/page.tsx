@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
 import clsx from 'clsx';
 import {
@@ -179,9 +180,11 @@ const STATUS_TAB_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVG
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function MaintenancePage() {
-  const { user } = useAuth();
-  const canManage   = user?.role && ['ADMIN', 'MANAGER'].includes(user.role);
-  const isMaintenance = user?.role === 'MAINTENANCE';
+  const { can } = useAuth();
+  const canView   = can('maintenance.view');    // list, dashboard
+  const canReport = can('maintenance.report');  // new request
+  const canWork   = can('maintenance.work');    // claim / start / hold / resume / complete
+  const canAssign = can('maintenance.assign');  // assign to a technician, resolve
 
   // ── State ──────────────────────────────────────────────────────────────────
   const [requests, setRequests] = useState<MaintenanceRequest[]>([]);
@@ -213,6 +216,7 @@ export default function MaintenancePage() {
 
   // ── Load data ──────────────────────────────────────────────────────────────
   const loadData = useCallback(async () => {
+    if (!canView) { setLoading(false); return; }
     setLoading(true);
     try {
       const params: any = {};
@@ -225,26 +229,36 @@ export default function MaintenancePage() {
       const data = rRes.data?.results ?? rRes.data;
       setRequests(Array.isArray(data) ? data : []);
       setStats(sRes.data);
-    } catch {
-      showToast('Failed to load requests', false);
+    } catch (err) {
+      showToast(apiErrorMessage(err, 'Failed to load requests'), false);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, priorityFilter]);
+  }, [statusFilter, priorityFilter, canView]);
 
   useEffect(() => { loadData(); }, [loadData]);
   useEffect(() => { setPage(1); }, [statusFilter, priorityFilter]);
 
+  // Rooms for the New Request form; staff only for those who assign (and may read staff).
+  const loadRooms = canReport && can('rooms.view');
+  const loadStaff = canAssign && can('users.view');
   useEffect(() => {
-    if (!canManage) return;
+    if (!loadRooms && !loadStaff) return;
     Promise.all([
-      api.get('/api/v1/rooms/').catch(() => null),
-      api.get('/api/v1/accounts/staff-profiles/', { params: { user__role: 'MAINTENANCE' } }).catch(() => null),
+      loadRooms ? api.get('/api/v1/rooms/').catch(() => null) : Promise.resolve(null),
+      loadStaff
+        ? api.get('/api/v1/accounts/staff-profiles/', { params: { user__role: 'MAINTENANCE' } }).catch(() => null)
+        : Promise.resolve(null),
     ]).then(([rR, sR]) => {
       if (rR) { const d = rR.data?.results ?? rR.data; setRooms(Array.isArray(d) ? d : []); }
       if (sR) { const d = sR.data?.results ?? sR.data; setStaff(Array.isArray(d) ? d : []); }
     });
-  }, [canManage]);
+  }, [loadRooms, loadStaff]);
+
+  // /maintenance?new=1 (from /maintenance/new or quick actions) opens the New Request form.
+  useEffect(() => {
+    if (canReport && new URLSearchParams(window.location.search).get('new') === '1') setShowCreate(true);
+  }, [canReport]);
 
   // ── Pagination ─────────────────────────────────────────────────────────────
   const totalPages = Math.max(1, Math.ceil(requests.length / perPage));
@@ -276,17 +290,16 @@ export default function MaintenancePage() {
       const payload: any = { ...form };
       if (!payload.room)      delete payload.room;
       if (!payload.location)  delete payload.location;
-      if (!payload.assign_to) delete payload.assign_to;
+      if (!payload.assign_to || !canAssign) delete payload.assign_to;
       else                    payload.assigned_to = Number(payload.assign_to);
       delete payload.assign_to;
       await api.post('/api/v1/maintenance/requests/', payload);
-      showToast(payload.assigned_to ? 'Request created & assigned' : 'Request posted to pool');
+      showToast(payload.assigned_to ? 'Request created & assigned' : canView ? 'Request posted to pool' : 'Request sent to maintenance');
       setShowCreate(false);
       setForm(EMPTY_FORM);
       loadData();
     } catch (err: any) {
-      const d = err?.response?.data;
-      showToast(typeof d === 'object' ? Object.values(d).flat().join(' ') : 'Failed to create request', false);
+      showToast(apiErrorMessage(err, 'Failed to create request'), false);
     } finally { setSaving(false); }
   };
 
@@ -298,7 +311,7 @@ export default function MaintenancePage() {
       if (viewReq?.id === req.id) await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Could not claim — try refreshing', false);
+      showToast(apiErrorMessage(err, 'Could not claim — try refreshing'), false);
     } finally { setActing(false); }
   };
 
@@ -310,7 +323,7 @@ export default function MaintenancePage() {
       await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to start request', false);
+      showToast(apiErrorMessage(err, 'Failed to start request'), false);
     } finally { setActing(false); }
   };
 
@@ -322,7 +335,7 @@ export default function MaintenancePage() {
       if (viewReq?.id === req.id) await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to put on hold', false);
+      showToast(apiErrorMessage(err, 'Failed to put on hold'), false);
     } finally { setActing(false); }
   };
 
@@ -334,7 +347,7 @@ export default function MaintenancePage() {
       if (viewReq?.id === req.id) await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to resume request', false);
+      showToast(apiErrorMessage(err, 'Failed to resume request'), false);
     } finally { setActing(false); }
   };
 
@@ -348,7 +361,7 @@ export default function MaintenancePage() {
       await refreshView(viewReq.id);
       loadData();
     } catch (err: any) {
-      showToast(err?.response?.data?.error ?? 'Failed to assign', false);
+      showToast(apiErrorMessage(err, 'Failed to assign'), false);
     } finally { setActing(false); }
   };
 
@@ -365,8 +378,7 @@ export default function MaintenancePage() {
       await refreshView(viewReq.id);
       loadData();
     } catch (err: any) {
-      const d = err?.response?.data;
-      showToast(d?.error ?? d?.detail ?? 'Failed to update request', false);
+      showToast(apiErrorMessage(err, 'Failed to update request'), false);
     } finally { setActing(false); }
   };
 
@@ -383,10 +395,10 @@ export default function MaintenancePage() {
         <PageHeader
           icon={WrenchScrewdriverIcon}
           title="Maintenance"
-          subtitle={isMaintenance
-            ? 'Showing your assigned tasks'
+          subtitle={!canView
+            ? 'Report a problem to the maintenance team'
             : `${requests.length} request${requests.length !== 1 ? 's' : ''}`}
-          actions={canManage && (
+          actions={canReport && (
             <button onClick={() => setShowCreate(true)} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" />
               New Request
@@ -394,11 +406,24 @@ export default function MaintenancePage() {
           )}
         />
 
+        {!canView && (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 max-w-xl">
+            <p className="text-sm font-semibold text-slate-800">Something broken or not working?</p>
+            <p className="text-sm text-slate-500 mt-1">
+              You can report problems to the maintenance team. Following up the requests is done by maintenance staff.
+            </p>
+            <button onClick={() => setShowCreate(true)} className={clsx(btnPrimary, 'mt-4')}>
+              <PlusIcon className="w-4 h-4" />
+              New Request
+            </button>
+          </div>
+        )}
+
+        {canView && <>
         {/* Stats */}
         {stats && (
           <StatGrid>
-            {canManage && <StatCard label="In Pool" value={stats.pool_requests} tone="violet" />}
-            {isMaintenance && <StatCard label="In Pool (Available)" value={stats.pool_requests} tone="violet" />}
+            <StatCard label={canAssign ? 'In Pool' : 'In Pool (Available)'} value={stats.pool_requests} tone="violet" />
             <StatCard label="Pending"     value={stats.pending_requests}     tone="amber" />
             <StatCard label="Assigned"    value={stats.assigned_requests}    tone="brand" />
             <StatCard label="In Progress" value={stats.in_progress_requests} tone="brand" />
@@ -503,19 +528,19 @@ export default function MaintenancePage() {
                               className="p-1.5 rounded-lg text-brand-500 hover:text-brand-700 hover:bg-brand-50 transition-colors">
                               <EyeIcon className="w-4 h-4" />
                             </button>
-                            {isMaintenance && !isDone && req.assigned_to === null && req.status === 'PENDING' && (
+                            {canWork && !isDone && req.assigned_to === null && req.status === 'PENDING' && (
                               <button onClick={() => handleClaim(req)} title="Claim this task"
                                 className="p-1.5 rounded-lg text-violet-600 hover:bg-violet-50 transition-colors">
                                 <HandRaisedIcon className="w-4 h-4" />
                               </button>
                             )}
-                            {isMaintenance && !isDone && req.status === 'ASSIGNED' && (
+                            {canWork && !isDone && req.status === 'ASSIGNED' && (
                               <button onClick={() => handleStart(req)} title="Start work"
                                 className="p-1.5 rounded-lg text-brand-500 hover:bg-brand-50 transition-colors">
                                 <PlayIcon className="w-4 h-4" />
                               </button>
                             )}
-                            {isMaintenance && !isDone && req.status === 'IN_PROGRESS' && (
+                            {canWork && !isDone && req.status === 'IN_PROGRESS' && (
                               <>
                                 <button onClick={() => handleOnHold(req)} title="Put on hold"
                                   className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors">
@@ -527,13 +552,13 @@ export default function MaintenancePage() {
                                 </button>
                               </>
                             )}
-                            {isMaintenance && !isDone && req.status === 'ON_HOLD' && (
+                            {canWork && !isDone && req.status === 'ON_HOLD' && (
                               <button onClick={() => handleResume(req)} title="Resume work"
                                 className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <ArrowPathIcon className="w-4 h-4" />
                               </button>
                             )}
-                            {canManage && !isDone && (
+                            {canAssign && !isDone && (
                               <button onClick={() => { openView(req); }} title="Assign / Resolve"
                                 className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
                                 <UserPlusIcon className="w-4 h-4" />
@@ -551,12 +576,13 @@ export default function MaintenancePage() {
               totalPages={totalPages} onPageChange={setPage} onPerPageChange={setPerPage} />
           </>
         )}
+        </>}
 
       </div>
 
       {/* ── Create Request Slide-over ─────────────────────────────────────── */}
       <SlideOver
-        open={showCreate && !!canManage}
+        open={showCreate && canReport}
         onClose={() => setShowCreate(false)}
         icon={WrenchScrewdriverIcon}
         title="New Maintenance Request"
@@ -623,7 +649,7 @@ export default function MaintenancePage() {
           </div>
         </FormSection>
 
-        <FormSection title="Assignment">
+        {canAssign && <FormSection title="Assignment">
           <div className="grid grid-cols-2 gap-2">
             <button type="button"
               onClick={() => setForm((p) => ({ ...p, assign_to: '' }))}
@@ -658,7 +684,7 @@ export default function MaintenancePage() {
               {staff.map((s) => <option key={s.user} value={s.user}>{s.user_name}</option>)}
             </select>
           )}
-        </FormSection>
+        </FormSection>}
       </SlideOver>
 
       {/* ── View / Assign / Action Slide-over ────────────────────────────── */}
@@ -720,7 +746,7 @@ export default function MaintenancePage() {
           )}
 
           {/* Assign section */}
-          {canManage && viewReq.status !== 'COMPLETED' && viewReq.status !== 'CANCELLED' && (
+          {canAssign && viewReq.status !== 'COMPLETED' && viewReq.status !== 'CANCELLED' && (
             <FormSection title="Assign to Staff">
               <div className="flex gap-2">
                 <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className={clsx(inputClass, 'flex-1')}>
@@ -740,21 +766,21 @@ export default function MaintenancePage() {
           {/* Actions */}
           {viewReq.status !== 'COMPLETED' && viewReq.status !== 'CANCELLED' && (
             <div className="space-y-3">
-              {isMaintenance && viewReq.assigned_to === null && viewReq.status === 'PENDING' && (
+              {canWork && viewReq.assigned_to === null && viewReq.status === 'PENDING' && (
                 <button onClick={() => handleClaim(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <HandRaisedIcon className="w-4 h-4" />
                   {acting ? 'Claiming…' : 'Claim This Task'}
                 </button>
               )}
-              {isMaintenance && viewReq.status === 'ASSIGNED' && (
+              {canWork && viewReq.status === 'ASSIGNED' && (
                 <button onClick={() => handleStart(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <PlayIcon className="w-4 h-4" />
                   {acting ? 'Starting…' : 'Start Work'}
                 </button>
               )}
-              {isMaintenance && viewReq.status === 'IN_PROGRESS' && (
+              {canWork && viewReq.status === 'IN_PROGRESS' && (
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => handleOnHold(viewReq)} disabled={acting}
                     className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
@@ -770,14 +796,14 @@ export default function MaintenancePage() {
                   )}
                 </div>
               )}
-              {isMaintenance && viewReq.status === 'ON_HOLD' && (
+              {canWork && viewReq.status === 'ON_HOLD' && (
                 <button onClick={() => handleResume(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <ArrowPathIcon className="w-4 h-4" />
                   {acting ? 'Resuming…' : 'Resume Work'}
                 </button>
               )}
-              {canManage && notesMode !== 'resolve' && (
+              {canAssign && notesMode !== 'resolve' && (
                 <button onClick={() => setNotesMode('resolve')}
                   className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <CheckCircleIcon className="w-4 h-4" />

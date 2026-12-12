@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { usePermissions } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
 import { ArrowLeftIcon, ClipboardDocumentListIcon, PlayIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
@@ -12,6 +14,8 @@ import { PageHeader, LoadingState, DetailSection, btnPrimary, btnSecondary } fro
 export default function TaskDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { can } = usePermissions();
+  const canWork = can('housekeeping.work');
   const [task, setTask] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,8 +30,8 @@ export default function TaskDetailPage() {
     try {
       const response = await api.get(`/api/v1/housekeeping/tasks/${params.id}/`);
       setTask(response.data);
-    } catch (error) {
-      setError('Failed to load task. Please try again.');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load task. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -41,8 +45,7 @@ export default function TaskDetailPage() {
       await api.post(`/api/v1/housekeeping/tasks/${params.id}/${action}/`);
       await loadTask();
     } catch (err: any) {
-      const d = err?.response?.data;
-      setError(d?.error || d?.detail || 'Failed to update the task. Please try again.');
+      setError(apiErrorMessage(err, 'Failed to update the task. Please try again.'));
     }
   };
 
@@ -128,7 +131,7 @@ export default function TaskDetailPage() {
           </div>
         )}
 
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+        {canWork && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Actions</p>
           <div className="flex gap-3 flex-wrap">
             {task?.status === 'PENDING' && (
@@ -146,7 +149,7 @@ export default function TaskDetailPage() {
               <p className="text-sm text-slate-500">No actions available for this task.</p>
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </Layout>
   );

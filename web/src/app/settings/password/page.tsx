@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { KeyIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import { PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
 
@@ -41,7 +42,7 @@ export default function PasswordChangePage() {
       setFormData({ current_password: '', new_password: '', confirm_password: '' });
       setTimeout(() => router.push('/settings'), 1000);
     } catch (error: any) {
-      setMessage({ text: error.response?.data?.detail || 'Failed to change password', ok: false });
+      setMessage({ text: apiErrorMessage(error, 'Failed to change password'), ok: false });
     } finally {
       setLoading(false);
     }

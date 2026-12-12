@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { usePermissions } from '@/contexts/AuthContext';
+import Link from 'next/link';
 import { formatMoney } from '@/lib/format';
 import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
@@ -11,6 +14,8 @@ import clsx from 'clsx';
 import {
   ChevronRightIcon,
   CreditCardIcon,
+  PlusIcon,
+  ChartBarIcon,
   MagnifyingGlassIcon,
   DocumentTextIcon,
   ChevronLeftIcon,
@@ -20,7 +25,7 @@ import {
   CheckCircleIcon,
 } from '@heroicons/react/24/outline';
 import {
-  PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState, btnSecondary,
+  PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState, btnSecondary, btnPrimary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 
@@ -54,6 +59,8 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function BillingPage() {
   const router = useRouter();
+  const { can } = usePermissions();
+  const [error, setError] = useState('');
   const [folios, setFolios] = useState<Folio[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
@@ -68,6 +75,7 @@ export default function BillingPage() {
   const load = async (q?: string) => {
     try {
       setLoading(true);
+      setError('');
       const params: Record<string, string> = {};
       if (statusFilter) params.status = statusFilter;
       if (q !== undefined) params.search = q;
@@ -75,8 +83,8 @@ export default function BillingPage() {
       const resp = await api.get('/api/v1/billing/folios/', { params });
       setFolios(resp.data.results ?? resp.data);
       setPage(1);
-    } catch {
-      console.error('Failed to load folios');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Failed to load folios.'));
     } finally {
       setLoading(false);
     }
@@ -102,7 +110,22 @@ export default function BillingPage() {
           icon={CreditCardIcon}
           title="Billing"
           subtitle={`${folios.length} folio${folios.length !== 1 ? 's' : ''}`}
+          actions={<>
+            {can('reports.financial') && (
+              <Link href="/billing/reports" className={btnSecondary}>
+                <ChartBarIcon className="w-4 h-4" /> Reports
+              </Link>
+            )}
+            {/* creating a folio needs billing.edit, and picking its guest guests.view */}
+            {can('billing.edit') && can('guests.view') && (
+              <Link href="/billing/new" className={btnPrimary}>
+                <PlusIcon className="w-4 h-4" /> New Folio
+              </Link>
+            )}
+          </>}
         />
+
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
         {/* Quick stats */}
         <StatGrid cols={3}>

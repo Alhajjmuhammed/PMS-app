@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
+import RouteGuard from '@/components/RouteGuard';
+import ApiNotices from '@/components/ApiNotices';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -20,7 +22,8 @@ export default function RootLayout({
     <html lang="en">
       <body className={inter.className}>
         <AuthProvider>
-          {children}
+          <RouteGuard>{children}</RouteGuard>
+          <ApiNotices />
         </AuthProvider>
       </body>
     </html>

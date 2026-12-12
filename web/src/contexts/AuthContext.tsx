@@ -1,13 +1,32 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, {
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import { authService, User } from '@/lib/auth';
 import { storeMfaToken } from '@/lib/mfaCode';
+import { PermissionCode, permissionsOf } from '@/lib/permissions';
+import {
+  ActingProperty, ACTING_PROPERTY_EVENT, getActingProperty, setActingProperty as storeActingProperty,
+} from '@/lib/actingProperty';
+import { PERMISSIONS_STALE_EVENT } from '@/lib/apiErrors';
+
+/** Re-read /auth/me this often, and when the window gets focus (at most every FOCUS_MIN_MS). */
+export const REFRESH_INTERVAL_MS = 3 * 60 * 1000;
+const FOCUS_MIN_MS = 30 * 1000;
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  /** Effective permissions of the signed-in user (server list, or role defaults on an old server). */
+  permissions: Set<PermissionCode>;
+  can: (code: PermissionCode) => boolean;
+  canAny: (...codes: PermissionCode[]) => boolean;
+  isSystemAdmin: boolean;
+  /** System admin: the property worked on (sent as X-Property-Id). Others: their own property. */
+  actingProperty: ActingProperty | null;
+  setActingProperty: (p: ActingProperty | null) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -18,56 +37,128 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [acting, setActing] = useState<ActingProperty | null>(null);
   const router = useRouter();
+  const lastLoad = useRef(0);
+  const userJson = useRef('');
 
-  useEffect(() => {
-    loadUser();
-  }, []);
-
-  const loadUser = async () => {
+  /**
+   * Read /auth/me. A failed background refresh keeps the user signed in (a 401
+   * is handled by lib/api.ts, which clears the token and goes to /login).
+   */
+  const loadUser = useCallback(async (background = false) => {
+    lastLoad.current = Date.now();
     try {
       if (authService.isAuthenticated()) {
         const userData = await authService.getCurrentUser();
-        setUser(userData);
+        const superuser = !!(userData.is_superuser || userData.is_system_admin);
+        if (!superuser && getActingProperty()) storeActingProperty(null);
+        // Keep the same object when nothing changed (no needless re-renders / refetches).
+        const json = JSON.stringify(userData);
+        if (json !== userJson.current) {
+          userJson.current = json;
+          setUser(userData);
+        }
+        setActing(superuser ? getActingProperty() : null);
+      } else {
+        userJson.current = '';
+        setUser(null);
       }
-    } catch (error) {
-      console.error('Failed to load user:', error);
-      setUser(null);
+    } catch (error: any) {
+      if (!background || error?.response?.status === 401) {
+        console.error('Failed to load user:', error);
+        userJson.current = '';
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadUser();
+  }, [loadUser]);
+
+  // Changes of permissions apply without a reload.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onFocus = () => {
+      if (Date.now() - lastLoad.current > FOCUS_MIN_MS) loadUser(true);
+    };
+    let staleTimer: ReturnType<typeof setTimeout> | null = null;
+    const onStale = () => {
+      if (staleTimer) return;
+      staleTimer = setTimeout(() => {
+        staleTimer = null;
+        loadUser(true);
+      }, 1500);
+    };
+    const onActing = () => setActing(getActingProperty());
+    const interval = setInterval(() => {
+      if (document.visibilityState !== 'hidden') loadUser(true);
+    }, REFRESH_INTERVAL_MS);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener(PERMISSIONS_STALE_EVENT, onStale);
+    window.addEventListener(ACTING_PROPERTY_EVENT, onActing);
+    return () => {
+      clearInterval(interval);
+      if (staleTimer) clearTimeout(staleTimer);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener(PERMISSIONS_STALE_EVENT, onStale);
+      window.removeEventListener(ACTING_PROPERTY_EVENT, onActing);
+    };
+  }, [loadUser]);
 
   const login = async (email: string, password: string) => {
-    try {
-      const response = await authService.login({ email, password });
-      
-      if (response.mfa_required) {
-        // Redirect to MFA verification page. The temp token goes via
-        // sessionStorage, not the URL (history / logs / Referer).
-        storeMfaToken(response.mfa_token ?? '');
-        router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}`);
-      } else {
-        await loadUser();
-        router.push('/dashboard');
-      }
-    } catch (error) {
-      throw error;
+    // A new sign-in never inherits another account's property choice.
+    storeActingProperty(null);
+    const response = await authService.login({ email, password });
+    if (response.mfa_required) {
+      // Redirect to MFA verification page. The temp token goes via
+      // sessionStorage, not the URL (history / logs / Referer).
+      storeMfaToken(response.mfa_token ?? '');
+      router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}`);
+    } else {
+      await loadUser();
+      router.push('/dashboard');
     }
   };
 
   const logout = async () => {
     await authService.logout();
+    userJson.current = '';
     setUser(null);
     router.push('/login');
   };
 
-  const refreshUser = async () => {
-    await loadUser();
-  };
+  const refreshUser = useCallback(async () => {
+    await loadUser(true);
+  }, [loadUser]);
+
+  const setActingProperty = useCallback(async (p: ActingProperty | null) => {
+    storeActingProperty(p);
+    setActing(p);
+    await loadUser(true);
+  }, [loadUser]);
+
+  const permissions = useMemo(() => permissionsOf(user), [user]);
+  const can = useCallback((code: PermissionCode) => permissions.has(code), [permissions]);
+  const canAny = useCallback(
+    (...codes: PermissionCode[]) => codes.some((c) => permissions.has(c)),
+    [permissions],
+  );
+  const isSystemAdmin = !!(user?.is_superuser || user?.is_system_admin);
+  const actingProperty = isSystemAdmin
+    ? acting
+    : (user?.assigned_property ? { id: user.assigned_property.id, name: user.assigned_property.name } : null);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
+    <AuthContext.Provider
+      value={{
+        user, loading, permissions, can, canAny, isSystemAdmin, actingProperty, setActingProperty,
+        login, logout, refreshUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -79,4 +170,15 @@ export function useAuth() {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+}
+
+/** Permission helpers of the signed-in user: const { can, canAny } = usePermissions(). */
+export function usePermissions() {
+  const { permissions, can, canAny, isSystemAdmin } = useAuth();
+  return { permissions, can, canAny, isSystemAdmin };
+}
+
+/** True when the signed-in user has the permission. */
+export function useCan(code: PermissionCode): boolean {
+  return useAuth().permissions.has(code);
 }

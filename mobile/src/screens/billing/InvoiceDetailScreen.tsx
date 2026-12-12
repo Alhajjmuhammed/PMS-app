@@ -21,7 +21,7 @@ export default function InvoiceDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const invoiceId = route.params?.invoiceId;
-  const { can } = usePermissions();
+  const { canDo, canAccessScreen } = usePermissions();
   const queryClient = useQueryClient();
 
   const { data: invoice, isLoading, error, refetch } = useQuery({
@@ -226,13 +226,15 @@ export default function InvoiceDetailScreen() {
 
       {/* Actions */}
       <View style={styles.actions}>
-        {invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && can('billing.payment') && (
+        {/* The server takes a payment only while the invoice's folio is open */}
+        {invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && folio?.status === 'OPEN'
+          && canAccessScreen('PaymentScreen') && (
           <Button
             mode="contained"
             onPress={() =>
               (navigation as any).navigate('PaymentScreen', {
                 invoiceId,
-                balance: folio ? balance : total,
+                balance,
               })
             }
             icon="credit-card"
@@ -241,7 +243,7 @@ export default function InvoiceDetailScreen() {
             Record Payment
           </Button>
         )}
-        {folio?.status === 'OPEN' && can('billing.close') && (
+        {folio?.status === 'OPEN' && canDo('folio.close') && (
           <Button
             mode="outlined"
             onPress={() =>

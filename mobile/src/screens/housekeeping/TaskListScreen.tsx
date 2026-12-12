@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
+import { ErrorMessage } from '../../components';
 
 type TaskPriority = 'high' | 'normal' | 'low';
 type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -42,7 +43,7 @@ export default function TaskListScreen() {
   const canWork = can('housekeeping.work');
 
   // Real tasks assigned to the current user (pending / in progress for today)
-  const { data, isFetching, refetch } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
   });
@@ -254,10 +255,14 @@ export default function TaskListScreen() {
           <RefreshControl refreshing={isFetching} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Ionicons name="checkbox-outline" size={64} color="#D1D5DB" />
-            <Text style={styles.emptyText}>No tasks assigned</Text>
-          </View>
+          error ? (
+            <ErrorMessage error={error} message="Failed to load your tasks" onRetry={refetch} />
+          ) : (
+            <View style={styles.emptyState}>
+              <Ionicons name="checkbox-outline" size={64} color="#D1D5DB" />
+              <Text style={styles.emptyText}>No tasks assigned</Text>
+            </View>
+          )
         }
       />
     </View>

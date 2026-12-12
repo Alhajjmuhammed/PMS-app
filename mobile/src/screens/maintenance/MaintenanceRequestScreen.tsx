@@ -15,9 +15,9 @@ export default function MaintenanceRequestScreen() {
   const queryClient = useQueryClient();
   const { requestId } = route.params;
   const { user } = useAuth();
-  const { can } = usePermissions();
+  const { canDo } = usePermissions();
   // The picker uses /maintenance/assignable-staff/ (maintenance.assign is enough)
-  const canAssign = can('maintenance.assign');
+  const canAssign = canDo('maintenance.assign');
   const [assignOpen, setAssignOpen] = React.useState(false);
 
   const [notes, setNotes] = React.useState('');
@@ -248,7 +248,7 @@ export default function MaintenanceRequestScreen() {
       )}
 
       <View style={styles.actions}>
-        {request.status === 'PENDING' && unassigned && can('maintenance.work') && (
+        {request.status === 'PENDING' && unassigned && canDo('maintenance.claim') && (
           <Button
             mode="outlined"
             onPress={() => claimMutation.mutate()}

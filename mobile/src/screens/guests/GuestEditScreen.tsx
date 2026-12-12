@@ -26,7 +26,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
     notes: '',
   });
 
-  const { data: guest, isLoading } = useQuery({
+  const { data: guest, isLoading, error, refetch } = useQuery({
     queryKey: ['guests', id],
     queryFn: () => guestsApi.get(id),
   });
@@ -76,6 +76,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
   };
 
   if (isLoading) return <Loading message="Loading guest..." />;
+  // Never show (and save) an empty form when the guest could not be loaded
+  if (error || !guest?.data) {
+    return <ErrorMessage error={error} message="Failed to load guest" onRetry={refetch} />;
+  }
 
   return (
     <ScrollView style={styles.container}>

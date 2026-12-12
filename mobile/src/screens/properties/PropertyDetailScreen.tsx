@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Card, Chip, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
@@ -75,6 +75,8 @@ export default function PropertyDetailScreen({ route }: any) {
                 setSwitching(true);
                 try {
                   await selectProperty(p.id);
+                } catch (e: any) {
+                  Alert.alert('Could not switch property', e?.message || 'Please try again.');
                 } finally {
                   setSwitching(false);
                 }

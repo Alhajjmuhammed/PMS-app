@@ -10,7 +10,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 export default function ReservationDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
   const queryClient = useQueryClient();
-  const { can } = usePermissions();
+  const { canDo, canAccessScreen } = usePermissions();
 
   const { data: reservation, isLoading, error, refetch } = useQuery({
     queryKey: ['reservations', id],
@@ -146,7 +146,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {res.status === 'PENDING' && (
         <View style={styles.actions}>
-          {can('reservations.edit') && (<Button
+          {canDo('reservation.confirm') && (<Button
             mode="contained"
             onPress={() => confirmMutation.mutate()}
             loading={confirmMutation.isPending}
@@ -155,14 +155,14 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
           >
             Confirm Reservation
           </Button>)}
-          {can('reservations.edit') && (<Button
+          {canAccessScreen('ReservationEdit') && (<Button
             mode="outlined"
             onPress={() => navigation.navigate('ReservationEdit', { id })}
             style={styles.button}
           >
             Edit Reservation
           </Button>)}
-          {can('reservations.cancel') && (<Button
+          {canDo('reservation.cancel') && (<Button
             mode="outlined"
             onPress={askCancel}
             style={styles.button}
@@ -176,21 +176,21 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {res.status === 'CONFIRMED' && (
         <View style={styles.actions}>
-          {can('frontdesk.checkin') && (<Button
+          {canAccessScreen('CheckIn') && (<Button
             mode="contained"
             onPress={() => navigation.navigate('CheckIn', { reservationId: id })}
             style={styles.button}
           >
             Check In
           </Button>)}
-          {can('reservations.edit') && (<Button
+          {canAccessScreen('ReservationEdit') && (<Button
             mode="outlined"
             onPress={() => navigation.navigate('ReservationEdit', { id })}
             style={styles.button}
           >
             Edit Reservation
           </Button>)}
-          {can('reservations.cancel') && (<Button
+          {canDo('reservation.cancel') && (<Button
             mode="outlined"
             onPress={askCancel}
             style={styles.button}
@@ -204,7 +204,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {res.status === 'CHECKED_IN' && (
         <View style={styles.actions}>
-          {can('frontdesk.checkout') && (<Button
+          {canAccessScreen('CheckOut') && (<Button
             mode="contained"
             onPress={() => navigation.navigate('CheckOut', { reservationId: id })}
             style={styles.button}

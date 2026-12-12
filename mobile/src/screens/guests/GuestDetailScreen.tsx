@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
-  const { can, canAccessScreen } = usePermissions();
+  const { canDo, canAccessScreen } = usePermissions();
   const queryClient = useQueryClient();
 
   const { data: guest, isLoading, error, refetch } = useQuery({
@@ -171,7 +171,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             Create Reservation
           </Button>
         )}
-        {can('guests.edit') && (
+        {canAccessScreen('GuestEdit') && (
           <Button
             mode="outlined"
             onPress={() => navigation.navigate('GuestEdit', { id })}
@@ -180,7 +180,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             Edit Guest
           </Button>
         )}
-        {can('guests.delete') && (
+        {canDo('guest.delete') && (
           <Button
             mode="outlined"
             onPress={askDelete}

@@ -5,9 +5,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
+import { notificationTarget } from '../../utils/notificationLinks';
 
 export default function NotificationDetailScreen({ route, navigation }: any) {
-  const { can } = usePermissions();
+  const { canAccessScreen } = usePermissions();
   const { id } = route.params;
   const queryClient = useQueryClient();
 
@@ -36,6 +37,10 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
   const notif = notification?.data;
   if (!notif) return <ErrorMessage message="Notification not found" onRetry={refetch} />;
   const priority = notif.priority || 'NORMAL';
+  // The record the notification is about (`link`), if the app has a screen for it
+  // and the user may open it - otherwise no button at all.
+  const target = notificationTarget(notif.link);
+  const canOpenTarget = !!target && canAccessScreen(target.tab) && canAccessScreen(target.screen);
 
   const getPriorityColor = (priority: string) => {
     const colors: any = {
@@ -96,19 +101,15 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
         </Card.Content>
       </Card>
 
-      {!!notif.action_url && (
+      {canOpenTarget && (
         <Card style={styles.card}>
-          <Card.Title title="Action Required" />
           <Card.Content>
-            <Button 
-              mode="contained" 
+            <Button
+              mode="contained"
               icon="open-in-new"
-              onPress={() => {
-                // Handle action URL navigation
-                console.log('Navigate to:', notif.action_url);
-              }}
+              onPress={() => navigation.navigate(target!.tab, { screen: target!.screen, params: target!.params })}
             >
-              Take Action
+              Open
             </Button>
           </Card.Content>
         </Card>
@@ -144,20 +145,6 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
         </Card.Content>
       </Card>
 
-      {!!notif.related_reservation_id && can('reservations.view') && (
-        <View style={styles.actions}>
-          <Button 
-            mode="outlined" 
-            icon="calendar"
-            onPress={() => navigation.navigate('Reservations', {
-              screen: 'ReservationDetail',
-              params: { id: notif.related_reservation_id },
-            })}
-          >
-            View Related Reservation
-          </Button>
-        </View>
-      )}
     </ScrollView>
   );
 }

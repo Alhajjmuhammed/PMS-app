@@ -4,10 +4,14 @@ import { Text, Card, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
 import { guestName, roomNumber, money } from '../../utils/format';
 import { toLocalDateString } from '../../utils/dates';
 
 export default function DeparturesScreen({ navigation }: any) {
+  // The booking opens only with reservations.view (a custom role may have the front desk lists without it)
+  const { canAccessScreen } = usePermissions();
+  const openBooking = canAccessScreen('ReservationDetail');
   const today = toLocalDateString(); // local day, not UTC
   
   const { data: departures, isLoading, error, refetch } = useQuery({
@@ -23,7 +27,7 @@ export default function DeparturesScreen({ navigation }: any) {
   const renderDeparture = ({ item }: any) => (
     <Card 
       style={styles.card}
-      onPress={() => navigation.navigate('ReservationDetail', { id: item.id })}
+      onPress={openBooking ? () => navigation.navigate('ReservationDetail', { id: item.id }) : undefined}
     >
       <Card.Content>
         <View style={styles.header}>

@@ -17,7 +17,7 @@ export default function POSScreen() {
   // `isPending` re-renders the button as disabled.
   const submittingRef = useRef(false);
 
-  const { data: outlets } = useQuery({
+  const { data: outlets, isLoading: loadingOutlets, error: outletsError, refetch: refetchOutlets } = useQuery({
     queryKey: ['outlets'],
     queryFn: () => posApi.outlets.list(),
   });
@@ -104,10 +104,17 @@ export default function POSScreen() {
   });
 
   if (!selectedOutlet) {
+    if (loadingOutlets) return <Loading message="Loading outlets..." />;
+    if (outletsError) {
+      return <ErrorMessage error={outletsError} message="Failed to load outlets" onRetry={refetchOutlets} />;
+    }
     return (
       <View style={styles.container}>
         <Text variant="headlineSmall" style={styles.title}>Select an Outlet</Text>
         <ScrollView>
+          {outletList.length === 0 && (
+            <Text style={styles.title}>No outlets are set up for this property.</Text>
+          )}
           {outletList.map((outlet: any) => (
             <Card key={outlet.id} style={styles.outletCard} onPress={() => setSelectedOutlet(outlet.id)}>
               <Card.Title title={outlet.name} subtitle={outlet.location || outlet.outlet_type || ''} />

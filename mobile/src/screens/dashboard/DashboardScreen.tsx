@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { Card, Text, Title, Paragraph, Chip, Divider, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
-import { reportsApi, housekeepingApi, maintenanceApi, frontdeskApi } from '../../services/api';
+import { reportsApi, housekeepingApi, maintenanceApi, frontdeskApi, isForbidden } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { dashboardSource } from '../../utils/dashboard';
@@ -10,12 +10,12 @@ import { needsPropertyChoice } from '../../utils/permissions';
 
 export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth();
-  const { can, isSystemAdmin } = usePermissions();
+  const { canDo, canAccessScreen, isSystemAdmin } = usePermissions();
 
   // Only endpoints the user may call: the reports dashboard (reports.view), else
   // the front desk summary (frontdesk.view), else no figures at all.
   const source = dashboardSource(user);
-  const { data: stats, isLoading, refetch } = useQuery({
+  const { data: stats, isLoading, error: statsError, refetch } = useQuery({
     queryKey: ['dashboardStats', source],
     enabled: source !== null,
     queryFn: async () => {
@@ -39,14 +39,14 @@ export default function DashboardScreen({ navigation }: any) {
 
   // System admin without a chosen property: no hotel data until he picks one.
   const noProperty = needsPropertyChoice(user, 'HotelData');
-  const showMyTasks = can('housekeeping.work') && !noProperty;
+  const showMyTasks = canDo('dashboard.myTasks') && !noProperty;
   const { data: myTasks } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
     enabled: showMyTasks,
   });
 
-  const showMyRequests = can('maintenance.work') && !noProperty;
+  const showMyRequests = canDo('dashboard.myRequests') && !noProperty;
   const { data: myRequests } = useQuery({
     queryKey: ['myMaintenanceRequests'],
     queryFn: () => maintenanceApi.getMyRequests(),
@@ -94,15 +94,26 @@ export default function DashboardScreen({ navigation }: any) {
               property you work on. You can change it at any time under Properties.
             </Text>
           </Card.Content>
-          <Card.Actions>
-            <Button onPress={() => navigation?.navigate('Properties', { screen: 'PropertyList' })}>
-              Choose property
-            </Button>
-          </Card.Actions>
+          {canAccessScreen('PropertyList') && (
+            <Card.Actions>
+              <Button onPress={() => navigation?.navigate('Properties', { screen: 'PropertyList' })}>
+                Choose property
+              </Button>
+            </Card.Actions>
+          )}
         </Card>
       )}
 
-      {source !== null && (<>
+      {source !== null && !!statsError && (
+        <Card style={styles.card}>
+          <Card.Title title={isForbidden(statsError) ? 'No access to the figures' : 'Figures not loaded'} />
+          <Card.Content>
+            <Text>{(statsError as any)?.message || 'Pull down to try again.'}</Text>
+          </Card.Content>
+        </Card>
+      )}
+
+      {source !== null && !statsError && (<>
       {/* Stats Cards */}
       <View style={styles.statsRow}>
         <Card style={styles.statCard} accessible={true} accessibilityLabel={`Occupancy rate: ${occupancy} percent`}>

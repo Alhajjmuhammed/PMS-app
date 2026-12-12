@@ -4,9 +4,13 @@ import { Text, Card, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
 import { guestName, roomTypeName, roomNumber } from '../../utils/format';
 
 export default function InHouseScreen({ navigation }: any) {
+  // The booking opens only with reservations.view (a custom role may have the front desk lists without it)
+  const { canAccessScreen } = usePermissions();
+  const openBooking = canAccessScreen('ReservationDetail');
   const { data: inHouseGuests, isLoading, error, refetch } = useQuery({
     queryKey: ['inHouse'],
     queryFn: () => frontdeskApi.inHouse(),
@@ -20,7 +24,7 @@ export default function InHouseScreen({ navigation }: any) {
   const renderGuest = ({ item }: any) => (
     <Card 
       style={styles.card}
-      onPress={() => navigation.navigate('ReservationDetail', { id: item.id })}
+      onPress={openBooking ? () => navigation.navigate('ReservationDetail', { id: item.id }) : undefined}
     >
       <Card.Content>
         <View style={styles.header}>

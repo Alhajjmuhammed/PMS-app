@@ -9,8 +9,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 export default function RoomDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
   const queryClient = useQueryClient();
-  const { can, canAccessScreen } = usePermissions();
-  const canStatus = can('rooms.status');
+  const { canDo, canAccessScreen } = usePermissions();
+  const canStatus = canDo('room.setStatus');
   const canBook = canAccessScreen('CreateReservation'); // reservations.create + guests.view + rooms.view
 
   const { data: room, isLoading, error, refetch } = useQuery({

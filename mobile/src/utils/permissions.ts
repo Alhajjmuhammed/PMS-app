@@ -183,13 +183,24 @@ export function effectivePermissions(user: PermUser | null | undefined): Readonl
     result = EMPTY;
   } else if (Array.isArray(user.permissions)) {
     result = expandPermissions(user.permissions);
-  } else if (user.is_superuser || user.is_system_admin || user.role === 'ADMIN') {
+  } else if (user.is_superuser || user.is_system_admin) {
     result = new Set(ALL_PERMISSIONS);
   } else {
-    result = expandPermissions(ROLE_DEFAULTS[user.role || ''] || []);
+    const base = user.role === 'ADMIN' ? ALL_PERMISSIONS : ROLE_DEFAULTS[user.role || ''] || [];
+    result = withoutDisabledModules(expandPermissions(base), user.modules);
   }
   cache.set(user, result);
   return result;
+}
+
+/** The module of a code ('billing.view' -> 'billing'). */
+export const moduleOf = (code: string): string => code.split('.')[0];
+
+/** Drop the codes of modules not in `modules` (the property's switched-on modules), if given. */
+function withoutDisabledModules(codes: Set<string>, modules: string[] | null | undefined): Set<string> {
+  if (!Array.isArray(modules)) return codes;
+  const on = new Set(modules);
+  return new Set(Array.from(codes).filter((c) => on.has(moduleOf(c))));
 }
 
 /** Whether the user has the permission `code`. */
@@ -229,7 +240,7 @@ export interface AllOf {
  * {all: [...]} (every one of them). A screen that is not listed here is denied
  * (default deny).
  */
-export const SCREEN_PERMS: Record<string, string | readonly string[] | AllOf> = {
+export const SCREEN_PERMS: Record<string, PermRule> = {
   // tabs
   Dashboard: AUTH,
   Properties: 'property.view',
@@ -262,8 +273,10 @@ export const SCREEN_PERMS: Record<string, string | readonly string[] | AllOf> = 
   Arrivals: 'frontdesk.view',
   Departures: 'frontdesk.view',
   InHouse: 'frontdesk.view',
-  CheckIn: 'frontdesk.checkin',
-  CheckOut: 'frontdesk.checkout',
+  // loads the booking and the free rooms (/rooms/available/: rooms.view), like the web app
+  CheckIn: { all: ['frontdesk.checkin', 'reservations.view', 'rooms.view'] },
+  // loads the booking first
+  CheckOut: { all: ['frontdesk.checkout', 'reservations.view'] },
   // rooms
   RoomList: 'rooms.view',
   RoomDetail: 'rooms.view',
@@ -289,15 +302,58 @@ export const SCREEN_PERMS: Record<string, string | readonly string[] | AllOf> = 
   NotificationDetail: AUTH,
 };
 
-/** Whether the user may open the screen. Unknown screens are denied. */
-export function canAccessScreen(user: PermUser | null | undefined, screenName: string): boolean {
-  if (!user) return false;
-  const rule = SCREEN_PERMS[screenName];
-  if (rule === undefined) return false;
+/** A screen / action rule: AUTH, one code, any of a list, or {all: [...]}. */
+export type PermRule = string | readonly string[] | AllOf;
+
+/** Whether the user meets a rule (see SCREEN_PERMS). */
+export function meetsRule(user: PermUser | null | undefined, rule: PermRule | undefined): boolean {
+  if (!user || rule === undefined) return false;
   if (rule === AUTH) return true;
   if (typeof rule === 'string') return can(user, rule);
   if (isAllOf(rule)) return canAll(user, rule.all);
   return canAny(user, rule);
+}
+
+/** Whether the user may open the screen. Unknown screens are denied. */
+export function canAccessScreen(user: PermUser | null | undefined, screenName: string): boolean {
+  return meetsRule(user, SCREEN_PERMS[screenName]);
+}
+
+/**
+ * Buttons that call the server on a screen (not the ones that open another screen:
+ * those ask canAccessScreen(target)). Each rule is the permission of the endpoint the
+ * button calls (backend api/endpoint_perms.py / required_perms); record-level rules
+ * (own housekeeping task / maintenance request) are the functions further down.
+ * src/utils/appCalls.json lists every call with its screen and action; the backend
+ * replays it per role (backend/tests/test_mobile_app_calls.py).
+ */
+export const ACTION_PERMS: Record<string, PermRule> = {
+  // Dashboard figures / lists (each only with its endpoint's permission)
+  'dashboard.reportFigures': 'reports.view',
+  'dashboard.frontDeskFigures': 'frontdesk.view',
+  'dashboard.myTasks': 'housekeeping.work',
+  'dashboard.myRequests': 'maintenance.work',
+  // ReservationDetail
+  'reservation.confirm': 'reservations.edit',
+  'reservation.cancel': 'reservations.cancel',
+  // GuestDetail
+  'guest.delete': 'guests.delete',
+  // RoomDetail: clean / dirty / out of order
+  'room.setStatus': 'rooms.status',
+  // MaintenanceRequest
+  'maintenance.claim': 'maintenance.work',
+  'maintenance.assign': 'maintenance.assign',
+  // InvoiceDetail
+  'folio.close': 'billing.close',
+  // OrderDetail
+  'posOrder.close': 'pos.order',
+  // Reports: the revenue report (and the revenue figures of the daily report)
+  'reports.revenue': 'reports.financial',
+};
+
+/** Whether the user may use the action (ACTION_PERMS). Unknown actions are denied. */
+export function canDo(user: PermUser | null | undefined, action: string): boolean {
+  return meetsRule(user, ACTION_PERMS[action]);
 }
 
 export function isAllOf(rule: unknown): rule is AllOf {
@@ -305,7 +361,7 @@ export function isAllOf(rule: unknown): rule is AllOf {
 }
 
 /** The permission codes a screen rule names (for checks / docs). */
-export function ruleCodes(rule: string | readonly string[] | AllOf): readonly string[] {
+export function ruleCodes(rule: PermRule): readonly string[] {
   if (typeof rule === 'string') return rule === AUTH ? [] : [rule];
   return isAllOf(rule) ? rule.all : rule;
 }

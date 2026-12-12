@@ -5,14 +5,15 @@ import { useQuery } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
+import { ErrorMessage } from '../../components';
 
 export default function MaintenanceListScreen() {
-  const { can } = usePermissions();
+  const { canAccessScreen } = usePermissions();
   const navigation = useNavigation<any>();
   const [status, setStatus] = React.useState('PENDING');
   const [search, setSearch] = React.useState('');
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['maintenanceRequests', status],
     queryFn: () => maintenanceApi.getRequests({ status }),
   });
@@ -138,13 +139,17 @@ export default function MaintenanceListScreen() {
           <RefreshControl refreshing={isLoading} onRefresh={refetch} />
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text>No requests found</Text>
-          </View>
+          error ? (
+            <ErrorMessage error={error} message="Failed to load requests" onRetry={refetch} />
+          ) : (
+            <View style={styles.empty}>
+              <Text>No requests found</Text>
+            </View>
+          )
         }
       />
 
-      {can('maintenance.report') && (
+      {canAccessScreen('CreateMaintenance') && (
       <FAB
         icon="plus"
         style={styles.fab}

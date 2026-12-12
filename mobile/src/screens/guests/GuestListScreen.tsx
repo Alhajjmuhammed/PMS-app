@@ -7,7 +7,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 
 export default function GuestListScreen({ navigation }: any) {
-  const { can } = usePermissions();
+  const { canAccessScreen } = usePermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -89,7 +89,7 @@ export default function GuestListScreen({ navigation }: any) {
         }
       />
 
-      {can('guests.edit') && (
+      {canAccessScreen('CreateGuest') && (
       <FAB
         icon="plus"
         style={styles.fab}

@@ -13,6 +13,7 @@ import {
   can as canFor,
   canAny as canAnyFor,
   canAccessScreen as canAccessScreenFor,
+  canDo as canDoFor,
   effectivePermissions,
   isSystemAdmin,
 } from '../utils/permissions';
@@ -23,6 +24,8 @@ export interface Permissions {
   can: (code: string) => boolean;
   canAny: (codes: readonly string[]) => boolean;
   canAccessScreen: (screenName: string) => boolean;
+  /** A button that calls the server (utils/permissions.ts ACTION_PERMS). */
+  canDo: (action: string) => boolean;
   /** Platform admin (superuser): may pick the property he works on. */
   isSystemAdmin: boolean;
 }
@@ -35,6 +38,7 @@ export function usePermissions(): Permissions {
     can: (code: string) => canFor(user, code),
     canAny: (codes: readonly string[]) => canAnyFor(user, codes),
     canAccessScreen: (screenName: string) => canAccessScreenFor(user, screenName),
+    canDo: (action: string) => canDoFor(user, action),
     isSystemAdmin: isSystemAdmin(user),
   }), [user]);
 }

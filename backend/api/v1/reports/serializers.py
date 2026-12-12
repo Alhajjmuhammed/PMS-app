@@ -8,7 +8,8 @@ def night_audit_date_error(prop, business_date, user=None, force=False):
 
     - a future business date is always refused;
     - today's date is refused before the night-audit cutoff hour (property
-      local time) unless an ADMIN (or superuser) passes force=true.
+      local time) unless somebody with night_audit.force (the owner by default)
+      passes force=true.
     """
     from apps.core.business_date import (
         night_audit_cutoff_hour, property_now,
@@ -18,13 +19,12 @@ def night_audit_date_error(prop, business_date, user=None, force=False):
     if business_date > today:
         return 'Business date cannot be in the future.'
     if business_date == today and local_now.hour < night_audit_cutoff_hour():
-        is_admin = bool(user and (getattr(user, 'is_superuser', False)
-                                  or getattr(user, 'role', None) == 'ADMIN'))
-        if force and is_admin:
+        from api.perms import has_perm
+        if force and user is not None and has_perm(user, 'night_audit.force'):
             return None
         return (
             f"Today's night audit can only run after {night_audit_cutoff_hour():02d}:00 "
-            f"(property time). An admin can override with \"force\": true."
+            f"(property time). The hotel owner can override with \"force\": true."
         )
     return None
 
@@ -178,7 +178,7 @@ class NightAuditSerializer(serializers.ModelSerializer):
 class NightAuditCreateSerializer(serializers.ModelSerializer):
     """Create serializer for night audit."""
 
-    # ADMIN-only override for running today's audit before the cutoff hour
+    # Override for running today's audit before the cutoff hour (night_audit.force)
     force = serializers.BooleanField(write_only=True, required=False, default=False)
     
     class Meta:
@@ -229,7 +229,7 @@ class StartNightAuditSerializer(serializers.Serializer):
     """Serializer for starting night audit."""
     
     auto_process = serializers.BooleanField(default=True, required=False)
-    # ADMIN-only override for running today's audit before the cutoff hour
+    # Override for running today's audit before the cutoff hour (night_audit.force)
     force = serializers.BooleanField(default=False, required=False)
     
     class Meta:

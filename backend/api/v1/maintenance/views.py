@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from apps.maintenance.models import MaintenanceRequest, MaintenanceLog
 from api.permissions import IsMaintenanceStaff
+from api.object_perms import check_mt_request, mt_scope
 from .serializers import (
     MaintenanceRequestSerializer, MaintenanceRequestCreateSerializer,
     MaintenanceLogSerializer, RequestUpdateSerializer
@@ -15,21 +16,14 @@ from .serializers import (
 class RequestListView(generics.ListAPIView):
     """Legacy list. Create via /maintenance/requests/ (or requests/create/)."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view'}
     serializer_class = MaintenanceRequestSerializer
     
     def get_queryset(self):
         qs = MaintenanceRequest.objects.select_related('room', 'assigned_to', 'reported_by')
-        
-        if self.request.user.assigned_property:
-            qs = qs.filter(property=self.request.user.assigned_property)
-        
-        # MAINTENANCE role only sees their own tasks + unassigned pool
-        from django.db.models import Q
-        if self.request.user.role == 'MAINTENANCE':
-            qs = qs.filter(
-                Q(assigned_to=self.request.user) |
-                Q(assigned_to__isnull=True, status='PENDING')
-            )
+        qs = qs.filter(property=self.request.user.assigned_property)
+        # Without "All maintenance requests": own (reported / assigned) + the open pool
+        qs = mt_scope(self.request.user, qs)
 
         status_filter = self.request.query_params.get('status')
         if status_filter:
@@ -49,13 +43,12 @@ class RequestListView(generics.ListAPIView):
 class RequestDetailView(generics.RetrieveAPIView):
     """Legacy read-only detail. Edits go through /maintenance/requests/<pk>/ and its actions."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view'}
     serializer_class = MaintenanceRequestSerializer
     
     def get_queryset(self):
-        qs = MaintenanceRequest.objects.all()
-        if self.request.user.assigned_property:
-            qs = qs.filter(property=self.request.user.assigned_property)
-        return qs
+        qs = MaintenanceRequest.objects.filter(property=self.request.user.assigned_property)
+        return mt_scope(self.request.user, qs)
     
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -97,49 +90,9 @@ class MyRequestsView(generics.ListAPIView):
         return qs.order_by('-priority', '-created_at')
 
 
-class AssignRequestView(APIView):
-    permission_classes = [IsAuthenticated, IsMaintenanceStaff]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        try:
-            req_qs = MaintenanceRequest.objects.all()
-            if prop:
-                req_qs = req_qs.filter(property=prop)
-            maintenance_request = req_qs.get(pk=pk)
-        except MaintenanceRequest.DoesNotExist:
-            return Response({'error': 'Request not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        assigned_to_id = request.data.get('assigned_to')
-        if not assigned_to_id:
-            return Response({'error': 'assigned_to is required'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        from django.contrib.auth import get_user_model
-        User = get_user_model()
-        
-        try:
-            user_qs = User.objects.filter(assigned_property=prop) if prop else User.objects.all()
-            assigned_to = user_qs.get(pk=assigned_to_id)
-        except User.DoesNotExist:
-            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        maintenance_request.assigned_to = assigned_to
-        maintenance_request.status = 'ASSIGNED'
-        
-        with transaction.atomic():
-            maintenance_request.save()
-            MaintenanceLog.objects.create(
-            request=maintenance_request,
-            action='Assigned',
-            notes=f'Assigned to {assigned_to.get_full_name()}',
-            user=request.user
-        )
-        
-        return Response(MaintenanceRequestSerializer(maintenance_request).data)
-
-
 class StartRequestView(APIView):
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
     
     def post(self, request, pk):
         prop = request.user.assigned_property
@@ -149,6 +102,7 @@ class StartRequestView(APIView):
             maintenance_request = MaintenanceRequest.objects.get(pk=pk, property=prop)
         except MaintenanceRequest.DoesNotExist:
             return Response({'error': 'Request not found'}, status=status.HTTP_404_NOT_FOUND)
+        check_mt_request(request.user, maintenance_request, allow_pool=True)
         
         if maintenance_request.status not in ('PENDING', 'ASSIGNED'):
             return Response(
@@ -158,6 +112,10 @@ class StartRequestView(APIView):
 
         maintenance_request.status = 'IN_PROGRESS'
         maintenance_request.started_at = timezone.now()
+        if not maintenance_request.assigned_to_id:
+            # starting a pool request takes it (as /maintenance/requests/<pk>/start/ does)
+            maintenance_request.assigned_to = request.user
+            maintenance_request.assigned_at = timezone.now()
         
         with transaction.atomic():
             maintenance_request.save()
@@ -178,6 +136,7 @@ class StartRequestView(APIView):
 
 class CompleteRequestView(APIView):
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
     
     def post(self, request, pk):
         prop = request.user.assigned_property
@@ -187,6 +146,7 @@ class CompleteRequestView(APIView):
             maintenance_request = MaintenanceRequest.objects.get(pk=pk, property=prop)
         except MaintenanceRequest.DoesNotExist:
             return Response({'error': 'Request not found'}, status=status.HTTP_404_NOT_FOUND)
+        check_mt_request(request.user, maintenance_request)
         
         if maintenance_request.status not in ('PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD'):
             return Response(
@@ -221,21 +181,10 @@ class CompleteRequestView(APIView):
         return Response(MaintenanceRequestSerializer(maintenance_request).data)
 
 
-class RequestDetailViewAPI(generics.RetrieveAPIView):
-    """Maintenance request detail view for /maintenance/{id}/ endpoint."""
-    permission_classes = [IsAuthenticated, IsMaintenanceStaff]
-    serializer_class = MaintenanceRequestSerializer
-    
-    def get_queryset(self):
-        qs = MaintenanceRequest.objects.all()
-        if self.request.user.assigned_property:
-            qs = qs.filter(property=self.request.user.assigned_property)
-        return qs
-
-
 class ResolveRequestView(APIView):
     """Resolve/close maintenance request."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
     
     def post(self, request, pk):
         prop = request.user.assigned_property
@@ -245,6 +194,7 @@ class ResolveRequestView(APIView):
             maintenance_request = MaintenanceRequest.objects.get(pk=pk, property=prop)
         except MaintenanceRequest.DoesNotExist:
             return Response({'error': 'Request not found'}, status=status.HTTP_404_NOT_FOUND)
+        check_mt_request(request.user, maintenance_request)
         
         if maintenance_request.status not in ('PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD'):
             return Response(

@@ -14,6 +14,8 @@ from datetime import date, timedelta
 from apps.rooms.models import Room, RoomType, RoomStatusLog, RoomImage, RoomAmenity, RoomTypeAmenity
 from apps.reservations.models import Reservation, ReservationRoom
 from api.permissions import IsHousekeepingStaff, IsAdminOrManager, IsFrontDeskOrAbove, IsFrontDeskOrHousekeeping
+from api.object_perms import hk_room_list_limited
+from api.perms import require_perm
 from .serializers import (
     RoomSerializer, RoomTypeSerializer, RoomStatusUpdateSerializer, 
     RoomImageSerializer, RoomAmenitySerializer, RoomAmenityListSerializer,
@@ -23,6 +25,7 @@ from .serializers import (
 
 class RoomListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrHousekeeping]
+    required_perms = {'GET': 'rooms.view'}
     serializer_class = RoomSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['status', 'room_type', 'floor']
@@ -36,8 +39,8 @@ class RoomListView(generics.ListAPIView):
         if self.request.user.assigned_property:
             qs = qs.filter(hotel=self.request.user.assigned_property)
 
-        # Housekeeping staff only see rooms they have been assigned tasks for
-        if self.request.user.role == 'HOUSEKEEPING':
+        # Housekeepers without "All housekeeping work" only see the rooms of their tasks
+        if hk_room_list_limited(self.request.user):
             from apps.housekeeping.models import HousekeepingTask
             assigned_room_ids = HousekeepingTask.objects.filter(
                 assigned_to=self.request.user
@@ -93,6 +96,7 @@ class RoomCreateView(generics.CreateAPIView):
 
 class UpdateRoomStatusView(APIView):
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'POST': 'rooms.status'}
     
     def post(self, request, pk):
         prop = request.user.assigned_property
@@ -107,14 +111,11 @@ class UpdateRoomStatusView(APIView):
         serializer = RoomStatusUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Front-office status (occupied/vacant) is driven by check-in/check-out.
-        # Housekeeping staff may only change the housekeeping status.
-        if 'fo_status' in serializer.validated_data and request.user.role == 'HOUSEKEEPING' \
-                and not request.user.is_superuser:
-            return Response(
-                {'error': 'Housekeeping staff cannot change the front-office status.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
+        # Front-office status (occupied/vacant) is driven by check-in/check-out;
+        # setting it by hand needs "Add and edit rooms" (housekeepers only set the
+        # housekeeping status).
+        if 'fo_status' in serializer.validated_data:
+            require_perm(request, 'rooms.edit')
         
         old_status = room.status
         room.status = serializer.validated_data['status']

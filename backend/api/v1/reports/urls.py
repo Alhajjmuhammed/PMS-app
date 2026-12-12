@@ -33,8 +33,6 @@ urlpatterns = [
     
     # ===== Convenience Aliases (for better UX) =====
     path('night-audit/', reports_views.NightAuditListCreateView.as_view(), name='night_audit_list_alias'),
-    path('daily-stats/', reports_views.DailyStatisticsListCreateView.as_view(), name='daily_stats'),  # Alias for API consistency
-    path('monthly-stats/', reports_views.MonthlyStatisticsListCreateView.as_view(), name='monthly_stats'),  # Alias for API consistency
     
     # ===== Summary & Guest Reports =====
     path('summary/', views.SummaryReportView.as_view(), name='summary'),

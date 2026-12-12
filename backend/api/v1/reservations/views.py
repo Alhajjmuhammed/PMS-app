@@ -144,8 +144,21 @@ class NoAvailability(APIException):
     default_code = 'NO_AVAILABILITY'
 
 
+def refuse_status_change(request, instance, actions):
+    """
+    ``status`` is server-controlled: it changes only through the workflow endpoints
+    (which carry their own permissions). A PUT/PATCH that tries to change it is a 400
+    instead of being silently ignored. Sending the current status is harmless.
+    """
+    data = request.data
+    requested = data.get('status') if hasattr(data, 'get') else None
+    if requested not in (None, '') and str(requested) != str(instance.status):
+        raise DRFValidationError({'status': f'The status cannot be edited here; use {actions}.'})
+
+
 class ReservationDetailView(generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
+    required_perms = {'GET': 'reservations.view', 'PUT': 'reservations.edit', 'PATCH': 'reservations.edit'}
     serializer_class = ReservationSerializer
 
     @transaction.atomic
@@ -155,6 +168,7 @@ class ReservationDetailView(generics.RetrieveUpdateAPIView):
         and keep the price in line with the new number of nights.
         """
         reservation = serializer.instance
+        refuse_status_change(self.request, reservation, 'confirm, check-in, check-out, cancel or no-show')
         data = serializer.validated_data
         old_in, old_out = reservation.check_in_date, reservation.check_out_date
         new_in = data.get('check_in_date', old_in)
@@ -628,7 +642,9 @@ def _scoped_pricing_inputs(request):
     requested room type / rate plan belong to it. Returns (property_id, error_response).
     """
     from apps.rates.models import RatePlan
-    prop = request.user.assigned_property if not request.user.is_superuser else None
+    user = request.user
+    # the system admin is limited only when working on one property (X-Property-Id)
+    prop = user.assigned_property if (not user.is_superuser or getattr(user, '_acting_property_id', None)) else None
     property_id = request.data.get('hotel_id') or request.data.get('property_id')
     if prop is None:
         return property_id, None
@@ -702,6 +718,8 @@ class AvailabilityCalendarView(APIView):
             # Property staff only ever see their own hotel's calendar.
             if not request.user.is_superuser and request.user.assigned_property_id:
                 hotel_id = request.user.assigned_property_id
+            elif not hotel_id and getattr(request.user, '_acting_property_id', None):
+                hotel_id = request.user._acting_property_id   # system admin working on one property
             if not hotel_id:
                 return Response({'error': 'hotel_id is required'}, status=status.HTTP_400_BAD_REQUEST)
             room_type_id = request.query_params.get('room_type_id')
@@ -756,7 +774,7 @@ class CalculatePriceView(APIView):
             
             return Response(pricing)
             
-        except (ValidationError, ValueError, KeyError) as e:
+        except (ValidationError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Pricing calculation error: {str(e)}")
             return Response(
                 {'error': str(e)},
@@ -788,7 +806,7 @@ class CompareRatesView(APIView):
                 'rate_plans': comparisons
             })
             
-        except (ValidationError, ValueError, KeyError) as e:
+        except (ValidationError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Rate plan comparison error: {str(e)}")
             return Response(
                 {'error': str(e)},
@@ -844,6 +862,10 @@ class GroupBookingDetailView(generics.RetrieveUpdateDestroyAPIView):
         if self.request.method in ['PUT', 'PATCH']:
             return GroupBookingUpdateSerializer
         return GroupBookingSerializer
+
+    def perform_update(self, serializer):
+        refuse_status_change(self.request, serializer.instance, 'confirm or cancel')
+        serializer.save()
 
 
 class GroupBookingRoomPickupView(APIView):

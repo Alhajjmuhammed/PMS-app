@@ -95,13 +95,20 @@ PERMISSIONS = [
     ('housekeeping.inspect', 'Inspect rooms', 'Record, change and delete room inspections.'),
     ('housekeeping.stock', 'Record stock movements', 'Record linen and amenity stock movements.'),
     ('housekeeping.inventory', 'Manage stock items', 'Create, change and delete linen and amenity stock items.'),
+    ('housekeeping.supervise', 'All housekeeping work',
+     'Change, start and complete tasks of other people, see every room in the room list, the whole-property '
+     'housekeeping dashboard and every stock movement. Without it a housekeeper works only on tasks assigned to '
+     'or created by him and sees only his own rooms, dashboard and stock movements.'),
     ('housekeeping.manage', 'Manage housekeeping', 'Assign tasks in bulk and manage housekeeping schedules.'),
     # maintenance
     ('maintenance.view', 'View maintenance', 'See maintenance requests, their logs, assets and the maintenance dashboard.'),
     ('maintenance.report', 'Report problems', 'Create maintenance requests.'),
     ('maintenance.work', 'Do maintenance work',
      'Claim, start, pause, resume, complete and resolve requests, add work logs, edit requests and register assets.'),
-    ('maintenance.assign', 'Assign maintenance', 'Assign maintenance requests to technicians.'),
+    ('maintenance.supervise', 'All maintenance requests',
+     'See and work on every maintenance request and the whole-property maintenance dashboard. Without it a '
+     'technician sees and works only on requests he reported or is assigned to (plus the open, unassigned pool).'),
+    ('maintenance.assign', 'Assign maintenance', 'Assign maintenance requests to technicians (also by editing a request).'),
     ('maintenance.manage', 'Manage maintenance', 'Delete maintenance requests; change and delete assets.'),
     # billing
     ('billing.view', 'View billing', 'See folios, their charges, invoices, payments and charge codes; print folios.'),
@@ -112,6 +119,7 @@ PERMISSIONS = [
     # cashier
     ('cashier.shift', 'Cashier shift', 'Open and close your own cashier shift and see shifts.'),
     ('cashier.reconcile', 'Reconcile shifts', 'Reconcile cashier shifts and see shift summaries.'),
+    ('cashier.close_others', "Close other people's shifts", 'Close a cashier shift opened by somebody else.'),
     # pos
     ('pos.view', 'View POS', 'See outlets, menus and POS orders.'),
     ('pos.order', 'Take POS orders', 'Create and change orders, add items, close orders and post them to a room.'),
@@ -134,6 +142,8 @@ PERMISSIONS = [
     ('night_audit.view', 'View night audits', 'See night audits, their logs and the night audit dashboard.'),
     ('night_audit.run', 'Run night audit', 'Create, start and complete the night audit.'),
     ('night_audit.rollback', 'Roll back night audit', 'Roll back or delete a night audit.'),
+    ('night_audit.force', "Run today's audit early",
+     "Run the night audit for today before the cutoff hour (\"force\")."),
     # notifications
     ('notifications.templates', 'Notification templates', 'Create, change and delete notification templates.'),
     ('notifications.logs', 'View sent messages', 'See the email and SMS log of the property.'),
@@ -179,15 +189,19 @@ IMPLIES = {
     'housekeeping.inspect': ('housekeeping.view',),
     'housekeeping.stock': ('housekeeping.view',),
     'housekeeping.inventory': ('housekeeping.stock',),
-    'housekeeping.manage': ('housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory'),
+    'housekeeping.supervise': ('housekeeping.view',),
+    'housekeeping.manage': ('housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory',
+                            'housekeeping.supervise'),
     'maintenance.work': ('maintenance.view', 'maintenance.report'),
-    'maintenance.assign': ('maintenance.work',),
+    'maintenance.supervise': ('maintenance.view',),
+    'maintenance.assign': ('maintenance.work', 'maintenance.supervise'),
     'maintenance.manage': ('maintenance.assign',),
     'billing.edit': ('billing.view',),
     'billing.charge': ('billing.view',),
     'billing.payment': ('billing.view',),
     'billing.close': ('billing.view',),
     'cashier.reconcile': ('cashier.shift',),
+    'cashier.close_others': ('cashier.shift',),
     'pos.order': ('pos.view',),
     'pos.discount': ('pos.order',),
     'pos.void': ('pos.order',),
@@ -199,6 +213,7 @@ IMPLIES = {
     'reports.export': ('reports.view',),
     'night_audit.run': ('night_audit.view',),
     'night_audit.rollback': ('night_audit.run',),
+    'night_audit.force': ('night_audit.run',),
     'notifications.send': ('notifications.logs',),
 }
 
@@ -216,10 +231,15 @@ CONFIGURABLE_ROLE_CODES = tuple(r for r, _ in CONFIGURABLE_ROLES)
 OWNER_ROLE = 'ADMIN'
 NO_PERMISSION_ROLES = ('GUEST',)
 
+# Only the owner (ADMIN) has these by default; he can give them to managers.
+#   roles.manage          - changing roles & permissions
+#   cashier.close_others  - closing somebody else's cashier shift (was ADMIN-only)
+#   night_audit.force     - running today's night audit before the cutoff (was ADMIN-only)
+OWNER_ONLY_BY_DEFAULT = frozenset({'roles.manage', 'cashier.close_others', 'night_audit.force'})
+
 ROLE_DEFAULTS = {
-    # Everything except changing roles & permissions (only the owner does that unless
-    # he gives a manager "roles.manage").
-    'MANAGER': sorted(ALL_CODES - {'roles.manage'}),
+    # Everything except the owner-only codes above.
+    'MANAGER': sorted(ALL_CODES - OWNER_ONLY_BY_DEFAULT),
     'FRONT_DESK': [
         'rooms.view',
         'reservations.view', 'reservations.create', 'reservations.edit', 'reservations.cancel',

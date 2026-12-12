@@ -20,7 +20,8 @@ from .guests_serializers import (
     CompanySerializer,
     LoyaltyProgramSerializer,
     LoyaltyTierSerializer,
-    LoyaltyTransactionSerializer
+    LoyaltyTransactionSerializer,
+    MAX_POINTS_PER_TRANSACTION,
 )
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 
@@ -352,6 +353,11 @@ class EarnLoyaltyPointsView(APIView):
             if points is None:
                 return Response(
                     {'error': 'Points must be a positive whole number'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if points > MAX_POINTS_PER_TRANSACTION:
+                return Response(
+                    {'error': f'At most {MAX_POINTS_PER_TRANSACTION:,} points per transaction'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             

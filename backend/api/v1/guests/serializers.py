@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from datetime import date
 import re
+from api.guest_id import GuestIdFieldsMixin
 from apps.guests.models import Guest, GuestPreference, GuestDocument, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 
 
@@ -61,7 +62,8 @@ class GuestPreferenceCreateSerializer(serializers.ModelSerializer):
         return data
 
 
-class GuestSerializer(serializers.ModelSerializer):
+class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
+    """ID type / number only for people with guests.documents (api/guest_id.py)."""
     preferences = GuestPreferenceSerializer(many=True, read_only=True)
     full_name = serializers.SerializerMethodField()
     
@@ -82,7 +84,8 @@ class GuestSerializer(serializers.ModelSerializer):
         return f"{obj.first_name} {obj.last_name}"
 
 
-class GuestCreateSerializer(serializers.ModelSerializer):
+class GuestCreateSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
+    """The ID may be entered on create; it is echoed only with guests.documents."""
     class Meta:
         model = Guest
         fields = [

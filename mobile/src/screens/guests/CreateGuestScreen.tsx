@@ -4,9 +4,14 @@ import { Text, TextInput, Button, Card, SegmentedButtons } from 'react-native-pa
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
+import { usePermissions } from '../../hooks/usePermissions';
+import { GUEST_ID_PERMISSION, withoutGuestIdUnlessAllowed } from '../../utils/guestId';
 
 export default function CreateGuestScreen({ navigation }: any) {
   const queryClient = useQueryClient();
+  // ID type / number only with guests.documents: hidden and never sent otherwise
+  const { can } = usePermissions();
+  const canSeeId = can(GUEST_ID_PERMISSION);
   const [formData, setFormData] = useState({
     first_name: '',
     last_name: '',
@@ -27,7 +32,7 @@ export default function CreateGuestScreen({ navigation }: any) {
   const createMutation = useMutation({
     mutationFn: (data: any) => {
       const payload: any = {
-        ...data,
+        ...withoutGuestIdUnlessAllowed(data, canSeeId),
         first_name: sanitizeInput.trim(data.first_name),
         last_name: sanitizeInput.trim(data.last_name),
         email: sanitizeInput.toLowerCase(data.email),
@@ -95,7 +100,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     }
 
     // Validate ID number if provided
-    if (formData.id_number) {
+    if (canSeeId && formData.id_number) {
       const idValidation = validators.idNumber(formData.id_number, 'ID number');
       if (!idValidation.isValid) {
         Alert.alert('Validation Error', idValidation.error);
@@ -213,23 +218,23 @@ export default function CreateGuestScreen({ navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Identification" />
+        <Card.Title title={canSeeId ? 'Identification' : 'Nationality'} />
         <Card.Content>
-          <TextInput
+          {canSeeId && <TextInput
             label="ID Type"
             value={formData.id_type}
             onChangeText={(text) => setFormData({ ...formData, id_type: text })}
             placeholder="Passport, ID Card, Driver License"
             mode="outlined"
             style={styles.input}
-          />
-          <TextInput
+          />}
+          {canSeeId && <TextInput
             label="ID Number"
             value={formData.id_number}
             onChangeText={(text) => setFormData({ ...formData, id_number: text })}
             mode="outlined"
             style={styles.input}
-          />
+          />}
           <TextInput
             label="Nationality"
             value={formData.nationality}

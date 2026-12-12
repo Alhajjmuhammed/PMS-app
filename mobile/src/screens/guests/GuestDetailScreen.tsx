@@ -5,10 +5,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
+import { GUEST_ID_PERMISSION } from '../../utils/guestId';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
-  const { canDo, canAccessScreen } = usePermissions();
+  const { can, canDo, canAccessScreen } = usePermissions();
+  // ID type / number only with guests.documents (the server leaves them out otherwise)
+  const canSeeId = can(GUEST_ID_PERMISSION);
   const queryClient = useQueryClient();
 
   const { data: guest, isLoading, error, refetch } = useQuery({
@@ -107,7 +110,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
         </Card>
       )}
 
-      {!!(g.id_type || g.id_number) && (
+      {canSeeId && !!(g.id_type || g.id_number) && (
         <Card style={styles.card}>
           <Card.Title title="Identification" />
           <Card.Content>

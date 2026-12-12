@@ -308,6 +308,21 @@ class ActiveYieldRulesView(generics.ListAPIView):
 
 # ===== Rate Calculation =====
 
+def _room_rate_for(rate_plan, room_type, day):
+    """The active room rate of plan + room type for day: a plan has one rate per season
+    (unique rate_plan, room_type, season), so prefer the season covering day, then the
+    rate without a season. (.get() here raised MultipleObjectsReturned - a 500.)"""
+    from django.db.models import Q
+    qs = RoomRate.objects.filter(rate_plan=rate_plan, room_type=room_type, is_active=True)
+    rate = (qs.filter(season__start_date__lte=day, season__end_date__gte=day, season__is_active=True)
+            .order_by('-season__start_date', 'pk').first()
+            or qs.filter(season__isnull=True).order_by('pk').first()
+            or qs.filter(Q(season__isnull=True) | Q(season__is_active=True)).order_by('pk').first())
+    if rate is None:
+        raise RoomRate.DoesNotExist
+    return rate
+
+
 class CalculateRateView(APIView):
     """Calculate rate for given dates and room type."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
@@ -332,11 +347,7 @@ class CalculateRateView(APIView):
         prop = request.user.assigned_property
         if rate_plan:
             try:
-                room_rate = RoomRate.objects.get(
-                    rate_plan=rate_plan,
-                    room_type=room_type,
-                    is_active=True
-                )
+                room_rate = _room_rate_for(rate_plan, room_type, check_in)
                 base_rate = room_rate.single_rate
                 extra_adult = room_rate.extra_adult
                 extra_child = room_rate.extra_child
@@ -354,11 +365,7 @@ class CalculateRateView(APIView):
                 ).order_by('id').first()
                 if not default_plan:
                     raise RoomRate.DoesNotExist
-                room_rate = RoomRate.objects.get(
-                    rate_plan=default_plan,
-                    room_type=room_type,
-                    is_active=True
-                )
+                room_rate = _room_rate_for(default_plan, room_type, check_in)
                 base_rate = room_rate.single_rate
                 extra_adult = room_rate.extra_adult
                 extra_child = room_rate.extra_child

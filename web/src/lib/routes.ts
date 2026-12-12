@@ -48,7 +48,8 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/quick-actions': any('frontdesk.view'),
   // Redirects to /reservations?status=CONFIRMED: needs that page too.
   '/checkin': all('frontdesk.checkin', 'reservations.view'),
-  '/checkout': any('frontdesk.checkout'),
+  // Redirects to /reservations?status=CHECKED_IN: needs that page too.
+  '/checkout': all('frontdesk.checkout', 'reservations.view'),
 
   '/reservations': any('reservations.view'),
   // The form picks a guest and a room type: needs those lists as well.
@@ -75,12 +76,14 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   // Reporters (e.g. front desk) open the page to file a request only.
   '/maintenance': any('maintenance.view', 'maintenance.report'),
   '/maintenance/new': any('maintenance.report'),
-  '/maintenance/[id]': any('maintenance.view'),
+  // Redirects to /maintenance: same rule as that page.
+  '/maintenance/[id]': any('maintenance.view', 'maintenance.report'),
 
   '/pos': any('pos.view'),
 
   '/billing': any('billing.view'),
-  '/billing/new': any('billing.edit'),
+  // A folio is opened for a guest picked from the guest list.
+  '/billing/new': all('billing.edit', 'guests.view'),
   '/billing/[id]': any('billing.view'),
   '/billing/payments': any('billing.payment'),
   '/billing/reports': any('reports.financial'),

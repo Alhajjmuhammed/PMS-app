@@ -144,6 +144,17 @@ class PropertySerializer(serializers.ModelSerializer):
             data['code'] = f"{base}{suffix}"[:20]
         return data
 
+    def validate_code(self, value):
+        # The explicit field above drops the model's UniqueValidator: without this a
+        # taken code ended in an IntegrityError (500).
+        if value:
+            taken = Property.objects.filter(code=value)
+            if self.instance is not None:
+                taken = taken.exclude(pk=self.instance.pk)
+            if taken.exists():
+                raise serializers.ValidationError('Another property already uses this code.')
+        return value
+
 
 class SystemSettingSerializer(serializers.ModelSerializer):
     class Meta:

@@ -96,6 +96,11 @@ export const reservationService = {
     return response.data;
   },
 
+  async reinstate(id: number) {
+    const response = await api.post(`/api/v1/reservations/${id}/reinstate/`);
+    return response.data;
+  },
+
   async noShow(id: number) {
     const response = await api.post(`/api/v1/reservations/${id}/no-show/`);
     return response.data;

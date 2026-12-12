@@ -8,6 +8,7 @@ from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 from api.permissions import IsFrontDeskOrAbove
+from api.guest_id import may_see_guest_id
 from .serializers import (
     GuestSerializer, GuestCreateSerializer, GuestDocumentSerializer,
     GuestPreferenceSerializer, GuestPreferenceCreateSerializer,
@@ -18,11 +19,22 @@ from .serializers import (
 )
 
 
+class GuestSearchFilter(SearchFilter):
+    """?search= covers the ID number only for people who may see it (guests.documents):
+    otherwise a hit would reveal the number."""
+
+    def get_search_fields(self, view, request):
+        fields = super().get_search_fields(view, request) or []
+        if may_see_guest_id(request.user):
+            return fields
+        return [f for f in fields if f.lstrip('^=@$') != 'id_number']
+
+
 class GuestListView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestSerializer
     queryset = Guest.objects.all()
-    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, GuestSearchFilter, OrderingFilter]
     filterset_fields = ['nationality', 'is_blacklisted']
     search_fields = ['first_name', 'last_name', 'email', 'phone', 'id_number']
     ordering_fields = ['created_at', 'last_name', 'total_stays', 'total_revenue']
@@ -110,7 +122,7 @@ class GuestSearchView(APIView):
         guests = guests[:20]
         
         return Response({
-            'results': GuestSerializer(guests, many=True).data
+            'results': GuestSerializer(guests, many=True, context={'request': request}).data
         })
 
 

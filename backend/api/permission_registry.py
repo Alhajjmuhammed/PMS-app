@@ -71,8 +71,8 @@ PERMISSIONS = [
     ('reservations.cancel', 'Cancel reservations', 'Cancel reservations and group bookings, mark no-shows.'),
     ('reservations.reinstate', 'Undo no-shows', 'Reinstate a reservation that was marked as a no-show.'),
     # guests
-    ('guests.view', 'View guests', 'See guest profiles, documents, preferences and companies.'),
-    ('guests.documents', 'Guest ID documents', 'See and download guest ID documents (passports, ID cards).'),
+    ('guests.view', 'View guests', 'See guest profiles, preferences and companies (not their ID details).'),
+    ('guests.documents', 'Guest ID documents', 'See guest ID details (ID type and number) and download ID documents (passports, ID cards, registration cards).'),
     ('guests.edit', 'Add and edit guests', 'Create and change guests, guest documents and preferences; add companies.'),
     ('guests.delete', 'Delete guests', 'Delete guests, guest documents and preferences.'),
     ('guests.companies', 'Manage companies', 'Change and delete company (corporate) accounts.'),

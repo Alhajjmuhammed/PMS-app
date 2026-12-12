@@ -2,6 +2,7 @@
 Serializers for Front Desk operations
 """
 from rest_framework import serializers
+from api.guest_id import GuestIdFieldsMixin
 from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
 
 # Housekeeping codes (apps.rooms.models.Room.RoomStatus) that block putting a
@@ -44,8 +45,12 @@ def _immutable_on_update(serializer, data, names):
             raise serializers.ValidationError({name: 'This cannot be changed after creation.'})
 
 
-class CheckInSerializer(serializers.ModelSerializer):
-    """Serializer for check-in operations."""
+class CheckInSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
+    """Serializer for check-in operations.
+
+    ID type / number / expiry and the registration card are shown only with
+    guests.documents; without it they may be entered at check-in but are not echoed
+    back, and an edit leaves them unchanged (api/guest_id.py)."""
     
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
     room_number = serializers.CharField(source='room.room_number', read_only=True)

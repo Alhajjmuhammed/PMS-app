@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import { guestService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { GUEST_ID_PERMISSION, withoutGuestIdUnlessAllowed } from '@/lib/guestId';
 import clsx from 'clsx';
 import {
   PlusIcon, EyeIcon, PencilSquareIcon, TrashIcon,
@@ -135,6 +136,9 @@ export default function GuestsPage() {
   const { can } = usePermissions();
   const canEdit = can('guests.edit');     // create / edit
   const canDelete = can('guests.delete');
+  // ID type / number only with guests.documents: the server leaves them out for others
+  // and ignores them in their edits, so they are neither shown nor sent.
+  const canSeeId = can(GUEST_ID_PERMISSION);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -185,7 +189,7 @@ export default function GuestsPage() {
 
   /* ── Panel helpers ── */
   const openNew = () => {
-    setForm({ ...EMPTY_FORM, id_number: generateGuestId() });
+    setForm(canSeeId ? { ...EMPTY_FORM, id_number: generateGuestId() } : EMPTY_FORM);
     setEditingId('new');
   };
   const openEdit = (g: Guest) => {
@@ -223,7 +227,7 @@ export default function GuestsPage() {
     if (!form.phone.trim()) { showToast('Phone number is required', false); return; }
     setSaving(true);
     try {
-      const payload: any = {
+      const payload: any = withoutGuestIdUnlessAllowed({
         first_name: form.first_name,
         last_name: form.last_name,
         phone: form.phone,
@@ -237,7 +241,7 @@ export default function GuestsPage() {
         state: form.state || undefined,
         country: form.country || undefined,
         postal_code: form.postal_code || undefined,
-      };
+      }, canSeeId);
       if (form.email) payload.email = form.email;
       if (editingId === 'new') {
         await guestService.create(payload);
@@ -309,7 +313,7 @@ export default function GuestsPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email, phone or ID…"
+              placeholder={canSeeId ? 'Search by name, email, phone or ID…' : 'Search by name, email or phone…'}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300"
             />
           </div>
@@ -332,7 +336,7 @@ export default function GuestsPage() {
                     <th className={thClass}>Guest</th>
                     <th className={clsx(thClass, 'hidden sm:table-cell')}>Phone</th>
                     <th className={clsx(thClass, 'hidden md:table-cell')}>Nationality</th>
-                    <th className={clsx(thClass, 'hidden md:table-cell')}>ID Number</th>
+                    {canSeeId && <th className={clsx(thClass, 'hidden md:table-cell')}>ID Number</th>}
                     <th className={clsx(thClass, 'hidden lg:table-cell')}>Stays</th>
                     <th className={clsx(thClass, 'text-right')}>Actions</th>
                   </tr>
@@ -354,13 +358,15 @@ export default function GuestsPage() {
                       </td>
                       <td className={clsx(tdClass, 'text-slate-600 text-xs hidden sm:table-cell')}>{guest.phone}</td>
                       <td className={clsx(tdClass, 'text-slate-500 text-xs hidden md:table-cell')}>{guest.nationality || '—'}</td>
-                      <td className={clsx(tdClass, 'hidden md:table-cell')}>
-                        {guest.id_number ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
-                            <IdentificationIcon className="w-3 h-3" /> {guest.id_number}
-                          </span>
-                        ) : <span className="text-slate-400 text-xs">—</span>}
-                      </td>
+                      {canSeeId && (
+                        <td className={clsx(tdClass, 'hidden md:table-cell')}>
+                          {guest.id_number ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
+                              <IdentificationIcon className="w-3 h-3" /> {guest.id_number}
+                            </span>
+                          ) : <span className="text-slate-400 text-xs">—</span>}
+                        </td>
+                      )}
                       <td className={clsx(tdClass, 'text-slate-500 text-xs hidden lg:table-cell')}>{guest.total_stays ?? 0}</td>
                       <td className={clsx(tdClass, 'text-right')}>
                         <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
@@ -445,7 +451,7 @@ export default function GuestsPage() {
           </div>
         </FormSection>
 
-        <FormSection title="Identity">
+        {canSeeId && <FormSection title="Identity">
           <div>
             <label className={labelClass}>ID Type</label>
             <select {...inp('id_type')} className={inputClass}>
@@ -462,7 +468,7 @@ export default function GuestsPage() {
             </label>
             <input {...inp('id_number')} placeholder="Auto-generated" className={clsx(inputClass, 'font-mono bg-gray-50')} />
           </div>
-        </FormSection>
+        </FormSection>}
 
         <FormSection title="Address (optional)">
           <div>
@@ -534,10 +540,10 @@ export default function GuestsPage() {
             ['Phone', viewingGuest.phone],
             ['Email', viewingGuest.email ?? '—'],
           ]} />
-          <DetailSection title="Identity" rows={[
+          {canSeeId && <DetailSection title="Identity" rows={[
             ['ID Type', idTypeLabel(viewingGuest.id_type)],
             ['ID Number', viewingGuest.id_number ?? '—'],
-          ]} />
+          ]} />}
           <DetailSection title="Address" rows={[
             ['Address', viewingGuest.address ?? '—'],
             ['City', viewingGuest.city ?? '—'],

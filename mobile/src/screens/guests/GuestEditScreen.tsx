@@ -4,10 +4,16 @@ import { Text, TextInput, Button, Switch } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
+import { GUEST_ID_PERMISSION, guestEditPayload } from '../../utils/guestId';
 
 export default function GuestEditScreen({ route, navigation }: any) {
   const { id } = route.params;
   const queryClient = useQueryClient();
+  // ID type / number only with guests.documents: hidden and never sent otherwise
+  // (the server ignores them from such users anyway).
+  const { can } = usePermissions();
+  const canSeeId = can(GUEST_ID_PERMISSION);
 
   const [formData, setFormData] = useState({
     first_name: '',
@@ -66,13 +72,8 @@ export default function GuestEditScreen({ route, navigation }: any) {
   });
 
   const handleSubmit = () => {
-    // The API stores VIP as a numeric level
-    const { vip_status, ...rest } = formData;
-    const currentLevel = Number(guest?.data?.vip_level ?? 0);
-    updateMutation.mutate({
-      ...rest,
-      vip_level: vip_status ? Math.max(currentLevel, 1) : 0,
-    });
+    // The API stores VIP as a numeric level; the ID only goes with guests.documents
+    updateMutation.mutate(guestEditPayload(formData, guest?.data?.vip_level, canSeeId));
   };
 
   if (isLoading) return <Loading message="Loading guest..." />;
@@ -176,7 +177,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
       </View>
 
-      <View style={styles.section}>
+      {canSeeId && <View style={styles.section}>
         <Text variant="titleMedium" style={styles.sectionTitle}>Identification</Text>
         
         <TextInput
@@ -195,7 +196,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
           style={styles.input}
           mode="outlined"
         />
-      </View>
+      </View>}
 
       <View style={styles.section}>
         <Text variant="titleMedium" style={styles.sectionTitle}>Additional Information</Text>

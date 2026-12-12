@@ -84,7 +84,13 @@ export const guestsApi = {
   get: (id: number) => api.get(`/guests/${id}/`),
   create: (data: any) => api.post('/guests/', data),
   update: (id: number, data: any) => api.patch(`/guests/${id}/`, data),
+  delete: (id: number) => api.delete(`/guests/${id}/`),
   search: (query: string) => api.get('/guests/', { params: { search: query } }),
+};
+
+// Staff (users.view)
+export const usersApi = {
+  list: (params?: any) => api.get('/auth/users/', { params }),
 };
 
 // Account API

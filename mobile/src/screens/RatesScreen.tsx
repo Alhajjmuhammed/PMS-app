@@ -39,7 +39,7 @@ export default function RatesScreen() {
   const error = errorPlans || errorSeasons || errorRates;
 
   if (isLoading) return <Loading message="Loading rates..." />;
-  if (error) return <ErrorMessage message="Failed to load rates" onRetry={onRefresh} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load rates" onRetry={onRefresh} />;
 
   return (
     <View style={styles.container}>

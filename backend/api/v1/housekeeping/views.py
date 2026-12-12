@@ -2,8 +2,6 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db import transaction
-from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from datetime import date
@@ -14,130 +12,15 @@ from apps.housekeeping.models import (
 from apps.rooms.models import Room
 from api.permissions import IsHousekeepingStaff
 from .serializers import (
-    HousekeepingTaskSerializer, TaskUpdateSerializer,
     AmenityInventorySerializer, AmenityInventoryCreateSerializer,
     LinenInventorySerializer, LinenInventoryCreateSerializer,
     StockMovementSerializer, StockMovementCreateSerializer
 )
 
 
-class TaskListView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated, IsHousekeepingStaff]
-    serializer_class = HousekeepingTaskSerializer
-    
-    def get_queryset(self):
-        qs = HousekeepingTask.objects.select_related('room', 'assigned_to')
-        
-        if self.request.user.assigned_property:
-            qs = qs.filter(room__hotel=self.request.user.assigned_property)
-        
-        # Filters
-        status_filter = self.request.query_params.get('status')
-        if status_filter:
-            qs = qs.filter(status=status_filter)
-        
-        date_filter = self.request.query_params.get('date')
-        if date_filter:
-            qs = qs.filter(scheduled_date=date_filter)
-        else:
-            qs = qs.filter(scheduled_date=date.today())
-        
-        floor = self.request.query_params.get('floor')
-        if floor:
-            qs = qs.filter(room__floor_id=floor)
-        
-        return qs.order_by('priority', 'room__room_number')
-
-
-class TaskDetailView(generics.RetrieveUpdateAPIView):
-    permission_classes = [IsAuthenticated, IsHousekeepingStaff]
-    serializer_class = HousekeepingTaskSerializer
-    
-    def get_queryset(self):
-        qs = HousekeepingTask.objects.all()
-        if self.request.user.assigned_property:
-            qs = qs.filter(room__hotel=self.request.user.assigned_property)
-        return qs
-    
-    def get_serializer_class(self):
-        if self.request.method in ['PUT', 'PATCH']:
-            return TaskUpdateSerializer
-        return HousekeepingTaskSerializer
-
-
-class MyTasksView(generics.ListAPIView):
-    permission_classes = [IsAuthenticated, IsHousekeepingStaff]
-    serializer_class = HousekeepingTaskSerializer
-    
-    def get_queryset(self):
-        return HousekeepingTask.objects.filter(
-            assigned_to=self.request.user,
-            scheduled_date=date.today(),
-            status__in=['PENDING', 'IN_PROGRESS']
-        ).order_by('priority', 'room__room_number')
-
-
-class StartTaskView(APIView):
-    permission_classes = [IsAuthenticated, IsHousekeepingStaff]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        try:
-            task_qs = HousekeepingTask.objects.all()
-            if prop:
-                task_qs = task_qs.filter(room__hotel=prop)
-            task = task_qs.get(pk=pk)
-        except HousekeepingTask.DoesNotExist:
-            return Response({'error': 'Task not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        if task.status != 'PENDING':
-            return Response(
-                {'error': 'Task is not pending'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        task.status = 'IN_PROGRESS'
-        task.started_at = timezone.now()
-        task.assigned_to = request.user
-        task.save()
-        
-        return Response(HousekeepingTaskSerializer(task).data)
-
-
-class CompleteTaskView(APIView):
-    permission_classes = [IsAuthenticated, IsHousekeepingStaff]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        try:
-            task_qs = HousekeepingTask.objects.all()
-            if prop:
-                task_qs = task_qs.filter(room__hotel=prop)
-            task = task_qs.get(pk=pk)
-        except HousekeepingTask.DoesNotExist:
-            return Response({'error': 'Task not found'}, status=status.HTTP_404_NOT_FOUND)
-        
-        serializer = TaskUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        task.status = 'COMPLETED'
-        task.completed_at = timezone.now()
-        
-        if 'notes' in serializer.validated_data:
-            task.notes = serializer.validated_data['notes']
-        
-        with transaction.atomic():
-            task.save()
-            
-            # Update room status to clean
-            room = task.room
-            if room.status == 'VD':
-                room.status = 'VC'
-            elif room.status == 'OD':
-                room.status = 'OC'
-            room.save()
-        
-        return Response(HousekeepingTaskSerializer(task).data)
+# The task endpoints live in housekeeping_views.py (the old unrouted copies that were
+# here - TaskListView, TaskDetailView, MyTasksView, StartTaskView, CompleteTaskView -
+# were removed in Dec 2026: StartTaskView reassigned the task to whoever pressed it).
 
 
 class RoomStatusView(APIView):

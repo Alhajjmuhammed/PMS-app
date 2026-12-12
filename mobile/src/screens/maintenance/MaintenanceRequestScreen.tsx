@@ -1,22 +1,32 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Chip, Divider, TextInput } from 'react-native-paper';
+import { Card, Text, Button, Chip, Divider, TextInput, Portal, Dialog, List } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import ImagePicker from '../../components/ImagePicker';
+import { useAuth } from '../../contexts/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
+import { usersApi } from '../../services/apiServices';
+import { ErrorMessage } from '../../components';
 
 export default function MaintenanceRequestScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const queryClient = useQueryClient();
   const { requestId } = route.params;
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  // Assigning needs the staff list too (users.view)
+  const canAssign = can('maintenance.assign') && can('users.view');
+  const [assignOpen, setAssignOpen] = React.useState(false);
 
   const [notes, setNotes] = React.useState('');
   const [cost, setCost] = React.useState('');
   const [photos, setPhotos] = React.useState<string[]>([]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['maintenanceRequest', requestId],
     queryFn: () => maintenanceApi.getRequestDetail(requestId),
   });
@@ -32,12 +42,39 @@ export default function MaintenanceRequestScreen() {
     },
   });
 
+  const refreshRequest = () => {
+    queryClient.invalidateQueries({ queryKey: ['maintenanceRequest', requestId] });
+    queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
+  };
+
+  const claimMutation = useMutation({
+    mutationFn: () => maintenanceApi.claimRequest(requestId),
+    onSuccess: refreshRequest,
+    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to claim request'),
+  });
+
+  const staffQuery = useQuery({
+    queryKey: ['staff', 'assignable'],
+    queryFn: () => usersApi.list({ is_active: true }),
+    enabled: assignOpen && canAssign,
+  });
+  const staff: any[] = Array.isArray(staffQuery.data?.data) ? staffQuery.data!.data : [];
+
+  const assignMutation = useMutation({
+    mutationFn: (userId: number) => maintenanceApi.assignRequest(requestId, userId),
+    onSuccess: () => {
+      setAssignOpen(false);
+      refreshRequest();
+    },
+    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to assign request'),
+  });
+
   const completeMutation = useMutation({
+    // Server fields: notes (resolution notes) and actual_cost (parts cost)
     mutationFn: () =>
       maintenanceApi.completeRequest(requestId, {
-        resolution_notes: notes.trim(),
-        parts_cost: cost ? cost : undefined,
-        photos,
+        notes: notes.trim(),
+        ...(cost ? { actual_cost: cost } : {}),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequest', requestId] });
@@ -55,6 +92,9 @@ export default function MaintenanceRequestScreen() {
   const request = data?.data;
   const logs: any[] = Array.isArray(request?.logs) ? request.logs : [];
 
+  if (error) {
+    return <ErrorMessage error={error} message="Failed to load request" onRetry={refetch} />;
+  }
   if (isLoading || !request) {
     return (
       <View style={styles.loading}>
@@ -62,6 +102,10 @@ export default function MaintenanceRequestScreen() {
       </View>
     );
   }
+
+  const canWork = canWorkOnMaintenanceRequest(user, request);
+  const unassigned = request.assigned_to === null || request.assigned_to === undefined;
+  const open = ['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(request.status);
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -166,7 +210,7 @@ export default function MaintenanceRequestScreen() {
       )}
 
       {/* Completion Form */}
-      {request.status === 'IN_PROGRESS' && (
+      {request.status === 'IN_PROGRESS' && canWork && (
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
@@ -201,7 +245,31 @@ export default function MaintenanceRequestScreen() {
       )}
 
       <View style={styles.actions}>
-        {(request.status === 'PENDING' || request.status === 'ASSIGNED') && (
+        {request.status === 'PENDING' && unassigned && can('maintenance.work') && (
+          <Button
+            mode="outlined"
+            onPress={() => claimMutation.mutate()}
+            loading={claimMutation.isPending}
+            disabled={claimMutation.isPending}
+            icon="hand-back-right"
+            style={styles.button}
+          >
+            Take This Request
+          </Button>
+        )}
+
+        {open && canAssign && (
+          <Button
+            mode="outlined"
+            onPress={() => setAssignOpen(true)}
+            icon="account-arrow-right"
+            style={styles.button}
+          >
+            {unassigned ? 'Assign' : 'Reassign'}
+          </Button>
+        )}
+
+        {(request.status === 'PENDING' || request.status === 'ASSIGNED') && canWork && (
           <Button
             mode="contained"
             onPress={() => startMutation.mutate()}
@@ -213,7 +281,7 @@ export default function MaintenanceRequestScreen() {
           </Button>
         )}
 
-        {request.status === 'IN_PROGRESS' && (
+        {request.status === 'IN_PROGRESS' && canWork && (
           <Button
             mode="contained"
             onPress={() => {
@@ -231,11 +299,44 @@ export default function MaintenanceRequestScreen() {
           </Button>
         )}
       </View>
+
+      <Portal>
+        <Dialog visible={assignOpen} onDismiss={() => setAssignOpen(false)}>
+          <Dialog.Title>Assign to</Dialog.Title>
+          <Dialog.ScrollArea style={styles.assignList}>
+            <ScrollView>
+              {staffQuery.isLoading && <Text style={styles.assignInfo}>Loading staff...</Text>}
+              {!!staffQuery.error && (
+                <Text style={styles.assignInfo}>{(staffQuery.error as any)?.message || 'Failed to load staff'}</Text>
+              )}
+              {staff.map((u: any) => (
+                <List.Item
+                  key={u.id}
+                  title={[u.first_name, u.last_name].filter(Boolean).join(' ') || u.email}
+                  description={u.custom_role_name || u.role || ''}
+                  onPress={() => assignMutation.mutate(u.id)}
+                  disabled={assignMutation.isPending}
+                />
+              ))}
+            </ScrollView>
+          </Dialog.ScrollArea>
+          <Dialog.Actions>
+            <Button onPress={() => setAssignOpen(false)}>Cancel</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  assignList: {
+    maxHeight: 360,
+    paddingHorizontal: 0,
+  },
+  assignInfo: {
+    padding: 16,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

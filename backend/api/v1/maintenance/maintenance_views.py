@@ -23,6 +23,34 @@ from .maintenance_serializers import (
     MaintenanceRequestAssignSerializer
 )
 from api.permissions import IsAdminOrManager, IsMaintenanceStaff, IsFrontDeskOrMaintenance
+from api.object_perms import assignable_staff, check_mt_request, mt_scope, mt_supervises, require_mt_assign
+from api.perms import has_perm
+from rest_framework.exceptions import ValidationError as DRFValidationError
+
+
+def _staff_member(request, assigned_to_id):
+    """A user of the request user's property, or a 400."""
+    try:
+        return User.objects.get(id=assigned_to_id, assigned_property=request.user.assigned_property)
+    except (User.DoesNotExist, ValueError, TypeError):
+        raise DRFValidationError({'assigned_to': 'Staff member not found at your property.'})
+
+
+def assign_request(request, maintenance_request, assigned_to, set_assigned=False):
+    """
+    Assign a request (assign endpoint and PUT/PATCH of assigned_to). set_assigned: the
+    assign endpoint always moves the request to ASSIGNED; an edit only moves PENDING ones.
+    """
+    maintenance_request.assigned_to = assigned_to
+    maintenance_request.assigned_at = timezone.now()
+    if set_assigned or maintenance_request.status == 'PENDING':
+        maintenance_request.status = 'ASSIGNED'
+    maintenance_request.save()
+    MaintenanceLog.objects.create(
+        request=maintenance_request,
+        action=f"Assigned to {assigned_to.get_full_name()}",
+        user=request.user
+    )
 
 
 def next_request_number():
@@ -51,6 +79,8 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
     ordering_fields = ['created_at', 'priority', 'status', 'completed_at']
     ordering = ['-created_at']
 
+    required_perms = {'GET': 'maintenance.view', 'POST': 'maintenance.report'}
+
     def get_permissions(self):
         if self.request.method == 'POST':
             return [IsAuthenticated(), IsFrontDeskOrMaintenance()]
@@ -63,12 +93,8 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
             'room', 'assigned_to', 'reported_by', 'property'
         ).prefetch_related('logs')
 
-        # MAINTENANCE role sees: requests assigned to them + unassigned PENDING (pool)
-        if self.request.user.role == 'MAINTENANCE':
-            queryset = queryset.filter(
-                Q(assigned_to=self.request.user) |
-                Q(assigned_to__isnull=True, status='PENDING')
-            )
+        # Without "All maintenance requests": own (reported / assigned) + the open pool
+        queryset = mt_scope(self.request.user, queryset)
 
         # Filter by date range
         start_date = self.request.query_params.get('start_date')
@@ -84,21 +110,18 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         request_number = next_request_number()
         
-        # Optional inline assignment on create
+        # Optional inline assignment on create: assigning somebody needs
+        # maintenance.assign; a technician may take his own report.
         assigned_to_id = self.request.data.get('assigned_to')
         extra = {}
         if assigned_to_id:
-            try:
-                assigned_user = User.objects.get(
-                    id=assigned_to_id,
-                    assigned_property=self.request.user.assigned_property
-                )
-                extra['assigned_to'] = assigned_user
-                extra['assigned_at'] = timezone.now()
-                extra['status'] = 'ASSIGNED'
-            except (User.DoesNotExist, ValueError, TypeError):
-                from rest_framework.exceptions import ValidationError as DRFValidationError
-                raise DRFValidationError({'assigned_to': 'Staff member not found at your property.'})
+            assigned_user = _staff_member(self.request, assigned_to_id)
+            user = self.request.user
+            if not (assigned_user.pk == user.pk and has_perm(user, 'maintenance.work')):
+                require_mt_assign(user)
+            extra['assigned_to'] = assigned_user
+            extra['assigned_at'] = timezone.now()
+            extra['status'] = 'ASSIGNED'
 
         serializer.save(
             property=self.request.user.assigned_property,
@@ -109,21 +132,45 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
 
 
 class MaintenanceRequestDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update or delete a maintenance request."""
+    """
+    Retrieve, update or delete a maintenance request. Without maintenance.supervise
+    only requests you reported or are assigned to (plus the pool, read-only); changing
+    ``assigned_to`` needs maintenance.assign (api/object_perms.py).
+    """
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view', 'PUT': 'maintenance.work', 'PATCH': 'maintenance.work',
+                      'DELETE': 'maintenance.manage'}
     serializer_class = MaintenanceRequestSerializer
     
     def get_queryset(self):
-        return MaintenanceRequest.objects.filter(
+        qs = MaintenanceRequest.objects.filter(
             property=self.request.user.assigned_property
         ).select_related(
             'room', 'assigned_to', 'reported_by', 'property'
         ).prefetch_related('logs')
+        return mt_scope(self.request.user, qs)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        request = self.request
+        instance = serializer.instance
+        check_mt_request(request.user, instance)
+        new_assignee = None
+        if 'assigned_to' in request.data:
+            require_mt_assign(request.user)
+            raw = request.data.get('assigned_to')
+            if raw in (None, ''):
+                raise DRFValidationError({'assigned_to': 'Choose the staff member to assign.'})
+            new_assignee = _staff_member(request, raw)
+        obj = serializer.save()
+        if new_assignee is not None and new_assignee.pk != instance.assigned_to_id:
+            assign_request(request, obj, new_assignee)
 
 
 class PendingMaintenanceView(generics.ListAPIView):
     """List pending maintenance requests."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view'}
     serializer_class = MaintenanceRequestSerializer
     
     def get_queryset(self):
@@ -132,8 +179,8 @@ class PendingMaintenanceView(generics.ListAPIView):
             status='PENDING'
         ).select_related('room', 'reported_by')
 
-        # MAINTENANCE role only sees unassigned pool requests
-        if self.request.user.role == 'MAINTENANCE':
+        # Without "All maintenance requests" only the unassigned pool
+        if not mt_supervises(self.request.user):
             queryset = queryset.filter(assigned_to__isnull=True)
 
         return queryset.order_by('-priority', 'created_at')
@@ -158,6 +205,7 @@ class MyMaintenanceTasksView(generics.ListAPIView):
 class EmergencyMaintenanceView(generics.ListAPIView):
     """List emergency maintenance requests."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view'}
     serializer_class = MaintenanceRequestSerializer
     
     def get_queryset(self):
@@ -167,12 +215,8 @@ class EmergencyMaintenanceView(generics.ListAPIView):
             status__in=['PENDING', 'ASSIGNED', 'IN_PROGRESS']
         ).select_related('room', 'assigned_to')
 
-        # MAINTENANCE role only sees their own tasks + pool
-        if self.request.user.role == 'MAINTENANCE':
-            queryset = queryset.filter(
-                Q(assigned_to=self.request.user) |
-                Q(assigned_to__isnull=True, status='PENDING')
-            )
+        # Without "All maintenance requests": own + pool
+        queryset = mt_scope(self.request.user, queryset)
 
         return queryset.order_by('created_at')
 
@@ -180,6 +224,7 @@ class EmergencyMaintenanceView(generics.ListAPIView):
 class AssignMaintenanceView(APIView):
     """Assign maintenance request to a technician."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'POST': 'maintenance.assign'}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -207,17 +252,7 @@ class AssignMaintenanceView(APIView):
                     status=status.HTTP_404_NOT_FOUND
                 )
             
-            maintenance_request.assigned_to = assigned_to
-            maintenance_request.assigned_at = timezone.now()
-            maintenance_request.status = 'ASSIGNED'
-            maintenance_request.save()
-            
-            # Create log entry
-            MaintenanceLog.objects.create(
-                request=maintenance_request,
-                action=f"Assigned to {assigned_to.get_full_name()}",
-                user=request.user
-            )
+            assign_request(request, maintenance_request, assigned_to, set_assigned=True)
             
             serializer = MaintenanceRequestSerializer(maintenance_request)
             return Response(serializer.data)
@@ -229,9 +264,22 @@ class AssignMaintenanceView(APIView):
             )
 
 
+class AssignableMaintenanceStaffView(APIView):
+    """
+    GET /maintenance/assignable-staff/: active staff of the property who can do
+    maintenance work (maintenance.work) - the "assign to" picker. Needs maintenance.assign.
+    """
+    permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'GET': 'maintenance.assign'}
+
+    def get(self, request):
+        return Response(assignable_staff(request, 'maintenance.work'))
+
+
 class BulkAssignMaintenanceView(APIView):
     """Bulk assign multiple maintenance requests."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'POST': 'maintenance.assign'}
 
     @transaction.atomic
     def post(self, request):
@@ -279,6 +327,7 @@ class BulkAssignMaintenanceView(APIView):
 class StartMaintenanceView(APIView):
     """Start working on maintenance request."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -287,6 +336,7 @@ class StartMaintenanceView(APIView):
                 pk=pk,
                 property=request.user.assigned_property
             )
+            check_mt_request(request.user, maintenance_request, allow_pool=True)
             
             if maintenance_request.status not in ['PENDING', 'ASSIGNED']:
                 return Response(
@@ -320,6 +370,7 @@ class StartMaintenanceView(APIView):
 class CompleteMaintenanceView(APIView):
     """Complete maintenance request."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -328,6 +379,7 @@ class CompleteMaintenanceView(APIView):
                 pk=pk,
                 property=request.user.assigned_property
             )
+            check_mt_request(request.user, maintenance_request)
             
             if maintenance_request.status not in ('PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD'):
                 return Response(
@@ -393,6 +445,7 @@ class CompleteMaintenanceView(APIView):
 class ClaimMaintenanceView(APIView):
     """Self-assign (claim) an unassigned pool request. Race-condition safe."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
 
     def post(self, request, pk):
         with transaction.atomic():
@@ -427,6 +480,7 @@ class ClaimMaintenanceView(APIView):
 class OnHoldMaintenanceView(APIView):
     """Put a maintenance request on hold (e.g. waiting for parts)."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -435,6 +489,7 @@ class OnHoldMaintenanceView(APIView):
                 pk=pk,
                 property=request.user.assigned_property
             )
+            check_mt_request(request.user, maintenance_request)
 
             if maintenance_request.status != 'IN_PROGRESS':
                 return Response(
@@ -465,6 +520,7 @@ class OnHoldMaintenanceView(APIView):
 class ResumeMaintenanceView(APIView):
     """Resume a maintenance request that was on hold."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -473,6 +529,7 @@ class ResumeMaintenanceView(APIView):
                 pk=pk,
                 property=request.user.assigned_property
             )
+            check_mt_request(request.user, maintenance_request)
 
             if maintenance_request.status != 'ON_HOLD':
                 return Response(
@@ -561,34 +618,36 @@ class AssetsDueMaintenanceView(generics.ListAPIView):
 # ===== Maintenance Logs =====
 
 class MaintenanceLogListView(generics.ListAPIView):
-    """List maintenance logs for a request."""
+    """List maintenance logs for a request (requests you may see)."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view'}
     serializer_class = MaintenanceLogSerializer
     
     def get_queryset(self):
         request_id = self.kwargs.get('request_id')
+        visible = mt_scope(self.request.user, MaintenanceRequest.objects.filter(
+            property=self.request.user.assigned_property))
         return MaintenanceLog.objects.filter(
             request_id=request_id,
-            request__property=self.request.user.assigned_property
+            request__in=visible
         ).select_related('user', 'request').order_by('-timestamp')
 
 
 class MaintenanceLogCreateView(generics.CreateAPIView):
-    """Create a new maintenance log entry."""
+    """Create a new maintenance log entry (on requests you may work on)."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'POST': 'maintenance.work'}
     serializer_class = MaintenanceLogSerializer
 
     def perform_create(self, serializer):
-        # Validate the linked maintenance request belongs to the user's property
-        request_id = serializer.validated_data.get('request') and serializer.validated_data['request'].id
-        if request_id and self.request.user.assigned_property:
-            from apps.maintenance.models import MaintenanceRequest as MR
-            if not MR.objects.filter(
-                id=request_id,
-                property=self.request.user.assigned_property
-            ).exists():
+        # The linked request must belong to the user's property (the serializer is
+        # already limited to it by api/scoping.py) and be one he may work on.
+        mr = serializer.validated_data.get('request')
+        if mr is not None:
+            if mr.property_id != getattr(self.request.user.assigned_property, 'pk', None):
                 from rest_framework.exceptions import PermissionDenied
                 raise PermissionDenied('You cannot log against a request from another property.')
+            check_mt_request(self.request.user, mr)
         serializer.save(user=self.request.user)
 
 
@@ -597,15 +656,16 @@ class MaintenanceLogCreateView(generics.CreateAPIView):
 class MaintenanceDashboardView(APIView):
     """Get maintenance dashboard statistics."""
     permission_classes = [IsAuthenticated, IsMaintenanceStaff]
+    required_perms = {'GET': 'maintenance.view'}
     
     def get(self, request):
         today = date.today()
         property_obj = request.user.assigned_property
-        is_maintenance_role = request.user.role == 'MAINTENANCE'
+        # Without "All maintenance requests": the user's own assigned requests only
+        own_only = not mt_supervises(request.user)
 
-        # Base queryset — scoped by role
         base_qs = MaintenanceRequest.objects.filter(property=property_obj)
-        if is_maintenance_role:
+        if own_only:
             base_qs = base_qs.filter(assigned_to=request.user)
 
         # Request statistics

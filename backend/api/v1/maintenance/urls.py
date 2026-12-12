@@ -16,6 +16,7 @@ urlpatterns = [
     path('requests/emergency/', maintenance_views.EmergencyMaintenanceView.as_view(), name='emergency_requests'),
     path('requests/<int:pk>/assign/', maintenance_views.AssignMaintenanceView.as_view(), name='assign_request'),
     path('requests/<int:pk>/claim/', maintenance_views.ClaimMaintenanceView.as_view(), name='claim_request'),
+    path('assignable-staff/', maintenance_views.AssignableMaintenanceStaffView.as_view(), name='assignable_staff'),
     path('requests/bulk-assign/', maintenance_views.BulkAssignMaintenanceView.as_view(), name='bulk_assign'),
     path('requests/<int:pk>/start/', maintenance_views.StartMaintenanceView.as_view(), name='start_request'),
     path('requests/<int:pk>/complete/', maintenance_views.CompleteMaintenanceView.as_view(), name='complete_request'),
@@ -42,6 +43,5 @@ urlpatterns = [
     path('<int:pk>/complete/', views.CompleteRequestView.as_view(), name='complete'),
     path('<int:pk>/resolve/', views.ResolveRequestView.as_view(), name='resolve'),
     path('requests/create/', views.RequestCreateView.as_view(), name='request_create'),
-    path('requests/<int:pk>/assign/', views.AssignRequestView.as_view(), name='assign'),
     path('my-requests/', views.MyRequestsView.as_view(), name='my_requests'),
 ]

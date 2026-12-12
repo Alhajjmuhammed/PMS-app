@@ -1,38 +1,64 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../services/api';
 import { TOKEN_KEY, REFRESH_TOKEN_KEY } from '../config/env';
 import { authEvents } from '../utils/authEvents';
-import { isSessionInvalidError } from '../utils/authEndpoints';
+import { isSessionInvalidError, errorStatus } from '../utils/authEndpoints';
+import { getActingPropertyId, loadActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
+import { isSystemAdmin, type PermUser } from '../utils/permissions';
 
 // Last known profile, so a cold start while offline / on a server error keeps
 // the user signed in instead of throwing the session away.
 // (SecureStore keys: alphanumerics, '.', '-', '_' only.)
 const PROFILE_KEY = 'pms_user_profile';
 
-const saveProfile = (user: any) => {
+/** The profile fields the app keeps (incl. what the user may do). */
+export const PROFILE_FIELDS = [
+  'id', 'email', 'first_name', 'last_name', 'role', 'assigned_property', 'is_active', 'is_superuser',
+  'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property',
+] as const;
+
+/** Keep only the known profile fields of a login / MFA / /auth/me user payload. */
+export function pickProfile(data: any): User | null {
+  if (!data || typeof data !== 'object') return null;
+  const out: any = {};
+  for (const key of PROFILE_FIELDS) {
+    if (data[key] !== undefined) out[key] = data[key];
+  }
+  if (out.assigned_property === undefined) out.assigned_property = null;
+  return out as User;
+}
+
+const saveProfile = (user: User | null) => {
   if (!user) return Promise.resolve();
-  const { id, email, first_name, last_name, role, assigned_property } = user;
-  return SecureStore.setItemAsync(
-    PROFILE_KEY,
-    JSON.stringify({ id, email, first_name, last_name, role, assigned_property: assigned_property ?? null }),
-  ).catch(() => null);
+  return SecureStore.setItemAsync(PROFILE_KEY, JSON.stringify(user)).catch(() => null);
 };
 
 const clearStoredAuth = async () => {
   await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => null);
   await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY).catch(() => null);
   await SecureStore.deleteItemAsync(PROFILE_KEY).catch(() => null);
+  await setActingPropertyId(null);
 };
 
-export interface User {
+export interface User extends PermUser {
   id: number;
   email: string;
   first_name: string;
   last_name: string;
   role: string;
   assigned_property?: { id: number; name: string } | null;
+  /** Permission codes from the server (implied codes included). */
+  permissions?: string[];
+  /** Modules switched on for the user's property. */
+  modules?: string[];
+  custom_role?: { id: number; name: string; base_role: string } | null;
+  is_property_admin?: boolean;
+  is_system_admin?: boolean;
+  /** Property chosen by a system admin (X-Property-Id), else null. */
+  acting_property?: { id: number; name: string } | null;
 }
 
 export interface MFAPending {
@@ -50,6 +76,10 @@ interface AuthContextType {
   /** Leave the MFA step and go back to the Login screen. */
   cancelMFA: () => void;
   logout: () => Promise<void>;
+  /** Re-read /auth/me (permissions may have changed). */
+  refreshUser: () => Promise<void>;
+  /** System admin: work on this property (null = none). */
+  selectProperty: (propertyId: number | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -75,15 +105,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadStoredAuth();
   }, []);
 
+  /**
+   * GET /auth/me. A system admin's stored property choice that the server no
+   * longer knows (400 bad_property) is dropped and the call repeated.
+   */
+  const fetchProfile = async (): Promise<User | null> => {
+    try {
+      const response = await authApi.getProfile();
+      return pickProfile(response.data);
+    } catch (error: any) {
+      if (getActingPropertyId() && errorStatus(error) === 400) {
+        await setActingPropertyId(null);
+        const response = await authApi.getProfile();
+        return pickProfile(response.data);
+      }
+      throw error;
+    }
+  };
+
   const loadStoredAuth = async () => {
     let storedToken: string | null = null;
     try {
       storedToken = await SecureStore.getItemAsync(TOKEN_KEY);
       if (storedToken) {
         setToken(storedToken);
-        const response = await authApi.getProfile();
-        setUser(response.data);
-        saveProfile(response.data);
+        await loadActingPropertyId();
+        const profile = await fetchProfile();
+        setUser(profile);
+        saveProfile(profile);
       }
     } catch (error) {
       console.error('Error loading auth:', error);
@@ -107,6 +156,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  /** A new sign-in: forget the previous user's data and property choice. */
+  const startSession = async (rawUser: any) => {
+    queryClient.clear();
+    await setActingPropertyId(null);
+    const profile = pickProfile(rawUser);
+    saveProfile(profile);
+    setUser(profile);
+  };
+
   const login = async (email: string, password: string) => {
     const response = await authApi.login(email, password);
     const data = response.data;
@@ -124,10 +182,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data.refresh) {
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refresh);
     }
-    queryClient.clear();
-    saveProfile(data.user);
+    await startSession(data.user);
     setToken(accessToken);
-    setUser(data.user ?? null);
   };
 
   const completeMFALogin = async (mfa_token: string, mfa_code: string) => {
@@ -141,14 +197,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data.refresh) {
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, data.refresh);
     }
-    queryClient.clear();
-    saveProfile(data.user);
+    await startSession(data.user);
     setMfaPending(null);
     setToken(accessToken);
-    setUser(data.user ?? null);
   };
 
   const cancelMFA = () => setMfaPending(null);
+
+  const refreshing = useRef(false);
+  const refreshUser = useCallback(async () => {
+    if (refreshing.current) return;
+    const stored = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+    if (!stored) return;
+    refreshing.current = true;
+    try {
+      const profile = await fetchProfile();
+      if (profile) {
+        setUser(profile);
+        saveProfile(profile);
+      }
+    } catch {
+      // 401 is handled by the api interceptor (logout); offline etc. keeps the
+      // current profile
+    } finally {
+      refreshing.current = false;
+    }
+  }, []);
+
+  // Permissions can change on the server at any time: re-read them whenever
+  // the app comes back to the foreground.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshUser();
+    });
+    return () => sub.remove();
+  }, [refreshUser]);
+
+  const selectProperty = async (propertyId: number | null) => {
+    if (!isSystemAdmin(user)) return;
+    await setActingPropertyId(propertyId);
+    // Everything cached belongs to the previous property
+    queryClient.clear();
+    await refreshUser();
+  };
 
   const logout = async () => {
     try {
@@ -166,7 +257,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, mfaPending, login, completeMFALogin, cancelMFA, logout }}>
+    <AuthContext.Provider value={{
+      user, token, isLoading, mfaPending, login, completeMFALogin, cancelMFA, logout, refreshUser, selectProperty,
+    }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,20 +1,38 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Card, Button, Chip, Divider, List } from 'react-native-paper';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
+  const { can } = usePermissions();
+  const queryClient = useQueryClient();
 
   const { data: guest, isLoading, error, refetch } = useQuery({
     queryKey: ['guests', id],
     queryFn: () => guestsApi.get(id),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => guestsApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['guests'] });
+      navigation.goBack();
+    },
+    onError: (e: any) => Alert.alert('Could not delete guest', e?.message || 'Please try again.'),
+  });
+
+  const askDelete = () =>
+    Alert.alert('Delete guest?', 'This cannot be undone.', [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteMutation.mutate() },
+    ]);
+
   if (isLoading) return <Loading message="Loading guest..." />;
-  if (error) return <ErrorMessage message="Failed to load guest" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load guest" onRetry={refetch} />;
 
   const g = guest?.data;
   if (!g) return <ErrorMessage message="Guest not found" onRetry={refetch} />;
@@ -144,20 +162,36 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       )}
 
       <View style={styles.actions}>
-        <Button 
-          mode="contained" 
-          onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { guestId: id } })}
-          style={styles.button}
-        >
-          Create Reservation
-        </Button>
-        <Button 
-          mode="outlined" 
-          onPress={() => navigation.navigate('GuestEdit', { id })}
-          style={styles.button}
-        >
-          Edit Guest
-        </Button>
+        {can('reservations.create') && (
+          <Button
+            mode="contained"
+            onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { guestId: id } })}
+            style={styles.button}
+          >
+            Create Reservation
+          </Button>
+        )}
+        {can('guests.edit') && (
+          <Button
+            mode="outlined"
+            onPress={() => navigation.navigate('GuestEdit', { id })}
+            style={styles.button}
+          >
+            Edit Guest
+          </Button>
+        )}
+        {can('guests.delete') && (
+          <Button
+            mode="outlined"
+            onPress={askDelete}
+            loading={deleteMutation.isPending}
+            disabled={deleteMutation.isPending}
+            textColor="#f44336"
+            style={styles.button}
+          >
+            Delete Guest
+          </Button>
+        )}
       </View>
     </ScrollView>
   );

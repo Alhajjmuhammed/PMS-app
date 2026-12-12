@@ -4,9 +4,16 @@ import { Card, Text, Button, Divider, Avatar, List, Portal, Dialog, TextInput, H
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
 import { accountApi } from '../../services/apiServices';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
+  const { isSystemAdmin, canAccessScreen } = usePermissions();
+  // A custom role is shown by its own name (identity only, never for decisions)
+  const roleLabel = (u: typeof user) =>
+    u?.custom_role?.name || (u?.is_system_admin ? 'System Admin' : getRoleLabel(u?.role || ''));
+  const propertyLabel = user?.acting_property?.name || user?.assigned_property?.name
+    || (isSystemAdmin ? 'No property chosen' : 'None');
   const navigation = useNavigation<any>();
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState({ old_password: '', new_password: '', confirm_password: '' });
@@ -91,7 +98,7 @@ export default function ProfileScreen() {
           </Text>
           <View style={styles.roleChip}>
             <Text style={styles.roleText}>
-              {getRoleLabel(user?.role || '')}
+              {roleLabel(user)}
             </Text>
           </View>
         </Card.Content>
@@ -112,7 +119,7 @@ export default function ProfileScreen() {
             
             <List.Item
               title="Role"
-              description={getRoleLabel(user?.role || '')}
+              description={roleLabel(user)}
               left={props => <List.Icon {...props} icon="badge-account" />}
             />
             
@@ -120,8 +127,12 @@ export default function ProfileScreen() {
             
             <List.Item
               title="Property"
-              description={user?.assigned_property?.name || 'All Properties'}
+              description={propertyLabel}
               left={props => <List.Icon {...props} icon="office-building" />}
+              right={isSystemAdmin && canAccessScreen('Properties')
+                ? (props => <List.Icon {...props} icon="chevron-right" />) : undefined}
+              onPress={isSystemAdmin && canAccessScreen('Properties')
+                ? () => navigation.navigate('Properties', { screen: 'PropertyList' }) : undefined}
             />
           </List.Section>
         </Card.Content>

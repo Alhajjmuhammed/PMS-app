@@ -34,6 +34,8 @@ from .housekeeping_serializers import (
     TaskAssignmentSerializer
 )
 from api.permissions import IsAdminOrManager, IsHousekeepingStaff
+from api.object_perms import assignable_staff, check_hk_task, hk_supervises
+from api.perms import has_perm
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +45,7 @@ logger = logging.getLogger(__name__)
 class HousekeepingTaskListCreateView(generics.ListCreateAPIView):
     """List all tasks or create new task."""
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'GET': 'housekeeping.view', 'POST': 'housekeeping.tasks'}
     serializer_class = HousekeepingTaskSerializer
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['status', 'priority', 'task_type', 'assigned_to', 'room']
@@ -71,14 +74,27 @@ class HousekeepingTaskListCreateView(generics.ListCreateAPIView):
 
 
 class HousekeepingTaskDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update or delete a task."""
+    """
+    Retrieve, update or delete a task. Changing / deleting somebody else's task needs
+    housekeeping.supervise (api/object_perms.py).
+    """
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'GET': 'housekeeping.view', 'PUT': 'housekeeping.tasks', 'PATCH': 'housekeeping.tasks',
+                      'DELETE': 'housekeeping.tasks'}
     serializer_class = HousekeepingTaskSerializer
     
     def get_queryset(self):
         return HousekeepingTask.objects.filter(
             room__hotel=self.request.user.assigned_property
         ).select_related('room', 'assigned_to', 'created_by', 'inspected_by')
+
+    def perform_update(self, serializer):
+        check_hk_task(self.request.user, serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        check_hk_task(self.request.user, instance)
+        instance.delete()
 
 
 class TodayTasksView(generics.ListAPIView):
@@ -111,8 +127,9 @@ class MyTasksView(generics.ListAPIView):
 
 
 class StartTaskView(APIView):
-    """Mark task as started."""
+    """Mark task as started (own tasks only unless housekeeping.supervise)."""
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'POST': 'housekeeping.work'}
     
     def post(self, request, pk):
         try:
@@ -120,6 +137,7 @@ class StartTaskView(APIView):
                 pk=pk,
                 room__hotel=request.user.assigned_property
             )
+            check_hk_task(request.user, task, allow_unassigned=True)
             
             if task.status != 'PENDING':
                 return Response(
@@ -129,6 +147,8 @@ class StartTaskView(APIView):
             
             task.status = 'IN_PROGRESS'
             task.started_at = timezone.now()
+            if task.assigned_to_id is None:
+                task.assigned_to = request.user   # taking an unassigned task
             task.save()
             
             serializer = HousekeepingTaskSerializer(task)
@@ -142,8 +162,9 @@ class StartTaskView(APIView):
 
 
 class CompleteTaskView(APIView):
-    """Mark task as completed."""
+    """Mark task as completed (own tasks only unless housekeeping.supervise)."""
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'POST': 'housekeeping.work'}
 
     @transaction.atomic
     def post(self, request, pk):
@@ -152,6 +173,7 @@ class CompleteTaskView(APIView):
                 pk=pk,
                 room__hotel=request.user.assigned_property
             )
+            check_hk_task(request.user, task)
             
             if task.status not in ('PENDING', 'IN_PROGRESS'):
                 return Response(
@@ -181,6 +203,19 @@ class CompleteTaskView(APIView):
                 {'error': 'Task not found'},
                 status=status.HTTP_404_NOT_FOUND
             )
+
+
+class AssignableHousekeepingStaffView(APIView):
+    """
+    GET /housekeeping/assignable-staff/: active staff of the property who can do
+    housekeeping tasks (housekeeping.work) - the "assign to" picker. Needs
+    housekeeping.tasks (whoever may create / assign tasks; housekeeping.manage implies it).
+    """
+    permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'GET': 'housekeeping.tasks'}
+
+    def get(self, request):
+        return Response(assignable_staff(request, 'housekeeping.work'))
 
 
 class BulkTaskAssignView(APIView):
@@ -438,6 +473,7 @@ class HousekeepingScheduleDetailView(generics.RetrieveUpdateDestroyAPIView):
 class StockMovementListCreateView(generics.ListCreateAPIView):
     """List all stock movements or create new movement."""
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'GET': 'housekeeping.view', 'POST': 'housekeeping.stock'}
     serializer_class = StockMovementSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['movement_type', 'created_by']
@@ -449,8 +485,9 @@ class StockMovementListCreateView(generics.ListCreateAPIView):
             property=self.request.user.assigned_property
         ).select_related('created_by', 'amenity_inventory', 'linen_inventory')
 
-        # Housekeeping staff only see movements they personally created
-        if self.request.user.role == 'HOUSEKEEPING':
+        # Without "All housekeeping work" / stock management people only see the
+        # movements they recorded themselves
+        if not sees_all_stock_movements(self.request.user):
             queryset = queryset.filter(created_by=self.request.user)
 
         start_date = self.request.query_params.get('start_date')
@@ -546,9 +583,17 @@ class StockMovementDetailView(generics.RetrieveAPIView):
     serializer_class = StockMovementSerializer
 
     def get_queryset(self):
-        return StockMovement.objects.filter(
+        qs = StockMovement.objects.filter(
             property=self.request.user.assigned_property
         ).select_related('created_by', 'amenity_inventory', 'linen_inventory')
+        if not sees_all_stock_movements(self.request.user):
+            qs = qs.filter(created_by=self.request.user)
+        return qs
+
+
+def sees_all_stock_movements(user):
+    """Without "All housekeeping work" / stock management: only the movements you recorded."""
+    return hk_supervises(user) or has_perm(user, 'housekeeping.inventory')
 
 
 # ===== Dashboard & Stats =====
@@ -556,6 +601,7 @@ class StockMovementDetailView(generics.RetrieveAPIView):
 class HousekeepingDashboardView(APIView):
     """Get housekeeping dashboard statistics."""
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
+    required_perms = {'GET': 'housekeeping.view'}
     
     def get(self, request):
         today = date.today()
@@ -575,13 +621,13 @@ class HousekeepingDashboardView(APIView):
             'low_stock_items': 0
         }
         
-        # For HOUSEKEEPING role: scope to rooms/tasks assigned to this user only.
-        # For ADMIN/MANAGER accessing this endpoint: show full property scope.
-        is_hk_role = getattr(request.user, 'role', None) == 'HOUSEKEEPING'
+        # Without "All housekeeping work": rooms / tasks assigned to this user only.
+        # With it (managers, owner): the whole property.
+        own_only = not hk_supervises(request.user)
 
         try:
             if property_obj:
-                if is_hk_role:
+                if own_only:
                     # Only rooms assigned to this user via HousekeepingTask
                     assigned_room_ids = HousekeepingTask.objects.filter(
                         assigned_to=request.user
@@ -612,7 +658,7 @@ class HousekeepingDashboardView(APIView):
         # Tasks: scope to assigned user for HOUSEKEEPING, full property otherwise
         try:
             if property_obj:
-                if is_hk_role:
+                if own_only:
                     task_qs = HousekeepingTask.objects.filter(
                         assigned_to=request.user, room__hotel=property_obj
                     )

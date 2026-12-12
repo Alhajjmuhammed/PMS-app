@@ -164,17 +164,27 @@ def _log_scope(user):
     EmailLog/SMSLog carry a ``property`` (set when created through this API).
     Property-bound staff only see their own property's logs: rows with that
     property, plus older rows without one whose template belongs to the
-    property. Rows that can't be attributed to a property are visible to
-    superusers and users without an assigned property (global admins) only.
+    property. Rows that can't be attributed to a property are visible to the
+    system admin only, when he is not working on one property (X-Property-Id).
+    Returns _NOTHING for a non-superuser without a property (fail closed; the
+    permission engine already refuses them).
     """
     if user.is_superuser:
+        # working on one property through X-Property-Id: that property only
+        if getattr(user, '_acting_property_id', None):
+            return user.assigned_property
         return None
-    return getattr(user, 'assigned_property', None)
+    return getattr(user, 'assigned_property', None) or _NOTHING
+
+
+_NOTHING = object()
 
 
 def _email_logs_for(user):
     qs = EmailLog.objects.select_related('template')
     prop = _log_scope(user)
+    if prop is _NOTHING:
+        return qs.none()
     if prop is not None:
         qs = qs.filter(Q(property=prop) | Q(property__isnull=True, template__property=prop))
     return qs
@@ -183,6 +193,8 @@ def _email_logs_for(user):
 def _sms_logs_for(user):
     qs = SMSLog.objects.all()
     prop = _log_scope(user)
+    if prop is _NOTHING:
+        return qs.none()
     if prop is not None:
         qs = qs.filter(property=prop)
     return qs
@@ -191,6 +203,7 @@ def _sms_logs_for(user):
 class EmailLogListCreateView(generics.ListCreateAPIView):
     """List email logs of the user's property or create a new one."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'GET': 'notifications.logs', 'POST': 'notifications.send'}
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['template', 'status']
     search_fields = ['to_email', 'subject']
@@ -211,6 +224,7 @@ class EmailLogListCreateView(generics.ListCreateAPIView):
 class EmailLogDetailView(generics.RetrieveAPIView):
     """Retrieve an email log (same scoping as the list)."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'GET': 'notifications.logs'}
     serializer_class = EmailLogSerializer
 
     def get_queryset(self):
@@ -225,6 +239,7 @@ class SMSLogListCreateView(generics.ListCreateAPIView):
     visible to global admins only.
     """
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'GET': 'notifications.logs', 'POST': 'notifications.send'}
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['status']
     search_fields = ['to_number']
@@ -245,6 +260,7 @@ class SMSLogListCreateView(generics.ListCreateAPIView):
 class SMSLogDetailView(generics.RetrieveAPIView):
     """Retrieve an SMS log (same scoping as the list)."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
+    required_perms = {'GET': 'notifications.logs'}
     serializer_class = SMSLogSerializer
     
     def get_queryset(self):

@@ -7,12 +7,12 @@ app_name = 'housekeeping'
 urlpatterns = [
     # ===== Housekeeping Tasks =====
     path('tasks/', housekeeping_views.HousekeepingTaskListCreateView.as_view(), name='task_list'),
-    path('tasks/', housekeeping_views.HousekeepingTaskListCreateView.as_view(), name='housekeeping_task_list'),  # Alias for consistency
     path('tasks/<int:pk>/', housekeeping_views.HousekeepingTaskDetailView.as_view(), name='task_detail'),
     path('tasks/today/', housekeeping_views.TodayTasksView.as_view(), name='tasks_today'),
     path('tasks/my-tasks/', housekeeping_views.MyTasksView.as_view(), name='my_tasks'),
     path('tasks/<int:pk>/start/', housekeeping_views.StartTaskView.as_view(), name='start_task'),
     path('tasks/<int:pk>/complete/', housekeeping_views.CompleteTaskView.as_view(), name='complete_task'),
+    path('assignable-staff/', housekeeping_views.AssignableHousekeepingStaffView.as_view(), name='assignable_staff'),
     path('tasks/bulk-assign/', housekeeping_views.BulkTaskAssignView.as_view(), name='bulk_assign_tasks'),
     
     # ===== Room Inspections =====
@@ -36,7 +36,6 @@ urlpatterns = [
     
     # ===== Room Status =====
     path('room-status/', views.RoomStatusView.as_view(), name='room_status'),
-    path('room-status/', views.RoomStatusView.as_view(), name='room_status_list'),  # Alias for API consistency
     path('room-status/<int:room_id>/update/', views.UpdateRoomStatusView.as_view(), name='update_room_status'),
     
     # ===== Housekeeping Schedules =====

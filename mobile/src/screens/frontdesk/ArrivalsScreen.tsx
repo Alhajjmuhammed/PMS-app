@@ -16,7 +16,7 @@ export default function ArrivalsScreen({ navigation }: any) {
   });
 
   if (isLoading) return <Loading message="Loading arrivals..." />;
-  if (error) return <ErrorMessage message="Failed to load arrivals" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load arrivals" onRetry={refetch} />;
 
   const arrivalsList = arrivals?.data || [];
 

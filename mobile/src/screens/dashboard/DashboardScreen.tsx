@@ -1,20 +1,24 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { Card, Text, Title, Paragraph, Chip, Divider } from 'react-native-paper';
+import { Card, Text, Title, Paragraph, Chip, Divider, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi, housekeepingApi, maintenanceApi, frontdeskApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { isAdminOrManager, type User } from '../../utils/permissions';
+import { usePermissions } from '../../hooks/usePermissions';
+import { dashboardSource } from '../../utils/dashboard';
 
-export default function DashboardScreen() {
+export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth();
+  const { can, isSystemAdmin } = usePermissions();
 
-  // Reports are Admin/Manager only on the backend; front desk uses its own summary
-  const useReports = isAdminOrManager(user as User);
+  // Only endpoints the user may call: the reports dashboard (reports.view), else
+  // the front desk summary (frontdesk.view), else no figures at all.
+  const source = dashboardSource(user);
   const { data: stats, isLoading, refetch } = useQuery({
-    queryKey: ['dashboardStats', useReports],
+    queryKey: ['dashboardStats', source],
+    enabled: source !== null,
     queryFn: async () => {
-      if (useReports) return reportsApi.getDashboardStats();
+      if (source === 'reports') return reportsApi.getDashboardStats();
       const resp = await frontdeskApi.getDashboard();
       const d = resp.data || {};
       const rooms = d.rooms || {};
@@ -32,18 +36,22 @@ export default function DashboardScreen() {
     },
   });
 
+  const showMyTasks = can('housekeeping.work');
   const { data: myTasks } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
-    enabled: user?.role === 'HOUSEKEEPING',
+    enabled: showMyTasks,
   });
 
+  const showMyRequests = can('maintenance.work');
   const { data: myRequests } = useQuery({
     queryKey: ['myMaintenanceRequests'],
     queryFn: () => maintenanceApi.getMyRequests(),
-    enabled: user?.role === 'MAINTENANCE',
+    enabled: showMyRequests,
   });
 
+  const propertyName = user?.acting_property?.name || user?.assigned_property?.name
+    || (isSystemAdmin ? 'No property chosen' : '');
   const dashboardData = stats?.data;
   const occupancy = Number(dashboardData?.occupancy_percent ?? 0).toFixed(1);
   const occupied = Number(dashboardData?.rooms_sold ?? dashboardData?.occupied ?? 0);
@@ -56,22 +64,39 @@ export default function DashboardScreen() {
     <ScrollView
       style={styles.container}
       refreshControl={
-        <RefreshControl refreshing={isLoading} onRefresh={refetch} />
+        <RefreshControl refreshing={source !== null && isLoading} onRefresh={() => { if (source) refetch(); }} />
       }
     >
       <View style={styles.header}>
         <Text variant="headlineSmall" accessible={true} accessibilityLabel={`Welcome, ${user?.first_name || ''}`}>
           Welcome, {user?.first_name || ''}!
         </Text>
-        <Chip 
-          icon="office-building"
-          accessible={true}
-          accessibilityLabel={`Current property: ${user?.assigned_property?.name || 'All Properties'}`}
-        >
-          {user?.assigned_property?.name || 'All Properties'}
-        </Chip>
+        {!!propertyName && (
+          <Chip
+            icon="office-building"
+            accessible={true}
+            accessibilityLabel={`Current property: ${propertyName}`}
+          >
+            {propertyName}
+          </Chip>
+        )}
       </View>
 
+      {isSystemAdmin && !user?.acting_property && (
+        <Card style={styles.card}>
+          <Card.Title title="Choose a property" />
+          <Card.Content>
+            <Text>Lists stay empty until you choose the property you work on.</Text>
+          </Card.Content>
+          <Card.Actions>
+            <Button onPress={() => navigation?.navigate('Properties', { screen: 'PropertyList' })}>
+              Choose property
+            </Button>
+          </Card.Actions>
+        </Card>
+      )}
+
+      {source !== null && (<>
       {/* Stats Cards */}
       <View style={styles.statsRow}>
         <Card style={styles.statCard} accessible={true} accessibilityLabel={`Occupancy rate: ${occupancy} percent`}>
@@ -114,9 +139,10 @@ export default function DashboardScreen() {
       </View>
 
       <Divider style={styles.divider} />
+      </>)}
 
-      {/* Role-specific content */}
-      {user?.role === 'HOUSEKEEPING' && !!myTasks && (
+      {/* What the user works on */}
+      {showMyTasks && !!myTasks && (
         <Card style={styles.card}>
           <Card.Title title="My Housekeeping Tasks" />
           <Card.Content>
@@ -136,7 +162,7 @@ export default function DashboardScreen() {
         </Card>
       )}
 
-      {user?.role === 'MAINTENANCE' && !!myRequests && (
+      {showMyRequests && !!myRequests && (
         <Card style={styles.card}>
           <Card.Title title="My Maintenance Requests" />
           <Card.Content>

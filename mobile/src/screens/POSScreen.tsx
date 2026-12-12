@@ -119,7 +119,7 @@ export default function POSScreen() {
   }
 
   if (isLoading) return <Loading message="Loading menu..." />;
-  if (error) return <ErrorMessage message="Failed to load menu" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load menu" onRetry={refetch} />;
 
   return (
     <View style={styles.container}>

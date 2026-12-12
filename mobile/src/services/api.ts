@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_URL, TOKEN_KEY, REFRESH_TOKEN_KEY, REQUEST_TIMEOUT } from '../config/env';
 import { authEvents } from '../utils/authEvents';
 import { shouldHandleUnauthorized } from '../utils/authEndpoints';
+import { actingPropertyHeaders } from '../utils/actingProperty';
 
 const api = axios.create({
   baseURL: API_URL,
@@ -33,6 +34,10 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Token ${token}`;
     }
+    // System admin working on a chosen property
+    for (const [name, value] of Object.entries(actingPropertyHeaders())) {
+      config.headers[name] = value;
+    }
     if ((config.method || 'get').toLowerCase() === 'get') {
       const params = config.params || {};
       if (params.page === undefined && params.page_size === undefined) {
@@ -57,7 +62,7 @@ api.interceptors.response.use(
     let pages = 1;
     while (next && pages < MAX_PAGES) {
       const page = await axios.get(next, {
-        headers: { Authorization: response.config.headers?.Authorization },
+        headers: { Authorization: response.config.headers?.Authorization, ...actingPropertyHeaders() },
         timeout: REQUEST_TIMEOUT,
       });
       items.push(...(page.data?.results || []));
@@ -82,27 +87,48 @@ api.interceptors.response.use(
       authEvents.emitUnauthorized();
     }
 
-    // Format error message
+    // A 403 is "you may not do this": never a reason to log out; the
+    // server's detail ("You do not have permission to ...") is shown as is.
+    const errorMessage = formatErrorMessage(error);
     const respData: any = error.response?.data;
-    const firstFieldError = respData && typeof respData === 'object'
-      ? Object.values(respData).flat().find((v) => typeof v === 'string')
-      : undefined;
-    const errorMessage = respData?.message
-      || respData?.error
-      || respData?.detail
-      || firstFieldError 
-      || error.message 
-      || 'An unexpected error occurred';
-    
+
     return Promise.reject({
       ...error,
       message: errorMessage,
       statusCode: error.response?.status,
+      code: (respData && typeof respData === 'object' && respData.code) || error.code,
+      permission: respData && typeof respData === 'object' ? respData.permission : undefined,
     });
   }
 );
 
 export default api;
+
+/** The message to show for a failed request (403: the server's detail first). */
+export function formatErrorMessage(error: AxiosError | any): string {
+  const status = error?.response?.status;
+  const respData: any = error?.response?.data;
+  if (status === 403) {
+    return (typeof respData?.detail === 'string' && respData.detail)
+      || respData?.error
+      || respData?.message
+      || 'You do not have permission to do this.';
+  }
+  const firstFieldError = respData && typeof respData === 'object'
+    ? Object.values(respData).flat().find((v) => typeof v === 'string')
+    : undefined;
+  return respData?.message
+    || respData?.error
+    || respData?.detail
+    || firstFieldError
+    || error?.message
+    || 'An unexpected error occurred';
+}
+
+/** Whether a rejected request was refused for lack of permission. */
+export function isForbidden(error: any): boolean {
+  return (error?.statusCode ?? error?.response?.status) === 403;
+}
 
 // Auth API
 export const authApi = {
@@ -135,7 +161,10 @@ export const maintenanceApi = {
   getRequestDetail: (id: number) => api.get(`/maintenance/requests/${id}/`),
   createRequest: (data: any) => api.post('/maintenance/requests/create/', data),
   startRequest: (id: number) => api.post(`/maintenance/requests/${id}/start/`),
-  completeRequest: (id: number, data: any) =>
+  claimRequest: (id: number) => api.post(`/maintenance/requests/${id}/claim/`),
+  assignRequest: (id: number, assignedTo: number) =>
+    api.post(`/maintenance/requests/${id}/assign/`, { assigned_to: assignedTo }),
+  completeRequest: (id: number, data: { notes?: string; actual_cost?: string }) =>
     api.post(`/maintenance/requests/${id}/complete/`, data),
 };
 

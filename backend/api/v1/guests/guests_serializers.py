@@ -216,6 +216,10 @@ class LoyaltyTierSerializer(serializers.ModelSerializer):
         return value
 
 
+# Upper bound of one manual loyalty transaction (typing mistakes, overflow)
+MAX_POINTS_PER_TRANSACTION = 1_000_000
+
+
 class LoyaltyTransactionSerializer(serializers.ModelSerializer):
     """Serializer for loyalty transactions."""
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
@@ -242,13 +246,18 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'balance_after', 'created_at']
     
     def validate_points(self, value):
-        """Validate points value based on transaction type."""
+        """Validate points value based on transaction type (loyalty.adjust limits)."""
         transaction_type = self.initial_data.get('transaction_type')
         
+        if value == 0:
+            raise serializers.ValidationError("Points cannot be 0")
+        if abs(value) > MAX_POINTS_PER_TRANSACTION:
+            raise serializers.ValidationError(
+                f"At most {MAX_POINTS_PER_TRANSACTION:,} points per transaction")
         if transaction_type == 'EARN' and value < 0:
             raise serializers.ValidationError("Earn points must be positive")
-        if transaction_type == 'REDEEM' and value > 0:
-            raise serializers.ValidationError("Redeem points must be negative")
+        if transaction_type in ('REDEEM', 'EXPIRE') and value > 0:
+            raise serializers.ValidationError("Redeem / expire points must be negative")
         
         return value
     

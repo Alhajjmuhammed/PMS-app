@@ -98,6 +98,7 @@ export default function InvoiceListScreen() {
   if (error) {
     return (
       <ErrorMessage
+        error={error}
         message={(error as any)?.message || 'Failed to load invoices'}
         onRetry={refetch}
       />

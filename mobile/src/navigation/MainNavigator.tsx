@@ -1,18 +1,10 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
-import {
-  isSuperuser,
-  isAdminOrManager,
-  isFrontDeskOrAbove,
-  isHousekeepingStaff,
-  isMaintenanceStaff,
-  isAccountantOrAbove,
-  isPOSStaff,
-  type User,
-} from '../utils/permissions';
+import { visibleTabs, maintenanceStartScreen, type TabName } from '../utils/permissions';
+import { guarded, NoAccess } from './guard';
 
 // Dashboard
 import DashboardScreen from '../screens/dashboard/DashboardScreen';
@@ -70,9 +62,50 @@ import NotificationDetailScreen from '../screens/notifications/NotificationDetai
 
 // Properties
 import PropertyListScreen from '../screens/properties/PropertyListScreen';
+import PropertyDetailScreen from '../screens/properties/PropertyDetailScreen';
 
 // Profile
 import ProfileScreen from '../screens/profile/ProfileScreen';
+
+
+// Every stack screen is guarded by its permission (utils/permissions.ts SCREEN_PERMS).
+const G = {
+  ReservationList: guarded('ReservationList', ReservationListScreen),
+  ReservationDetail: guarded('ReservationDetail', ReservationDetailScreen),
+  ReservationEdit: guarded('ReservationEdit', ReservationEditScreen),
+  CreateReservation: guarded('CreateReservation', CreateReservationScreen),
+  CheckIn: guarded('CheckIn', CheckInScreen),
+  CheckOut: guarded('CheckOut', CheckOutScreen),
+  GuestList: guarded('GuestList', GuestListScreen),
+  GuestDetail: guarded('GuestDetail', GuestDetailScreen),
+  GuestEdit: guarded('GuestEdit', GuestEditScreen),
+  CreateGuest: guarded('CreateGuest', CreateGuestScreen),
+  Arrivals: guarded('Arrivals', ArrivalsScreen),
+  Departures: guarded('Departures', DeparturesScreen),
+  InHouse: guarded('InHouse', InHouseScreen),
+  RoomList: guarded('RoomList', RoomListScreen),
+  RoomDetail: guarded('RoomDetail', RoomDetailScreen),
+  HousekeepingList: guarded('HousekeepingList', HousekeepingListScreen),
+  HousekeepingTask: guarded('HousekeepingTask', HousekeepingTaskScreen),
+  RoomStatus: guarded('RoomStatus', RoomStatusScreen),
+  MyTasks: guarded('MyTasks', TaskListScreen),
+  MaintenanceList: guarded('MaintenanceList', MaintenanceListScreen),
+  MaintenanceRequest: guarded('MaintenanceRequest', MaintenanceRequestScreen),
+  CreateMaintenance: guarded('CreateMaintenance', CreateMaintenanceScreen),
+  InvoiceList: guarded('InvoiceList', InvoiceListScreen),
+  InvoiceDetail: guarded('InvoiceDetail', InvoiceDetailScreen),
+  PaymentScreen: guarded('PaymentScreen', PaymentScreen),
+  OrderHistory: guarded('OrderHistory', OrderHistoryScreen),
+  OrderDetailScreen: guarded('OrderDetailScreen', OrderDetailScreen),
+  POSScreen: guarded('POSScreen', POSScreen),
+  NotificationList: guarded('NotificationList', NotificationListScreen),
+  NotificationDetail: guarded('NotificationDetail', NotificationDetailScreen),
+  PropertyList: guarded('PropertyList', PropertyListScreen),
+  PropertyDetail: guarded('PropertyDetail', PropertyDetailScreen),
+};
+const GuardedDashboard = guarded('Dashboard', DashboardScreen);
+const GuardedReports = guarded('Reports', ReportsScreen);
+const GuardedProfile = guarded('Profile', ProfileScreen);
 
 const Tab = createBottomTabNavigator();
 const ReservationsStack = createNativeStackNavigator();
@@ -91,32 +124,32 @@ function ReservationsNavigator() {
     <ReservationsStack.Navigator>
       <ReservationsStack.Screen
         name="ReservationList"
-        component={ReservationListScreen}
+        component={G.ReservationList}
         options={{ title: 'Reservations' }}
       />
       <ReservationsStack.Screen
         name="ReservationDetail"
-        component={ReservationDetailScreen}
+        component={G.ReservationDetail}
         options={{ title: 'Reservation Details' }}
       />
       <ReservationsStack.Screen
         name="ReservationEdit"
-        component={ReservationEditScreen}
+        component={G.ReservationEdit}
         options={{ title: 'Edit Reservation' }}
       />
       <ReservationsStack.Screen
         name="CreateReservation"
-        component={CreateReservationScreen}
+        component={G.CreateReservation}
         options={{ title: 'New Reservation' }}
       />
       <ReservationsStack.Screen
         name="CheckIn"
-        component={CheckInScreen}
+        component={G.CheckIn}
         options={{ title: 'Check In' }}
       />
       <ReservationsStack.Screen
         name="CheckOut"
-        component={CheckOutScreen}
+        component={G.CheckOut}
         options={{ title: 'Check Out' }}
       />
     </ReservationsStack.Navigator>
@@ -128,22 +161,22 @@ function GuestsNavigator() {
     <GuestsStack.Navigator>
       <GuestsStack.Screen
         name="GuestList"
-        component={GuestListScreen}
+        component={G.GuestList}
         options={{ title: 'Guests' }}
       />
       <GuestsStack.Screen
         name="GuestDetail"
-        component={GuestDetailScreen}
+        component={G.GuestDetail}
         options={{ title: 'Guest Details' }}
       />
       <GuestsStack.Screen
         name="GuestEdit"
-        component={GuestEditScreen}
+        component={G.GuestEdit}
         options={{ title: 'Edit Guest' }}
       />
       <GuestsStack.Screen
         name="CreateGuest"
-        component={CreateGuestScreen}
+        component={G.CreateGuest}
         options={{ title: 'New Guest' }}
       />
     </GuestsStack.Navigator>
@@ -155,37 +188,37 @@ function FrontDeskNavigator() {
     <FrontDeskStack.Navigator>
       <FrontDeskStack.Screen
         name="Arrivals"
-        component={ArrivalsScreen}
+        component={G.Arrivals}
         options={{ title: 'Arrivals' }}
       />
       <FrontDeskStack.Screen
         name="Departures"
-        component={DeparturesScreen}
+        component={G.Departures}
         options={{ title: 'Departures' }}
       />
       <FrontDeskStack.Screen
         name="InHouse"
-        component={InHouseScreen}
+        component={G.InHouse}
         options={{ title: 'In-House' }}
       />
       <FrontDeskStack.Screen
         name="ReservationDetail"
-        component={ReservationDetailScreen}
+        component={G.ReservationDetail}
         options={{ title: 'Reservation Details' }}
       />
       <FrontDeskStack.Screen
         name="ReservationEdit"
-        component={ReservationEditScreen}
+        component={G.ReservationEdit}
         options={{ title: 'Edit Reservation' }}
       />
       <FrontDeskStack.Screen
         name="CheckIn"
-        component={CheckInScreen}
+        component={G.CheckIn}
         options={{ title: 'Check In' }}
       />
       <FrontDeskStack.Screen
         name="CheckOut"
-        component={CheckOutScreen}
+        component={G.CheckOut}
         options={{ title: 'Check Out' }}
       />
     </FrontDeskStack.Navigator>
@@ -197,12 +230,12 @@ function RoomsNavigator() {
     <RoomsStack.Navigator>
       <RoomsStack.Screen
         name="RoomList"
-        component={RoomListScreen}
+        component={G.RoomList}
         options={{ title: 'Rooms' }}
       />
       <RoomsStack.Screen
         name="RoomDetail"
-        component={RoomDetailScreen}
+        component={G.RoomDetail}
         options={{ title: 'Room Details' }}
       />
     </RoomsStack.Navigator>
@@ -214,22 +247,22 @@ function HousekeepingNavigator() {
     <HousekeepingStack.Navigator>
       <HousekeepingStack.Screen
         name="HousekeepingList"
-        component={HousekeepingListScreen}
+        component={G.HousekeepingList}
         options={{ title: 'Housekeeping' }}
       />
       <HousekeepingStack.Screen
         name="HousekeepingTask"
-        component={HousekeepingTaskScreen}
+        component={G.HousekeepingTask}
         options={{ title: 'Task Details' }}
       />
       <HousekeepingStack.Screen
         name="RoomStatus"
-        component={RoomStatusScreen}
+        component={G.RoomStatus}
         options={{ title: 'Room Status' }}
       />
       <HousekeepingStack.Screen
         name="MyTasks"
-        component={TaskListScreen}
+        component={G.MyTasks}
         options={{ title: 'My Tasks' }}
       />
     </HousekeepingStack.Navigator>
@@ -237,21 +270,23 @@ function HousekeepingNavigator() {
 }
 
 function MaintenanceNavigator() {
+  const { user } = useAuth();
+  // People who may only report problems start on the report form
   return (
-    <MaintenanceStack.Navigator>
+    <MaintenanceStack.Navigator initialRouteName={maintenanceStartScreen(user)}>
       <MaintenanceStack.Screen
         name="MaintenanceList"
-        component={MaintenanceListScreen}
+        component={G.MaintenanceList}
         options={{ title: 'Maintenance' }}
       />
       <MaintenanceStack.Screen
         name="MaintenanceRequest"
-        component={MaintenanceRequestScreen}
+        component={G.MaintenanceRequest}
         options={{ title: 'Request Details' }}
       />
       <MaintenanceStack.Screen
         name="CreateMaintenance"
-        component={CreateMaintenanceScreen}
+        component={G.CreateMaintenance}
         options={{ title: 'New Request' }}
       />
     </MaintenanceStack.Navigator>
@@ -263,17 +298,17 @@ function BillingNavigator() {
     <BillingStack.Navigator>
       <BillingStack.Screen
         name="InvoiceList"
-        component={InvoiceListScreen}
+        component={G.InvoiceList}
         options={{ title: 'Invoices' }}
       />
       <BillingStack.Screen
         name="InvoiceDetail"
-        component={InvoiceDetailScreen}
+        component={G.InvoiceDetail}
         options={{ title: 'Invoice Details' }}
       />
       <BillingStack.Screen
         name="PaymentScreen"
-        component={PaymentScreen}
+        component={G.PaymentScreen}
         options={{ title: 'Record Payment' }}
       />
     </BillingStack.Navigator>
@@ -285,17 +320,17 @@ function POSNavigator() {
     <POSStack.Navigator>
       <POSStack.Screen
         name="OrderHistory"
-        component={OrderHistoryScreen}
+        component={G.OrderHistory}
         options={{ title: 'POS Orders' }}
       />
       <POSStack.Screen
         name="OrderDetailScreen"
-        component={OrderDetailScreen}
+        component={G.OrderDetailScreen}
         options={{ title: 'Order Details' }}
       />
       <POSStack.Screen
         name="POSScreen"
-        component={POSScreen}
+        component={G.POSScreen}
         options={{ title: 'New Order' }}
       />
     </POSStack.Navigator>
@@ -307,12 +342,12 @@ function NotificationsNavigator() {
     <NotificationsStack.Navigator>
       <NotificationsStack.Screen
         name="NotificationList"
-        component={NotificationListScreen}
+        component={G.NotificationList}
         options={{ title: 'Notifications' }}
       />
       <NotificationsStack.Screen
         name="NotificationDetail"
-        component={NotificationDetailScreen}
+        component={G.NotificationDetail}
         options={{ title: 'Notification Details' }}
       />
     </NotificationsStack.Navigator>
@@ -324,168 +359,73 @@ function PropertiesNavigator() {
     <PropertiesStack.Navigator>
       <PropertiesStack.Screen
         name="PropertyList"
-        component={PropertyListScreen}
+        component={G.PropertyList}
         options={{ title: 'Properties' }}
+      />
+      <PropertiesStack.Screen
+        name="PropertyDetail"
+        component={G.PropertyDetail}
+        options={{ title: 'Property' }}
       />
     </PropertiesStack.Navigator>
   );
 }
 
+const TAB_ICONS: Record<TabName, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
+  Dashboard: ['home', 'home-outline'],
+  Properties: ['briefcase', 'briefcase-outline'],
+  Reservations: ['calendar', 'calendar-outline'],
+  Guests: ['people', 'people-outline'],
+  FrontDesk: ['desktop', 'desktop-outline'],
+  Rooms: ['business', 'business-outline'],
+  Housekeeping: ['bed', 'bed-outline'],
+  Maintenance: ['construct', 'construct-outline'],
+  Billing: ['card', 'card-outline'],
+  POS: ['restaurant', 'restaurant-outline'],
+  Reports: ['bar-chart', 'bar-chart-outline'],
+  Notifications: ['notifications', 'notifications-outline'],
+  Profile: ['person', 'person-outline'],
+};
+
+/** Tab -> component and options. Each tab is shown only with its permission. */
+const TABS: Record<TabName, { component: React.ComponentType<any>; options: object }> = {
+  Dashboard: { component: GuardedDashboard, options: { title: 'Dashboard' } },
+  Properties: { component: PropertiesNavigator, options: { headerShown: false } },
+  Reservations: { component: ReservationsNavigator, options: { headerShown: false } },
+  Guests: { component: GuestsNavigator, options: { headerShown: false } },
+  FrontDesk: { component: FrontDeskNavigator, options: { headerShown: false, title: 'Front Desk' } },
+  Rooms: { component: RoomsNavigator, options: { headerShown: false } },
+  Housekeeping: { component: HousekeepingNavigator, options: { headerShown: false } },
+  Maintenance: { component: MaintenanceNavigator, options: { headerShown: false } },
+  Billing: { component: BillingNavigator, options: { headerShown: false } },
+  POS: { component: POSNavigator, options: { headerShown: false } },
+  Reports: { component: GuardedReports, options: { title: 'Reports' } },
+  Notifications: { component: NotificationsNavigator, options: { headerShown: false } },
+  Profile: { component: GuardedProfile, options: { title: 'Profile' } },
+};
+
 export default function MainNavigator() {
   const { user } = useAuth();
+  // Tabs come only from the user's permissions (re-read on app foreground)
+  const tabs = visibleTabs(user);
 
-  // Define which screens should be visible based on permissions
-  const visibleScreens = useMemo(() => {
-    const screens = {
-      dashboard: isFrontDeskOrAbove(user as User) || isAdminOrManager(user as User),
-      properties: isSuperuser(user as User) || isAdminOrManager(user as User),
-      reservations: isFrontDeskOrAbove(user as User),
-      guests: isFrontDeskOrAbove(user as User),
-      frontDesk: isFrontDeskOrAbove(user as User),
-      // Room list is open to front desk, housekeeping and maintenance on the backend
-      rooms: isFrontDeskOrAbove(user as User) || isHousekeepingStaff(user as User) || isMaintenanceStaff(user as User),
-      housekeeping: isHousekeepingStaff(user as User),
-      maintenance: isMaintenanceStaff(user as User),
-      billing: isAccountantOrAbove(user as User),
-      pos: isPOSStaff(user as User),
-      reports: isAdminOrManager(user as User),
-      notifications: true, // All users
-      profile: true, // All users
-    };
-    return screens;
-  }, [user]);
+  if (tabs.length === 0) return <NoAccess />;
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
-          let iconName: keyof typeof Ionicons.glyphMap = 'home';
-
-          if (route.name === 'Dashboard') {
-            iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Reservations') {
-            iconName = focused ? 'calendar' : 'calendar-outline';
-          } else if (route.name === 'Guests') {
-            iconName = focused ? 'people' : 'people-outline';
-          } else if (route.name === 'FrontDesk') {
-            iconName = focused ? 'desktop' : 'desktop-outline';
-          } else if (route.name === 'Rooms') {
-            iconName = focused ? 'business' : 'business-outline';
-          } else if (route.name === 'Housekeeping') {
-            iconName = focused ? 'bed' : 'bed-outline';
-          } else if (route.name === 'Maintenance') {
-            iconName = focused ? 'construct' : 'construct-outline';
-          } else if (route.name === 'Billing') {
-            iconName = focused ? 'card' : 'card-outline';
-          } else if (route.name === 'POS') {
-            iconName = focused ? 'restaurant' : 'restaurant-outline';
-          } else if (route.name === 'Reports') {
-            iconName = focused ? 'bar-chart' : 'bar-chart-outline';
-          } else if (route.name === 'Notifications') {
-            iconName = focused ? 'notifications' : 'notifications-outline';
-          } else if (route.name === 'Properties') {
-            iconName = focused ? 'briefcase' : 'briefcase-outline';
-          } else if (route.name === 'Profile') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
-
+          const icons = TAB_ICONS[route.name as TabName];
+          const iconName = icons ? icons[focused ? 0 : 1] : 'home';
           return <Ionicons name={iconName} size={size} color={color} />;
         },
         tabBarActiveTintColor: '#1a73e8',
         tabBarInactiveTintColor: 'gray',
       })}
     >
-      {visibleScreens.dashboard && (
-        <Tab.Screen
-          name="Dashboard"
-          component={DashboardScreen}
-          options={{ title: 'Dashboard' }}
-        />
-      )}
-      {visibleScreens.properties && (
-        <Tab.Screen
-          name="Properties"
-          component={PropertiesNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.reservations && (
-        <Tab.Screen
-          name="Reservations"
-          component={ReservationsNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.guests && (
-        <Tab.Screen
-          name="Guests"
-          component={GuestsNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.frontDesk && (
-        <Tab.Screen
-          name="FrontDesk"
-          component={FrontDeskNavigator}
-          options={{ headerShown: false, title: 'Front Desk' }}
-        />
-      )}
-      {visibleScreens.rooms && (
-        <Tab.Screen
-          name="Rooms"
-          component={RoomsNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.housekeeping && (
-        <Tab.Screen
-          name="Housekeeping"
-          component={HousekeepingNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.maintenance && (
-        <Tab.Screen
-          name="Maintenance"
-          component={MaintenanceNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.billing && (
-        <Tab.Screen
-          name="Billing"
-          component={BillingNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.pos && (
-        <Tab.Screen
-          name="POS"
-          component={POSNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.reports && (
-        <Tab.Screen
-          name="Reports"
-          component={ReportsScreen}
-          options={{ title: 'Reports' }}
-        />
-      )}
-      {visibleScreens.notifications && (
-        <Tab.Screen
-          name="Notifications"
-          component={NotificationsNavigator}
-          options={{ headerShown: false }}
-        />
-      )}
-      {visibleScreens.profile && (
-        <Tab.Screen
-          name="Profile"
-          component={ProfileScreen}
-          options={{ title: 'Profile' }}
-        />
-      )}
+      {tabs.map((name) => (
+        <Tab.Screen key={name} name={name} component={TABS[name].component} options={TABS[name].options} />
+      ))}
     </Tab.Navigator>
   );
 }

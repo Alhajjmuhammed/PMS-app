@@ -6,10 +6,12 @@ import { maintenanceApi } from '../../services/api';
 import { roomsApi } from '../../services/apiServices';
 import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function CreateMaintenanceScreen() {
   const navigation = useNavigation();
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
 
   const [title, setTitle] = React.useState('');
   const [description, setDescription] = React.useState('');
@@ -32,11 +34,12 @@ export default function CreateMaintenanceScreen() {
   const createMutation = useMutation({
     mutationFn: async () => {
       const number = roomNumber.trim();
-      const roomId = number ? await resolveRoomId(number) : null;
+      // Looking the room up needs rooms.view; without it the number goes into the location
+      const roomId = number && can('rooms.view') ? await resolveRoomId(number) : null;
       return maintenanceApi.createRequest({
         title: sanitizeInput.trim(title),
         description: sanitizeInput.trim(description),
-        location: roomId ? `Room ${number}` : sanitizeInput.trim(location),
+        location: number ? `Room ${number}` : sanitizeInput.trim(location),
         room: roomId,
         request_type: category,
         priority,
@@ -45,7 +48,22 @@ export default function CreateMaintenanceScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
       Alert.alert('Success', 'Maintenance request created!', [
-        { text: 'OK', onPress: () => navigation.goBack() },
+        {
+          text: 'OK',
+          onPress: () => {
+            // Report-only users start on this screen: there is nowhere to go back to
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              setTitle('');
+              setDescription('');
+              setLocation('');
+              setRoomNumber('');
+              setCategory('GENERAL');
+              setPriority('MEDIUM');
+            }
+          },
+        },
       ]);
     },
     onError: (error: any) => {

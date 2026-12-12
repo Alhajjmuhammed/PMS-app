@@ -1,61 +1,40 @@
 /**
- * usePermissions Hook for React Native
- * Easy access to permission checks in mobile components
+ * usePermissions - what the signed-in user may do, for components.
+ *
+ *   const { can, canAny } = usePermissions();
+ *   {can('reservations.cancel') && <Button ...>Cancel</Button>}
+ *
+ * Decisions come only from the server's permission codes (role defaults when an
+ * old server sends none); see utils/permissions.ts.
  */
-
 import { useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import type { User } from '../utils/permissions';
 import {
-  isSuperuser,
-  isAdminOrManager,
-  isFrontDeskOrAbove,
-  isHousekeepingStaff,
-  isMaintenanceStaff,
-  isAccountantOrAbove,
-  isPOSStaff,
-  canManageProperties,
-  canManageUsers,
+  can as canFor,
+  canAny as canAnyFor,
+  canAccessScreen as canAccessScreenFor,
+  effectivePermissions,
+  isSystemAdmin,
 } from '../utils/permissions';
 
 export interface Permissions {
-  isSuperuser: boolean;
-  isAdminOrManager: boolean;
-  isFrontDeskOrAbove: boolean;
-  isHousekeepingStaff: boolean;
-  isMaintenanceStaff: boolean;
-  isAccountantOrAbove: boolean;
-  isPOSStaff: boolean;
-  canManageProperties: boolean;
-  canManageUsers: boolean;
-  canViewReports: boolean;
-  canManageReservations: boolean;
-  canManageGuests: boolean;
-  canViewBilling: boolean;
-  canManageRoomStatus: boolean;
+  /** The user's permission codes. */
+  permissions: ReadonlySet<string>;
+  can: (code: string) => boolean;
+  canAny: (codes: readonly string[]) => boolean;
+  canAccessScreen: (screenName: string) => boolean;
+  /** Platform admin (superuser): may pick the property he works on. */
+  isSystemAdmin: boolean;
 }
 
 export function usePermissions(): Permissions {
   const { user } = useAuth();
 
-  return useMemo(() => {
-    const typedUser = user as User | null;
-    
-    return {
-      isSuperuser: isSuperuser(typedUser),
-      isAdminOrManager: isAdminOrManager(typedUser),
-      isFrontDeskOrAbove: isFrontDeskOrAbove(typedUser),
-      isHousekeepingStaff: isHousekeepingStaff(typedUser),
-      isMaintenanceStaff: isMaintenanceStaff(typedUser),
-      isAccountantOrAbove: isAccountantOrAbove(typedUser),
-      isPOSStaff: isPOSStaff(typedUser),
-      canManageProperties: canManageProperties(typedUser),
-      canManageUsers: canManageUsers(typedUser),
-      canViewReports: isAdminOrManager(typedUser),
-      canManageReservations: isFrontDeskOrAbove(typedUser),
-      canManageGuests: isFrontDeskOrAbove(typedUser),
-      canViewBilling: isAccountantOrAbove(typedUser),
-      canManageRoomStatus: isHousekeepingStaff(typedUser),
-    };
-  }, [user]);
+  return useMemo(() => ({
+    permissions: effectivePermissions(user),
+    can: (code: string) => canFor(user, code),
+    canAny: (codes: readonly string[]) => canAnyFor(user, codes),
+    canAccessScreen: (screenName: string) => canAccessScreenFor(user, screenName),
+    isSystemAdmin: isSystemAdmin(user),
+  }), [user]);
 }

@@ -57,7 +57,7 @@ export default function RoomListScreen({ navigation }: any) {
   };
 
   if (isLoading) return <Loading message="Loading rooms..." />;
-  if (error) return <ErrorMessage message="Failed to load rooms" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load rooms" onRetry={refetch} />;
 
   const renderRoom = ({ item }: any) => (
     <Card 

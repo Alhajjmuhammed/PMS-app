@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useRouter } from 'next/navigation';
+import { apiErrorMessage } from '@/lib/apiErrors';
+import { isRouteAllowed } from '@/lib/routes';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import Layout from '@/components/Layout';
@@ -88,8 +89,15 @@ function SectionHeader({ title, sub }: { title: string; sub?: string }) {
 
 const cardClass = 'bg-white rounded-2xl p-5 shadow-sm border border-slate-100';
 
-/* --- ADMIN / MANAGER --------------------------------------- */
-function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
+
+function FrontOfficeOverview({
+  stats, showRevenue, showMaintenance, showHousekeeping,
+}: {
+  stats: DashboardStats | null;
+  showRevenue: boolean;
+  showMaintenance: boolean;
+  showHousekeeping: boolean;
+}) {
   const occ = stats?.occupancy_rate ?? 0;
   return (
     <>
@@ -97,10 +105,12 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
         <StatCard label="Occupied Rooms"   value={`${stats?.occupied_rooms ?? 0} / ${stats?.total_rooms ?? 0}`} hint={`${stats?.available_rooms ?? 0} available`} tone="brand" />
         <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          hint={`${stats?.total_reservations_today ?? 0} total reservations`} tone="green" />
         <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         hint="Scheduled departures" tone="amber" />
-        <StatCard label="Revenue Today"    value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's earnings" tone="violet" />
+        {showRevenue
+          ? <StatCard label="Revenue Today" value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's earnings" tone="violet" />
+          : <StatCard label="Reservations"  value={stats?.total_reservations_today ?? 0} hint="Today's bookings" tone="violet" />}
       </StatGrid>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className={clsx('grid grid-cols-1 gap-4', (showMaintenance || showHousekeeping) ? 'lg:grid-cols-3' : 'lg:grid-cols-2')}>
         {/* Occupancy */}
         <div className={cardClass}>
           <SectionHeader title="Room Occupancy" sub="Live occupancy rate" />
@@ -159,10 +169,11 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
         </div>
 
         {/* Operations */}
+        {(showMaintenance || showHousekeeping) && (
         <div className={cardClass}>
           <SectionHeader title="Operations Status" sub="Pending tasks by department" />
           <div className="space-y-3">
-            <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-100">
+            {showMaintenance && <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-100">
               <div className="w-11 h-11 rounded-xl bg-orange-100 flex items-center justify-center flex-shrink-0">
                 <WrenchScrewdriverIcon className="w-5 h-5 text-orange-600" />
               </div>
@@ -171,8 +182,8 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
                 <p className="text-xs text-orange-500 mt-0.5">{stats?.pending_maintenance ?? 0} task{(stats?.pending_maintenance ?? 0) !== 1 ? 's' : ''} pending</p>
               </div>
               <span className="text-3xl font-black text-orange-600 tabular-nums">{stats?.pending_maintenance ?? 0}</span>
-            </div>
-            <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100">
+            </div>}
+            {showHousekeeping && <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100">
               <div className="w-11 h-11 rounded-xl bg-emerald-100 flex items-center justify-center flex-shrink-0">
                 <SparklesIcon className="w-5 h-5 text-emerald-600" />
               </div>
@@ -181,72 +192,12 @@ function AdminManagerDashboard({ stats }: { stats: DashboardStats | null }) {
                 <p className="text-xs text-emerald-500 mt-0.5">{stats?.housekeeping_pending ?? 0} room{(stats?.housekeeping_pending ?? 0) !== 1 ? 's' : ''} to clean</p>
               </div>
               <span className="text-3xl font-black text-emerald-600 tabular-nums">{stats?.housekeeping_pending ?? 0}</span>
-            </div>
+            </div>}
           </div>
         </div>
+        )}
       </div>
 
-      <div className={cardClass}>
-        <SectionHeader title="Quick Actions" />
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[
-            { label: 'New Reservation', href: '/reservations/new', icon: CalendarDaysIcon,         bg: 'bg-blue-50 hover:bg-blue-100 border-blue-100',       iconColor: 'bg-blue-500' },
-            { label: 'Check In',        href: '/checkin',          icon: ArrowRightOnRectangleIcon, bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-100', iconColor: 'bg-emerald-500' },
-            { label: 'Check Out',       href: '/checkin',          icon: ArrowLeftOnRectangleIcon,  bg: 'bg-amber-50 hover:bg-amber-100 border-amber-100',     iconColor: 'bg-amber-500' },
-            { label: 'Guests',          href: '/guests',           icon: UsersIcon,                 bg: 'bg-teal-50 hover:bg-teal-100 border-teal-100',        iconColor: 'bg-teal-500' },
-            { label: 'Reports',         href: '/reports',          icon: ChartBarIcon,              bg: 'bg-violet-50 hover:bg-violet-100 border-violet-100',  iconColor: 'bg-violet-500' },
-            { label: 'Night Audit',     href: '/night-audit',      icon: MoonIcon,                  bg: 'bg-slate-50 hover:bg-slate-100 border-slate-200',     iconColor: 'bg-slate-700' },
-          ].map((a) => <QuickAction key={a.label} {...a} />)}
-        </div>
-      </div>
-    </>
-  );
-}
-
-/* --- FRONT DESK -------------------------------------------- */
-function FrontDeskDashboard({ stats }: { stats: DashboardStats | null }) {
-  return (
-    <>
-      <StatGrid>
-        <StatCard label="Available Rooms"  value={stats?.available_rooms ?? 0}          hint={`${stats?.total_rooms ?? 0} total rooms`} tone="brand" />
-        <StatCard label="Check-ins Today"  value={stats?.check_ins_today ?? 0}          hint="Arrivals expected"                        tone="green" />
-        <StatCard label="Check-outs Today" value={stats?.check_outs_today ?? 0}         hint="Departures scheduled"                     tone="amber" />
-        <StatCard label="Reservations"     value={stats?.total_reservations_today ?? 0} hint="Today's bookings"                         tone="violet" />
-      </StatGrid>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className={cardClass}>
-          <SectionHeader title="Room Availability" sub="Current snapshot" />
-          <div className="space-y-3">
-            {[
-              { label: 'Occupied',  value: stats?.occupied_rooms  ?? 0, total: stats?.total_rooms ?? 1, bar: 'bg-gradient-to-r from-blue-400 to-blue-500',     badge: 'bg-blue-50 text-blue-700' },
-              { label: 'Available', value: stats?.available_rooms ?? 0, total: stats?.total_rooms ?? 1, bar: 'bg-gradient-to-r from-emerald-400 to-emerald-500', badge: 'bg-emerald-50 text-emerald-700' },
-            ].map((item) => (
-              <div key={item.label}>
-                <div className="flex justify-between text-sm mb-1.5">
-                  <span className="text-slate-600 font-medium">{item.label}</span>
-                  <span className={clsx('font-bold px-2 rounded-full text-xs py-0.5', item.badge)}>{item.value}</span>
-                </div>
-                <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className={clsx('h-full rounded-full transition-all duration-1000', item.bar)}
-                    style={{ width: `${Math.min(100, (item.value / item.total) * 100)}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className={cardClass}>
-          <SectionHeader title="Quick Actions" />
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: 'New Reservation', href: '/reservations/new', icon: CalendarDaysIcon,         bg: 'bg-blue-50 hover:bg-blue-100 border-blue-100',       iconColor: 'bg-blue-500' },
-              { label: 'Check In',        href: '/checkin',          icon: ArrowRightOnRectangleIcon, bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-100', iconColor: 'bg-emerald-500' },
-              { label: 'Check Out',       href: '/checkin',          icon: ArrowLeftOnRectangleIcon,  bg: 'bg-amber-50 hover:bg-amber-100 border-amber-100',     iconColor: 'bg-amber-500' },
-              { label: 'Guest List',      href: '/guests',           icon: UsersIcon,                 bg: 'bg-teal-50 hover:bg-teal-100 border-teal-100',        iconColor: 'bg-teal-500' },
-            ].map((a) => <QuickAction key={a.label} {...a} />)}
-          </div>
-        </div>
-      </div>
     </>
   );
 }
@@ -276,7 +227,6 @@ function HousekeepingDashboard({ stats }: { stats: DashboardStats | null }) {
           <span>{clean} cleaned</span>
           <span>{pending} pending</span>
         </div>
-        <QuickAction label="View Room Status" href="/housekeeping" icon={ClipboardDocumentListIcon} bg="bg-emerald-50 hover:bg-emerald-100 border-emerald-100" iconColor="bg-emerald-500" />
       </div>
     </>
   );
@@ -297,11 +247,12 @@ function MaintenanceDashboard() {
     assets_under_warranty: number;
     avg_resolution_hours: number;
   } | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     api.get('/api/v1/maintenance/dashboard/')
       .then((r) => setMStats(r.data))
-      .catch(() => {});
+      .catch((err) => setError(apiErrorMessage(err, 'Could not load the maintenance figures.')));
   }, []);
 
   return (
@@ -312,68 +263,22 @@ function MaintenanceDashboard() {
         <StatCard label="In Progress"    value={mStats?.in_progress_requests ?? '…'} hint="Currently working"    tone="amber" />
         <StatCard label="Done Today"     value={mStats?.completed_today      ?? '…'} hint="Completed tasks"      tone="green" />
       </StatGrid>
-      <div className={`${cardClass} max-w-sm`}>
-        <SectionHeader title="Quick Actions" />
-        <div className="grid grid-cols-1 gap-3">
-          <QuickAction label="My Tasks" href="/maintenance" icon={WrenchScrewdriverIcon} bg="bg-orange-50 hover:bg-orange-100 border-orange-100" iconColor="bg-orange-500" />
-        </div>
-      </div>
-    </>
-  );
-}
-
-/* --- ACCOUNTANT -------------------------------------------- */
-function AccountantDashboard({ stats }: { stats: DashboardStats | null }) {
-  return (
-    <>
-      <StatGrid>
-        <StatCard label="Revenue Today"      value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's earnings"                  tone="green" />
-        <StatCard label="Total Reservations" value={stats?.total_reservations_today ?? 0}               hint="Active today"                      tone="brand" />
-        <StatCard label="Occupied Rooms"     value={stats?.occupied_rooms ?? 0}                         hint={`of ${stats?.total_rooms ?? 0} total`} tone="violet" />
-        <StatCard label="Occupancy Rate"     value={`${stats?.occupancy_rate ?? 0}%`}                   hint="Current rate"                      tone="amber" />
-      </StatGrid>
-      <div className={cardClass}>
-        <SectionHeader title="Finance Quick Actions" />
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-md">
-          {[
-            // Reports / Night Audit are ADMIN/MANAGER only on the backend
-            { label: 'Billing',     href: '/billing',     icon: BanknotesIcon,  bg: 'bg-emerald-50 hover:bg-emerald-100 border-emerald-100', iconColor: 'bg-emerald-500' },
-          ].map((a) => <QuickAction key={a.label} {...a} />)}
-        </div>
-      </div>
-    </>
-  );
-}
-
-/* --- POS STAFF --------------------------------------------- */
-function PosStaffDashboard({ stats }: { stats: DashboardStats | null }) {
-  return (
-    <>
-      <StatGrid cols={2}>
-        <StatCard label="Active Guests"  value={stats?.occupied_rooms ?? 0}                          hint="Currently checked in" tone="brand" />
-        <StatCard label="Revenue Today"  value={formatMoney(stats?.revenue_today ?? 0)} hint="Today's sales"        tone="green" />
-      </StatGrid>
-      <div className={`${cardClass} max-w-sm`}>
-        <SectionHeader title="Quick Actions" />
-        <div className="grid grid-cols-2 gap-3">
-          <QuickAction label="POS"        href="/pos"    icon={ShoppingCartIcon} bg="bg-blue-50 hover:bg-blue-100 border-blue-100"   iconColor="bg-blue-500" />
-          <QuickAction label="Guest List" href="/guests" icon={UsersIcon}        bg="bg-teal-50 hover:bg-teal-100 border-teal-100"   iconColor="bg-teal-500" />
-        </div>
-      </div>
+      {error && <p className="text-sm text-red-600">{error}</p>}
     </>
   );
 }
 
 /* --- GUEST ------------------------------------------------- */
-function GuestDashboard() {
+function NoAccessDashboard() {
   return (
     <div className="flex flex-col items-center justify-center py-20 gap-4">
       <div className="w-20 h-20 rounded-3xl bg-blue-50 flex items-center justify-center">
         <HomeIcon className="w-10 h-10 text-blue-500" />
       </div>
       <h2 className="text-2xl font-bold text-slate-800">Welcome</h2>
-      <p className="text-slate-500 text-sm max-w-xs text-center">
-        Use the menu to access your reservation details and hotel services.
+      <p className="text-slate-500 text-sm max-w-sm text-center">
+        Your account has no permissions at this property yet. Ask your manager or the hotel owner to give
+        your role what you need for your work.
       </p>
     </div>
   );
@@ -393,17 +298,19 @@ interface PropertyItem {
 }
 
 function SuperAdminDashboard() {
+  const { setActingProperty } = useAuth();
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [userCount, setUserCount] = useState<number | null>(null);
   const [propLoading, setPropLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    api.get<PropertyItem[]>('/api/v1/properties/')
+    api.get<PropertyItem[]>('/api/v1/properties/', { headers: { 'X-Property-Id': '' } })
       .then((r) => setProperties(Array.isArray(r.data) ? r.data : (r.data as any).results ?? []))
-      .catch(() => {})
+      .catch((err) => setError(apiErrorMessage(err, 'Could not load the properties.')))
       .finally(() => setPropLoading(false));
 
-    api.get('/api/v1/auth/users/')
+    api.get('/api/v1/auth/users/', { headers: { 'X-Property-Id': '' } })
       .then((r: any) => {
         const data = r.data;
         setUserCount(Array.isArray(data) ? data.length : (data.count ?? data.results?.length ?? null));
@@ -452,13 +359,14 @@ function SuperAdminDashboard() {
           <QuickAction label="Manage Properties"   href="/property"   icon={GlobeAltIcon}    bg="bg-amber-50 border-amber-100"   iconColor="bg-amber-500" />
           <QuickAction label="Manage All Users"    href="/users"      icon={UsersIcon}       bg="bg-violet-50 border-violet-100" iconColor="bg-violet-500" />
           <QuickAction label="Audit Logs"          href="/audit-logs" icon={ClipboardDocumentListIcon} bg="bg-slate-50 border-slate-200" iconColor="bg-slate-600" />
-          <QuickAction label="Django Admin Panel"  href="http://localhost:8000/admin" icon={WrenchScrewdriverIcon} bg="bg-red-50 border-red-100" iconColor="bg-red-500" />
+          <QuickAction label="Modules per Property" href="/modules"  icon={WrenchScrewdriverIcon} bg="bg-red-50 border-red-100" iconColor="bg-red-500" />
         </div>
       </div>
 
       {/* Properties list */}
       <div className={cardClass}>
-        <SectionHeader title="All Properties" sub="Full system overview" />
+        <SectionHeader title="All Properties" sub="Choose a property to work on it (its rooms, reservations, staff, roles ...)" />
+        {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
         {propLoading ? (
           <LoadingState />
         ) : properties.length === 0 ? (
@@ -466,10 +374,11 @@ function SuperAdminDashboard() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {properties.map((prop) => (
-              <Link
+              <button
+                type="button"
                 key={prop.id}
-                href="/property"
-                className="flex items-start gap-3 p-4 rounded-xl border border-slate-100 hover:border-brand-200 hover:bg-brand-50/40 transition-all group"
+                onClick={() => setActingProperty({ id: prop.id, name: prop.name })}
+                className="text-left flex items-start gap-3 p-4 rounded-xl border border-slate-100 hover:border-brand-200 hover:bg-brand-50/40 transition-all group"
               >
                 <div className="w-10 h-10 rounded-xl bg-brand-100 flex items-center justify-center flex-shrink-0">
                   <BuildingOfficeIcon className="w-5 h-5 text-brand-600" />
@@ -489,7 +398,7 @@ function SuperAdminDashboard() {
                     </span>
                   </div>
                 </div>
-              </Link>
+              </button>
             ))}
           </div>
         )}
@@ -498,145 +407,120 @@ function SuperAdminDashboard() {
   );
 }
 
+
+/* --- Quick actions (each shown when the user may open its page) --- */
+const QUICK_ACTIONS: QuickActionProps[] = [
+  { label: 'New Reservation', href: '/reservations/new', icon: CalendarDaysIcon,          iconColor: 'bg-blue-500' },
+  { label: 'Check In',        href: '/checkin',          icon: ArrowRightOnRectangleIcon, iconColor: 'bg-emerald-500' },
+  { label: 'Check Out',       href: '/checkout',         icon: ArrowLeftOnRectangleIcon,  iconColor: 'bg-amber-500' },
+  { label: 'Guests',          href: '/guests',           icon: UsersIcon,                 iconColor: 'bg-teal-500' },
+  { label: 'Rooms',           href: '/rooms',            icon: BuildingOfficeIcon,        iconColor: 'bg-sky-500' },
+  { label: 'Housekeeping',    href: '/housekeeping',     icon: SparklesIcon,              iconColor: 'bg-emerald-600' },
+  { label: 'Maintenance',     href: '/maintenance',      icon: WrenchScrewdriverIcon,     iconColor: 'bg-orange-500' },
+  { label: 'POS',             href: '/pos',              icon: ShoppingCartIcon,          iconColor: 'bg-pink-500' },
+  { label: 'Billing',         href: '/billing',          icon: BanknotesIcon,             iconColor: 'bg-emerald-500' },
+  { label: 'Reports',         href: '/reports',          icon: ChartBarIcon,              iconColor: 'bg-violet-500' },
+  { label: 'Night Audit',     href: '/night-audit',      icon: MoonIcon,                  iconColor: 'bg-slate-700' },
+  { label: 'Users',           href: '/users',            icon: UsersIcon,                 iconColor: 'bg-indigo-500' },
+];
+
+interface FinanceStats {
+  total_rooms?: number;
+  occupied?: number;
+  rooms_sold?: number;
+  occupancy_percent?: number;
+  arrivals?: number;
+  departures?: number;
+  revenue?: number;
+  total_revenue?: number;
+}
+
 /* --- Main Dashboard Page ----------------------------------- */
+/**
+ * Widgets are chosen from permissions only (never from the role name), and
+ * each widget calls only the endpoint its permission opens.
+ */
 export default function DashboardPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
+  const { user, permissions, can, isSystemAdmin, actingProperty } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [hkStats, setHkStats] = useState<DashboardStats | null>(null);
+  const [finance, setFinance] = useState<FinanceStats | null>(null);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const isSuperAdmin = user?.is_superuser === true;
+  const systemOverview = isSystemAdmin && !actingProperty;
+  const showFrontOffice = !systemOverview && can('frontdesk.view');
+  const showHousekeeping = !systemOverview && !showFrontOffice && can('housekeeping.view');
+  const showMaintenance = !systemOverview && !showFrontOffice && can('maintenance.view');
+  const showFinance = !systemOverview && !showFrontOffice && can('reports.view');
 
   useEffect(() => {
-    if (!authLoading && !user) router.push('/login');
-  }, [user, authLoading, router]);
-
-  useEffect(() => {
-    if (user && !isSuperAdmin) {
-      const role = user.role ?? '';
-
-      if (role === 'HOUSEKEEPING') {
-        // HK users can't access frontdesk stats; use housekeeping dashboard instead
-        api.get<any>('/api/v1/housekeeping/dashboard/')
-          .then((r) => {
-            const d = r.data;
-            const totalRooms = d.total_rooms ?? 0;
-            const cleanRooms = d.clean_rooms ?? 0;
-            const pendingTasks = d.pending_tasks ?? 0;
-            // occupied_rooms drives the "clean = total - pending - occupied" formula in HousekeepingDashboard.
-            // We want clean to equal cleanRooms, so: occupied = total - cleanRooms - pendingTasks
-            const occupied = Math.max(0, totalRooms - cleanRooms - pendingTasks);
-            setStats({
-              total_rooms: totalRooms,
-              occupied_rooms: occupied,
-              available_rooms: cleanRooms,
-              occupancy_rate: 0,
-              total_reservations_today: 0,
-              check_ins_today: 0,
-              check_outs_today: 0,
-              revenue_today: 0,
-              pending_maintenance: 0,
-              housekeeping_pending: pendingTasks,
-            });
-          })
-          .catch(() => {})
-          .finally(() => setLoading(false));
-      } else if (role === 'MAINTENANCE') {
-        // MAINTENANCE users can't access frontdesk stats; use maintenance dashboard instead
-        api.get<any>('/api/v1/maintenance/dashboard/')
-          .then((r) => {
-            const d = r.data;
-            setStats({
-              total_rooms: 0,
-              occupied_rooms: 0,
-              available_rooms: 0,
-              occupancy_rate: 0,
-              total_reservations_today: 0,
-              check_ins_today: 0,
-              check_outs_today: 0,
-              revenue_today: 0,
-              pending_maintenance: d.pending_requests ?? 0,
-              housekeeping_pending: 0,
-            });
-          })
-          .catch(() => {})
-          .finally(() => setLoading(false));
-      } else {
-        api.get<DashboardStats>('/api/v1/frontdesk/dashboard-stats/')
-          .then((r) => setStats(r.data))
-          .catch(() => {})
-          .finally(() => setLoading(false));
-      }
-    } else if (user && isSuperAdmin) {
-      setLoading(false);
+    if (!user) return;
+    const calls: Promise<unknown>[] = [];
+    const fail = (err: any) => setError(apiErrorMessage(err, 'Could not load the dashboard figures.'));
+    if (showFrontOffice) {
+      calls.push(api.get<DashboardStats>('/api/v1/frontdesk/dashboard-stats/').then((r) => setStats(r.data)).catch(fail));
     }
-  }, [user, isSuperAdmin]);
-
-  if (authLoading || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="mt-4 text-slate-500 text-sm">Loading dashboard...</p>
-        </div>
-      </div>
-    );
-  }
+    if (showHousekeeping) {
+      calls.push(api.get<any>('/api/v1/housekeeping/dashboard/').then((r) => {
+        const d = r.data;
+        const cleanRooms = d.clean_rooms ?? 0;
+        const pendingTasks = d.pending_tasks ?? 0;
+        const totalRooms = d.total_rooms
+          ?? (cleanRooms + (d.dirty_rooms ?? 0) + (d.inspecting_rooms ?? 0) + (d.out_of_order_rooms ?? 0));
+        setHkStats({
+          total_rooms: totalRooms,
+          occupied_rooms: Math.max(0, totalRooms - cleanRooms - pendingTasks),
+          available_rooms: cleanRooms,
+          occupancy_rate: 0,
+          total_reservations_today: 0,
+          check_ins_today: 0,
+          check_outs_today: 0,
+          revenue_today: 0,
+          pending_maintenance: 0,
+          housekeeping_pending: pendingTasks,
+        });
+      }).catch(fail));
+    }
+    if (showFinance) {
+      calls.push(api.get<FinanceStats>('/api/v1/reports/dashboard/').then((r) => setFinance(r.data)).catch(fail));
+    }
+    Promise.all(calls).finally(() => setLoading(false));
+  }, [user, showFrontOffice, showHousekeeping, showFinance]);
 
   const today = new Date().toLocaleDateString('en-US', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   });
 
-  const role = user?.role ?? '';
-  const isAdminOrManager = role === 'ADMIN' || role === 'MANAGER';
-
-  function renderRoleDashboard() {
-    if (isSuperAdmin)            return <SuperAdminDashboard />;
-    if (isAdminOrManager)        return <AdminManagerDashboard stats={stats} />;
-    if (role === 'FRONT_DESK')   return <FrontDeskDashboard stats={stats} />;
-    if (role === 'HOUSEKEEPING') return <HousekeepingDashboard stats={stats} />;
-    if (role === 'MAINTENANCE')  return <MaintenanceDashboard />;
-    if (role === 'ACCOUNTANT')   return <AccountantDashboard stats={stats} />;
-    if (role === 'POS_STAFF')    return <PosStaffDashboard stats={stats} />;
-    if (role === 'GUEST')        return <GuestDashboard />;
-    return <AdminManagerDashboard stats={stats} />;
-  }
+  const quickActions = systemOverview ? [] : QUICK_ACTIONS.filter((a) => isRouteAllowed(a.href, user, permissions));
+  const roleLabel = isSystemAdmin
+    ? 'SYSTEM ADMIN'
+    : (user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'OWNER' : (user?.role ?? '').replace(/_/g, ' ')));
+  const nothing = !systemOverview && !showFrontOffice && !showHousekeeping && !showMaintenance && !showFinance
+    && quickActions.length === 0;
 
   return (
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
 
-        {/* -- Page header -- */}
         <PageHeader
           icon={HomeIcon}
           title="Dashboard"
           subtitle={<>
             <span className="font-semibold text-slate-700">{getGreeting()}, {user?.first_name}!</span>
             <span className="ml-2">{today}</span>
-            {!isSuperAdmin && user?.assigned_property?.name && (
-              <span className="ml-2 text-slate-400 font-medium">· {user.assigned_property.name}</span>
+            {actingProperty?.name && (
+              <span className="ml-2 text-slate-400 font-medium">· {actingProperty.name}</span>
             )}
-            {isSuperAdmin && (
+            {systemOverview && (
               <span className="ml-2 text-amber-600 font-medium">· System Administrator</span>
             )}
           </>}
           actions={<>
-            <span className={clsx(
-              'text-xs font-bold px-3 py-1.5 rounded-full',
-              isSuperAdmin        ? 'bg-amber-100 text-amber-800' :
-              role === 'ADMIN'        ? 'bg-red-100 text-red-700' :
-              role === 'MANAGER'      ? 'bg-violet-100 text-violet-700' :
-              role === 'FRONT_DESK'   ? 'bg-blue-100 text-blue-700' :
-              role === 'HOUSEKEEPING' ? 'bg-emerald-100 text-emerald-700' :
-              role === 'MAINTENANCE'  ? 'bg-orange-100 text-orange-700' :
-              role === 'ACCOUNTANT'   ? 'bg-amber-100 text-amber-700' :
-              role === 'POS_STAFF'    ? 'bg-pink-100 text-pink-700' :
-              'bg-slate-100 text-slate-600',
-            )}>
-              {isSuperAdmin ? 'SUPERADMIN' : role.replace('_', ' ')}
+            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-brand-100 text-brand-700">
+              {roleLabel}
             </span>
-
-            {(isAdminOrManager || role === 'FRONT_DESK') && (
+            {!systemOverview && isRouteAllowed('/reservations/new', user, permissions) && (
               <Link href="/reservations/new" className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
                 New Reservation
@@ -645,11 +529,48 @@ export default function DashboardPage() {
           </>}
         />
 
-        {/* -- Role-based content -- */}
-        {renderRoleDashboard()}
+        {error && <p className="text-sm text-red-600">{error}</p>}
+
+        {systemOverview && <SuperAdminDashboard />}
+
+        {!systemOverview && loading && (showFrontOffice || showHousekeeping || showFinance) && <LoadingState />}
+
+        {showFrontOffice && !loading && (
+          <FrontOfficeOverview
+            stats={stats}
+            showRevenue={can('reports.financial')}
+            showMaintenance={can('maintenance.view')}
+            showHousekeeping={can('housekeeping.view')}
+          />
+        )}
+
+        {showHousekeeping && !loading && <HousekeepingDashboard stats={hkStats} />}
+
+        {showMaintenance && <MaintenanceDashboard />}
+
+        {showFinance && !loading && finance && (
+          <StatGrid>
+            {can('reports.financial') && (
+              <StatCard label="Revenue Today" value={formatMoney(finance.revenue ?? finance.total_revenue ?? 0)} hint="Today's payments" tone="green" />
+            )}
+            <StatCard label="Occupancy" value={`${finance.occupancy_percent ?? 0}%`} hint={`${finance.occupied ?? finance.rooms_sold ?? 0} of ${finance.total_rooms ?? 0} rooms`} tone="violet" />
+            <StatCard label="Arrivals"    value={finance.arrivals ?? 0}   hint="Expected today" tone="brand" />
+            <StatCard label="Departures"  value={finance.departures ?? 0} hint="Expected today" tone="amber" />
+          </StatGrid>
+        )}
+
+        {quickActions.length > 0 && (
+          <div className={cardClass}>
+            <SectionHeader title="Quick Actions" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {quickActions.map((a) => <QuickAction key={a.label} {...a} />)}
+            </div>
+          </div>
+        )}
+
+        {nothing && <NoAccessDashboard />}
 
       </div>
     </Layout>
   );
 }
-

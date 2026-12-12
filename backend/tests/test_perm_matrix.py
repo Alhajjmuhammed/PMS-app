@@ -57,6 +57,16 @@ def test_no_shadowed_duplicate_routes():
     assert not dupes, dupes
 
 
+
+@pytest.fixture(autouse=True)
+def _fresh_throttle_cache():
+    """Many requests per test: keep the rate limits / throttles (cache based) from
+    leaking into later tests (user ids repeat in the in-memory test database)."""
+    from django.core.cache import cache
+    cache.clear()
+    yield
+    cache.clear()
+
 @pytest.fixture
 def people(db):
     home = Property.objects.create(name='Home', code='HOME')

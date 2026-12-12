@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { usePermissions } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { moduleOn } from '@/lib/permissions';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import {
   ShoppingCartIcon,
@@ -39,9 +40,11 @@ type Tab = 'order' | 'orders' | 'dashboard';
 const cardClass = 'bg-white rounded-2xl border border-slate-100 shadow-sm';
 
 export default function POSPage() {
-  const { can } = usePermissions();
+  const { can, user } = useAuth();
   // pos.view: see outlets, open orders, dashboard. pos.order: take, close and post orders.
   const canOrder = can('pos.order');
+  // Posting to a room writes into the guest's folio: the server refuses when billing is switched off.
+  const billingOn = moduleOn(user, 'billing');
 
   const [activeTab, setActiveTab] = useState<Tab>(canOrder ? 'order' : 'orders');
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -440,7 +443,7 @@ export default function POSPage() {
                       <span>Total: ${parseFloat(order.total).toFixed(2)}</span>
                     </div>
                     {canOrder && <div className="flex gap-2 pt-1">
-                      {order.room_number && !order.is_posted_to_room && (
+                      {order.room_number && !order.is_posted_to_room && billingOn && (
                         <button
                           onClick={e => { e.stopPropagation(); handlePostToRoom(order.id); }}
                           disabled={postingRoom === order.id}

@@ -11,6 +11,7 @@ import { PageHeader, Tabs, LoadingState, btnPrimary } from '@/components/ui';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
+import { canCreateReservation } from '@/lib/objectRules';
 import { stayOverlaps, toLocalDateString } from '@/lib/dates';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
 
@@ -20,7 +21,7 @@ export default function ReservationCalendarPage() {
   const [reservations, setReservations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const { can } = usePermissions();
+  const { permissions } = usePermissions();
 
   useEffect(() => {
     loadReservations();
@@ -75,7 +76,7 @@ export default function ReservationCalendarPage() {
           title="Reservation Calendar"
           subtitle={`${reservations.length} reservation${reservations.length !== 1 ? 's' : ''} in ${format(currentDate, 'MMMM yyyy')}`}
           crumbs={[{ label: 'Reservations', href: '/reservations' }]}
-          actions={can('reservations.create') ? (
+          actions={canCreateReservation(permissions) ? (
             <button onClick={() => router.push('/reservations/new')} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" /> New Reservation
             </button>

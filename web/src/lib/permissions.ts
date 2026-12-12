@@ -193,3 +193,13 @@ export function canAny(perms: Set<PermissionCode> | null | undefined, ...codes: 
 export function canAll(perms: Set<PermissionCode> | null | undefined, ...codes: PermissionCode[]): boolean {
   return !!perms && codes.every((c) => perms.has(c));
 }
+
+/**
+ * Is a module switched on for the user's property? (`modules` from /auth/me;
+ * an old server without the list: assume on.) Endpoints of one module that write
+ * into another refuse when the other is off, e.g. POS "post to room" needs billing.
+ */
+export function moduleOn(user: Pick<PermissionSubject, 'modules'> | null | undefined, module: string): boolean {
+  if (!user || !Array.isArray(user.modules)) return true;
+  return user.modules.includes(module);
+}

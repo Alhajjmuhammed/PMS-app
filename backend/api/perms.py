@@ -202,9 +202,14 @@ def require_module(prop, module):
 
 
 def enabled_modules(user):
-    """Modules this person's property has switched on (all for a system admin)."""
+    """Modules this person's property has switched on (all for a system admin, except
+    while he works on one property with X-Property-Id: that property's - endpoints of
+    one module that write into another ask module_on() for him too)."""
     if getattr(user, 'is_superuser', False):
-        return sorted(MODULES)
+        if not getattr(user, '_acting_property_id', None):
+            return sorted(MODULES)
+        off = set(disabled_modules(_real_property(user)))
+        return [m for m in MODULES if m not in off]
     prop = _real_property(user)
     if prop is None:
         return []
@@ -485,7 +490,7 @@ def apply_acting_property(request):
     prop = Property.objects.filter(pk=to_id(raw)).first() if to_id(raw) else None
     if prop is None:
         raise exceptions.ValidationError({'detail': 'Unknown property in X-Property-Id.', 'code': 'bad_property'})
-    if getattr(user, '_acting_property_id', None) == prop.pk:
+    if getattr(user, '_acting_property_id', None) == prop.pk and user.assigned_property_id == prop.pk:
         return
     if not hasattr(user, '_real_assigned_property_id'):
         user._real_assigned_property_id = user.assigned_property_id

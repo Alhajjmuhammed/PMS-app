@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage, isForbiddenError } from '@/lib/apiErrors';
-import { canCancelReservation, canEditReservation, deniedLookupMessage } from '@/lib/objectRules';
+import {
+  canCancelReservation, canCheckInReservation, canCheckOutReservation, canConfirmReservation, canCreateReservation,
+  canEditReservation, canMarkNoShow, canReinstateReservation, deniedLookupMessage,
+} from '@/lib/objectRules';
 import Layout from '@/components/Layout';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
@@ -151,14 +154,11 @@ export default function ReservationsPage() {
   const router = useRouter();
   const { can, permissions } = usePermissions();
   // What the user may do (each matches the permission of its API call).
-  const canCreate   = can('reservations.create') && can('guests.view') && can('rooms.view');
-  const canEdit     = can('reservations.edit');     // confirm
-  const canCancel   = can('reservations.cancel');   // no-show (cancel: canCancelReservation)
+  const canCreate   = canCreateReservation(permissions);
   // Lookups the server refused (403): the form says so instead of showing an empty list.
   const [deniedLookups, setDeniedLookups] = useState<string[]>([]);
   const pendingView = useRef<number | null>(null);
   const canCheckIn  = can('frontdesk.checkin') && can('rooms.view');
-  const canCheckOut = can('frontdesk.checkout');
   const [reservations, setReservations]     = useState<Reservation[]>([]);
   const [loading, setLoading]               = useState(true);
   const [statusFilter, setStatusFilter]     = useState('ALL');
@@ -352,6 +352,21 @@ export default function ReservationsPage() {
       loadAll();
     } catch (err: any) {
       showToast(apiErrorMessage(err, 'Failed to check out'), false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /* REINSTATE A NO-SHOW */
+  async function handleReinstate(r: Reservation) {
+    setSaving(true);
+    try {
+      await reservationService.reinstate(r.id);
+      showToast('Reservation reinstated');
+      closePanel();
+      loadAll();
+    } catch (err: any) {
+      showToast(apiErrorMessage(err, 'Failed to reinstate'), false);
     } finally {
       setSaving(false);
     }
@@ -559,25 +574,31 @@ export default function ReservationsPage() {
         title={selected?.confirmation_number ?? ''}
         subtitle="Reservation Details"
         footer={selected && <>
-          {canEdit && selected.status === 'PENDING' && (
+          {canConfirmReservation(permissions, selected.status) && (
             <button onClick={() => handleConfirm(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
               <CheckCircleIcon className="w-4 h-4" /> Confirm
             </button>
           )}
-          {canCheckIn && selected.status === 'CONFIRMED' && (
+          {canCheckInReservation(permissions, selected.status) && (
             <button onClick={() => openCheckin(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors">
               <ArrowRightCircleIcon className="w-4 h-4" /> Check In
             </button>
           )}
-          {canCheckOut && selected.status === 'CHECKED_IN' && (
+          {canCheckOutReservation(permissions, selected.status) && (
             <button onClick={() => setPendingAction({ kind: 'checkout', r: selected })} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
               <ArrowLeftCircleIcon className="w-4 h-4" /> Check Out
             </button>
           )}
-          {canCancel && ['PENDING', 'CONFIRMED'].includes(selected.status) && (
+          {canReinstateReservation(permissions, selected.status) && (
+            <button onClick={() => handleReinstate(selected)} disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
+              <CheckCircleIcon className="w-4 h-4" /> Reinstate
+            </button>
+          )}
+          {canMarkNoShow(permissions, selected.status) && (
             <button onClick={() => setPendingAction({ kind: 'noshow', r: selected })} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-orange-600 border border-orange-200 hover:bg-orange-50 disabled:opacity-60 transition-colors">
               <ClockIcon className="w-4 h-4" /> No-Show

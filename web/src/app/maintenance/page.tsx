@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
 import { RoomChoice, loadRoomChoices, roomChoiceLabel } from '@/lib/roomChoices';
+import { canWorkOnMtRequest } from '@/lib/objectRules';
 import clsx from 'clsx';
 import {
   PlusIcon,
@@ -181,14 +182,12 @@ const STATUS_TAB_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVG
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function MaintenancePage() {
-  const { can, user } = useAuth();
+  const { can, user, permissions } = useAuth();
   const canView   = can('maintenance.view');    // list, dashboard
   const canReport = can('maintenance.report');  // new request
-  const canWork   = can('maintenance.work');    // claim / start / hold / resume / complete
   // Without maintenance.supervise only one's own requests and the open pool (server: api/object_perms.py).
-  const canSupervise = can('maintenance.supervise');
-  const canWorkOn = (r: { assigned_to: number | null; reported_by?: number | null }) =>
-    canWork && (canSupervise || r.assigned_to === null || r.assigned_to === user?.id || r.reported_by === user?.id);
+  const canWorkOn = (r: { assigned_to: number | null; reported_by?: number | null }, action: 'take' | 'work' = 'work') =>
+    canWorkOnMtRequest(permissions, user?.id, r, action);
   const canAssign = can('maintenance.assign');  // assign to a technician, resolve
 
   // ── State ──────────────────────────────────────────────────────────────────
@@ -536,19 +535,19 @@ export default function MaintenancePage() {
                               className="p-1.5 rounded-lg text-brand-500 hover:text-brand-700 hover:bg-brand-50 transition-colors">
                               <EyeIcon className="w-4 h-4" />
                             </button>
-                            {canWork && !isDone && req.assigned_to === null && req.status === 'PENDING' && (
+                            {canWorkOn(req, 'take') && !isDone && req.assigned_to === null && req.status === 'PENDING' && (
                               <button onClick={() => handleClaim(req)} title="Claim this task"
                                 className="p-1.5 rounded-lg text-violet-600 hover:bg-violet-50 transition-colors">
                                 <HandRaisedIcon className="w-4 h-4" />
                               </button>
                             )}
-                            {canWork && !isDone && req.status === 'ASSIGNED' && (
+                            {canWorkOn(req, 'take') && !isDone && req.status === 'ASSIGNED' && (
                               <button onClick={() => handleStart(req)} title="Start work"
                                 className="p-1.5 rounded-lg text-brand-500 hover:bg-brand-50 transition-colors">
                                 <PlayIcon className="w-4 h-4" />
                               </button>
                             )}
-                            {canWork && !isDone && req.status === 'IN_PROGRESS' && (
+                            {canWorkOn(req) && !isDone && req.status === 'IN_PROGRESS' && (
                               <>
                                 <button onClick={() => handleOnHold(req)} title="Put on hold"
                                   className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors">
@@ -560,7 +559,7 @@ export default function MaintenancePage() {
                                 </button>
                               </>
                             )}
-                            {canWork && !isDone && req.status === 'ON_HOLD' && (
+                            {canWorkOn(req) && !isDone && req.status === 'ON_HOLD' && (
                               <button onClick={() => handleResume(req)} title="Resume work"
                                 className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <ArrowPathIcon className="w-4 h-4" />
@@ -781,14 +780,14 @@ export default function MaintenancePage() {
           {/* Actions */}
           {viewReq.status !== 'COMPLETED' && viewReq.status !== 'CANCELLED' && (
             <div className="space-y-3">
-              {canWorkOn(viewReq) && viewReq.assigned_to === null && viewReq.status === 'PENDING' && (
+              {canWorkOn(viewReq, 'take') && viewReq.assigned_to === null && viewReq.status === 'PENDING' && (
                 <button onClick={() => handleClaim(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <HandRaisedIcon className="w-4 h-4" />
                   {acting ? 'Claiming…' : 'Claim This Task'}
                 </button>
               )}
-              {canWorkOn(viewReq) && viewReq.status === 'ASSIGNED' && (
+              {canWorkOn(viewReq, 'take') && viewReq.status === 'ASSIGNED' && (
                 <button onClick={() => handleStart(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <PlayIcon className="w-4 h-4" />

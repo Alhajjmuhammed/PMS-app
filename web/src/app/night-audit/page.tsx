@@ -123,6 +123,9 @@ export default function NightAuditPage() {
   };
 
   const isCompleted = existingAudit?.status === 'COMPLETED';
+  // A rolled-back audit cannot be started again (the server refuses), nor can a second
+  // audit be created for the same business date.
+  const isRolledBack = existingAudit?.status === 'ROLLED_BACK';
   // Today's audit normally waits for the cutoff hour; night_audit.force may run it early.
   const isToday = auditDate === format(new Date(), 'yyyy-MM-dd');
   const isInProgress = existingAudit?.status === 'IN_PROGRESS';
@@ -134,7 +137,7 @@ export default function NightAuditPage() {
     ? 'bg-blue-50 text-blue-700 border-blue-200'
     : 'bg-amber-50 text-amber-700 border-amber-200';
 
-  const statusLabel = isCompleted ? 'Completed' : isInProgress ? 'In Progress' : 'Pending';
+  const statusLabel = isCompleted ? 'Completed' : isRolledBack ? 'Rolled Back' : isInProgress ? 'In Progress' : 'Pending';
 
   const checklist = [
     { label: 'No-shows processed',  done: existingAudit?.no_shows_processed },
@@ -323,6 +326,10 @@ export default function NightAuditPage() {
                     {format(new Date(auditDate + 'T00:00:00'), 'MMMM d, yyyy')}
                   </p>
                 </div>
+              ) : isRolledBack ? (
+                <p className="text-sm text-slate-500">
+                  This night audit was rolled back. It cannot be run again from here.
+                </p>
               ) : !canRun ? (
                 <p className="text-sm text-slate-500">
                   View only: running the night audit needs the &quot;Run night audit&quot; permission.

@@ -264,6 +264,8 @@ class InvoiceService:
         """
         if amount <= 0:
             raise ValueError("Payment amount must be greater than zero")
+        if invoice.folio.status != Folio.Status.OPEN:
+            raise ValueError("Payments can only be added to an open folio")
         
         # Create payment record
         payment = Payment.objects.create(

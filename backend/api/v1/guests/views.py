@@ -60,6 +60,24 @@ class GuestDetailView(generics.RetrieveUpdateDestroyAPIView):
             qs = qs.filter(home_property=prop)
         return qs
 
+    def perform_destroy(self, instance):
+        # The guest's history (reservations, stays, folios) is kept: such a guest cannot
+        # be deleted (the database protects those rows) - say so instead of failing.
+        from rest_framework.exceptions import ValidationError
+        reservations = instance.reservations.count()
+        if reservations:
+            raise ValidationError({'detail': f'This guest has {reservations} reservation(s) and cannot be '
+                                             'deleted. Their history is kept for the records.',
+                                   'code': 'guest_in_use'})
+        from django.db import transaction
+        from django.db.models import ProtectedError
+        from api.exceptions import in_use_message
+        try:
+            with transaction.atomic():
+                instance.delete()
+        except ProtectedError as exc:
+            raise ValidationError({'detail': in_use_message(exc, 'This guest'), 'code': 'guest_in_use'})
+
 
 class GuestCreateView(generics.CreateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]

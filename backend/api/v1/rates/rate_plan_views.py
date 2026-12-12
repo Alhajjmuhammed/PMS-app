@@ -24,6 +24,7 @@ from .rate_plan_serializers import (
 )
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from api.scoping import scope_serializer
+from api.params import parse_date
 
 
 # ===== Rate Plans =====
@@ -208,8 +209,8 @@ class DateRateListCreateView(generics.ListCreateAPIView):
             queryset = DateRate.objects.all().select_related('room_type')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(date__gte=start_date)

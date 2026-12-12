@@ -11,6 +11,8 @@ from apps.housekeeping.models import (
 )
 from apps.rooms.models import Room
 from api.permissions import IsHousekeepingStaff
+from api.object_perms import hk_limit_rooms
+from api.params import parse_id
 from .serializers import (
     AmenityInventorySerializer, AmenityInventoryCreateSerializer,
     LinenInventorySerializer, LinenInventoryCreateSerializer,
@@ -31,8 +33,10 @@ class RoomStatusView(APIView):
         
         if request.user.assigned_property:
             rooms = rooms.filter(hotel=request.user.assigned_property)
-        
-        floor = request.query_params.get('floor')
+        # same limit as /rooms/: housekeepers without housekeeping.supervise see their tasks' rooms
+        rooms = hk_limit_rooms(request.user, rooms)
+
+        floor = parse_id(request.query_params.get('floor'), 'floor')
         if floor:
             rooms = rooms.filter(floor_id=floor)
         

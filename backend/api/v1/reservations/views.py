@@ -27,6 +27,7 @@ from .serializers import (
     ReservationSerializer, ReservationCreateSerializer,
     GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer
 )
+from api.params import parse_date
 
 logger = logging.getLogger(__name__)
 
@@ -109,8 +110,8 @@ class ReservationListView(generics.ListCreateAPIView):
             qs = qs.filter(guest__id=guest_id)
 
         # Date range filter
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             qs = qs.filter(check_in_date__gte=start_date)
@@ -130,13 +131,7 @@ class ReservationListView(generics.ListCreateAPIView):
         return qs
 
     def _date_param(self, name):
-        value = self.request.query_params.get(name)
-        if not value:
-            return None
-        try:
-            return date.fromisoformat(value[:10])
-        except ValueError:
-            raise DRFValidationError({name: 'Invalid date. Use YYYY-MM-DD.'})
+        return parse_date(self.request.query_params, name)
 
 
 class NoAvailability(APIException):
@@ -419,14 +414,16 @@ class CancelReservationView(APIView):
         
         if reservation.status == 'CHECKED_IN':
             return Response(
-                {'error': 'Cannot cancel checked-in reservation'},
+                {'error': 'The guest is already checked in, so this reservation cannot be cancelled. '
+                          'Check the guest out instead (an early departure if the stay ends now).',
+                 'code': 'checked_in'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         # Finished / already-closed bookings can't be cancelled either (a
         # no-show has to be reinstated first).
         if reservation.status in ('CHECKED_OUT', 'NO_SHOW', 'CANCELLED'):
             return Response(
-                {'error': f'Cannot cancel a reservation with status {reservation.status}'},
+                {'error': f'A reservation that is {reservation.get_status_display().lower()} cannot be cancelled.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -611,7 +608,7 @@ class ArrivalsView(generics.ListAPIView):
     serializer_class = ReservationSerializer
 
     def get_queryset(self):
-        arrival_date = self.request.query_params.get('date', date.today().isoformat())
+        arrival_date = parse_date(self.request.query_params, 'date', default=date.today())
         qs = Reservation.objects.filter(
             check_in_date=arrival_date,
             status__in=['CONFIRMED', 'PENDING']
@@ -626,7 +623,7 @@ class DeparturesView(generics.ListAPIView):
     serializer_class = ReservationSerializer
 
     def get_queryset(self):
-        departure_date = self.request.query_params.get('date', date.today().isoformat())
+        departure_date = parse_date(self.request.query_params, 'date', default=date.today())
         qs = Reservation.objects.filter(
             check_out_date=departure_date,
             status='CHECKED_IN'
@@ -724,10 +721,8 @@ class AvailabilityCalendarView(APIView):
                 return Response({'error': 'hotel_id is required'}, status=status.HTTP_400_BAD_REQUEST)
             room_type_id = request.query_params.get('room_type_id')
             today = timezone.now().date()
-            start_raw = request.query_params.get('start_date')
-            end_raw = request.query_params.get('end_date')
-            start_date = datetime.fromisoformat(start_raw).date() if start_raw else today
-            end_date = datetime.fromisoformat(end_raw).date() if end_raw else start_date + timedelta(days=30)
+            start_date = parse_date(request.query_params, 'start_date', default=today)
+            end_date = parse_date(request.query_params, 'end_date', default=start_date + timedelta(days=30))
             if end_date < start_date:
                 return Response({'error': 'end_date must be after start_date'}, status=status.HTTP_400_BAD_REQUEST)
             

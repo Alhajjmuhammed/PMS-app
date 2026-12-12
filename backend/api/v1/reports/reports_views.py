@@ -24,12 +24,14 @@ from .reports_serializers import (
     NightAuditSummarySerializer,
     GenerateReportSerializer
 )
+from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
 from api.permissions import IsAdminOrManager, IsAccountantOrAbove
+from api.params import parse_date
 
 
 # ===== Daily Statistics =====
 
-class DailyStatisticsListCreateView(generics.ListCreateAPIView):
+class DailyStatisticsListCreateView(FinancialRedactionMixin, generics.ListCreateAPIView):
     """List all daily statistics or create new entry."""
     # Produced by the night audit - read-only over the API
     http_method_names = ['get', 'head', 'options']
@@ -46,8 +48,8 @@ class DailyStatisticsListCreateView(generics.ListCreateAPIView):
         ).select_related('property')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(date__gte=start_date)
@@ -60,7 +62,7 @@ class DailyStatisticsListCreateView(generics.ListCreateAPIView):
         serializer.save(property=self.request.user.assigned_property)
 
 
-class DailyStatisticsDetailView(generics.RetrieveUpdateDestroyAPIView):
+class DailyStatisticsDetailView(FinancialRedactionMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete daily statistics."""
     # Produced by the night audit - read-only over the API
     http_method_names = ['get', 'head', 'options']
@@ -73,7 +75,7 @@ class DailyStatisticsDetailView(generics.RetrieveUpdateDestroyAPIView):
         ).select_related('property')
 
 
-class DailyStatisticsByDateView(generics.RetrieveAPIView):
+class DailyStatisticsByDateView(FinancialRedactionMixin, generics.RetrieveAPIView):
     """Get daily statistics for a specific date."""
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     serializer_class = DailyStatisticsSerializer
@@ -87,7 +89,7 @@ class DailyStatisticsByDateView(generics.RetrieveAPIView):
 
 # ===== Monthly Statistics =====
 
-class MonthlyStatisticsListCreateView(generics.ListCreateAPIView):
+class MonthlyStatisticsListCreateView(FinancialRedactionMixin, generics.ListCreateAPIView):
     """List all monthly statistics or create new entry."""
     # Produced by the night audit - read-only over the API
     http_method_names = ['get', 'head', 'options']
@@ -107,7 +109,7 @@ class MonthlyStatisticsListCreateView(generics.ListCreateAPIView):
         serializer.save(property=self.request.user.assigned_property)
 
 
-class MonthlyStatisticsDetailView(generics.RetrieveUpdateDestroyAPIView):
+class MonthlyStatisticsDetailView(FinancialRedactionMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete monthly statistics."""
     # Produced by the night audit - read-only over the API
     http_method_names = ['get', 'head', 'options']
@@ -170,7 +172,7 @@ class ReportTemplateDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance.delete()
 
 
-class GenerateReportView(APIView):
+class GenerateReportView(FinancialRedactionMixin, APIView):
     """Generate a report based on template or parameters."""
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     
@@ -184,6 +186,14 @@ class GenerateReportView(APIView):
         start_date = data['start_date']
         end_date = data['end_date']
         prop = request.user.assigned_property
+
+        # money reports need reports.financial (other reports show amounts as null without it,
+        # FinancialRedactionMixin); night audit reports need night_audit.view (and the module on)
+        from api.perms import require_perm
+        if report_type == 'REVENUE':
+            require_perm(request, 'reports.financial')
+        elif report_type == 'AUDIT':
+            require_perm(request, 'night_audit.view')
 
         report_data = {
             'report_type': report_type,
@@ -340,9 +350,9 @@ class NightAuditListCreateView(generics.ListCreateAPIView):
         ).select_related('property', 'completed_by').prefetch_related('logs')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
-        business_date = self.request.query_params.get('business_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
+        business_date = parse_date(self.request.query_params, 'business_date')
         
         if business_date:
             queryset = queryset.filter(business_date=business_date)

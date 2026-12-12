@@ -133,9 +133,12 @@ class CheckInView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Auto-create folio if it doesn't exist
-        folio = Folio.objects.filter(reservation=reservation, status='OPEN').first()
-        if not folio:
+        # Auto-create folio if it doesn't exist (only with the billing module on: a hotel
+        # that switched billing off checks guests in without folios)
+        from api.perms import module_on
+        billing_on = module_on(reservation.hotel, 'billing')
+        folio = Folio.objects.filter(reservation=reservation, status='OPEN').first() if billing_on else None
+        if not folio and billing_on:
             import uuid as _uuid
             folio = Folio.objects.create(
                 folio_number=f"F-{_uuid.uuid4().hex[:8].upper()}",
@@ -193,14 +196,15 @@ class CheckInView(APIView):
             property_now(reservation.hotel, check_in.check_in_time).date()
             if check_in.check_in_time else property_now(reservation.hotel).date()
         )
-        charge_code = get_room_charge_code()
-        for res_room in reservation.rooms.all():
-            post_room_night(folio, res_room, charge_date,
-                            posted_by=request.user, charge_code=charge_code)
+        if folio is not None:
+            charge_code = get_room_charge_code()
+            for res_room in reservation.rooms.all():
+                post_room_night(folio, res_room, charge_date,
+                                posted_by=request.user, charge_code=charge_code)
         
         response_data = CheckInSerializer(check_in).data
-        response_data['folio_id'] = folio.id
-        response_data['folio_number'] = folio.folio_number
+        response_data['folio_id'] = folio.id if folio else None
+        response_data['folio_number'] = folio.folio_number if folio else None
         
         return Response(response_data, status=status.HTTP_201_CREATED)
 
@@ -252,8 +256,12 @@ class CheckOutView(APIView):
         check_in.room.fo_status = 'VACANT'
         check_in.room.save()
 
-        # Auto-close the guest folio if balance is zero (international standard)
-        folio = Folio.objects.filter(reservation=check_in.reservation, status='OPEN').first()
+        # Auto-close the guest folio if balance is zero (international standard) - not
+        # when the billing module is switched off (folios are then left alone)
+        from api.perms import module_on
+        hotel = check_in.reservation.hotel
+        folio = Folio.objects.filter(reservation=check_in.reservation, status='OPEN').first() \
+            if module_on(hotel, 'billing') else None
         if folio:
             folio.recalculate_totals()
             if folio.balance == 0:
@@ -263,13 +271,15 @@ class CheckOutView(APIView):
                 folio.save(update_fields=['status', 'close_date'])
 
         # Create a housekeeping CLEANING task for the vacated room (international standard)
-        HousekeepingTask.objects.create(
-            room=check_in.room,
-            task_type=HousekeepingTask.TaskType.CLEANING,
-            priority=HousekeepingTask.Priority.HIGH,
-            status=HousekeepingTask.Status.PENDING,
-            notes=f'Post-checkout cleaning — {check_in.guest.first_name} {check_in.guest.last_name} checked out',
-        )
+        # - only when the housekeeping module is on
+        if module_on(hotel, 'housekeeping'):
+            HousekeepingTask.objects.create(
+                room=check_in.room,
+                task_type=HousekeepingTask.TaskType.CLEANING,
+                priority=HousekeepingTask.Priority.HIGH,
+                status=HousekeepingTask.Status.PENDING,
+                notes=f'Post-checkout cleaning — {check_in.guest.first_name} {check_in.guest.last_name} checked out',
+            )
         
         return Response(CheckOutSerializer(check_out).data, status=status.HTTP_201_CREATED)
 

@@ -32,6 +32,7 @@ from .checkin_serializers import (
 logger = logging.getLogger(__name__)
 
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.params import parse_date
 
 
 class CheckInListCreateView(generics.ListCreateAPIView):
@@ -52,8 +53,8 @@ class CheckInListCreateView(generics.ListCreateAPIView):
         )
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         if start_date:
             queryset = queryset.filter(check_in_time__date__gte=start_date)
         if end_date:
@@ -121,8 +122,11 @@ class CheckInListCreateView(generics.ListCreateAPIView):
                     children=check_in.reservation.children,
                 )
 
-        # Auto-create a guest folio if one doesn't exist for the reservation
-        folio_exists = (
+        # Auto-create a guest folio if one doesn't exist for the reservation (only with the
+        # billing module on: a hotel that switched billing off checks guests in without folios)
+        from api.perms import module_on
+        billing_on = module_on(check_in.room.hotel, 'billing')
+        folio_exists = (not billing_on) or (
             check_in.reservation
             and hasattr(check_in.reservation, 'folio')
             and check_in.reservation.folio is not None
@@ -135,8 +139,10 @@ class CheckInListCreateView(generics.ListCreateAPIView):
                 reservation=check_in.reservation if check_in.reservation else None,
                 guest=check_in.guest,
             )
-        else:
+        elif billing_on:
             folio = getattr(check_in.reservation, 'folio', None) if check_in.reservation else None
+        else:
+            folio = None
 
         # Post first night's room rate charge immediately at check-in
         # (International standard: Opera, Mews, Cloudbeds all do this)
@@ -203,8 +209,8 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
         )
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         if start_date:
             queryset = queryset.filter(check_out_time__date__gte=start_date)
         if end_date:
@@ -242,7 +248,11 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
             check_out.check_in.reservation.status = 'CHECKED_OUT'
             check_out.check_in.reservation.save()
 
-        # Close the folio (only if balance is zero) and auto-create invoice
+        # Close the folio (only if balance is zero) and auto-create invoice - not when the
+        # billing module is switched off (folios and invoices are then left alone)
+        from api.perms import module_on
+        if not module_on(check_out.check_in.room.hotel, 'billing'):
+            return
         try:
             folio = check_out.check_in.reservation.folio
             if folio.status == 'OPEN':

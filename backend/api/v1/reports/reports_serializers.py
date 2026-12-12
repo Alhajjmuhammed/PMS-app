@@ -174,6 +174,12 @@ class NightAuditSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         business_date = attrs.get('business_date')
+        if (self.instance is not None and business_date is not None
+                and business_date != self.instance.business_date
+                and self.instance.status != NightAudit.Status.PENDING):
+            # a started / completed audit belongs to its business date (the books)
+            raise serializers.ValidationError(
+                {'business_date': 'The business date of a started or completed night audit cannot be changed.'})
         if business_date is not None:
             from .serializers import night_audit_date_error
             request = self.context.get('request')

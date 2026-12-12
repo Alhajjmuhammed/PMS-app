@@ -9,6 +9,7 @@ urlpatterns = [
     # Room endpoints
     path('', views.RoomListView.as_view(), name='room_list'),
     path('create/', views.RoomCreateView.as_view(), name='room_create'),
+    path('choices/', views.RoomChoicesView.as_view(), name='room_choices'),
     path('<int:pk>/', views.RoomDetailView.as_view(), name='room_detail'),
     path('<int:pk>/status/', views.UpdateRoomStatusView.as_view(), name='update_status'),
     

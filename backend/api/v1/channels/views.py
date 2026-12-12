@@ -477,7 +477,7 @@ class ChannelWebhookView(APIView):
         """
         try:
             # Get property channel and validate it exists
-            property_channel = PropertyChannel.objects.select_related('channel').get(
+            property_channel = PropertyChannel.objects.select_related('channel', 'property').get(
                 id=property_channel_id,
                 is_active=True
             )
@@ -510,6 +510,18 @@ class ChannelWebhookView(APIView):
                     status=status.HTTP_401_UNAUTHORIZED
                 )
             
+            # The system admin may switch the channel manager off for the property:
+            # then no booking comes in through it (the OTA gets a clear refusal).
+            from api.perms import disabled_modules
+            if 'channels' in disabled_modules(property_channel.property):
+                logger.warning(f"Webhook refused for PropertyChannel {property_channel_id}: "
+                               "channels module switched off")
+                return Response(
+                    {'success': False, 'error': 'The channel manager is switched off for this property.',
+                     'code': 'module_disabled'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             # Process the webhook
             try:
                 result, outcome = handle_channel_webhook(property_channel, request.data)

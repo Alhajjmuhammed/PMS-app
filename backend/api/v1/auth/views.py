@@ -340,21 +340,8 @@ def _deny(exc):
 
 
 def _staff_queryset(request):
-    """Accounts the caller may see: system admin all; others their property's, without
-    system admins (a delegate also does not see the owner accounts)."""
-    from api.perms import is_property_admin, is_system_admin
-    user = request.user
-    qs = User.objects.select_related('assigned_property', 'custom_role')
-    if is_system_admin(user):
-        if getattr(user, '_acting_property_id', None):
-            qs = qs.filter(assigned_property_id=user._acting_property_id)
-        return qs
-    if not user.assigned_property_id:
-        return qs.none()
-    qs = qs.filter(assigned_property_id=user.assigned_property_id).exclude(is_superuser=True)
-    if not is_property_admin(user):
-        qs = qs.exclude(role=User.Role.ADMIN)
-    return qs
+    """Accounts the caller may see (api/perm_admin.visible_users)."""
+    return perm_admin.visible_users(request.user)
 
 
 def _account_snapshot(u):
@@ -417,10 +404,12 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
             _deny(exc)
         before = _account_snapshot(target)
         password_changed = bool(changes.get('password'))
-        if 'assigned_property' not in changes:
-            saved = serializer.save()
-        else:
-            saved = serializer.save(assigned_property=changes['assigned_property'])
+        extra = {}
+        if 'assigned_property' in changes:
+            extra['assigned_property'] = changes['assigned_property']
+            if perm_admin.custom_role_dropped_by_move(target, changes):
+                extra['custom_role'] = None   # a custom role belongs to the old property
+        saved = serializer.save(**extra)
         after = _account_snapshot(saved)
         diff = {k: [before[k], after[k]] for k in before if before[k] != after[k]}
         if diff or password_changed:

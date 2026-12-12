@@ -81,7 +81,7 @@ VIEW_PERMS = {
     # ---- permissions management (new) --------------------------------------------
     'permissions.views.CatalogueView': {'GET': AUTH},
     'permissions.views.MyPermissionsView': {'GET': AUTH},
-    'permissions.views.RoleSetListView': {'GET': 'roles.manage'},
+    'permissions.views.RoleSetListView': {'GET': ('roles.manage', 'users.manage')},   # read only
     'permissions.views.RoleSetDetailView': {'GET': 'roles.manage', 'PUT': 'roles.manage', 'DELETE': 'roles.manage'},
     'permissions.views.CustomRoleListCreateView': {'GET': ('roles.manage', 'users.manage'), 'POST': 'roles.manage'},
     'permissions.views.CustomRoleDetailView': {'GET': ('roles.manage', 'users.manage'), 'PUT': 'roles.manage',

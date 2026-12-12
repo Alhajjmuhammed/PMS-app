@@ -17,6 +17,7 @@ from .cashier_shift_serializers import (
 )
 from api.permissions import IsAccountantOrAbove, IsAccountantOrPOS
 from api.perms import PermissionDenied, has_perm
+from api.params import parse_date
 
 
 CARD_METHODS = ['CREDIT_CARD', 'DEBIT_CARD']
@@ -63,8 +64,8 @@ class CashierShiftListView(generics.ListAPIView):
         ).filter(property=self.request.user.assigned_property)
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(shift_start__gte=start_date)

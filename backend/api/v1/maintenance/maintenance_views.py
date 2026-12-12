@@ -26,12 +26,14 @@ from api.permissions import IsAdminOrManager, IsMaintenanceStaff, IsFrontDeskOrM
 from api.object_perms import assignable_staff, check_mt_request, mt_scope, mt_supervises, require_mt_assign
 from api.perms import has_perm
 from rest_framework.exceptions import ValidationError as DRFValidationError
+from api.params import parse_date
 
 
 def _staff_member(request, assigned_to_id):
     """A user of the request user's property, or a 400."""
+    from api.params import to_id
     try:
-        return User.objects.get(id=assigned_to_id, assigned_property=request.user.assigned_property)
+        return User.objects.get(id=to_id(assigned_to_id), assigned_property=request.user.assigned_property)
     except (User.DoesNotExist, ValueError, TypeError):
         raise DRFValidationError({'assigned_to': 'Staff member not found at your property.'})
 
@@ -97,8 +99,8 @@ class MaintenanceRequestListCreateView(generics.ListCreateAPIView):
         queryset = mt_scope(self.request.user, queryset)
 
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
 
         if start_date:
             queryset = queryset.filter(created_at__date__gte=start_date)
@@ -241,9 +243,15 @@ class AssignMaintenanceView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
+            from api.params import to_id
+            if to_id(assigned_to_id) is None:
+                return Response(
+                    {'error': 'assigned_to must be a user id'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             try:
                 assigned_to = User.objects.get(
-                    id=assigned_to_id,
+                    id=to_id(assigned_to_id),
                     assigned_property=request.user.assigned_property
                 )
             except User.DoesNotExist:
@@ -397,9 +405,10 @@ class CompleteMaintenanceView(APIView):
                     value = Decimal(str(raw))
                 except (InvalidOperation, ValueError, TypeError):
                     value = None
-                if value is None or not value.is_finite() or value < 0:
+                limit = Decimal('99999999.99') if field == 'parts_cost' else Decimal('999.99')
+                if value is None or not value.is_finite() or value < 0 or value > limit:
                     return Response(
-                        {'error': f'{field} must be a number greater than or equal to 0'},
+                        {'error': f'{field} must be a number between 0 and {limit}'},
                         status=status.HTTP_400_BAD_REQUEST
                     )
                 costs[field] = value

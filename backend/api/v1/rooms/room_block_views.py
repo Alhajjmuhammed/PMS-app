@@ -10,6 +10,7 @@ from datetime import date
 from apps.rooms.models import RoomBlock
 from .room_block_serializers import RoomBlockSerializer, RoomBlockCreateSerializer
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.params import parse_date
 
 
 class RoomBlockListCreateView(generics.ListCreateAPIView):
@@ -30,8 +31,8 @@ class RoomBlockListCreateView(generics.ListCreateAPIView):
         ).filter(room__hotel=self.request.user.assigned_property)
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(end_date__gte=start_date)
@@ -82,15 +83,7 @@ class RoomBlocksByDateView(generics.ListAPIView):
     serializer_class = RoomBlockSerializer
     
     def get_queryset(self):
-        date_param = self.request.query_params.get('date')
-        
-        if date_param:
-            try:
-                check_date = date.fromisoformat(date_param)
-            except ValueError:
-                check_date = timezone.now().date()
-        else:
-            check_date = timezone.now().date()
+        check_date = parse_date(self.request.query_params, 'date', default=timezone.now().date())
         
         return RoomBlock.objects.select_related(
             'room',

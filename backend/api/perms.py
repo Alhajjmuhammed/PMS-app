@@ -189,6 +189,18 @@ def has_all(user, *codes):
     return all(c in perms for c in codes)
 
 
+def module_on(prop, module):
+    """Is this module switched on at the property? (Endpoints of one module that write
+    into another - POS posting to a folio, check-in opening a folio... - ask this.)"""
+    return module not in disabled_modules(prop)
+
+
+def require_module(prop, module):
+    """403 (standard body, permission null) when the module is switched off at prop."""
+    if prop is not None and not module_on(prop, module):
+        raise PermissionDenied(None, f'The {MODULES[module][0]} module is switched off for this property.')
+
+
 def enabled_modules(user):
     """Modules this person's property has switched on (all for a system admin)."""
     if getattr(user, 'is_superuser', False):
@@ -468,10 +480,10 @@ def apply_acting_property(request):
     raw = request.META.get(PROPERTY_HEADER)
     if not raw or not is_system_admin(user):
         return
+    from api.params import to_id
     from apps.properties.models import Property
-    try:
-        prop = Property.objects.get(pk=int(raw))
-    except (ValueError, TypeError, Property.DoesNotExist):
+    prop = Property.objects.filter(pk=to_id(raw)).first() if to_id(raw) else None
+    if prop is None:
         raise exceptions.ValidationError({'detail': 'Unknown property in X-Property-Id.', 'code': 'bad_property'})
     if getattr(user, '_acting_property_id', None) == prop.pk:
         return

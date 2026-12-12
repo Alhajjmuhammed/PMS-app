@@ -20,6 +20,7 @@ from .room_config_serializers import (
     BulkAmenityAssignSerializer
 )
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove, IsAdminForWrite
+from api.params import parse_date
 
 
 # ===== Room Types =====
@@ -262,8 +263,8 @@ class RoomStatusLogListCreateView(generics.ListCreateAPIView):
         ).select_related('room', 'changed_by')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(timestamp__date__gte=start_date)

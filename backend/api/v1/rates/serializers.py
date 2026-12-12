@@ -2,6 +2,25 @@ from rest_framework import serializers
 from apps.rates.models import RatePlan, Season, RoomRate, DateRate, Package, Discount, YieldRule
 
 
+def _merged(serializer, data):
+    """The validated data over the instance's current values (partial updates send only
+    what changed); property defaults to the caller's property (forced by the views)."""
+    out = {}
+    instance = getattr(serializer, 'instance', None)
+    if instance is not None:
+        for field in serializer.Meta.fields:
+            if hasattr(instance, field):
+                try:
+                    out[field] = getattr(instance, field)
+                except Exception:
+                    pass
+    out.update(data)
+    if out.get('property') is None:
+        request = serializer.context.get('request')
+        out['property'] = getattr(getattr(request, 'user', None), 'assigned_property', None)
+    return out
+
+
 class SeasonSerializer(serializers.ModelSerializer):
     property_name = serializers.CharField(source='property.name', read_only=True)
     
@@ -150,9 +169,10 @@ class PackageCreateSerializer(serializers.ModelSerializer):
         # property is forced to the user's property by the view
         extra_kwargs = {'property': {'required': False}}
     
-    def validate(self, data):
+    def validate(self, attrs):
+        data = _merged(self, attrs)
         # Validate dates
-        if data['valid_to'] <= data['valid_from']:
+        if data.get('valid_to') and data.get('valid_from') and data['valid_to'] <= data['valid_from']:
             raise serializers.ValidationError(
                 "Valid to date must be after valid from date"
             )
@@ -177,7 +197,7 @@ class PackageCreateSerializer(serializers.ModelSerializer):
         # Check for duplicate code (exclude self when updating)
         qs = Package.objects.filter(
             property=data['property'],
-            code=data['code']
+            code=data.get('code')
         )
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
@@ -186,7 +206,7 @@ class PackageCreateSerializer(serializers.ModelSerializer):
                 "Package with this code already exists for this property"
             )
         
-        return data
+        return attrs
 
 
 class DiscountSerializer(serializers.ModelSerializer):
@@ -241,27 +261,28 @@ class DiscountCreateSerializer(serializers.ModelSerializer):
         # property is forced to the user's property by the view
         extra_kwargs = {'property': {'required': False}}
     
-    def validate(self, data):
+    def validate(self, attrs):
+        data = _merged(self, attrs)
         # Validate dates
-        if data['valid_to'] <= data['valid_from']:
+        if data.get('valid_to') and data.get('valid_from') and data['valid_to'] <= data['valid_from']:
             raise serializers.ValidationError(
                 "Valid to date must be after valid from date"
             )
         
         # Validate value
-        if data['value'] <= 0:
+        if data.get('value') is None or data['value'] <= 0:
             raise serializers.ValidationError(
                 "Discount value must be greater than zero"
             )
         
-        if data['discount_type'] == 'PERCENTAGE' and data['value'] > 100:
+        if data.get('discount_type') == 'PERCENTAGE' and data['value'] > 100:
             raise serializers.ValidationError(
                 "Percentage discount cannot exceed 100%"
             )
         
         # Check for duplicate code (exclude self when updating). Global on purpose:
         # Discount.code is unique across all properties at the database level.
-        qs = Discount.objects.filter(code=data['code'])
+        qs = Discount.objects.filter(code=data.get('code'))
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
@@ -269,7 +290,7 @@ class DiscountCreateSerializer(serializers.ModelSerializer):
                 "Discount code already exists"
             )
         
-        return data
+        return attrs
 
 
 class YieldRuleSerializer(serializers.ModelSerializer):
@@ -298,7 +319,8 @@ class YieldRuleCreateSerializer(serializers.ModelSerializer):
             'max_threshold', 'adjustment_percent', 'priority', 'is_active'
         ]
     
-    def validate(self, data):
+    def validate(self, attrs):
+        data = _merged(self, attrs)
         # Validate thresholds
         min_threshold = data.get('min_threshold', 0)
         max_threshold = data.get('max_threshold')
@@ -309,14 +331,14 @@ class YieldRuleCreateSerializer(serializers.ModelSerializer):
             )
         
         # Validate adjustment
-        if data['adjustment_percent'] == 0:
+        if not data.get('adjustment_percent'):
             raise serializers.ValidationError(
                 "Adjustment percent cannot be zero"
             )
         
-        if abs(data['adjustment_percent']) > 100:
+        if abs(data.get('adjustment_percent') or 0) > 100:
             raise serializers.ValidationError(
                 "Adjustment percent cannot exceed +/-100%"
             )
         
-        return data
+        return attrs

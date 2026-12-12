@@ -48,7 +48,7 @@ urlpatterns = [
     
     # ===== Sync Actions =====
     path('property-channels/<int:pk>/sync-rates/', views.SyncChannelRatesView.as_view(), name='sync_rates'),
-    path('rates/', views.SyncChannelRatesView.as_view(), name='rates'),  # General rates alias
+    # (the old 'rates/' alias of sync-rates had no channel id and always failed with a 500: removed)
     path('property-channels/<int:pk>/sync-availability/', views.SyncChannelAvailabilityView.as_view(), name='sync_availability'),
     path('webhook/<int:property_channel_id>/', views.ChannelWebhookView.as_view(), name='webhook'),
     

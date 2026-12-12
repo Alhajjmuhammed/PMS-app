@@ -642,7 +642,9 @@ def _scoped_pricing_inputs(request):
     requested room type / rate plan belong to it. Returns (property_id, error_response).
     """
     from apps.rates.models import RatePlan
-    prop = request.user.assigned_property if not request.user.is_superuser else None
+    user = request.user
+    # the system admin is limited only when working on one property (X-Property-Id)
+    prop = user.assigned_property if (not user.is_superuser or getattr(user, '_acting_property_id', None)) else None
     property_id = request.data.get('hotel_id') or request.data.get('property_id')
     if prop is None:
         return property_id, None
@@ -772,7 +774,7 @@ class CalculatePriceView(APIView):
             
             return Response(pricing)
             
-        except (ValidationError, ValueError, KeyError) as e:
+        except (ValidationError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Pricing calculation error: {str(e)}")
             return Response(
                 {'error': str(e)},
@@ -804,7 +806,7 @@ class CompareRatesView(APIView):
                 'rate_plans': comparisons
             })
             
-        except (ValidationError, ValueError, KeyError) as e:
+        except (ValidationError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Rate plan comparison error: {str(e)}")
             return Response(
                 {'error': str(e)},

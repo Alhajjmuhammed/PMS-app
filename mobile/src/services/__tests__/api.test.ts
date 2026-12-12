@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { AxiosError } from 'axios';
 import api from '../api';
 import { authEvents } from '../../utils/authEvents';
+import { setActingPropertyId } from '../../utils/actingProperty';
 
 const originalAdapter = (api.defaults as any).adapter;
 
@@ -63,5 +64,84 @@ describe('api 401 handling', () => {
     };
     await expect(api.get('/auth/me/')).rejects.toBeTruthy();
     expect(unauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe('api 403 handling', () => {
+  let unauthorized: jest.Mock;
+
+  beforeEach(() => {
+    unauthorized = jest.fn();
+    authEvents.onUnauthorized(unauthorized);
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue('stored-token');
+    (SecureStore.deleteItemAsync as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    (api.defaults as any).adapter = originalAdapter;
+    jest.clearAllMocks();
+  });
+
+  it('a 403 never logs out and carries the server detail and permission', async () => {
+    respondWith(403, {
+      detail: 'You do not have permission to cancel reservations.',
+      code: 'permission_denied',
+      permission: 'reservations.cancel',
+    });
+    await expect(api.post('/reservations/1/cancel/', {})).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'You do not have permission to cancel reservations.',
+      code: 'permission_denied',
+      permission: 'reservations.cancel',
+    });
+    expect(unauthorized).not.toHaveBeenCalled();
+    expect(SecureStore.deleteItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('a 403 prefers detail over other fields', async () => {
+    respondWith(403, { detail: 'Not allowed here.', error: 'other' });
+    await expect(api.get('/rooms/')).rejects.toMatchObject({ message: 'Not allowed here.' });
+  });
+
+  it('a 403 without a body still has a message', async () => {
+    respondWith(403, '');
+    await expect(api.get('/rooms/')).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'You do not have permission to do this.',
+    });
+  });
+});
+
+describe('system admin property selection', () => {
+  afterEach(async () => {
+    (api.defaults as any).adapter = originalAdapter;
+    await setActingPropertyId(null);
+    jest.clearAllMocks();
+  });
+
+  const capture = () => {
+    const seen: any[] = [];
+    (api.defaults as any).adapter = async (config: any) => {
+      seen.push(config.headers);
+      return { status: 200, data: {}, statusText: '', headers: {}, config };
+    };
+    return seen;
+  };
+
+  it('sends X-Property-Id once a property is chosen', async () => {
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue('stored-token');
+    const seen = capture();
+    await setActingPropertyId(4);
+    await api.get('/rooms/');
+    expect(seen[0]['X-Property-Id']).toBe('4');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('pms_acting_property', '4');
+  });
+
+  it('sends no header without a choice', async () => {
+    (SecureStore.getItemAsync as jest.Mock).mockResolvedValue('stored-token');
+    const seen = capture();
+    await setActingPropertyId(null);
+    await api.get('/rooms/');
+    expect(seen[0]['X-Property-Id']).toBeUndefined();
   });
 });

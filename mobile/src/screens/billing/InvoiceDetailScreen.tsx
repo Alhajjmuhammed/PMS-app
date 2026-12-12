@@ -1,13 +1,14 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Card, Text, Button, Chip, Divider, DataTable } from 'react-native-paper';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
 import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
+import { usePermissions } from '../../hooks/usePermissions';
 
 const safeDate = (value: any, pattern: string) => {
   if (!value) return '-';
@@ -20,6 +21,8 @@ export default function InvoiceDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const invoiceId = route.params?.invoiceId;
+  const { can } = usePermissions();
+  const queryClient = useQueryClient();
 
   const { data: invoice, isLoading, error, refetch } = useQuery({
     queryKey: ['invoice', invoiceId],
@@ -35,6 +38,18 @@ export default function InvoiceDetailScreen() {
     enabled: !!folioId,
   });
 
+  // Closing (settling) the folio of the invoice: billing.close
+  const closeFolio = useMutation({
+    mutationFn: () => billingApi.folios.close(folioId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['folio', folioId] });
+      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      Alert.alert('Folio closed');
+    },
+    onError: (e: any) => Alert.alert('Could not close folio', e?.message || 'Please try again.'),
+  });
+
   if (!invoiceId) {
     return <ErrorMessage message="No invoice selected" />;
   }
@@ -46,7 +61,7 @@ export default function InvoiceDetailScreen() {
     );
   }
   if (error || !invoice) {
-    return <ErrorMessage message={(error as any)?.message || 'Failed to load invoice'} onRetry={refetch} />;
+    return <ErrorMessage error={error} message={(error as any)?.message || 'Failed to load invoice'} onRetry={refetch} />;
   }
 
   const total = toNumber(invoice.total);
@@ -211,7 +226,7 @@ export default function InvoiceDetailScreen() {
 
       {/* Actions */}
       <View style={styles.actions}>
-        {invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && (
+        {invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && can('billing.payment') && (
           <Button
             mode="contained"
             onPress={() =>
@@ -224,6 +239,23 @@ export default function InvoiceDetailScreen() {
             style={styles.button}
           >
             Record Payment
+          </Button>
+        )}
+        {folio?.status === 'OPEN' && can('billing.close') && (
+          <Button
+            mode="outlined"
+            onPress={() =>
+              Alert.alert('Close folio?', 'The folio must have a zero balance.', [
+                { text: 'Keep open', style: 'cancel' },
+                { text: 'Close folio', onPress: () => closeFolio.mutate() },
+              ])
+            }
+            loading={closeFolio.isPending}
+            disabled={closeFolio.isPending}
+            icon="lock"
+            style={styles.button}
+          >
+            Close Folio
           </Button>
         )}
       </View>

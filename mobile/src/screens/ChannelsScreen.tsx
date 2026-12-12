@@ -39,7 +39,7 @@ export default function ChannelsScreen() {
   const error = errorChannels || errorProperty || errorMappings;
 
   if (isLoading) return <Loading message="Loading channels..." />;
-  if (error) return <ErrorMessage message="Failed to load channels" onRetry={onRefresh} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load channels" onRetry={onRefresh} />;
 
   const getChannelTypeColor = (type: string) => {
     const colors: any = {

@@ -78,7 +78,7 @@ export default function ReservationEditScreen({ route, navigation }: any) {
   };
 
   if (isLoading) return <Loading message="Loading reservation..." />;
-  if (error || !res) return <ErrorMessage message="Failed to load reservation" onRetry={refetch} />;
+  if (error || !res) return <ErrorMessage error={error} message="Failed to load reservation" onRetry={refetch} />;
 
   const editable = ['PENDING', 'CONFIRMED'].includes(res.status);
 

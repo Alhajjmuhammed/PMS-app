@@ -55,7 +55,7 @@ export default function CheckInScreen({ route, navigation }: any) {
   });
 
   if (resQuery.isLoading) return <Loading message="Loading reservation..." />;
-  if (resQuery.error || !res) return <ErrorMessage message="Failed to load reservation" onRetry={resQuery.refetch} />;
+  if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message="Failed to load reservation" onRetry={resQuery.refetch} />;
 
   if (res.status !== 'CONFIRMED') {
     return <ErrorMessage message={`Only confirmed reservations can be checked in (this one is ${res.status}).`} />;

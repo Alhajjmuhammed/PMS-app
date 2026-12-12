@@ -4,8 +4,10 @@ import { Text, Card, Searchbar, FAB, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function GuestListScreen({ navigation }: any) {
+  const { can } = usePermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -30,7 +32,7 @@ export default function GuestListScreen({ navigation }: any) {
   );
 
   if (isLoading) return <Loading message="Loading guests..." />;
-  if (error) return <ErrorMessage message="Failed to load guests" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load guests" onRetry={refetch} />;
 
   const renderGuest = ({ item }: any) => (
     <Card 
@@ -87,11 +89,13 @@ export default function GuestListScreen({ navigation }: any) {
         }
       />
 
+      {can('guests.edit') && (
       <FAB
         icon="plus"
         style={styles.fab}
         onPress={() => navigation.navigate('CreateGuest')}
       />
+      )}
     </View>
   );
 }

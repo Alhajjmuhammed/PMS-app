@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
+import { usePermissions } from '../../hooks/usePermissions';
 
 type TaskPriority = 'high' | 'normal' | 'low';
 type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -36,6 +37,9 @@ interface HousekeepingTask {
  */
 export default function TaskListScreen() {
   const queryClient = useQueryClient();
+  // My tasks are mine: housekeeping.work is enough to start / complete them
+  const { can } = usePermissions();
+  const canWork = can('housekeeping.work');
 
   // Real tasks assigned to the current user (pending / in progress for today)
   const { data, isFetching, refetch } = useQuery({
@@ -183,7 +187,7 @@ export default function TaskListScreen() {
 
         {/* Action Buttons */}
         <View style={styles.actionButtons}>
-          {item.status === 'pending' && (
+          {item.status === 'pending' && canWork && (
             <TouchableOpacity
               style={[styles.button, styles.startButton]}
               onPress={() => handleStartTask(item.id)}
@@ -193,7 +197,7 @@ export default function TaskListScreen() {
             </TouchableOpacity>
           )}
 
-          {item.status === 'in_progress' && (
+          {item.status === 'in_progress' && canWork && (
             <TouchableOpacity
               style={[styles.button, styles.completeButton]}
               onPress={() => handleCompleteTask(item.id)}

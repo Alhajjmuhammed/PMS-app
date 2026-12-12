@@ -1,9 +1,16 @@
 /**
- * Role-Based Permission Helper for React Native
- * Centralizes permission checking logic for the mobile app
+ * Permissions for the mobile app.
+ *
+ * The server sends the signed-in user's permission codes (`permissions`, implied
+ * codes included) with login, MFA verify and /auth/me. The app decides what to
+ * show ONLY from those codes - never from the role name.
+ *
+ * Fallback for an old server that does not send `permissions`: the built-in role
+ * defaults below (a copy of backend/api/permission_registry.py ROLE_DEFAULTS /
+ * IMPLIES - keep them in step).
  */
 
-export type UserRole = 
+export type UserRole =
   | 'ADMIN'
   | 'MANAGER'
   | 'FRONT_DESK'
@@ -13,185 +20,320 @@ export type UserRole =
   | 'POS_STAFF'
   | 'GUEST';
 
-export interface User {
-  id: number;
-  email: string;
-  first_name: string;
-  last_name: string;
-  role: UserRole;
+/** The parts of the signed-in user the permission helpers read. */
+export interface PermUser {
+  role?: string | null;
+  is_active?: boolean;
   is_superuser?: boolean;
-  assigned_property?: number | null;
+  is_system_admin?: boolean;
+  is_property_admin?: boolean;
+  permissions?: string[] | null;
+  modules?: string[] | null;
 }
 
-/**
- * Check if user is superuser
- */
-export const isSuperuser = (user: User | null): boolean => {
-  return user?.is_superuser === true;
-};
-
-/**
- * Check if user has Admin or Manager role
- */
-export const isAdminOrManager = (user: User | null): boolean => {
-  if (!user) return false;
-  return isSuperuser(user) || ['ADMIN', 'MANAGER'].includes(user.role);
-};
-
-/**
- * Check if user has Front Desk or above role
- */
-export const isFrontDeskOrAbove = (user: User | null): boolean => {
-  if (!user) return false;
-  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'FRONT_DESK'].includes(user.role);
-};
-
-/**
- * Check if user has Housekeeping staff role
- */
-export const isHousekeepingStaff = (user: User | null): boolean => {
-  if (!user) return false;
-  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'HOUSEKEEPING'].includes(user.role);
-};
-
-/**
- * Check if user has Maintenance staff role
- */
-export const isMaintenanceStaff = (user: User | null): boolean => {
-  if (!user) return false;
-  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'MAINTENANCE'].includes(user.role);
-};
-
-/**
- * Check if user has Accountant or above role
- */
-export const isAccountantOrAbove = (user: User | null): boolean => {
-  if (!user) return false;
-  // Matches the backend: invoices and payments are Admin / Manager / Accountant only
-  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'ACCOUNTANT'].includes(user.role);
-};
-
-/**
- * Check if user has POS staff role
- */
-export const isPOSStaff = (user: User | null): boolean => {
-  if (!user) return false;
-  return isSuperuser(user) || ['ADMIN', 'MANAGER', 'POS_STAFF'].includes(user.role);
-};
-
-/**
- * Check if user can manage properties
- */
-export const canManageProperties = (user: User | null): boolean => {
-  return isSuperuser(user);
-};
-
-/**
- * Check if user can manage users
- */
-export const canManageUsers = (user: User | null): boolean => {
-  return isSuperuser(user);
-};
-
-/**
- * Navigation screen permission mapping
- */
-export interface NavScreen {
-  name: string;
-  label: string;
-  icon?: string;
-  permission: (user: User | null) => boolean;
-}
-
-/**
- * Define all navigation screens with their required permissions
- */
-export const navigationScreens: NavScreen[] = [
-  {
-    name: 'Dashboard',
-    label: 'Dashboard',
-    permission: (user) => isFrontDeskOrAbove(user) || isAdminOrManager(user),
-  },
-  {
-    name: 'Properties',
-    label: 'Properties',
-    permission: (user) => isSuperuser(user) || isAdminOrManager(user),
-  },
-  {
-    name: 'Users',
-    label: 'Users',
-    permission: (user) => canManageUsers(user),
-  },
-  {
-    name: 'Reservations',
-    label: 'Reservations',
-    permission: (user) => isFrontDeskOrAbove(user),
-  },
-  {
-    name: 'Guests',
-    label: 'Guests',
-    permission: (user) => isFrontDeskOrAbove(user),
-  },
-  {
-    name: 'Rooms',
-    label: 'Rooms',
-    permission: () => true, // All authenticated users
-  },
-  {
-    name: 'Housekeeping',
-    label: 'Housekeeping',
-    permission: (user) => isHousekeepingStaff(user),
-  },
-  {
-    name: 'Maintenance',
-    label: 'Maintenance',
-    permission: (user) => isMaintenanceStaff(user),
-  },
-  {
-    name: 'Billing',
-    label: 'Billing',
-    permission: (user) => isAccountantOrAbove(user),
-  },
-  {
-    name: 'POS',
-    label: 'POS',
-    permission: (user) => isPOSStaff(user),
-  },
-  {
-    name: 'Reports',
-    label: 'Reports',
-    permission: (user) => isAdminOrManager(user),
-  },
+/** Every permission code of the server catalogue (backend/api/permission_registry.py). */
+export const ALL_PERMISSIONS: readonly string[] = [
+  'property.view', 'property.settings',
+  'users.view', 'users.manage', 'roles.manage', 'audit.view',
+  'rooms.view', 'rooms.edit', 'rooms.delete', 'rooms.status', 'rooms.blocks',
+  'reservations.view', 'reservations.create', 'reservations.edit', 'reservations.cancel', 'reservations.reinstate',
+  'guests.view', 'guests.documents', 'guests.edit', 'guests.delete', 'guests.companies',
+  'loyalty.view', 'loyalty.redeem', 'loyalty.adjust', 'loyalty.manage',
+  'frontdesk.view', 'frontdesk.checkin', 'frontdesk.checkout', 'frontdesk.room_move', 'frontdesk.convert',
+  'frontdesk.messages',
+  'housekeeping.view', 'housekeeping.work', 'housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.stock',
+  'housekeeping.inventory', 'housekeeping.manage',
+  'maintenance.view', 'maintenance.report', 'maintenance.work', 'maintenance.assign', 'maintenance.manage',
+  'billing.view', 'billing.edit', 'billing.charge', 'billing.payment', 'billing.close',
+  'cashier.shift', 'cashier.reconcile',
+  'pos.view', 'pos.order', 'pos.discount', 'pos.void', 'pos.menu',
+  'rates.view', 'rates.manage',
+  'channels.updates', 'channels.view', 'channels.manage',
+  'reports.view', 'reports.financial', 'reports.export',
+  'night_audit.view', 'night_audit.run', 'night_audit.rollback',
+  'notifications.templates', 'notifications.logs', 'notifications.send',
 ];
 
+/** code -> codes it includes (transitive). Copy of the server's IMPLIES. */
+export const IMPLIES: Record<string, readonly string[]> = {
+  'property.settings': ['property.view'],
+  'users.manage': ['users.view'],
+  'roles.manage': ['users.view'],
+  'rooms.edit': ['rooms.view'],
+  'rooms.delete': ['rooms.edit'],
+  'rooms.status': ['rooms.view'],
+  'rooms.blocks': ['rooms.view'],
+  'reservations.create': ['reservations.view'],
+  'reservations.edit': ['reservations.view'],
+  'reservations.cancel': ['reservations.view'],
+  'reservations.reinstate': ['reservations.cancel'],
+  'guests.documents': ['guests.view'],
+  'guests.edit': ['guests.view'],
+  'guests.delete': ['guests.edit'],
+  'guests.companies': ['guests.edit'],
+  'loyalty.redeem': ['loyalty.view'],
+  'loyalty.adjust': ['loyalty.redeem'],
+  'loyalty.manage': ['loyalty.adjust'],
+  'frontdesk.checkin': ['frontdesk.view'],
+  'frontdesk.checkout': ['frontdesk.view'],
+  'frontdesk.room_move': ['frontdesk.view'],
+  'frontdesk.messages': ['frontdesk.view'],
+  'frontdesk.convert': ['frontdesk.checkin'],
+  'housekeeping.work': ['housekeeping.view'],
+  'housekeeping.tasks': ['housekeeping.work'],
+  'housekeeping.inspect': ['housekeeping.view'],
+  'housekeeping.stock': ['housekeeping.view'],
+  'housekeeping.inventory': ['housekeeping.stock'],
+  'housekeeping.manage': ['housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory'],
+  'maintenance.work': ['maintenance.view', 'maintenance.report'],
+  'maintenance.assign': ['maintenance.work'],
+  'maintenance.manage': ['maintenance.assign'],
+  'billing.edit': ['billing.view'],
+  'billing.charge': ['billing.view'],
+  'billing.payment': ['billing.view'],
+  'billing.close': ['billing.view'],
+  'cashier.reconcile': ['cashier.shift'],
+  'pos.order': ['pos.view'],
+  'pos.discount': ['pos.order'],
+  'pos.void': ['pos.order'],
+  'pos.menu': ['pos.view'],
+  'rates.manage': ['rates.view'],
+  'channels.view': ['channels.updates'],
+  'channels.manage': ['channels.view'],
+  'reports.financial': ['reports.view'],
+  'reports.export': ['reports.view'],
+  'night_audit.run': ['night_audit.view'],
+  'night_audit.rollback': ['night_audit.run'],
+  'notifications.send': ['notifications.logs'],
+};
+
+/** Built-in role defaults (server ROLE_DEFAULTS). ADMIN: everything; GUEST: nothing. */
+export const ROLE_DEFAULTS: Record<string, readonly string[]> = {
+  MANAGER: ALL_PERMISSIONS.filter((c) => c !== 'roles.manage'),
+  FRONT_DESK: [
+    'rooms.view',
+    'reservations.view', 'reservations.create', 'reservations.edit', 'reservations.cancel',
+    'guests.view', 'guests.documents', 'guests.edit', 'guests.delete',
+    'loyalty.view', 'loyalty.redeem',
+    'frontdesk.view', 'frontdesk.checkin', 'frontdesk.checkout', 'frontdesk.room_move', 'frontdesk.messages',
+    'billing.view', 'billing.close',
+    'maintenance.report',
+    'pos.view',
+    'rates.view',
+    'channels.updates',
+  ],
+  HOUSEKEEPING: [
+    'rooms.view', 'rooms.status',
+    'housekeeping.view', 'housekeeping.work', 'housekeeping.tasks', 'housekeeping.inspect',
+    'housekeeping.stock',
+  ],
+  MAINTENANCE: [
+    'rooms.view',
+    'maintenance.view', 'maintenance.report', 'maintenance.work',
+  ],
+  ACCOUNTANT: [
+    'billing.view', 'billing.edit', 'billing.charge', 'billing.payment', 'billing.close',
+    'cashier.shift', 'cashier.reconcile',
+    'reports.view', 'reports.financial', 'reports.export',
+    'night_audit.view',
+    'guests.view', 'reservations.view',
+  ],
+  POS_STAFF: ['pos.view', 'pos.order', 'cashier.shift'],
+};
+
+/** The codes plus every code they imply. */
+export function expandPermissions(codes: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  const stack = Array.from(codes);
+  while (stack.length) {
+    const code = stack.pop() as string;
+    if (out.has(code)) continue;
+    out.add(code);
+    for (const implied of IMPLIES[code] || []) stack.push(implied);
+  }
+  return out;
+}
+
+const EMPTY: ReadonlySet<string> = new Set();
+const cache = new WeakMap<object, ReadonlySet<string>>();
+
 /**
- * Filter navigation screens based on user permissions
+ * What the user may do. From the server's `permissions` list when present,
+ * otherwise from the role defaults (old server). Fails closed: no user, an
+ * inactive user, GUEST or an unknown role have no permissions.
  */
-export const getAuthorizedScreens = (user: User | null): NavScreen[] => {
-  return navigationScreens.filter(screen => screen.permission(user));
+export function effectivePermissions(user: PermUser | null | undefined): ReadonlySet<string> {
+  if (!user) return EMPTY;
+  const hit = cache.get(user);
+  if (hit) return hit;
+  let result: ReadonlySet<string>;
+  if (user.is_active === false) {
+    result = EMPTY;
+  } else if (Array.isArray(user.permissions)) {
+    result = expandPermissions(user.permissions);
+  } else if (user.is_superuser || user.is_system_admin || user.role === 'ADMIN') {
+    result = new Set(ALL_PERMISSIONS);
+  } else {
+    result = expandPermissions(ROLE_DEFAULTS[user.role || ''] || []);
+  }
+  cache.set(user, result);
+  return result;
+}
+
+/** Whether the user has the permission `code`. */
+export function can(user: PermUser | null | undefined, code: string): boolean {
+  return effectivePermissions(user).has(code);
+}
+
+/** Whether the user has at least one of the codes. */
+export function canAny(user: PermUser | null | undefined, codes: readonly string[]): boolean {
+  const perms = effectivePermissions(user);
+  return codes.some((c) => perms.has(c));
+}
+
+/** Whether the user has all of the codes. */
+export function canAll(user: PermUser | null | undefined, codes: readonly string[]): boolean {
+  const perms = effectivePermissions(user);
+  return codes.every((c) => perms.has(c));
+}
+
+/** Platform admin (superuser): may pick the property he works on. */
+export function isSystemAdmin(user: PermUser | null | undefined): boolean {
+  return !!user && (user.is_system_admin === true || user.is_superuser === true);
+}
+
+// ── screens ─────────────────────────────────────────────────────────────────
+
+/** Any signed-in user. */
+export const AUTH = 'AUTH';
+
+/**
+ * Screen (route name) -> what it needs: AUTH, one code, or a list (any of them).
+ * A screen that is not listed here is denied (default deny).
+ */
+export const SCREEN_PERMS: Record<string, string | readonly string[]> = {
+  // tabs
+  Dashboard: AUTH,
+  Properties: 'property.view',
+  Reservations: 'reservations.view',
+  Guests: 'guests.view',
+  FrontDesk: 'frontdesk.view',
+  Rooms: 'rooms.view',
+  Housekeeping: 'housekeeping.view',
+  Maintenance: ['maintenance.view', 'maintenance.report'],
+  Billing: 'billing.view',
+  POS: 'pos.view',
+  Reports: 'reports.view',
+  Notifications: AUTH,
+  Profile: AUTH,
+  // properties
+  PropertyList: 'property.view',
+  PropertyDetail: 'property.view',
+  // reservations
+  ReservationList: 'reservations.view',
+  ReservationDetail: 'reservations.view',
+  ReservationEdit: 'reservations.edit',
+  CreateReservation: 'reservations.create',
+  // guests
+  GuestList: 'guests.view',
+  GuestDetail: 'guests.view',
+  GuestEdit: 'guests.edit',
+  CreateGuest: 'guests.edit',
+  // front desk
+  Arrivals: 'frontdesk.view',
+  Departures: 'frontdesk.view',
+  InHouse: 'frontdesk.view',
+  CheckIn: 'frontdesk.checkin',
+  CheckOut: 'frontdesk.checkout',
+  // rooms
+  RoomList: 'rooms.view',
+  RoomDetail: 'rooms.view',
+  // housekeeping
+  HousekeepingList: 'housekeeping.view',
+  HousekeepingTask: 'housekeeping.view',
+  RoomStatus: 'housekeeping.view',
+  MyTasks: 'housekeeping.work',
+  // maintenance
+  MaintenanceList: 'maintenance.view',
+  MaintenanceRequest: 'maintenance.view',
+  CreateMaintenance: 'maintenance.report',
+  // billing
+  InvoiceList: 'billing.view',
+  InvoiceDetail: 'billing.view',
+  PaymentScreen: 'billing.payment',
+  // POS
+  OrderHistory: 'pos.view',
+  OrderDetailScreen: 'pos.view',
+  POSScreen: 'pos.order',
+  // notifications
+  NotificationList: AUTH,
+  NotificationDetail: AUTH,
+};
+
+/** Whether the user may open the screen. Unknown screens are denied. */
+export function canAccessScreen(user: PermUser | null | undefined, screenName: string): boolean {
+  if (!user) return false;
+  const rule = SCREEN_PERMS[screenName];
+  if (rule === undefined) return false;
+  if (rule === AUTH) return true;
+  return typeof rule === 'string' ? can(user, rule) : canAny(user, rule);
+}
+
+/** Bottom tabs in display order. */
+export const TAB_ORDER = [
+  'Dashboard', 'Properties', 'Reservations', 'Guests', 'FrontDesk', 'Rooms', 'Housekeeping',
+  'Maintenance', 'Billing', 'POS', 'Reports', 'Notifications', 'Profile',
+] as const;
+
+export type TabName = (typeof TAB_ORDER)[number];
+
+/** The tabs the user may see. */
+export function visibleTabs(user: PermUser | null | undefined): TabName[] {
+  return TAB_ORDER.filter((tab) => canAccessScreen(user, tab));
+}
+
+/** First screen of the Maintenance tab: the list, or the report form for report-only users. */
+export function maintenanceStartScreen(user: PermUser | null | undefined): 'MaintenanceList' | 'CreateMaintenance' {
+  return can(user, 'maintenance.view') ? 'MaintenanceList' : 'CreateMaintenance';
+}
+
+// ── record-level rules ──────────────────────────────────────────────────────
+
+const assigneeId = (record: any): number | null => {
+  const a = record?.assigned_to;
+  if (a === null || a === undefined || a === '') return null;
+  if (typeof a === 'object') return a.id ?? null;
+  return Number(a);
 };
 
 /**
- * Check if user can access a specific screen
+ * Housekeeping start / complete: housekeeping.work on your own task (or an
+ * unassigned one when starting); housekeeping.manage on anyone's.
  */
-export const canAccessScreen = (user: User | null, screenName: string): boolean => {
-  const screen = navigationScreens.find(nav => nav.name === screenName);
-  if (!screen) return true; // Allow access to undefined screens
-  return screen.permission(user);
-};
+export function canWorkOnHousekeepingTask(
+  user: (PermUser & { id?: number }) | null | undefined,
+  task: any,
+  action: 'start' | 'complete',
+): boolean {
+  if (!user || !task) return false;
+  if (!can(user, 'housekeeping.work')) return false;
+  if (can(user, 'housekeeping.manage')) return true;
+  const owner = assigneeId(task);
+  if (owner === null) return action === 'start';
+  return owner === user.id;
+}
 
 /**
- * Get user's default landing screen based on role
+ * Maintenance start / complete: maintenance.work on your own or an unassigned
+ * request; maintenance.assign (or manage) on anyone's.
  */
-export const getDefaultScreen = (user: User | null): string => {
-  if (!user) return 'Login';
-  
-  if (isSuperuser(user)) return 'Properties';
-  if (isAdminOrManager(user)) return 'Dashboard';
-  if (isFrontDeskOrAbove(user)) return 'Reservations';
-  if (isHousekeepingStaff(user)) return 'Housekeeping';
-  if (isMaintenanceStaff(user)) return 'Maintenance';
-  if (isPOSStaff(user)) return 'POS';
-  
-  return 'Rooms'; // Default for guests or undefined roles
-};
+export function canWorkOnMaintenanceRequest(
+  user: (PermUser & { id?: number }) | null | undefined,
+  request: any,
+): boolean {
+  if (!user || !request) return false;
+  if (!can(user, 'maintenance.work')) return false;
+  if (can(user, 'maintenance.assign')) return true;
+  const owner = assigneeId(request);
+  return owner === null || owner === user.id;
+}

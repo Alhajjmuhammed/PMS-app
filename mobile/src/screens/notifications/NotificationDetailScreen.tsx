@@ -4,8 +4,10 @@ import { Text, Card, Chip, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function NotificationDetailScreen({ route, navigation }: any) {
+  const { can } = usePermissions();
   const { id } = route.params;
   const queryClient = useQueryClient();
 
@@ -29,7 +31,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
   }, [notification]);
 
   if (isLoading) return <Loading message="Loading notification..." />;
-  if (error) return <ErrorMessage message="Failed to load notification" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load notification" onRetry={refetch} />;
 
   const notif = notification?.data;
   if (!notif) return <ErrorMessage message="Notification not found" onRetry={refetch} />;
@@ -142,7 +144,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
         </Card.Content>
       </Card>
 
-      {!!notif.related_reservation_id && (
+      {!!notif.related_reservation_id && can('reservations.view') && (
         <View style={styles.actions}>
           <Button 
             mode="outlined" 

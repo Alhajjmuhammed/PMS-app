@@ -4,8 +4,10 @@ import { Card, Text, Chip, FAB, Searchbar, SegmentedButtons } from 'react-native
 import { useQuery } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function HousekeepingListScreen() {
+  const { can } = usePermissions();
   const navigation = useNavigation<any>();
   const [status, setStatus] = React.useState('PENDING');
   const [search, setSearch] = React.useState('');
@@ -123,12 +125,14 @@ export default function HousekeepingListScreen() {
         }
       />
 
+      {can('housekeeping.work') && (
       <FAB
         icon="clipboard-account"
         style={styles.fabSecondary}
         onPress={() => navigation.navigate('MyTasks')}
         label="My Tasks"
       />
+      )}
 
       <FAB
         icon="floor-plan"

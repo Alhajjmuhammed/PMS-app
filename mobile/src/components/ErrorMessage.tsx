@@ -3,15 +3,20 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 
 interface ErrorMessageProps {
   message: string;
+  /** The failed request's error: a 403 shows the server's message instead. */
+  error?: any;
   onRetry?: () => void;
 }
 
-export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, onRetry }) => {
+const isForbiddenError = (error: any) => (error?.statusCode ?? error?.response?.status) === 403;
+
+export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, error, onRetry }) => {
+  const forbidden = isForbiddenError(error);
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Error</Text>
-      <Text style={styles.message}>{message}</Text>
-      {onRetry && (
+      <Text style={styles.title}>{forbidden ? 'No access' : 'Error'}</Text>
+      <Text style={styles.message}>{forbidden ? (error?.message || message) : message}</Text>
+      {onRetry && !forbidden && (
         <TouchableOpacity style={styles.button} onPress={onRetry}>
           <Text style={styles.buttonText}>Retry</Text>
         </TouchableOpacity>

@@ -56,7 +56,7 @@ export default function MaintenanceScreen() {
   };
 
   if (isLoading) return <Loading message="Loading maintenance requests..." />;
-  if (error) return <ErrorMessage message="Failed to load requests" onRetry={refetch} />;
+  if (error) return <ErrorMessage error={error} message="Failed to load requests" onRetry={refetch} />;
 
   const list: any[] = Array.isArray(requests?.data) ? requests.data : [];
   const isOpen = (r: any) => r.status !== 'COMPLETED' && r.status !== 'CANCELLED';

@@ -7,6 +7,7 @@ import { useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
 import { money, toNumber } from '../../utils/format';
+import { usePermissions } from '../../hooks/usePermissions';
 
 const safeDate = (value: any, pattern: string) => {
   if (!value) return '-';
@@ -15,6 +16,7 @@ const safeDate = (value: any, pattern: string) => {
 };
 
 export default function OrderDetailScreen() {
+  const { can } = usePermissions();
   const route = useRoute<any>();
   const orderId = route.params?.orderId;
 
@@ -51,7 +53,7 @@ export default function OrderDetailScreen() {
     );
   }
   if (error || !order) {
-    return <ErrorMessage message={(error as any)?.message || 'Failed to load order'} onRetry={refetch} />;
+    return <ErrorMessage error={error} message={(error as any)?.message || 'Failed to load order'} onRetry={refetch} />;
   }
 
   const items: any[] = (Array.isArray(order.items) ? order.items : []).filter((i: any) => !i.is_voided);
@@ -204,7 +206,7 @@ export default function OrderDetailScreen() {
       )}
 
       {/* Actions */}
-      {order.status === 'OPEN' && (
+      {order.status === 'OPEN' && can('pos.order') && (
         <View style={styles.actions}>
           <Button
             mode="contained"

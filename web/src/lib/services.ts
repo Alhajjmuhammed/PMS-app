@@ -73,10 +73,6 @@ export const reservationService = {
     return response.data;
   },
 
-  async delete(id: number) {
-    await api.delete(`/api/v1/reservations/${id}/`);
-  },
-
   async cancel(id: number, reason?: string) {
     const response = await api.post(`/api/v1/reservations/${id}/cancel/`, { reason: reason ?? '' });
     return response.data;

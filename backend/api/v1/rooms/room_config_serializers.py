@@ -2,10 +2,12 @@
 Serializers for Room Configuration
 """
 from rest_framework import serializers
+
+from api.unique import PropertyUniqueMixin
 from apps.rooms.models import RoomType, RoomAmenity, RoomTypeAmenity, RoomImage, RoomStatusLog
 
 
-class RoomTypeSerializer(serializers.ModelSerializer):
+class RoomTypeSerializer(PropertyUniqueMixin, serializers.ModelSerializer):
     """Serializer for room types."""
     
     hotel_name = serializers.CharField(source='hotel.name', read_only=True)
@@ -57,6 +59,7 @@ class RoomTypeSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         """Validate room type."""
+        data = super().validate(data)   # PropertyUniqueMixin
         max_occ = data.get('max_occupancy')
         max_adults = data.get('max_adults', 0)
         max_children = data.get('max_children', 0)

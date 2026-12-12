@@ -2,11 +2,13 @@
 Serializers for Rates Management
 """
 from rest_framework import serializers
+
+from api.unique import PropertyUniqueMixin
 from apps.rates.models import RatePlan, RoomRate, DateRate, YieldRule
 from apps.rooms.models import RoomType
 
 
-class RatePlanSerializer(serializers.ModelSerializer):
+class RatePlanSerializer(PropertyUniqueMixin, serializers.ModelSerializer):
     """Serializer for rate plans."""
     
     property_name = serializers.CharField(source='property.name', read_only=True)
@@ -46,6 +48,7 @@ class RatePlanSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate rate plan dates."""
+        data = super().validate(data)   # PropertyUniqueMixin
         valid_from = data.get('valid_from')
         valid_to = data.get('valid_to')
         

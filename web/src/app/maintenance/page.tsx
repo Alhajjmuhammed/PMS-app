@@ -69,7 +69,8 @@ interface DashboardStats {
   pool_requests: number;
 }
 
-interface StaffProfile { id: number; user: number; user_name: string; user_role: string; }
+/** /maintenance/assignable-staff/ */
+interface StaffProfile { id: number; name: string; email: string; role: string; }
 interface Room { id: number; room_number: string; }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -180,10 +181,14 @@ const STATUS_TAB_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVG
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function MaintenancePage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canView   = can('maintenance.view');    // list, dashboard
   const canReport = can('maintenance.report');  // new request
   const canWork   = can('maintenance.work');    // claim / start / hold / resume / complete
+  // Without maintenance.supervise only one's own requests and the open pool (server: api/object_perms.py).
+  const canSupervise = can('maintenance.supervise');
+  const canWorkOn = (r: { assigned_to: number | null; reported_by?: number | null }) =>
+    canWork && (canSupervise || r.assigned_to === null || r.assigned_to === user?.id || r.reported_by === user?.id);
   const canAssign = can('maintenance.assign');  // assign to a technician, resolve
 
   // ── State ──────────────────────────────────────────────────────────────────
@@ -241,13 +246,13 @@ export default function MaintenancePage() {
 
   // Rooms for the New Request form; staff only for those who assign (and may read staff).
   const loadRooms = canReport && can('rooms.view');
-  const loadStaff = canAssign && can('users.view');
+  const loadStaff = canAssign;
   useEffect(() => {
     if (!loadRooms && !loadStaff) return;
     Promise.all([
       loadRooms ? api.get('/api/v1/rooms/').catch(() => null) : Promise.resolve(null),
       loadStaff
-        ? api.get('/api/v1/accounts/staff-profiles/', { params: { user__role: 'MAINTENANCE' } }).catch(() => null)
+        ? api.get('/api/v1/maintenance/assignable-staff/').catch(() => null)
         : Promise.resolve(null),
     ]).then(([rR, sR]) => {
       if (rR) { const d = rR.data?.results ?? rR.data; setRooms(Array.isArray(d) ? d : []); }
@@ -664,7 +669,7 @@ export default function MaintenancePage() {
               <span className="text-[10px] font-normal text-center leading-tight">First available worker claims it</span>
             </button>
             <button type="button"
-              onClick={() => setForm((p) => ({ ...p, assign_to: p.assign_to || (staff[0]?.user?.toString() ?? '') }))}
+              onClick={() => setForm((p) => ({ ...p, assign_to: p.assign_to || (staff[0]?.id?.toString() ?? '') }))}
               className={clsx(
                 'flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 text-sm font-semibold transition-colors',
                 form.assign_to !== ''
@@ -681,7 +686,7 @@ export default function MaintenancePage() {
               onChange={(e) => setForm((p) => ({ ...p, assign_to: e.target.value }))}
               className={inputClass}>
               <option value="">— Select maintenance staff —</option>
-              {staff.map((s) => <option key={s.user} value={s.user}>{s.user_name}</option>)}
+              {staff.map((s) => <option key={s.id} value={s.id}>{s.name || s.email}</option>)}
             </select>
           )}
         </FormSection>}
@@ -752,7 +757,7 @@ export default function MaintenancePage() {
                 <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className={clsx(inputClass, 'flex-1')}>
                   <option value="">— Select maintenance staff —</option>
                   {staff.map((s) => (
-                    <option key={s.user} value={s.user}>{s.user_name}</option>
+                    <option key={s.id} value={s.id}>{s.name || s.email}</option>
                   ))}
                 </select>
                 <button onClick={handleAssign} disabled={!assignTo || acting}
@@ -766,21 +771,21 @@ export default function MaintenancePage() {
           {/* Actions */}
           {viewReq.status !== 'COMPLETED' && viewReq.status !== 'CANCELLED' && (
             <div className="space-y-3">
-              {canWork && viewReq.assigned_to === null && viewReq.status === 'PENDING' && (
+              {canWorkOn(viewReq) && viewReq.assigned_to === null && viewReq.status === 'PENDING' && (
                 <button onClick={() => handleClaim(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <HandRaisedIcon className="w-4 h-4" />
                   {acting ? 'Claiming…' : 'Claim This Task'}
                 </button>
               )}
-              {canWork && viewReq.status === 'ASSIGNED' && (
+              {canWorkOn(viewReq) && viewReq.status === 'ASSIGNED' && (
                 <button onClick={() => handleStart(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <PlayIcon className="w-4 h-4" />
                   {acting ? 'Starting…' : 'Start Work'}
                 </button>
               )}
-              {canWork && viewReq.status === 'IN_PROGRESS' && (
+              {canWorkOn(viewReq) && viewReq.status === 'IN_PROGRESS' && (
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => handleOnHold(viewReq)} disabled={acting}
                     className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
@@ -796,7 +801,7 @@ export default function MaintenancePage() {
                   )}
                 </div>
               )}
-              {canWork && viewReq.status === 'ON_HOLD' && (
+              {canWorkOn(viewReq) && viewReq.status === 'ON_HOLD' && (
                 <button onClick={() => handleResume(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <ArrowPathIcon className="w-4 h-4" />

@@ -105,7 +105,8 @@ interface StockMovement {
   created_at: string;
 }
 
-interface StaffUser { id: number; first_name: string; last_name: string; }
+/** /housekeeping/assignable-staff/ */
+interface StaffUser { id: number; name: string; email: string; role: string; }
 interface Room { id: number; room_number: string; }
 
 // ── Fallback constants (used until choices loaded) ─────────────────
@@ -247,10 +248,14 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 
 // ── Main Page ─────────────────────────────────────────────────────
 export default function HousekeepingPage() {
-  const { can, actingProperty } = useAuth();
+  const { can, actingProperty, user } = useAuth();
   const canTasks = can('housekeeping.tasks');        // create tasks
   const canWork = can('housekeeping.work');          // start / complete
-  const canAssign = can('housekeeping.manage') && can('users.view'); // assign to someone
+  // Without housekeeping.supervise only one's own / created / unassigned tasks (server: api/object_perms.py).
+  const canSupervise = can('housekeeping.supervise');
+  const canWorkOn = (t: { assigned_to: number | null; created_by?: number | null }) =>
+    canWork && (canSupervise || t.assigned_to === null || t.assigned_to === user?.id || t.created_by === user?.id);
+  const canAssign = can('housekeeping.tasks'); // assignee picker: /housekeeping/assignable-staff/
   const canInventory = can('housekeeping.inventory'); // linen / amenity items
   const canStock = can('housekeeping.stock');         // stock movements
 
@@ -379,7 +384,7 @@ export default function HousekeepingPage() {
     if (!canTasks) return;
     Promise.all([
       canReadRooms ? api.get('/api/v1/rooms/').catch(() => null) : Promise.resolve(null),
-      canAssign ? api.get('/api/v1/auth/users/?role=HOUSEKEEPING').catch(() => null) : Promise.resolve(null),
+      canAssign ? api.get('/api/v1/housekeeping/assignable-staff/').catch(() => null) : Promise.resolve(null),
     ]).then(([rR, sR]) => {
       if (rR) setRooms(Array.isArray(rR.data?.results ?? rR.data) ? (rR.data?.results ?? rR.data) : []);
       if (sR) setStaff(Array.isArray(sR.data?.results ?? sR.data) ? (sR.data?.results ?? sR.data) : []);
@@ -858,7 +863,7 @@ export default function HousekeepingPage() {
                           <td className={clsx(tdClass, 'text-xs text-slate-500 hidden lg:table-cell')}>{formatDate(task.scheduled_date)}</td>
                           <td className={clsx(tdClass, 'text-right')}>
                             <div className="flex items-center justify-end gap-0.5">
-                              {canWork && task.status === 'PENDING' && (
+                              {canWorkOn(task) && task.status === 'PENDING' && (
                                 <button onClick={() => handleStart(task)} title="Start"
                                   className={clsx(iconBtn, 'text-blue-500 hover:text-blue-700 hover:bg-blue-50')}>
                                   <PlayIcon className="w-4 h-4" />
@@ -1333,7 +1338,7 @@ export default function HousekeepingPage() {
                 <select value={taskForm.assigned_to} onChange={(e) => setTaskForm((p) => ({ ...p, assigned_to: e.target.value }))}
                   className={inputClass}>
                   <option value="">— Unassigned —</option>
-                  {staff.map((s) => <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>)}
+                  {staff.map((s) => <option key={s.id} value={s.id}>{s.name || s.email}</option>)}
                 </select>
               </div>
             )}
@@ -1480,7 +1485,7 @@ export default function HousekeepingPage() {
           title={`Task #${viewTask?.id ?? ''}`}
           subtitle={viewTask ? (viewTask.room_number ? `Room ${viewTask.room_number}` : `Room #${viewTask.room}`) : ''}
           footer={viewTask && <>
-            {canWork && viewTask.status === 'PENDING' && (
+            {canWorkOn(viewTask) && viewTask.status === 'PENDING' && (
               <button onClick={() => handleStart(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
                 <PlayIcon className="w-4 h-4" /> Start Task

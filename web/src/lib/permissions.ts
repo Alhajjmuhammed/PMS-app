@@ -45,15 +45,18 @@ export const IMPLIES: Record<string, string[]> = {
   'housekeeping.inspect': ['housekeeping.view'],
   'housekeeping.stock': ['housekeeping.view'],
   'housekeeping.inventory': ['housekeeping.stock'],
-  'housekeeping.manage': ['housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory'],
+  'housekeeping.supervise': ['housekeeping.view'],
+  'housekeeping.manage': ['housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.inventory', 'housekeeping.supervise'],
   'maintenance.work': ['maintenance.view', 'maintenance.report'],
-  'maintenance.assign': ['maintenance.work'],
+  'maintenance.supervise': ['maintenance.view'],
+  'maintenance.assign': ['maintenance.work', 'maintenance.supervise'],
   'maintenance.manage': ['maintenance.assign'],
   'billing.edit': ['billing.view'],
   'billing.charge': ['billing.view'],
   'billing.payment': ['billing.view'],
   'billing.close': ['billing.view'],
   'cashier.reconcile': ['cashier.shift'],
+  'cashier.close_others': ['cashier.shift'],
   'pos.order': ['pos.view'],
   'pos.discount': ['pos.order'],
   'pos.void': ['pos.order'],
@@ -65,6 +68,7 @@ export const IMPLIES: Record<string, string[]> = {
   'reports.export': ['reports.view'],
   'night_audit.run': ['night_audit.view'],
   'night_audit.rollback': ['night_audit.run'],
+  'night_audit.force': ['night_audit.run'],
   'notifications.send': ['notifications.logs'],
 };
 
@@ -79,24 +83,28 @@ export const ALL_CODES: PermissionCode[] = [
   'frontdesk.view', 'frontdesk.checkin', 'frontdesk.checkout', 'frontdesk.room_move', 'frontdesk.convert',
   'frontdesk.messages',
   'housekeeping.view', 'housekeeping.work', 'housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.stock',
-  'housekeeping.inventory', 'housekeeping.manage',
-  'maintenance.view', 'maintenance.report', 'maintenance.work', 'maintenance.assign', 'maintenance.manage',
+  'housekeeping.inventory', 'housekeeping.supervise', 'housekeeping.manage',
+  'maintenance.view', 'maintenance.report', 'maintenance.work', 'maintenance.supervise', 'maintenance.assign',
+  'maintenance.manage',
   'billing.view', 'billing.edit', 'billing.charge', 'billing.payment', 'billing.close',
-  'cashier.shift', 'cashier.reconcile',
+  'cashier.shift', 'cashier.reconcile', 'cashier.close_others',
   'pos.view', 'pos.order', 'pos.discount', 'pos.void', 'pos.menu',
   'rates.view', 'rates.manage',
   'channels.updates', 'channels.view', 'channels.manage',
   'reports.view', 'reports.financial', 'reports.export',
-  'night_audit.view', 'night_audit.run', 'night_audit.rollback',
+  'night_audit.view', 'night_audit.run', 'night_audit.rollback', 'night_audit.force',
   'notifications.templates', 'notifications.logs', 'notifications.send',
 ];
 
 /** The power to manage people: never given by a delegate (only owner / system admin). */
 export const MANAGER_PERMS: PermissionCode[] = ['users.manage', 'roles.manage'];
 
+/** Only the owner (and whoever he gives them to) has these by default. */
+export const OWNER_ONLY_BY_DEFAULT: PermissionCode[] = ['roles.manage', 'cashier.close_others', 'night_audit.force'];
+
 /** Built-in role defaults (unexpanded), copy of the server's ROLE_DEFAULTS. */
 export const ROLE_DEFAULTS: Record<string, PermissionCode[]> = {
-  MANAGER: ALL_CODES.filter((c) => c !== 'roles.manage'),
+  MANAGER: ALL_CODES.filter((c) => !OWNER_ONLY_BY_DEFAULT.includes(c)),
   FRONT_DESK: [
     'rooms.view',
     'reservations.view', 'reservations.create', 'reservations.edit', 'reservations.cancel',

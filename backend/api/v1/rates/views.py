@@ -11,6 +11,7 @@ from .serializers import (
     DiscountSerializer, DiscountCreateSerializer,
     YieldRuleSerializer, YieldRuleCreateSerializer
 )
+from api.params import parse_date
 
 
 class RatePlanListView(generics.ListCreateAPIView):
@@ -110,8 +111,8 @@ class DateRateListCreateView(generics.ListCreateAPIView):
             queryset = queryset.filter(rate_plan__property=self.request.user.assigned_property)
         
         room_type_id = self.request.query_params.get('room_type')
-        date_from = self.request.query_params.get('date_from')
-        date_to = self.request.query_params.get('date_to')
+        date_from = parse_date(self.request.query_params, 'date_from')
+        date_to = parse_date(self.request.query_params, 'date_to')
         
         if room_type_id:
             queryset = queryset.filter(room_type_id=room_type_id)

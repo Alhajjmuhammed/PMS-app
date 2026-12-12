@@ -42,6 +42,16 @@ def hk_own_tasks_q(user):
     return Q(assigned_to=user) | Q(created_by=user)
 
 
+def hk_limit_rooms(user, rooms):
+    """Room querysets shown to people (room list, housekeeping room-status board): only the
+    rooms of the person's own tasks when hk_room_list_limited."""
+    if not hk_room_list_limited(user):
+        return rooms
+    from apps.housekeeping.models import HousekeepingTask
+    own = HousekeepingTask.objects.filter(assigned_to=user).values_list('room_id', flat=True)
+    return rooms.filter(id__in=own)
+
+
 def hk_is_own_task(user, task):
     return task.assigned_to_id == user.pk or task.created_by_id == user.pk
 

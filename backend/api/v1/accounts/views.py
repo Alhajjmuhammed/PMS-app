@@ -31,6 +31,7 @@ from .serializers import (
 from api.permissions import IsAdminOrManager
 from api.audit import audit
 from api.throttling import SensitiveRateThrottle
+from api.params import parse_date
 
 User = get_user_model()
 
@@ -374,6 +375,36 @@ class MFAResendCodeView(APIView):
 # Staff Profile Views
 # ===========================
 
+def _staff_profiles(request):
+    """Profiles of the accounts the caller may see (same rules as /api/v1/auth/users/)."""
+    from api.perm_admin import visible_users
+    return StaffProfile.objects.select_related(
+        'user', 'user__department', 'user__assigned_property'
+    ).filter(user__in=visible_users(request.user).values('pk'))
+
+
+def _check_profile_user(request, user):
+    """
+    Writing a staff profile follows the account rules: only for accounts of the property
+    the caller may manage (api/perms.may_manage_user; the hotel owner may also keep his
+    own profile). 400 for accounts outside the property / without one, 403 otherwise.
+    """
+    from rest_framework.exceptions import ValidationError
+    from api import perms as P
+    from api.perm_admin import visible_users
+    actor = request.user
+    if user is None:
+        return
+    if not user.assigned_property_id or not visible_users(actor).filter(pk=user.pk).exists():
+        raise ValidationError({'user': ['Choose a staff member of this property.']})
+    if P.may_manage_user(actor, user):
+        return
+    if user.pk == actor.pk and (P.is_property_admin(actor) or P.is_system_admin(actor)):
+        return
+    raise P.PermissionDenied('users.manage', 'You cannot change the profile of this account (it has '
+                             'permissions you do not have, or belongs to the owner).')
+
+
 class StaffProfileListCreateView(generics.ListCreateAPIView):
     """List all staff profiles or create a new one."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
@@ -382,68 +413,60 @@ class StaffProfileListCreateView(generics.ListCreateAPIView):
     search_fields = ['user__email', 'user__first_name', 'user__last_name', 'employee_id', 'job_title']
     ordering_fields = ['hire_date', 'user__first_name', 'employee_id']
     ordering = ['-hire_date']
-    
+
     def get_queryset(self):
-        qs = StaffProfile.objects.select_related(
-            'user',
-            'user__department',
-            'user__assigned_property'
-        )
-        if self.request.user.is_superuser:
-            return qs
-        return qs.filter(user__assigned_property=self.request.user.assigned_property)
-    
+        return _staff_profiles(self.request)
+
     def get_serializer_class(self):
         if self.request.method == 'POST':
             return StaffProfileCreateSerializer
         return StaffProfileSerializer
 
+    def perform_create(self, serializer):
+        _check_profile_user(self.request, serializer.validated_data.get('user'))
+        serializer.save()
+
 
 class StaffProfileDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """Retrieve, update or delete a staff profile."""
+    """Retrieve, update or delete a staff profile (writes: api/perms.may_manage_user)."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
+
     def get_queryset(self):
-        return StaffProfile.objects.select_related(
-            'user',
-            'user__department',
-            'user__assigned_property'
-        ).filter(user__assigned_property=self.request.user.assigned_property)
-    
+        return _staff_profiles(self.request)
+
     def get_serializer_class(self):
         if self.request.method in ['PUT', 'PATCH']:
             return StaffProfileCreateSerializer
         return StaffProfileSerializer
+
+    def perform_update(self, serializer):
+        _check_profile_user(self.request, serializer.instance.user)
+        new_user = serializer.validated_data.get('user')
+        if new_user is not None and new_user.pk != serializer.instance.user_id:
+            _check_profile_user(self.request, new_user)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        _check_profile_user(self.request, instance.user)
+        instance.delete()
 
 
 class StaffProfileByDepartmentView(generics.ListAPIView):
     """Get staff profiles by department."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = StaffProfileSerializer
-    
+
     def get_queryset(self):
-        department_id = self.kwargs.get('department_id')
-        qs = StaffProfile.objects.select_related(
-            'user', 'user__department', 'user__assigned_property'
-        ).filter(user__department_id=department_id)
-        if not self.request.user.is_superuser:
-            qs = qs.filter(user__assigned_property=self.request.user.assigned_property)
-        return qs
+        return _staff_profiles(self.request).filter(user__department_id=self.kwargs.get('department_id'))
 
 
 class StaffProfileByRoleView(generics.ListAPIView):
     """Get staff profiles by role."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = StaffProfileSerializer
-    
+
     def get_queryset(self):
-        role = self.kwargs.get('role')
-        qs = StaffProfile.objects.select_related(
-            'user', 'user__department', 'user__assigned_property'
-        ).filter(user__role=role)
-        if not self.request.user.is_superuser:
-            qs = qs.filter(user__assigned_property=self.request.user.assigned_property)
-        return qs
+        return _staff_profiles(self.request).filter(user__role=self.kwargs.get('role'))
 
 
 def _activity_logs(request):
@@ -496,8 +519,8 @@ class ActivityLogListCreateView(generics.ListAPIView):
             qs = qs.filter(model_name__iexact=model_name)
 
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         if start_date:
             qs = qs.filter(timestamp__date__gte=start_date)
         if end_date:
@@ -532,8 +555,8 @@ class ActivityLogExportView(APIView):
         queryset = _activity_logs(request)
         
         # Apply filters
-        start_date = request.query_params.get('start_date')
-        end_date = request.query_params.get('end_date')
+        start_date = parse_date(request.query_params, 'start_date')
+        end_date = parse_date(request.query_params, 'end_date')
         user_email = request.query_params.get('user')
         action = request.query_params.get('action')
         model_name = request.query_params.get('model_name')

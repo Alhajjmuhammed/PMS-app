@@ -36,6 +36,7 @@ from .housekeeping_serializers import (
 from api.permissions import IsAdminOrManager, IsHousekeepingStaff
 from api.object_perms import assignable_staff, check_hk_task, hk_supervises
 from api.perms import has_perm
+from api.params import parse_date
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +60,8 @@ class HousekeepingTaskListCreateView(generics.ListCreateAPIView):
         ).select_related('room', 'assigned_to', 'created_by', 'inspected_by')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(scheduled_date__gte=start_date)
@@ -282,8 +283,8 @@ class RoomInspectionListCreateView(generics.ListCreateAPIView):
         ).select_related('room', 'inspector')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(inspection_date__gte=start_date)
@@ -446,8 +447,8 @@ class HousekeepingScheduleListCreateView(generics.ListCreateAPIView):
         ).select_related('user')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(date__gte=start_date)
@@ -490,8 +491,8 @@ class StockMovementListCreateView(generics.ListCreateAPIView):
         if not sees_all_stock_movements(self.request.user):
             queryset = queryset.filter(created_by=self.request.user)
 
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
 
         if start_date:
             queryset = queryset.filter(created_at__date__gte=start_date)

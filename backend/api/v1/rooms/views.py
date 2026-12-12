@@ -14,8 +14,9 @@ from datetime import date, timedelta
 from apps.rooms.models import Room, RoomType, RoomStatusLog, RoomImage, RoomAmenity, RoomTypeAmenity
 from apps.reservations.models import Reservation, ReservationRoom
 from api.permissions import IsHousekeepingStaff, IsAdminOrManager, IsFrontDeskOrAbove, IsFrontDeskOrHousekeeping
-from api.object_perms import hk_room_list_limited
-from api.perms import require_perm
+from api.object_perms import hk_limit_rooms
+from api.params import parse_id
+from api.perms import HasPerm, require_perm
 from .serializers import (
     RoomSerializer, RoomTypeSerializer, RoomStatusUpdateSerializer, 
     RoomImageSerializer, RoomAmenitySerializer, RoomAmenityListSerializer,
@@ -40,18 +41,39 @@ class RoomListView(generics.ListAPIView):
             qs = qs.filter(hotel=self.request.user.assigned_property)
 
         # Housekeepers without "All housekeeping work" only see the rooms of their tasks
-        if hk_room_list_limited(self.request.user):
-            from apps.housekeeping.models import HousekeepingTask
-            assigned_room_ids = HousekeepingTask.objects.filter(
-                assigned_to=self.request.user
-            ).values_list('room_id', flat=True).distinct()
-            qs = qs.filter(id__in=assigned_room_ids)
+        qs = hk_limit_rooms(self.request.user, qs)
 
-        floor = self.request.query_params.get('floor')
+        floor = parse_id(self.request.query_params.get('floor'), 'floor')
         if floor:
             qs = qs.filter(floor_id=floor)
 
         return qs.order_by('room_number')
+
+
+class RoomChoicesView(APIView):
+    """
+    GET /api/v1/rooms/choices/: every active room of the property as a light list
+    [{id, room_number, floor, floor_number, room_type, room_type_id}] for choosing a room
+    (creating a housekeeping task, reporting a maintenance problem). Unlike /rooms/ it is
+    not limited to the rooms of one's own tasks, and shows no status or guest details.
+    """
+    permission_classes = [IsAuthenticated, HasPerm]
+    required_perms = ('housekeeping.tasks', 'maintenance.report', 'rooms.view')
+
+    def get(self, request):
+        prop = request.user.assigned_property
+        if prop is None:
+            return Response([])
+        rooms = Room.objects.filter(hotel=prop, is_active=True).select_related('room_type', 'floor') \
+            .order_by('room_number')
+        return Response([{
+            'id': r.pk,
+            'room_number': r.room_number,
+            'floor': (r.floor.name or str(r.floor.number)) if r.floor_id else '',
+            'floor_number': r.floor.number if r.floor_id else None,
+            'room_type': r.room_type.name if r.room_type_id else '',
+            'room_type_id': r.room_type_id,
+        } for r in rooms])
 
 
 class RoomDetailView(generics.RetrieveUpdateDestroyAPIView):

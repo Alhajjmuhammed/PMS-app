@@ -33,6 +33,7 @@ from .channels_serializers import (
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove, IsAdminForWrite
 from apps.rooms.models import RoomType
 from apps.rates.models import RatePlan
+from api.params import parse_date
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,21 @@ class PropertyChannelListCreateView(generics.ListCreateAPIView):
             property=self.request.user.assigned_property
         ).select_related('channel', 'rate_plan').prefetch_related('room_mappings', 'rate_mappings')
     
+    def create(self, request, *args, **kwargs):
+        # The connection is always made for the caller's property: whatever property the
+        # client sends is replaced by it (also needed by the (property, channel) uniqueness
+        # check, which reads the property from the data).
+        prop = request.user.assigned_property
+        if prop is not None and hasattr(request.data, 'copy'):
+            data = request.data.copy()
+            data['property'] = prop.pk
+            serializer = self.get_serializer(data=data)
+            serializer.is_valid(raise_exception=True)
+            self.perform_create(serializer)
+            return Response(serializer.data, status=status.HTTP_201_CREATED,
+                            headers=self.get_success_headers(serializer.data))
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         serializer.save(property=self.request.user.assigned_property)
 
@@ -236,8 +252,8 @@ class AvailabilityUpdateListCreateView(generics.ListCreateAPIView):
         ).select_related('property_channel', 'property_channel__channel', 'room_type')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(date__gte=start_date)
@@ -322,8 +338,8 @@ class RateUpdateListCreateView(generics.ListCreateAPIView):
         ).select_related('property_channel', 'property_channel__channel', 'room_type', 'rate_plan')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(date__gte=start_date)
@@ -412,8 +428,8 @@ class ChannelReservationListView(generics.ListAPIView):
         ).select_related('property_channel', 'property_channel__channel', 'reservation')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(check_in_date__gte=start_date)

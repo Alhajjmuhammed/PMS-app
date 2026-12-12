@@ -109,11 +109,33 @@ def preview(user):
     }
 
 
+def visible_users(user):
+    """
+    Accounts user may see (staff list, previews, staff profiles): the system admin all
+    (only the property chosen with X-Property-Id, if any); others their property's,
+    without system admins; a delegate (not the owner) also does not see owner accounts.
+    """
+    from apps.accounts.models import User
+    qs = User.objects.select_related('assigned_property', 'custom_role')
+    if P.is_system_admin(user):
+        if getattr(user, '_acting_property_id', None):
+            qs = qs.filter(assigned_property_id=user._acting_property_id)
+        return qs
+    if not getattr(user, 'assigned_property_id', None):
+        return qs.none()
+    qs = qs.filter(assigned_property_id=user.assigned_property_id).exclude(is_superuser=True)
+    if not P.is_property_admin(user):
+        qs = qs.exclude(role=OWNER_ROLE)
+    return qs
+
+
 # ── checks ────────────────────────────────────────────────────────────────────
 
 def _clean(codes):
     if not isinstance(codes, (list, tuple, set)):
         raise PermError('permissions must be a list of permission codes.', 400)
+    if not all(isinstance(c, str) for c in codes):
+        raise PermError('permissions must be a list of permission codes (text).', 400)
     unknown = sorted({c for c in codes if c not in ALL_CODES})
     if unknown:
         raise PermError('Unknown permission: ' + ', '.join(unknown[:5]), 400)
@@ -233,15 +255,21 @@ def save_custom_role(actor, prop, data, custom_role=None, request=None):
         reason = None if _can_manage_permissions(actor, prop) else 'You are not allowed to change permissions.'
     if reason:
         raise PermError(reason)
-    name = (data.get('name', custom_role.name if custom_role else '') or '').strip()
+    name = data.get('name', custom_role.name if custom_role else '') or ''
+    if not isinstance(name, str):
+        raise PermError('The name must be text.', 400)
+    name = name.strip()
     if not name:
         raise PermError('Give the role a name.', 400)
     if len(name) > 100:
         raise PermError('The name is too long (100 characters at most).', 400)
     base_role = data.get('base_role', custom_role.base_role if custom_role else None)
-    if base_role not in CONFIGURABLE_ROLE_CODES:
+    if not isinstance(base_role, str) or base_role not in CONFIGURABLE_ROLE_CODES:
         raise PermError('base_role must be one of: ' + ', '.join(CONFIGURABLE_ROLE_CODES), 400)
-    description = (data.get('description', custom_role.description if custom_role else '') or '')[:255]
+    description = data.get('description', custom_role.description if custom_role else '') or ''
+    if not isinstance(description, str):
+        raise PermError('The description must be text.', 400)
+    description = description[:255]
     if CustomRole.objects.filter(property=prop, name__iexact=name).exclude(
             pk=getattr(custom_role, 'pk', None)).exists():
         raise PermError('A role with this name already exists.', 400)
@@ -279,13 +307,21 @@ def delete_custom_role(actor, prop, custom_role, request=None):
         raise PermError(reason)
     holders = list(custom_role.assigned_users.all())
     if not P.is_full_editor(actor, prop.pk):
+        mine = set(P.effective_permissions(actor))
         for holder in holders:
             if holder.pk == actor.pk:
                 raise PermError('You cannot delete your own role.')
+            if not P.may_manage_user(actor, holder):
+                raise PermError(f'You cannot delete this role: you cannot manage {holder.email}, who has it.',
+                                permission='users.manage')
+            before = P.permissions_for(holder)
             after = P.permissions_for(holder, custom_role=None)
-            if not after <= set(P.effective_permissions(actor)) or after & P.MANAGER_PERMS:
+            if not after <= mine or after & P.MANAGER_PERMS:
                 raise PermError(f'Deleting this role would give {holder.email} permissions you do not have '
                                 '(holders go back to the permissions of their role).')
+            if not (before - after) <= mine:
+                raise PermError(f'Deleting this role would take from {holder.email} permissions you do not '
+                                'have yourself; only the hotel owner can do that.')
     name, pk = custom_role.name, custom_role.pk
     custom_role.delete()   # holders go back to their role's permissions (SET_NULL)
     audit(request, 'PERMISSIONS', f'Custom role "{name}" deleted', prop=prop, model_name='CustomRole',
@@ -319,6 +355,8 @@ def set_disabled_modules(actor, prop, modules, request=None):
         raise PermError('Only the system administrator can switch modules on or off.', permission='system_admin')
     if not isinstance(modules, (list, tuple)):
         raise PermError('disabled_modules must be a list of module codes.', 400)
+    if not all(isinstance(m, str) for m in modules):
+        raise PermError('disabled_modules must be a list of module codes (text).', 400)
     unknown = sorted({m for m in modules if m not in MODULES})
     if unknown:
         raise PermError('Unknown module: ' + ', '.join(unknown), 400)
@@ -355,7 +393,8 @@ def check_user_create(actor, prop, role, custom_role=None):
         return
     from apps.accounts.models import User
     probe = User(role=role, assigned_property=prop, is_active=True, custom_role=custom_role)
-    _check_grant(actor, prop, P._compute(probe, custom_role))
+    # what the account gets now, and what its stored role gives once the custom role goes
+    _check_grant(actor, prop, set(P._compute(probe, custom_role)) | set(P._compute(probe, None)))
 
 
 def check_user_change(actor, target, changes):
@@ -384,14 +423,31 @@ def check_user_change(actor, target, changes):
         raise PermError('Only the system administrator can make someone a hotel owner (ADMIN).',
                         permission='system_admin')
     prop = changes.get('assigned_property', target.assigned_property)
-    custom_role = changes.get('custom_role', target.custom_role if target.custom_role_id else None)
+    if 'custom_role' in changes:
+        custom_role = changes['custom_role']
+    elif custom_role_dropped_by_move(target, changes):
+        custom_role = None   # moving to another property drops the custom role (see the view)
+    else:
+        custom_role = target.custom_role if target.custom_role_id else None
     if custom_role is not None and prop is not None and custom_role.property_id != prop.pk:
         raise PermError('Custom role not found.', 400)
     if prop is None or P.is_full_editor(actor, prop.pk):
         return
     if any(f in changes for f in ('role', 'custom_role', 'is_active')):
-        after = P.permissions_for(target, role=role, custom_role=custom_role, prop=prop)
+        # what the account gets, and what its stored role gives once the custom role goes
+        # (a delegate must not leave a "dormant" manager behind a harmless custom role)
+        after = set(P.permissions_for(target, role=role, custom_role=custom_role, prop=prop))
+        after |= set(P.permissions_for(target, role=role, custom_role=None, prop=prop))
         _check_grant(actor, prop, after)
+
+
+def custom_role_dropped_by_move(target, changes):
+    """True when changes move target to another property without naming a custom role while
+    he has one of his old property (it is cleared instead of failing)."""
+    if 'assigned_property' not in changes or 'custom_role' in changes or not target.custom_role_id:
+        return False
+    new_prop = changes['assigned_property']
+    return getattr(new_prop, 'pk', None) != target.custom_role.property_id
 
 
 def check_user_delete(actor, target):

@@ -400,7 +400,11 @@ class ReservationWebhookService(BaseChannelService):
     def _money(value, default=Decimal('0')):
         if value in (None, ''):
             return default
-        return Decimal(str(value))
+        from api.params import MAX_AMOUNT
+        amount = Decimal(str(value))
+        if not amount.is_finite() or amount < 0 or amount > MAX_AMOUNT:
+            raise ChannelBookingRejected(f'Invalid amount: {value}')
+        return amount
 
     def _parse(self, webhook_data):
         guest_data = webhook_data.get('guest') or {}

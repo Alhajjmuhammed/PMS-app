@@ -163,8 +163,11 @@ def test_staff_cannot_use_management_endpoints(hotel):
 
 def test_manager_has_no_roles_manage_by_default(hotel):
     c = client(mk(hotel, 'mgr@m.test', 'MANAGER'))
-    assert c.get('/api/v1/permissions/roles/').status_code == 403
-    assert c.get('/api/v1/permissions/custom-roles/').status_code == 200   # users.manage may read them
+    # users.manage may read the role sets and custom roles (Dec 2026), not change them
+    assert c.get('/api/v1/permissions/roles/').status_code == 200
+    assert c.get('/api/v1/permissions/roles/FRONT_DESK/').status_code == 403
+    assert c.put('/api/v1/permissions/roles/FRONT_DESK/', {'permissions': []}, format='json').status_code == 403
+    assert c.get('/api/v1/permissions/custom-roles/').status_code == 200
 
 
 def test_delegate_ceiling_on_role_sets_and_custom_roles(hotel):

@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from api import perm_admin as A
 from api import perms as P
+from api.params import to_id
 from api.permission_registry import CONFIGURABLE_ROLE_CODES, MODULES, SWITCHABLE_MODULES
 from apps.accounts.models import CustomRole
 from apps.properties.models import Property
@@ -28,10 +29,10 @@ def _property(request):
             return user.assigned_property
         raw = request.query_params.get('property')
         if raw:
-            try:
-                return Property.objects.get(pk=int(raw))
-            except (ValueError, Property.DoesNotExist):
+            prop = Property.objects.filter(pk=to_id(raw)).first() if to_id(raw) else None
+            if prop is None:
                 raise ValidationError({'detail': 'Unknown property.', 'code': 'bad_property'})
+            return prop
         if user.assigned_property_id:
             return user.assigned_property
         raise ValidationError({'detail': 'Choose a property (X-Property-Id header or ?property=<id>).',
@@ -145,9 +146,10 @@ class CustomRoleDetailView(APIView):
 
 
 def _user_of_property(request, pk):
+    """A staff member of the property worked on, among the accounts the caller may see
+    (the same rules as /api/v1/auth/users/: delegates never see owners or system admins)."""
     prop = _property(request)
-    return get_object_or_404(User.objects.select_related('assigned_property', 'custom_role'),
-                             pk=pk, assigned_property=prop)
+    return get_object_or_404(A.visible_users(request.user).filter(assigned_property=prop), pk=pk)
 
 
 class AssignCustomRoleView(APIView):
@@ -158,7 +160,8 @@ class AssignCustomRoleView(APIView):
         raw = request.data.get('custom_role')
         cr = None
         if raw not in (None, '', 0):
-            cr = CustomRole.objects.filter(pk=raw, property_id=target.assigned_property_id).first()
+            cr = CustomRole.objects.filter(pk=to_id(raw), property_id=target.assigned_property_id).first() \
+                if to_id(raw) else None
             if cr is None:
                 return Response({'detail': 'Custom role not found.', 'code': 'not_found'}, status=404)
         try:
@@ -182,7 +185,8 @@ class UserPermissionsPreviewView(APIView):
             if raw_cr in ('', 'none', 'null'):
                 custom = None
             else:
-                custom = CustomRole.objects.filter(pk=raw_cr, property_id=target.assigned_property_id).first()
+                custom = CustomRole.objects.filter(pk=to_id(raw_cr), property_id=target.assigned_property_id) \
+                    .first() if to_id(raw_cr) else None
                 if custom is None:
                     return Response({'detail': 'Custom role not found.', 'code': 'not_found'}, status=404)
         if role is not None and role not in dict(User.Role.choices):

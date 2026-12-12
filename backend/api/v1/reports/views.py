@@ -16,6 +16,7 @@ from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, 
 from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from apps.billing.models import Payment, Folio
+from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
 from api.permissions import IsAdminOrManager
 from .serializers import (
     MonthlyStatisticsSerializer, MonthlyStatisticsCreateSerializer,
@@ -26,7 +27,7 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class DashboardStatsView(APIView):
+class DashboardStatsView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
@@ -90,7 +91,7 @@ class DashboardStatsView(APIView):
         })
 
 
-class OccupancyReportView(APIView):
+class OccupancyReportView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
@@ -327,7 +328,7 @@ class RevenueReportView(APIView):
         return data, totals
 
 
-class AdvancedAnalyticsView(APIView):
+class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
     """Advanced analytics with date range and metric filters."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -337,7 +338,11 @@ class AdvancedAnalyticsView(APIView):
         # Get query params
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
-        metric = request.query_params.get('metric', 'revenue')
+        financial = may_see_financial(request.user)
+        metric = request.query_params.get('metric') or ('revenue' if financial else 'occupancy')
+        if metric == 'revenue' and not financial:
+            from api.perms import require_perm
+            require_perm(request, 'reports.financial')
         
         # Default to last 30 days
         if not end_date:
@@ -473,7 +478,7 @@ class RevenueForecastView(APIView):
         })
 
 
-class DailyReportView(APIView):
+class DailyReportView(FinancialRedactionMixin, APIView):
     """Get daily statistics report."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
@@ -579,7 +584,7 @@ class DailyReportView(APIView):
 
 # ============= Monthly Statistics Views =============
 
-class SummaryReportView(APIView):
+class SummaryReportView(FinancialRedactionMixin, APIView):
     """Combined summary: today's live stats + selected period overview."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
 
@@ -881,6 +886,9 @@ class StartNightAuditView(APIView):
         
         property_obj = night_audit.property
         business_date = night_audit.business_date
+        # with the billing module switched off the audit posts no charges to folios
+        from api.perms import module_on
+        billing_on = module_on(property_obj, 'billing')
         
         try:
             # Step 1: Process no-shows
@@ -909,7 +917,7 @@ class StartNightAuditView(APIView):
                 
                 # Post no-show charge if folio exists (best-effort — don't fail the audit)
                 try:
-                    folio = getattr(reservation, 'folio', None)
+                    folio = getattr(reservation, 'folio', None) if billing_on else None
                     if folio:
                         penalty = reservation.total_amount * Decimal('0.2')  # 20% penalty
                         charge_code, _ = ChargeCode.objects.get_or_create(
@@ -968,7 +976,7 @@ class StartNightAuditView(APIView):
             room_rate_count = 0
             for reservation in in_house_reservations:
                 try:
-                    folio = getattr(reservation, 'folio', None)
+                    folio = getattr(reservation, 'folio', None) if billing_on else None
                     if not folio:
                         continue
                     

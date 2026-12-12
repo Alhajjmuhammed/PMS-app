@@ -456,11 +456,13 @@ class InvoicePayView(APIView):
 
         if amount in (None, ''):
             return Response({'error': 'Amount is required'}, status=status.HTTP_400_BAD_REQUEST)
+        from rest_framework.exceptions import ValidationError as _VE
+        from api.params import parse_decimal
         try:
-            amount = Decimal(str(amount))
-        except (InvalidOperation, ValueError, TypeError):
-            return Response({'error': 'Amount must be a number'}, status=status.HTTP_400_BAD_REQUEST)
-        if not amount.is_finite() or amount <= 0:
+            amount = parse_decimal(amount, 'amount')
+        except _VE as exc:
+            return Response({'error': exc.detail['amount'][0]}, status=status.HTTP_400_BAD_REQUEST)
+        if amount <= 0:
             return Response({'error': 'Amount must be greater than zero'}, status=status.HTTP_400_BAD_REQUEST)
         if payment_method not in Payment.PaymentMethod.values:
             return Response(
@@ -469,6 +471,10 @@ class InvoicePayView(APIView):
             )
         if invoice.status in ('PAID', 'CANCELLED'):
             return Response({'error': f'Invoice is already {invoice.status.lower()}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if invoice.folio.status != 'OPEN':
+            return Response({'error': f'The folio of this invoice is {invoice.folio.status.lower()}; '
+                                      'payments can only be added to an open folio.'},
                             status=status.HTTP_400_BAD_REQUEST)
 
         # Use service layer

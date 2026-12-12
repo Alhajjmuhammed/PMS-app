@@ -158,8 +158,12 @@ def run_night_audit(property_id=None, now=None, max_catchup_days=NIGHT_AUDIT_MAX
     if property_id:
         properties = properties.filter(id=property_id)
 
+    from api.perms import module_on
+
     results = []
     for prop in properties:
+        if not module_on(prop, 'night_audit'):
+            continue   # the system admin switched the night audit off for this property
         for audit_date in night_audit_dates(prop, now, max_catchup_days):
             result = _audit_property_date(prop, audit_date)
             if result is None:
@@ -235,6 +239,8 @@ def _audit_property_date(prop, audit_date):
             # ----------------------------------------------------------------
             room_charge_code = get_room_charge_code()
 
+            from api.perms import module_on
+            billing_on = module_on(prop, 'billing')   # off: nothing is posted to folios
             room_revenue = Decimal('0')
             for reservation in occupied_reservations:
                 try:
@@ -243,7 +249,7 @@ def _audit_property_date(prop, audit_date):
                     # No folio attached to this reservation — skip
                     continue
 
-                if folio.status == 'CLOSED':
+                if folio.status == 'CLOSED' or not billing_on:
                     continue
 
                 for res_room in reservation.rooms.all():

@@ -167,9 +167,12 @@ def test_owner_cannot_touch_other_owner(hotel):
 
 
 def test_delegate_cannot_give_more_than_he_has(hotel):
-    # a front-desk lead allowed to manage staff, but without billing.charge
+    # a front-desk lead allowed to manage staff, but without billing.charge (he has the
+    # FRONT_DESK defaults: the stored role of the accounts he creates is checked too)
+    from api.permission_registry import ROLE_DEFAULTS
     cr = CustomRole.objects.create(property=hotel, name='Desk lead', base_role='FRONT_DESK',
-                                   permissions=['users.manage', 'reservations.edit', 'guests.edit'])
+                                   permissions=sorted(set(ROLE_DEFAULTS['FRONT_DESK'])
+                                                      | {'users.manage', 'reservations.edit', 'guests.edit'}))
     lead = mk(hotel, 'lead@esc.test', 'FRONT_DESK', custom_role=cr)
     c = client(lead)
     # accountant defaults include billing.charge -> refused

@@ -27,6 +27,7 @@ from .pos_serializers import (
 )
 from api.perms import require_perm
 from api.permissions import IsAdminOrManager, IsPOSStaff, IsFrontDeskOrPOS
+from api.params import parse_date
 
 
 def _get_pos_tax_rate(property_obj):
@@ -218,8 +219,8 @@ class POSOrderListCreateView(generics.ListCreateAPIView):
         ).select_related('outlet', 'server', 'check_in').prefetch_related('items')
         
         # Filter by date range
-        start_date = self.request.query_params.get('start_date')
-        end_date = self.request.query_params.get('end_date')
+        start_date = parse_date(self.request.query_params, 'start_date')
+        end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
             queryset = queryset.filter(created_at__date__gte=start_date)
@@ -413,6 +414,10 @@ class PostToRoomView(APIView):
                 outlet__property=request.user.assigned_property
             )
             
+            # posting to a room writes into the guest's folio: the billing module
+            from api.perms import require_module
+            require_module(order.outlet.property, 'billing')
+
             if order.is_posted_to_room:
                 return Response(
                     {'error': 'Order already posted to room'},

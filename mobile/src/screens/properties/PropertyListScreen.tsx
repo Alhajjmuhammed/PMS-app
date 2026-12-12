@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
+import { View, StyleSheet, FlatList, RefreshControl, Alert } from 'react-native';
 import { Text, Card, Chip, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
@@ -24,6 +24,8 @@ export default function PropertyListScreen({ navigation }: any) {
     setSwitching(id ?? 'none');
     try {
       await selectProperty(id);
+    } catch (e: any) {
+      Alert.alert('Could not switch property', e?.message || 'Please try again.');
     } finally {
       setSwitching(null);
     }

@@ -15,7 +15,7 @@ const safeDate = (value: any) => {
 };
 
 export default function OrderHistoryScreen() {
-  const { can } = usePermissions();
+  const { canAccessScreen } = usePermissions();
   const navigation = useNavigation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -152,7 +152,7 @@ export default function OrderHistoryScreen() {
         }
       />
 
-      {can('pos.order') && (
+      {canAccessScreen('POSScreen') && (
       <FAB
         style={styles.fab}
         icon="plus"

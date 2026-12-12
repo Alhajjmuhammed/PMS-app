@@ -5,14 +5,15 @@ import { useQuery } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
+import { ErrorMessage } from '../../components';
 
 export default function HousekeepingListScreen() {
-  const { can } = usePermissions();
+  const { canAccessScreen } = usePermissions();
   const navigation = useNavigation<any>();
   const [status, setStatus] = React.useState('PENDING');
   const [search, setSearch] = React.useState('');
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['housekeepingTasks', status],
     queryFn: () => housekeepingApi.getTasks({ status }),
   });
@@ -119,13 +120,17 @@ export default function HousekeepingListScreen() {
           <RefreshControl refreshing={isLoading} onRefresh={refetch} />
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text>No tasks found</Text>
-          </View>
+          error ? (
+            <ErrorMessage error={error} message="Failed to load tasks" onRetry={refetch} />
+          ) : (
+            <View style={styles.empty}>
+              <Text>No tasks found</Text>
+            </View>
+          )
         }
       />
 
-      {can('housekeeping.work') && (
+      {canAccessScreen('MyTasks') && (
       <FAB
         icon="clipboard-account"
         style={styles.fabSecondary}

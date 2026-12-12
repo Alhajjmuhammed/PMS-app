@@ -3,11 +3,12 @@ import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { Card, Text, Chip, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
+import { ErrorMessage } from '../../components';
 
 export default function RoomStatusScreen() {
   const [floor, setFloor] = React.useState('all');
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['roomStatus', floor],
     queryFn: () => housekeepingApi.getRoomStatus(floor !== 'all' ? parseInt(floor) : undefined),
   });
@@ -57,6 +58,8 @@ export default function RoomStatusScreen() {
     acc[room.status] = (acc[room.status] || 0) + 1;
     return acc;
   }, {});
+
+  if (error) return <ErrorMessage error={error} message="Failed to load room status" onRetry={refetch} />;
 
   return (
     <ScrollView

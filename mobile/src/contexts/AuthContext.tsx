@@ -17,6 +17,9 @@ const PROFILE_KEY = 'pms_user_profile';
 /** After a 403, re-read /auth/me at most this often. */
 export const FORBIDDEN_REFRESH_MS = 15 * 1000;
 
+/** While the app is open, re-read /auth/me this often (an owner may have changed the role). */
+export const PERMISSION_REFRESH_MS = 5 * 60 * 1000;
+
 /** The profile fields the app keeps (incl. what the user may do). */
 export const PROFILE_FIELDS = [
   'id', 'email', 'first_name', 'last_name', 'role', 'assigned_property', 'is_active', 'is_superuser',
@@ -214,9 +217,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const stored = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
     if (!stored) return;
     refreshing.current = true;
+    const forProperty = getActingPropertyId();
     try {
       const profile = await fetchProfile();
-      if (profile) {
+      // The system admin switched property meanwhile: this answer is for the old one
+      // (selectProperty reads the profile itself).
+      if (profile && getActingPropertyId() === forProperty) {
         setUser(profile);
         saveProfile(profile);
       }
@@ -237,6 +243,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refreshUser]);
 
+  // ... and every few minutes while it stays open (new permissions show up without
+  // a restart; taken-away ones also come back as 403s, see below).
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') refreshUser();
+    }, PERMISSION_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [signedIn, refreshUser]);
+
   // A 403 anywhere: permissions may have changed on the server; re-read them
   // (at most every FORBIDDEN_REFRESH_MS). The chosen property vanished
   // (400 bad_property, api.ts already forgot it): clear its data and say so.
@@ -253,12 +270,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
+  /**
+   * System admin: work on another property (null = none). The profile (acting
+   * property, permissions) is read for the new property right away; when that fails
+   * (offline, property gone) the previous choice is kept and the error is thrown
+   * for the screen to show - the app never sends one property while showing another.
+   */
   const selectProperty = async (propertyId: number | null) => {
     if (!isSystemAdmin(user)) return;
+    const previous = getActingPropertyId();
     await setActingPropertyId(propertyId);
     // Everything cached belongs to the previous property
     queryClient.clear();
-    await refreshUser();
+    try {
+      const profile = await authApi.getProfile().then((r) => pickProfile(r.data));
+      if (profile) {
+        setUser(profile);
+        saveProfile(profile);
+      }
+    } catch (error) {
+      await setActingPropertyId(previous);
+      queryClient.clear();
+      throw error;
+    }
   };
 
   /**

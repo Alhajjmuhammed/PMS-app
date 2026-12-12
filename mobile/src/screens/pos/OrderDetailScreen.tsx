@@ -16,7 +16,7 @@ const safeDate = (value: any, pattern: string) => {
 };
 
 export default function OrderDetailScreen() {
-  const { can } = usePermissions();
+  const { canDo } = usePermissions();
   const route = useRoute<any>();
   const orderId = route.params?.orderId;
 
@@ -206,7 +206,7 @@ export default function OrderDetailScreen() {
       )}
 
       {/* Actions */}
-      {order.status === 'OPEN' && can('pos.order') && (
+      {order.status === 'OPEN' && canDo('posOrder.close') && (
         <View style={styles.actions}>
           <Button
             mode="contained"

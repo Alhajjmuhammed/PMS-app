@@ -129,9 +129,9 @@ export default function ProfileScreen() {
               title="Property"
               description={propertyLabel}
               left={props => <List.Icon {...props} icon="office-building" />}
-              right={isSystemAdmin && canAccessScreen('Properties')
+              right={isSystemAdmin && canAccessScreen('PropertyList')
                 ? (props => <List.Icon {...props} icon="chevron-right" />) : undefined}
-              onPress={isSystemAdmin && canAccessScreen('Properties')
+              onPress={isSystemAdmin && canAccessScreen('PropertyList')
                 ? () => navigation.navigate('Properties', { screen: 'PropertyList' }) : undefined}
             />
           </List.Section>

@@ -7,11 +7,12 @@ import RootNavigator from './src/navigation/RootNavigator';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { ErrorBoundary } from './src/components';
 import { NotificationProvider } from './src/components/NotificationProvider';
+import { shouldRetryQuery } from './src/utils/queryRetry';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 2,
+      retry: shouldRetryQuery,
       retryDelay: 1000,
       staleTime: 5 * 60 * 1000, // 5 minutes
     },

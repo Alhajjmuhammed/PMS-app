@@ -83,6 +83,11 @@ export default function CheckInScreen({ route, navigation }: any) {
           </View>
           {roomsQuery.isLoading ? (
             <Text style={styles.muted}>Loading rooms...</Text>
+          ) : roomsQuery.error ? (
+            // e.g. 403: say why instead of "no free rooms"
+            <HelperText type="error" visible>
+              {(roomsQuery.error as any)?.message || 'Could not load the free rooms.'}
+            </HelperText>
           ) : rooms.length === 0 ? (
             <HelperText type="error" visible>
               No free rooms{allTypes ? '' : ' of this type'} for these dates.

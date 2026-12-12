@@ -9,10 +9,12 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { moneyOrDash, numberOrDash } from '../../utils/format';
 
 export default function ReportsScreen() {
-  const { can } = usePermissions();
+  const { canDo } = usePermissions();
   // Revenue figures need reports.financial (server: /reports/revenue/)
-  const financial = can('reports.financial');
-  const [view, setView] = useState('daily');
+  const financial = canDo('reports.revenue');
+  const [chosenView, setView] = useState('daily');
+  // The revenue view needs reports.financial; it may be taken away while open
+  const view = chosenView === 'revenue' && !financial ? 'daily' : chosenView;
   const [refreshing, setRefreshing] = useState(false);
   const today = toLocalDateString(); // local day, not UTC
   // Occupancy / revenue reports cover the last 30 days (backend params: start, end)

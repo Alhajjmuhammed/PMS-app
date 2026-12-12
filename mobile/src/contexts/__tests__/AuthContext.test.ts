@@ -35,10 +35,13 @@ describe('stored profile', () => {
   });
 
   it('an old server without permissions falls back to role defaults', () => {
-    const { permissions, ...old } = me;
+    // (an old server sends neither permissions nor modules)
+    const { permissions, modules, ...old } = me;
     const p = pickProfile(old)!;
     expect(p.permissions).toBeUndefined();
     expect(can(p, 'frontdesk.checkin')).toBe(true);
+    // with a module list the fallback drops the switched-off modules (like the web app)
+    expect(can({ ...p, modules: ['reservations', 'guests'] }, 'frontdesk.checkin')).toBe(false);
   });
 
   it('no payload, no user', () => {

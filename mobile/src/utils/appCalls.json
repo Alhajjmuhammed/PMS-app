@@ -1,0 +1,1431 @@
+{
+ "_doc": [
+  "Every server call of the mobile app: the screen (and button) it comes from, what the app",
+  "requires before making it (gate) and what the server requires (server). Generated once by",
+  "hand-written list; kept in step by src/utils/__tests__/appCalls.test.ts (gates = the real",
+  "SCREEN_PERMS / ACTION_PERMS / record rules; every API call in the source is listed) and",
+  "replayed per role against the real backend by backend/tests/test_mobile_app_calls.py.",
+  "Rules: \"AUTH\" | \"<code>\" | {\"any\": [rules]} | {\"all\": [rules]}. {placeholders} are records",
+  "the backend test creates (relative to the person making the call: \"mine\" = assigned to him).",
+  "gate_extra: why the app asks for more than the endpoint (only for primary calls)."
+ ],
+ "calls": [
+  {
+   "id": "profile.me",
+   "screen": "Profile",
+   "method": "GET",
+   "path": "/auth/me/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "profile.changePassword",
+   "screen": "Profile",
+   "method": "POST",
+   "path": "/auth/change-password/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    400
+   ],
+   "body": {
+    "old_password": "wrong-old-pass",
+    "new_password": "n3w-pass-123",
+    "confirm_password": "n3w-pass-123"
+   },
+   "note": "wrong old password on purpose: the route, method and fields are what is checked"
+  },
+  {
+   "id": "push.register",
+   "screen": "Profile",
+   "method": "POST",
+   "path": "/notifications/register-device/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "token": "ExponentPushToken[test]",
+    "platform": "ANDROID"
+   }
+  },
+  {
+   "id": "dashboard.reports",
+   "screen": "Dashboard",
+   "method": "GET",
+   "path": "/reports/dashboard/",
+   "gate": "reports.view",
+   "server": "reports.view",
+   "ok": [
+    200
+   ],
+   "action": "dashboard.reportFigures",
+   "primary": true
+  },
+  {
+   "id": "dashboard.frontdesk",
+   "screen": "Dashboard",
+   "method": "GET",
+   "path": "/frontdesk/dashboard/",
+   "gate": "frontdesk.view",
+   "server": "frontdesk.view",
+   "ok": [
+    200
+   ],
+   "action": "dashboard.frontDeskFigures",
+   "primary": true
+  },
+  {
+   "id": "dashboard.myTasks",
+   "screen": "Dashboard",
+   "method": "GET",
+   "path": "/housekeeping/tasks/my-tasks/",
+   "gate": "housekeeping.work",
+   "server": "housekeeping.view",
+   "ok": [
+    200
+   ],
+   "action": "dashboard.myTasks",
+   "primary": true,
+   "gate_extra": "only people who work on tasks (housekeeping.work) have tasks of their own"
+  },
+  {
+   "id": "dashboard.myRequests",
+   "screen": "Dashboard",
+   "method": "GET",
+   "path": "/maintenance/my-requests/",
+   "gate": "maintenance.work",
+   "server": "maintenance.view",
+   "ok": [
+    200
+   ],
+   "action": "dashboard.myRequests",
+   "primary": true,
+   "gate_extra": "only technicians (maintenance.work) have requests assigned to them"
+  },
+  {
+   "id": "properties.list",
+   "screen": "PropertyList",
+   "method": "GET",
+   "path": "/properties/",
+   "gate": "property.view",
+   "server": "property.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "properties.detail",
+   "screen": "PropertyDetail",
+   "method": "GET",
+   "path": "/properties/{property}/",
+   "gate": "property.view",
+   "server": "property.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "reservations.list",
+   "screen": "ReservationList",
+   "method": "GET",
+   "path": "/reservations/",
+   "gate": "reservations.view",
+   "server": "reservations.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "reservations.listFiltered",
+   "screen": "ReservationList",
+   "method": "GET",
+   "path": "/reservations/?status=CONFIRMED",
+   "gate": "reservations.view",
+   "server": "reservations.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "reservations.detail",
+   "screen": "ReservationDetail",
+   "method": "GET",
+   "path": "/reservations/{res_pending}/",
+   "gate": "reservations.view",
+   "server": "reservations.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "reservations.confirm",
+   "screen": "ReservationDetail",
+   "method": "POST",
+   "path": "/reservations/{res_pending}/confirm/",
+   "gate": {
+    "all": [
+     "reservations.view",
+     "reservations.edit"
+    ]
+   },
+   "server": "reservations.edit",
+   "ok": [
+    200
+   ],
+   "action": "reservation.confirm",
+   "primary": true
+  },
+  {
+   "id": "reservations.cancel",
+   "screen": "ReservationDetail",
+   "method": "POST",
+   "path": "/reservations/{res_cancel}/cancel/",
+   "gate": {
+    "all": [
+     "reservations.view",
+     "reservations.cancel"
+    ]
+   },
+   "server": "reservations.cancel",
+   "ok": [
+    200
+   ],
+   "action": "reservation.cancel",
+   "body": {
+    "reason": "Cancelled from mobile app"
+   },
+   "primary": true
+  },
+  {
+   "id": "reservations.edit.load",
+   "screen": "ReservationEdit",
+   "method": "GET",
+   "path": "/reservations/{res_edit}/",
+   "gate": "reservations.edit",
+   "server": "reservations.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "reservations.edit.save",
+   "screen": "ReservationEdit",
+   "method": "PATCH",
+   "path": "/reservations/{res_edit}/",
+   "gate": "reservations.edit",
+   "server": "reservations.edit",
+   "ok": [
+    200
+   ],
+   "body": {
+    "adults": 2,
+    "children": 0,
+    "special_requests": "Late arrival"
+   },
+   "primary": true
+  },
+  {
+   "id": "reservations.create.roomTypes",
+   "screen": "CreateReservation",
+   "method": "GET",
+   "path": "/rooms/types/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "rooms.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "reservations.create.presetGuest",
+   "screen": "CreateReservation",
+   "method": "GET",
+   "path": "/guests/{guest}/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "guests.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "reservations.create.presetRoom",
+   "screen": "CreateReservation",
+   "method": "GET",
+   "path": "/rooms/{room}/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "rooms.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "reservations.create.guestSearch",
+   "screen": "CreateReservation",
+   "method": "GET",
+   "path": "/guests/?search=Ann",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "guests.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "reservations.create.availability",
+   "screen": "CreateReservation",
+   "method": "POST",
+   "path": "/reservations/check-availability/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "reservations.view",
+   "ok": [
+    200
+   ],
+   "body": {
+    "room_type_id": "{room_type}",
+    "check_in_date": "{in_10_days}",
+    "check_out_date": "{in_12_days}"
+   }
+  },
+  {
+   "id": "reservations.create.price",
+   "screen": "CreateReservation",
+   "method": "POST",
+   "path": "/reservations/calculate-price/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "reservations.view",
+   "ok": [
+    200,
+    400
+   ],
+   "body": {
+    "room_type_id": "{room_type}",
+    "check_in_date": "{in_10_days}",
+    "check_out_date": "{in_12_days}",
+    "adults": 2,
+    "children": 0
+   },
+   "note": "400 when no rate plan is set up: the app then falls back to the base rate"
+  },
+  {
+   "id": "reservations.create.save",
+   "screen": "CreateReservation",
+   "method": "POST",
+   "path": "/reservations/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "reservations.create",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "guest_id": "{guest}",
+    "room_type_id": "{room_type}",
+    "check_in_date": "{in_10_days}",
+    "check_out_date": "{in_12_days}",
+    "adults": 2,
+    "children": 0,
+    "special_requests": ""
+   },
+   "primary": true,
+   "gate_extra": "the form picks a guest and a room type: it also needs guests.view and rooms.view (like the web app)"
+  },
+  {
+   "id": "reservations.create.saveNewGuest",
+   "screen": "CreateReservation",
+   "method": "POST",
+   "path": "/reservations/",
+   "gate": {
+    "all": [
+     "reservations.create",
+     "guests.view",
+     "rooms.view"
+    ]
+   },
+   "server": "reservations.create",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "guest_first_name": "Walk",
+    "guest_last_name": "In",
+    "guest_email": "walk.in@example.com",
+    "room_type_id": "{room_type}",
+    "check_in_date": "{in_10_days}",
+    "check_out_date": "{in_12_days}",
+    "adults": 1,
+    "children": 0,
+    "special_requests": ""
+   }
+  },
+  {
+   "id": "checkin.load",
+   "screen": "CheckIn",
+   "method": "GET",
+   "path": "/reservations/{res_confirmed}/",
+   "gate": {
+    "all": [
+     "frontdesk.checkin",
+     "reservations.view",
+     "rooms.view"
+    ]
+   },
+   "server": "reservations.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "checkin.rooms",
+   "screen": "CheckIn",
+   "method": "GET",
+   "path": "/rooms/available/?check_in={today}&check_out={in_2_days}",
+   "gate": {
+    "all": [
+     "frontdesk.checkin",
+     "reservations.view",
+     "rooms.view"
+    ]
+   },
+   "server": "rooms.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "checkin.save",
+   "screen": "CheckIn",
+   "method": "POST",
+   "path": "/frontdesk/check-in/{res_confirmed}/",
+   "gate": {
+    "all": [
+     "frontdesk.checkin",
+     "reservations.view",
+     "rooms.view"
+    ]
+   },
+   "server": "frontdesk.checkin",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "room_id": "{room_free}"
+   },
+   "primary": true,
+   "gate_extra": "the screen loads the booking and the free rooms: also reservations.view and rooms.view (web: same)"
+  },
+  {
+   "id": "checkout.load",
+   "screen": "CheckOut",
+   "method": "GET",
+   "path": "/reservations/{res_checked_in}/",
+   "gate": {
+    "all": [
+     "frontdesk.checkout",
+     "reservations.view"
+    ]
+   },
+   "server": "reservations.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "checkout.save",
+   "screen": "CheckOut",
+   "method": "POST",
+   "path": "/frontdesk/check-out/{res_checked_in}/",
+   "gate": {
+    "all": [
+     "frontdesk.checkout",
+     "reservations.view"
+    ]
+   },
+   "server": "frontdesk.checkout",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "key_cards_returned": 0
+   },
+   "primary": true,
+   "gate_extra": "the screen loads the booking first: also reservations.view"
+  },
+  {
+   "id": "guests.list",
+   "screen": "GuestList",
+   "method": "GET",
+   "path": "/guests/",
+   "gate": "guests.view",
+   "server": "guests.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "guests.detail",
+   "screen": "GuestDetail",
+   "method": "GET",
+   "path": "/guests/{guest}/",
+   "gate": "guests.view",
+   "server": "guests.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "guests.delete",
+   "screen": "GuestDetail",
+   "method": "DELETE",
+   "path": "/guests/{guest_spare}/",
+   "gate": {
+    "all": [
+     "guests.view",
+     "guests.delete"
+    ]
+   },
+   "server": "guests.delete",
+   "ok": [
+    200,
+    204
+   ],
+   "action": "guest.delete",
+   "primary": true
+  },
+  {
+   "id": "guests.edit.load",
+   "screen": "GuestEdit",
+   "method": "GET",
+   "path": "/guests/{guest}/",
+   "gate": "guests.edit",
+   "server": "guests.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "guests.edit.save",
+   "screen": "GuestEdit",
+   "method": "PATCH",
+   "path": "/guests/{guest}/",
+   "gate": "guests.edit",
+   "server": "guests.edit",
+   "ok": [
+    200
+   ],
+   "body": {
+    "first_name": "Ann",
+    "last_name": "Guest",
+    "email": "ann@example.com",
+    "phone": "+255700000002",
+    "address": "",
+    "city": "",
+    "state": "",
+    "country": "",
+    "postal_code": "",
+    "id_type": "",
+    "id_number": "",
+    "nationality": "",
+    "notes": "",
+    "vip_level": 1
+   },
+   "primary": true
+  },
+  {
+   "id": "guests.create",
+   "screen": "CreateGuest",
+   "method": "POST",
+   "path": "/guests/",
+   "gate": "guests.edit",
+   "server": "guests.edit",
+   "ok": [
+    201
+   ],
+   "body": {
+    "first_name": "New",
+    "last_name": "Guest",
+    "email": "new.guest@example.com",
+    "phone": "+255700000001",
+    "gender": "",
+    "nationality": "",
+    "id_type": "",
+    "id_number": "",
+    "address": "",
+    "city": "",
+    "state": "",
+    "country": "",
+    "postal_code": ""
+   },
+   "primary": true
+  },
+  {
+   "id": "frontdesk.arrivals",
+   "screen": "Arrivals",
+   "method": "GET",
+   "path": "/frontdesk/arrivals/?date={today}",
+   "gate": "frontdesk.view",
+   "server": "frontdesk.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "frontdesk.departures",
+   "screen": "Departures",
+   "method": "GET",
+   "path": "/frontdesk/departures/?date={today}",
+   "gate": "frontdesk.view",
+   "server": "frontdesk.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "frontdesk.inHouse",
+   "screen": "InHouse",
+   "method": "GET",
+   "path": "/frontdesk/in-house/",
+   "gate": "frontdesk.view",
+   "server": "frontdesk.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "rooms.list",
+   "screen": "RoomList",
+   "method": "GET",
+   "path": "/rooms/",
+   "gate": "rooms.view",
+   "server": "rooms.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "rooms.detail",
+   "screen": "RoomDetail",
+   "method": "GET",
+   "path": "/rooms/{room}/",
+   "gate": "rooms.view",
+   "server": "rooms.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "rooms.setStatus",
+   "screen": "RoomDetail",
+   "method": "POST",
+   "path": "/rooms/{room}/status/",
+   "gate": {
+    "all": [
+     "rooms.view",
+     "rooms.status"
+    ]
+   },
+   "server": "rooms.status",
+   "ok": [
+    200
+   ],
+   "action": "room.setStatus",
+   "body": {
+    "status": "VD"
+   },
+   "primary": true
+  },
+  {
+   "id": "housekeeping.list",
+   "screen": "HousekeepingList",
+   "method": "GET",
+   "path": "/housekeeping/tasks/?status=PENDING",
+   "gate": "housekeeping.view",
+   "server": "housekeeping.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "housekeeping.detail",
+   "screen": "HousekeepingTask",
+   "method": "GET",
+   "path": "/housekeeping/tasks/{hk_pool}/",
+   "gate": "housekeeping.view",
+   "server": "housekeeping.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "housekeeping.startPool",
+   "screen": "HousekeepingTask",
+   "method": "POST",
+   "path": "/housekeeping/tasks/{hk_pool}/start/",
+   "gate": {
+    "all": [
+     "housekeeping.view",
+     "housekeeping.work"
+    ]
+   },
+   "server": "housekeeping.work",
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "record": {
+    "kind": "hk",
+    "action": "start",
+    "assigned": "none",
+    "created": "other"
+   }
+  },
+  {
+   "id": "housekeeping.startOther",
+   "screen": "HousekeepingTask",
+   "method": "POST",
+   "path": "/housekeeping/tasks/{hk_other_pending}/start/",
+   "gate": {
+    "all": [
+     "housekeeping.view",
+     {
+      "all": [
+       "housekeeping.work",
+       "housekeeping.supervise"
+      ]
+     }
+    ]
+   },
+   "server": {
+    "all": [
+     "housekeeping.work",
+     "housekeeping.supervise"
+    ]
+   },
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "record": {
+    "kind": "hk",
+    "action": "start",
+    "assigned": "other",
+    "created": "other"
+   }
+  },
+  {
+   "id": "housekeeping.completeOwn",
+   "screen": "HousekeepingTask",
+   "method": "POST",
+   "path": "/housekeeping/tasks/{hk_mine_progress}/complete/",
+   "gate": {
+    "all": [
+     "housekeeping.view",
+     "housekeeping.work"
+    ]
+   },
+   "server": "housekeeping.work",
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "record": {
+    "kind": "hk",
+    "action": "complete",
+    "assigned": "me",
+    "created": "other"
+   }
+  },
+  {
+   "id": "housekeeping.completeOther",
+   "screen": "HousekeepingTask",
+   "method": "POST",
+   "path": "/housekeeping/tasks/{hk_other_progress}/complete/",
+   "gate": {
+    "all": [
+     "housekeeping.view",
+     {
+      "all": [
+       "housekeeping.work",
+       "housekeeping.supervise"
+      ]
+     }
+    ]
+   },
+   "server": {
+    "all": [
+     "housekeeping.work",
+     "housekeeping.supervise"
+    ]
+   },
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "record": {
+    "kind": "hk",
+    "action": "complete",
+    "assigned": "other",
+    "created": "other"
+   }
+  },
+  {
+   "id": "housekeeping.completionNotes",
+   "screen": "HousekeepingTask",
+   "method": "PATCH",
+   "path": "/housekeeping/tasks/{hk_mine_progress2}/",
+   "gate": {
+    "all": [
+     "housekeeping.view",
+     {
+      "all": [
+       "housekeeping.work",
+       "housekeeping.tasks"
+      ]
+     }
+    ]
+   },
+   "server": "housekeeping.tasks",
+   "ok": [
+    200
+   ],
+   "body": {
+    "notes": "Towels replaced"
+   },
+   "primary": true,
+   "record": {
+    "kind": "hk",
+    "action": "notes",
+    "assigned": "me",
+    "created": "other"
+   },
+   "gate_extra": "notes are added only when completing the task (housekeeping.work)"
+  },
+  {
+   "id": "housekeeping.roomStatus",
+   "screen": "RoomStatus",
+   "method": "GET",
+   "path": "/housekeeping/room-status/",
+   "gate": "housekeeping.view",
+   "server": "housekeeping.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "housekeeping.myTasks",
+   "screen": "MyTasks",
+   "method": "GET",
+   "path": "/housekeeping/tasks/my-tasks/",
+   "gate": "housekeeping.work",
+   "server": "housekeeping.view",
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "gate_extra": "\"My tasks\" is for people who work on tasks (housekeeping.work)"
+  },
+  {
+   "id": "housekeeping.myTasks.start",
+   "screen": "MyTasks",
+   "method": "POST",
+   "path": "/housekeeping/tasks/{hk_mine_pending}/start/",
+   "gate": "housekeeping.work",
+   "server": "housekeeping.work",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "housekeeping.myTasks.complete",
+   "screen": "MyTasks",
+   "method": "POST",
+   "path": "/housekeeping/tasks/{hk_mine_progress3}/complete/",
+   "gate": "housekeeping.work",
+   "server": "housekeeping.work",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "maintenance.list",
+   "screen": "MaintenanceList",
+   "method": "GET",
+   "path": "/maintenance/requests/?status=PENDING",
+   "gate": "maintenance.view",
+   "server": "maintenance.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "maintenance.detail",
+   "screen": "MaintenanceRequest",
+   "method": "GET",
+   "path": "/maintenance/requests/{mt_pool}/",
+   "gate": "maintenance.view",
+   "server": "maintenance.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "maintenance.claim",
+   "screen": "MaintenanceRequest",
+   "method": "POST",
+   "path": "/maintenance/requests/{mt_pool}/claim/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     "maintenance.work"
+    ]
+   },
+   "server": "maintenance.work",
+   "ok": [
+    200
+   ],
+   "action": "maintenance.claim",
+   "primary": true
+  },
+  {
+   "id": "maintenance.assignableStaff",
+   "screen": "MaintenanceRequest",
+   "method": "GET",
+   "path": "/maintenance/assignable-staff/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     "maintenance.assign"
+    ]
+   },
+   "server": "maintenance.assign",
+   "ok": [
+    200
+   ],
+   "action": "maintenance.assign"
+  },
+  {
+   "id": "maintenance.assign",
+   "screen": "MaintenanceRequest",
+   "method": "POST",
+   "path": "/maintenance/requests/{mt_assign}/assign/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     "maintenance.assign"
+    ]
+   },
+   "server": "maintenance.assign",
+   "ok": [
+    200
+   ],
+   "action": "maintenance.assign",
+   "body": {
+    "assigned_to": "{tech}"
+   },
+   "primary": true
+  },
+  {
+   "id": "maintenance.startPool",
+   "screen": "MaintenanceRequest",
+   "method": "POST",
+   "path": "/maintenance/requests/{mt_pool2}/start/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     "maintenance.work"
+    ]
+   },
+   "server": "maintenance.work",
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "record": {
+    "kind": "mt",
+    "action": "start",
+    "assigned": "none",
+    "reported": "other"
+   }
+  },
+  {
+   "id": "maintenance.startOther",
+   "screen": "MaintenanceRequest",
+   "method": "POST",
+   "path": "/maintenance/requests/{mt_other_assigned}/start/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     {
+      "all": [
+       "maintenance.work",
+       "maintenance.supervise"
+      ]
+     }
+    ]
+   },
+   "server": {
+    "all": [
+     "maintenance.work",
+     "maintenance.supervise"
+    ]
+   },
+   "ok": [
+    200
+   ],
+   "primary": true,
+   "record": {
+    "kind": "mt",
+    "action": "start",
+    "assigned": "other",
+    "reported": "other"
+   }
+  },
+  {
+   "id": "maintenance.completeOwn",
+   "screen": "MaintenanceRequest",
+   "method": "POST",
+   "path": "/maintenance/requests/{mt_mine_progress}/complete/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     "maintenance.work"
+    ]
+   },
+   "server": "maintenance.work",
+   "ok": [
+    200
+   ],
+   "body": {
+    "resolution_notes": "Fixed the tap",
+    "parts_cost": "12.50",
+    "labor_hours": "1.5"
+   },
+   "primary": true,
+   "record": {
+    "kind": "mt",
+    "action": "work",
+    "assigned": "me",
+    "reported": "other"
+   }
+  },
+  {
+   "id": "maintenance.completeOther",
+   "screen": "MaintenanceRequest",
+   "method": "POST",
+   "path": "/maintenance/requests/{mt_other_progress}/complete/",
+   "gate": {
+    "all": [
+     "maintenance.view",
+     {
+      "all": [
+       "maintenance.work",
+       "maintenance.supervise"
+      ]
+     }
+    ]
+   },
+   "server": {
+    "all": [
+     "maintenance.work",
+     "maintenance.supervise"
+    ]
+   },
+   "ok": [
+    200
+   ],
+   "body": {
+    "resolution_notes": "Fixed"
+   },
+   "primary": true,
+   "record": {
+    "kind": "mt",
+    "action": "work",
+    "assigned": "other",
+    "reported": "other"
+   }
+  },
+  {
+   "id": "maintenance.create.rooms",
+   "screen": "CreateMaintenance",
+   "method": "GET",
+   "path": "/rooms/choices/",
+   "gate": "maintenance.report",
+   "server": {
+    "any": [
+     "housekeeping.tasks",
+     "maintenance.report",
+     "rooms.view"
+    ]
+   },
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "maintenance.create.save",
+   "screen": "CreateMaintenance",
+   "method": "POST",
+   "path": "/maintenance/requests/create/",
+   "gate": "maintenance.report",
+   "server": "maintenance.report",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "title": "Leaking tap",
+    "description": "Bathroom tap drips",
+    "location": "Room 101",
+    "room": "{room}",
+    "request_type": "PLUMBING",
+    "priority": "MEDIUM"
+   },
+   "primary": true
+  },
+  {
+   "id": "billing.invoices",
+   "screen": "InvoiceList",
+   "method": "GET",
+   "path": "/billing/invoices/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "billing.invoicesFiltered",
+   "screen": "InvoiceList",
+   "method": "GET",
+   "path": "/billing/invoices/?status=ISSUED",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.invoice",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/billing/invoices/{invoice}/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "billing.folio",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.closeFolio",
+   "screen": "InvoiceDetail",
+   "method": "POST",
+   "path": "/billing/folios/{folio_zero}/close/",
+   "gate": {
+    "all": [
+     "billing.view",
+     "billing.close"
+    ]
+   },
+   "server": "billing.close",
+   "ok": [
+    200
+   ],
+   "action": "folio.close",
+   "primary": true
+  },
+  {
+   "id": "billing.pay",
+   "screen": "PaymentScreen",
+   "method": "POST",
+   "path": "/billing/invoices/{invoice}/pay/",
+   "gate": "billing.payment",
+   "server": "billing.payment",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "payment_method": "CASH",
+    "amount": "10.00",
+    "reference_number": ""
+   },
+   "primary": true
+  },
+  {
+   "id": "pos.orders",
+   "screen": "OrderHistory",
+   "method": "GET",
+   "path": "/pos/orders/",
+   "gate": "pos.view",
+   "server": "pos.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "pos.ordersFiltered",
+   "screen": "OrderHistory",
+   "method": "GET",
+   "path": "/pos/orders/?status=OPEN&search=1",
+   "gate": "pos.view",
+   "server": "pos.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "pos.order",
+   "screen": "OrderDetailScreen",
+   "method": "GET",
+   "path": "/pos/orders/{pos_order}/",
+   "gate": "pos.view",
+   "server": "pos.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "pos.closeOrder",
+   "screen": "OrderDetailScreen",
+   "method": "POST",
+   "path": "/pos/orders/{pos_order}/close/",
+   "gate": {
+    "all": [
+     "pos.view",
+     "pos.order"
+    ]
+   },
+   "server": "pos.order",
+   "ok": [
+    200
+   ],
+   "action": "posOrder.close",
+   "primary": true
+  },
+  {
+   "id": "pos.outlets",
+   "screen": "POSScreen",
+   "method": "GET",
+   "path": "/pos/outlets/",
+   "gate": "pos.order",
+   "server": "pos.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "pos.menu",
+   "screen": "POSScreen",
+   "method": "GET",
+   "path": "/pos/outlets/{outlet}/menu/",
+   "gate": "pos.order",
+   "server": "pos.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "pos.create",
+   "screen": "POSScreen",
+   "method": "POST",
+   "path": "/pos/orders/",
+   "gate": "pos.order",
+   "server": "pos.order",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "outlet": "{outlet}",
+    "items": [
+     {
+      "menu_item": "{menu_item}",
+      "quantity": 2
+     }
+    ]
+   },
+   "primary": true
+  },
+  {
+   "id": "reports.daily",
+   "screen": "Reports",
+   "method": "GET",
+   "path": "/reports/daily/?date={today}",
+   "gate": "reports.view",
+   "server": "reports.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "reports.occupancy",
+   "screen": "Reports",
+   "method": "GET",
+   "path": "/reports/occupancy/?start={month_ago}&end={today}",
+   "gate": "reports.view",
+   "server": "reports.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "reports.revenue",
+   "screen": "Reports",
+   "method": "GET",
+   "path": "/reports/revenue/?start={month_ago}&end={today}",
+   "gate": {
+    "all": [
+     "reports.view",
+     "reports.financial"
+    ]
+   },
+   "server": "reports.financial",
+   "ok": [
+    200
+   ],
+   "action": "reports.revenue",
+   "primary": true
+  },
+  {
+   "id": "notifications.list",
+   "screen": "NotificationList",
+   "method": "GET",
+   "path": "/notifications/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "notifications.unread",
+   "screen": "NotificationList",
+   "method": "GET",
+   "path": "/notifications/unread/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "notifications.markReadFromList",
+   "screen": "NotificationList",
+   "method": "POST",
+   "path": "/notifications/{notification}/read/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "notifications.detail",
+   "screen": "NotificationDetail",
+   "method": "GET",
+   "path": "/notifications/{notification}/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "notifications.markRead",
+   "screen": "NotificationDetail",
+   "method": "POST",
+   "path": "/notifications/{notification}/read/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ]
+  }
+ ]
+}

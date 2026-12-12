@@ -8,7 +8,10 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
 from django.views.decorators.csrf import csrf_exempt
 import time
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 
 
 @method_decorator(csrf_exempt, name='dispatch')
@@ -53,8 +56,9 @@ class DetailedHealthCheckView(View):
                 else:
                     health_data['checks']['database'] = 'unhealthy'
                     health_data['status'] = 'degraded'
-        except Exception as e:
-            health_data['checks']['database'] = f'unhealthy: {str(e)}'
+        except Exception:
+            logger.exception('Health check: database unreachable')
+            health_data['checks']['database'] = 'unhealthy'
             health_data['status'] = 'unhealthy'
         
         # Check critical models
@@ -70,8 +74,9 @@ class DetailedHealthCheckView(View):
                 'properties': property_count,
                 'status': 'healthy' if room_count > 0 and property_count > 0 else 'warning'
             }
-        except Exception as e:
-            health_data['checks']['data'] = f'error: {str(e)}'
+        except Exception:
+            logger.exception('Health check: data check failed')
+            health_data['checks']['data'] = 'error'
             health_data['status'] = 'degraded'
         
         # Return appropriate HTTP status

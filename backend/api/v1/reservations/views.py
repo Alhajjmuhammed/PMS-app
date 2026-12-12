@@ -32,6 +32,14 @@ from api.params import parse_date
 logger = logging.getLogger(__name__)
 
 
+def _input_error(e):
+    """Message for a bad availability / price request: a ValidationError's own text, else a
+    plain message (never Python's internal error text, e.g. for missing or malformed dates)."""
+    if isinstance(e, ValidationError):
+        return '; '.join(e.messages)
+    return 'Missing or invalid input: check the dates (YYYY-MM-DD) and numbers sent.'
+
+
 @method_decorator(ratelimit(key=token_user_or_ip_key, rate='100/m', method='GET', block=False), name='dispatch')
 class ReservationListView(generics.ListCreateAPIView):
     """
@@ -700,7 +708,7 @@ class CheckAvailabilityView(APIView):
         except (ValidationError, ValueError, TypeError) as e:
             logger.error(f"Availability check error: {str(e)}")
             return Response(
-                {'error': str(e)},
+                {'error': _input_error(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -739,7 +747,7 @@ class AvailabilityCalendarView(APIView):
         except (ValidationError, ValueError) as e:
             logger.error(f"Availability calendar error: {str(e)}")
             return Response(
-                {'error': str(e)},
+                {'error': _input_error(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -772,7 +780,7 @@ class CalculatePriceView(APIView):
         except (ValidationError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Pricing calculation error: {str(e)}")
             return Response(
-                {'error': str(e)},
+                {'error': _input_error(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -804,7 +812,7 @@ class CompareRatesView(APIView):
         except (ValidationError, ValueError, KeyError, TypeError) as e:
             logger.error(f"Rate plan comparison error: {str(e)}")
             return Response(
-                {'error': str(e)},
+                {'error': _input_error(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
 

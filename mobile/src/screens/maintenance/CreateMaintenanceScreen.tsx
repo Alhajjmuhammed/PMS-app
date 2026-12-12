@@ -1,9 +1,9 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { TextInput, Button, SegmentedButtons, Text } from 'react-native-paper';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
-import { roomsApi } from '../../services/apiServices';
+import { findRoomByNumber, loadRoomChoices } from '../../services/roomChoices';
 import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -20,11 +20,19 @@ export default function CreateMaintenanceScreen() {
   const [category, setCategory] = React.useState('GENERAL');
   const [priority, setPriority] = React.useState('MEDIUM');
 
-  // The backend expects the room's id, not its number: look it up first
-  const resolveRoomId = async (number: string): Promise<number> => {
-    const response = await roomsApi.list({ search: number });
-    const rooms: any[] = Array.isArray(response.data) ? response.data : [];
-    const room = rooms.find((r: any) => String(r.room_number) === number);
+  // Rooms from /rooms/choices/ (no rooms.view needed; older server: /rooms/ with
+  // rooms.view). Without a list the room number is kept as free-text location.
+  const canReadRooms = can('rooms.view');
+  const { data: roomChoices } = useQuery({
+    queryKey: ['roomChoices', canReadRooms],
+    queryFn: () => loadRoomChoices(canReadRooms),
+  });
+  const haveRoomList = roomChoices?.source !== undefined && roomChoices.source !== 'none';
+
+  // The backend expects the room's id, not its number
+  const resolveRoomId = (number: string): number | null => {
+    if (!haveRoomList) return null;
+    const room = findRoomByNumber(roomChoices!.rooms, number);
     if (!room) {
       throw new Error(`Room ${number} was not found`);
     }
@@ -34,8 +42,8 @@ export default function CreateMaintenanceScreen() {
   const createMutation = useMutation({
     mutationFn: async () => {
       const number = roomNumber.trim();
-      // Looking the room up needs rooms.view; without it the number goes into the location
-      const roomId = number && can('rooms.view') ? await resolveRoomId(number) : null;
+      // Without a room list the number only goes into the location text
+      const roomId = number ? resolveRoomId(number) : null;
       return maintenanceApi.createRequest({
         title: sanitizeInput.trim(title),
         description: sanitizeInput.trim(description),
@@ -128,6 +136,11 @@ export default function CreateMaintenanceScreen() {
           placeholder="e.g., 101"
           keyboardType="number-pad"
         />
+        {roomChoices?.source === 'none' && (
+          <Text variant="bodySmall" style={styles.note}>
+            The room list is not available to you: the room number is sent as the location text.
+          </Text>
+        )}
 
         <TextInput
           mode="outlined"
@@ -191,6 +204,11 @@ export default function CreateMaintenanceScreen() {
 }
 
 const styles = StyleSheet.create({
+  note: {
+    color: '#8a6d00',
+    marginTop: -8,
+    marginBottom: 12,
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

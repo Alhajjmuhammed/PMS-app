@@ -1,9 +1,9 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Button, Text } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
-import { canAccessScreen } from '../utils/permissions';
+import { canAccessScreen, needsPropertyChoice } from '../utils/permissions';
 
 export function NoAccess({ message }: { message?: string }) {
   return (
@@ -13,6 +13,22 @@ export function NoAccess({ message }: { message?: string }) {
       <Text variant="bodyMedium" style={styles.text}>
         {message || 'You do not have permission to open this screen.'}
       </Text>
+    </View>
+  );
+}
+
+/** System admin without a chosen property: hotel screens ask him to pick one first. */
+export function PickPropertyPrompt({ onPick }: { onPick?: () => void }) {
+  return (
+    <View style={styles.container} accessibilityRole="alert">
+      <Ionicons name="business-outline" size={48} color="#9e9e9e" />
+      <Text variant="titleMedium" style={styles.title}>Choose a property</Text>
+      <Text variant="bodyMedium" style={styles.text}>
+        Hotel data belongs to one property. Choose the property you work on first.
+      </Text>
+      {onPick && (
+        <Button mode="contained" style={styles.button} onPress={onPick}>Choose property</Button>
+      )}
     </View>
   );
 }
@@ -27,6 +43,14 @@ export function guarded<P extends object>(screenName: string, Component: React.C
   function GuardedScreen(props: P) {
     const { user } = useAuth();
     if (!canAccessScreen(user, screenName)) return <NoAccess />;
+    if (needsPropertyChoice(user, screenName)) {
+      const navigation = (props as any)?.navigation;
+      return (
+        <PickPropertyPrompt
+          onPick={navigation ? () => navigation.navigate('Properties', { screen: 'PropertyList' }) : undefined}
+        />
+      );
+    }
     return <Component {...props} />;
   }
   GuardedScreen.displayName = `Guarded(${screenName})`;
@@ -37,4 +61,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#fff' },
   title: { marginTop: 12 },
   text: { marginTop: 8, color: '#666', textAlign: 'center' },
+  button: { marginTop: 16 },
 });

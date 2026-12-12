@@ -8,6 +8,8 @@
  *   public      - no sign-in needed (login, password reset)
  *   auth        - any signed-in user
  *   any: [...]  - signed in and at least one of these permissions
+ *   all: [...]  - signed in and every one of these permissions (pages that need
+ *                 several lookups, e.g. a new reservation: guests + rooms)
  *   superuser   - system admin only
  * property: false - a system admin may open the page without choosing a
  *   property first (every other page needs one: the server answers hotel
@@ -19,11 +21,13 @@ export type RouteRule =
   | { kind: 'public' }
   | { kind: 'auth'; property?: boolean }
   | { kind: 'any'; perms: PermissionCode[]; property?: boolean }
+  | { kind: 'all'; perms: PermissionCode[]; property?: boolean }
   | { kind: 'superuser'; property?: boolean };
 
 const PUBLIC: RouteRule = { kind: 'public' };
 const auth = (): RouteRule => ({ kind: 'auth', property: false });
 const any = (...perms: PermissionCode[]): RouteRule => ({ kind: 'any', perms });
+const all = (...perms: PermissionCode[]): RouteRule => ({ kind: 'all', perms });
 const anyNoProperty = (...perms: PermissionCode[]): RouteRule => ({ kind: 'any', perms, property: false });
 
 /** Route pattern (Next.js app router style, `[id]` = one segment) -> rule. */
@@ -42,11 +46,13 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/settings/email-templates': any('notifications.templates'),
 
   '/quick-actions': any('frontdesk.view'),
-  '/checkin': any('frontdesk.checkin'),
+  // Redirects to /reservations?status=CONFIRMED: needs that page too.
+  '/checkin': all('frontdesk.checkin', 'reservations.view'),
   '/checkout': any('frontdesk.checkout'),
 
   '/reservations': any('reservations.view'),
-  '/reservations/new': any('reservations.create'),
+  // The form picks a guest and a room type: needs those lists as well.
+  '/reservations/new': all('reservations.create', 'guests.view', 'rooms.view'),
   '/reservations/calendar': any('reservations.view'),
   '/reservations/[id]': any('reservations.view'),
   '/reservations/[id]/edit': any('reservations.edit'),
@@ -153,6 +159,7 @@ export function decideRoute(
   let allowed: boolean;
   if (rule.kind === 'auth') allowed = true;
   else if (rule.kind === 'superuser') allowed = superuser;
+  else if (rule.kind === 'all') allowed = rule.perms.every((p) => perms.has(p));
   else allowed = rule.perms.some((p) => perms.has(p));
   if (!allowed) return 'deny';
   const needsProperty = rule.property !== false;

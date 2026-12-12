@@ -32,3 +32,20 @@ export const roomNumber = (res: any): string | null =>
 /** Room type id of a reservation's first room line (used to pick a room at check-in). */
 export const roomTypeId = (res: any): number | null =>
   firstRoom(res)?.room_type ?? res?.room_type ?? null;
+
+/**
+ * A money figure the server may withhold (null for users without
+ * reports.financial): null / undefined / non-numeric -> "—", else "$12.50".
+ */
+export const moneyOrDash = (value: any, digits = 2): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = typeof value === 'number' ? value : parseFloat(value);
+  return Number.isFinite(n) ? `$${n.toFixed(digits)}` : '—';
+};
+
+/** A number that may be null -> "—", else rounded to `digits` (+ suffix). */
+export const numberOrDash = (value: any, digits = 0, suffix = ''): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = typeof value === 'number' ? value : parseFloat(value);
+  return Number.isFinite(n) ? `${n.toFixed(digits)}${suffix}` : '—';
+};

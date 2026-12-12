@@ -6,6 +6,7 @@ import { reportsApi, housekeepingApi, maintenanceApi, frontdeskApi } from '../..
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { dashboardSource } from '../../utils/dashboard';
+import { needsPropertyChoice } from '../../utils/permissions';
 
 export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth();
@@ -36,14 +37,16 @@ export default function DashboardScreen({ navigation }: any) {
     },
   });
 
-  const showMyTasks = can('housekeeping.work');
+  // System admin without a chosen property: no hotel data until he picks one.
+  const noProperty = needsPropertyChoice(user, 'HotelData');
+  const showMyTasks = can('housekeeping.work') && !noProperty;
   const { data: myTasks } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
     enabled: showMyTasks,
   });
 
-  const showMyRequests = can('maintenance.work');
+  const showMyRequests = can('maintenance.work') && !noProperty;
   const { data: myRequests } = useQuery({
     queryKey: ['myMaintenanceRequests'],
     queryFn: () => maintenanceApi.getMyRequests(),
@@ -82,11 +85,14 @@ export default function DashboardScreen({ navigation }: any) {
         )}
       </View>
 
-      {isSystemAdmin && !user?.acting_property && (
+      {noProperty && (
         <Card style={styles.card}>
           <Card.Title title="Choose a property" />
           <Card.Content>
-            <Text>Lists stay empty until you choose the property you work on.</Text>
+            <Text>
+              Reservations, rooms, guests and the other hotel screens open once you choose the
+              property you work on. You can change it at any time under Properties.
+            </Text>
           </Card.Content>
           <Card.Actions>
             <Button onPress={() => navigation?.navigate('Properties', { screen: 'PropertyList' })}>

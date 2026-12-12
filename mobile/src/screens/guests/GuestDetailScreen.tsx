@@ -8,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
-  const { can } = usePermissions();
+  const { can, canAccessScreen } = usePermissions();
   const queryClient = useQueryClient();
 
   const { data: guest, isLoading, error, refetch } = useQuery({
@@ -162,7 +162,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       )}
 
       <View style={styles.actions}>
-        {can('reservations.create') && (
+        {canAccessScreen('CreateReservation') && (
           <Button
             mode="contained"
             onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { guestId: id } })}

@@ -10,7 +10,7 @@ import { PermissionCode, permissionsOf } from '@/lib/permissions';
 import {
   ActingProperty, ACTING_PROPERTY_EVENT, getActingProperty, setActingProperty as storeActingProperty,
 } from '@/lib/actingProperty';
-import { PERMISSIONS_STALE_EVENT } from '@/lib/apiErrors';
+import { PERMISSIONS_STALE_EVENT, isBadPropertyError } from '@/lib/apiErrors';
 
 /** Re-read /auth/me this often, and when the window gets focus (at most every FOCUS_MIN_MS). */
 export const REFRESH_INTERVAL_MS = 3 * 60 * 1000;
@@ -50,7 +50,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     lastLoad.current = Date.now();
     try {
       if (authService.isAuthenticated()) {
-        const userData = await authService.getCurrentUser();
+        let userData: User;
+        try {
+          userData = await authService.getCurrentUser();
+        } catch (err) {
+          // The stored property (X-Property-Id) no longer exists: the server answers
+          // 400 bad_property. Forget the choice and ask once more without it,
+          // instead of treating the user as signed out.
+          if (!isBadPropertyError(err)) throw err;
+          storeActingProperty(null);
+          userData = await authService.getCurrentUser();
+        }
         const superuser = !!(userData.is_superuser || userData.is_system_admin);
         if (!superuser && getActingProperty()) storeActingProperty(null);
         // Keep the same object when nothing changed (no needless re-renders / refetches).

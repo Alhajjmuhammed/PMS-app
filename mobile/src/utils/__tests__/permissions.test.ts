@@ -3,6 +3,7 @@ import {
   IMPLIES,
   ROLE_DEFAULTS,
   SCREEN_PERMS,
+  ruleCodes,
   TAB_ORDER,
   can,
   canAny,
@@ -106,7 +107,7 @@ describe('screens', () => {
     const all = new Set(ALL_PERMISSIONS);
     for (const rule of Object.values(SCREEN_PERMS)) {
       if (rule === 'AUTH') continue;
-      (typeof rule === 'string' ? [rule] : rule).forEach((c) => expect(all.has(c)).toBe(true));
+      ruleCodes(rule).forEach((c) => expect(all.has(c)).toBe(true));
     }
   });
 

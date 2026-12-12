@@ -6,6 +6,7 @@ import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { moneyOrDash, numberOrDash } from '@/lib/format';
 import { isRouteAllowed } from '@/lib/routes';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
@@ -94,10 +95,10 @@ export default function ReportsPage() {
                 <StatCard label="Total Rooms" value={today.total_rooms ?? '—'} />
                 <StatCard label="Occupied" value={today.occupied ?? '—'} tone="brand" />
                 <StatCard label="Available" value={today.available ?? '—'} tone="green" />
-                <StatCard label="Occupancy" value={`${today.occupancy_percent ?? 0}%`} tone="violet" />
+                <StatCard label="Occupancy" value={numberOrDash(today.occupancy_percent, 1, '%')} tone="violet" />
                 <StatCard label="Arrivals" value={today.arrivals ?? 0} tone="amber" />
                 <StatCard label="Departures" value={today.departures ?? 0} tone="red" />
-                {financial && <StatCard label="Today's Rev" value={`$${Number(today.revenue ?? 0).toLocaleString()}`} tone="violet" />}
+                {financial && <StatCard label="Today's Rev" value={moneyOrDash(today.revenue)} tone="violet" />}
               </StatGrid>
             </section>
 
@@ -108,14 +109,14 @@ export default function ReportsPage() {
               </p>
               <StatGrid>
                 {financial && <>
-                  <StatCard label="Total Revenue" value={`$${Number(period.total_revenue ?? 0).toLocaleString()}`} tone="violet" />
-                  <StatCard label="Room Revenue" value={`$${Number(period.room_revenue ?? 0).toLocaleString()}`} tone="brand" />
-                  <StatCard label="F&B Revenue" value={`$${Number(period.fb_revenue ?? 0).toLocaleString()}`} tone="amber" />
-                  <StatCard label="Other Revenue" value={`$${Number(period.other_revenue ?? 0).toLocaleString()}`} />
+                  <StatCard label="Total Revenue" value={moneyOrDash(period.total_revenue)} tone="violet" />
+                  <StatCard label="Room Revenue" value={moneyOrDash(period.room_revenue)} tone="brand" />
+                  <StatCard label="F&B Revenue" value={moneyOrDash(period.fb_revenue)} tone="amber" />
+                  <StatCard label="Other Revenue" value={moneyOrDash(period.other_revenue)} />
                 </>}
                 <StatCard label="Reservations" value={period.total_reservations ?? 0} tone="green" />
-                <StatCard label="Avg Occupancy" value={`${period.avg_occupancy ?? 0}%`} tone="violet" />
-                <StatCard label="Avg ADR" value={`$${Number(period.avg_adr ?? 0).toLocaleString()}`} tone="brand" />
+                <StatCard label="Avg Occupancy" value={numberOrDash(period.avg_occupancy, 1, '%')} tone="violet" />
+                {financial && <StatCard label="Avg ADR" value={moneyOrDash(period.avg_adr)} tone="brand" />}
               </StatGrid>
             </section>
 

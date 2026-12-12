@@ -5,6 +5,8 @@ import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
+import { canWorkOnHkTask } from '@/lib/objectRules';
+import { RoomChoice, loadRoomChoices, roomChoiceLabel } from '@/lib/roomChoices';
 import { parseLocalDate, toLocalDateString } from '@/lib/dates';
 import clsx from 'clsx';
 import {
@@ -49,6 +51,7 @@ interface Task {
   status: string;
   assigned_to: number | null;
   assigned_to_name: string | null;
+  created_by?: number | null;
   scheduled_date: string;
   started_at: string | null;
   completed_at: string | null;
@@ -107,7 +110,6 @@ interface StockMovement {
 
 /** /housekeeping/assignable-staff/ */
 interface StaffUser { id: number; name: string; email: string; role: string; }
-interface Room { id: number; room_number: string; }
 
 // ── Fallback constants (used until choices loaded) ─────────────────
 const DEFAULT_PRIORITIES = [
@@ -248,13 +250,12 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 
 // ── Main Page ─────────────────────────────────────────────────────
 export default function HousekeepingPage() {
-  const { can, actingProperty, user } = useAuth();
+  const { can, actingProperty, user, permissions } = useAuth();
   const canTasks = can('housekeeping.tasks');        // create tasks
-  const canWork = can('housekeeping.work');          // start / complete
-  // Without housekeeping.supervise only one's own / created / unassigned tasks (server: api/object_perms.py).
-  const canSupervise = can('housekeeping.supervise');
-  const canWorkOn = (t: { assigned_to: number | null; created_by?: number | null }) =>
-    canWork && (canSupervise || t.assigned_to === null || t.assigned_to === user?.id || t.created_by === user?.id);
+  // Same rule as the server (api/object_perms.py check_hk_task): own / created tasks,
+  // or housekeeping.supervise; an unassigned task may be started (taken).
+  const canStartTask = (t: Task) => canWorkOnHkTask(permissions, user?.id, t, 'start');
+  const canCompleteTask = (t: Task) => canWorkOnHkTask(permissions, user?.id, t, 'complete');
   const canAssign = can('housekeeping.tasks'); // assignee picker: /housekeeping/assignable-staff/
   const canInventory = can('housekeeping.inventory'); // linen / amenity items
   const canStock = can('housekeeping.stock');         // stock movements
@@ -275,7 +276,8 @@ export default function HousekeepingPage() {
   // ── Tasks state ────────────────────────────────────────────────
   const [tasks, setTasks] = useState<Task[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [rooms, setRooms] = useState<Room[]>([]);
+  const [rooms, setRooms] = useState<RoomChoice[]>([]);
+  const [roomsUnavailable, setRoomsUnavailable] = useState(false);
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
@@ -379,14 +381,16 @@ export default function HousekeepingPage() {
 
   // ── Load rooms + staff for forms ───────────────────────────────
   // Only for users who create tasks, and only what they may read.
+  // Rooms come from /rooms/choices/ (no rooms.view needed); lib/roomChoices.ts.
   const canReadRooms = can('rooms.view');
   useEffect(() => {
     if (!canTasks) return;
     Promise.all([
-      canReadRooms ? api.get('/api/v1/rooms/').catch(() => null) : Promise.resolve(null),
+      loadRoomChoices(canReadRooms),
       canAssign ? api.get('/api/v1/housekeeping/assignable-staff/').catch(() => null) : Promise.resolve(null),
-    ]).then(([rR, sR]) => {
-      if (rR) setRooms(Array.isArray(rR.data?.results ?? rR.data) ? (rR.data?.results ?? rR.data) : []);
+    ]).then(([rc, sR]) => {
+      setRooms(rc.rooms);
+      setRoomsUnavailable(rc.source === 'none');
       if (sR) setStaff(Array.isArray(sR.data?.results ?? sR.data) ? (sR.data?.results ?? sR.data) : []);
     });
   }, [canTasks, canAssign, canReadRooms]);
@@ -863,13 +867,13 @@ export default function HousekeepingPage() {
                           <td className={clsx(tdClass, 'text-xs text-slate-500 hidden lg:table-cell')}>{formatDate(task.scheduled_date)}</td>
                           <td className={clsx(tdClass, 'text-right')}>
                             <div className="flex items-center justify-end gap-0.5">
-                              {canWorkOn(task) && task.status === 'PENDING' && (
+                              {canStartTask(task) && task.status === 'PENDING' && (
                                 <button onClick={() => handleStart(task)} title="Start"
                                   className={clsx(iconBtn, 'text-blue-500 hover:text-blue-700 hover:bg-blue-50')}>
                                   <PlayIcon className="w-4 h-4" />
                                 </button>
                               )}
-                              {canWork && (task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
+                              {canCompleteTask(task) && (task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
                                 <button onClick={() => handleComplete(task)} title="Complete"
                                   className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
                                   <CheckCircleIcon className="w-4 h-4" />
@@ -1311,8 +1315,14 @@ export default function HousekeepingPage() {
               <select required value={taskForm.room} onChange={(e) => setTaskForm((p) => ({ ...p, room: e.target.value }))}
                 className={inputClass}>
                 <option value="">— Select room —</option>
-                {rooms.map((r) => <option key={r.id} value={r.id}>{r.room_number}</option>)}
+                {rooms.map((r) => <option key={r.id} value={r.id}>{roomChoiceLabel(r)}</option>)}
               </select>
+              {roomsUnavailable && (
+                <p className="mt-1 text-xs text-amber-600">
+                  The room list could not be loaded (it may need the &quot;View rooms&quot; permission).
+                  Ask a supervisor to create the task, or to give you access to the room list.
+                </p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -1485,13 +1495,13 @@ export default function HousekeepingPage() {
           title={`Task #${viewTask?.id ?? ''}`}
           subtitle={viewTask ? (viewTask.room_number ? `Room ${viewTask.room_number}` : `Room #${viewTask.room}`) : ''}
           footer={viewTask && <>
-            {canWorkOn(viewTask) && viewTask.status === 'PENDING' && (
+            {canStartTask(viewTask) && viewTask.status === 'PENDING' && (
               <button onClick={() => handleStart(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
                 <PlayIcon className="w-4 h-4" /> Start Task
               </button>
             )}
-            {canWork && (viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
+            {canCompleteTask(viewTask) && (viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
               <button onClick={() => handleComplete(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors shadow-sm">
                 <CheckCircleIcon className="w-4 h-4" /> Complete

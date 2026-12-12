@@ -8,7 +8,7 @@ import { guestName, money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
 
 export default function ReservationListScreen({ navigation }: any) {
-  const { can } = usePermissions();
+  const { can, canAccessScreen } = usePermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
@@ -120,7 +120,7 @@ export default function ReservationListScreen({ navigation }: any) {
         }
       />
 
-      {can('reservations.create') && (
+      {canAccessScreen('CreateReservation') && (
       <FAB
         icon="plus"
         style={styles.fab}

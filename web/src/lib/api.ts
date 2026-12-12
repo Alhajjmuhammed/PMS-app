@@ -1,6 +1,18 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { getActingProperty, setActingProperty } from './actingProperty';
-import { API_NOTICE_EVENT, ApiNotice, PERMISSIONS_STALE_EVENT, apiErrorMessage } from './apiErrors';
+import {
+  API_NOTICE_EVENT, ApiNotice, PERMISSIONS_STALE_EVENT, apiErrorMessage, isBadPropertyError,
+} from './apiErrors';
+
+/**
+ * Extra request option: `quiet: true` - a 403 of this request is expected and
+ * handled by the caller (e.g. an optional lookup), so no toast is shown.
+ */
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    quiet?: boolean;
+  }
+}
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -101,16 +113,19 @@ class APIClient {
         const status = error.response?.status;
         const data = error.response?.data;
         if (shouldAnnounceForbidden(status, originalRequest?.url)) {
-          const notice: ApiNotice = {
-            message: apiErrorMessage(error, 'You do not have permission to do this.'),
-            status: 403,
-            permission: data?.permission ?? null,
-          };
-          emit(API_NOTICE_EVENT, notice);
+          if (!originalRequest?.quiet) {
+            const notice: ApiNotice = {
+              message: apiErrorMessage(error, 'You do not have permission to do this.'),
+              status: 403,
+              permission: data?.permission ?? null,
+            };
+            emit(API_NOTICE_EVENT, notice);
+          }
           // What the user may do might have changed: re-read /auth/me.
           emit(PERMISSIONS_STALE_EVENT);
-        } else if (status === 400 && data?.code === 'bad_property' && getActingProperty()) {
-          // The chosen property no longer exists.
+        } else if (isBadPropertyError(error) && getActingProperty()) {
+          // The chosen property no longer exists. Forget it (AuthContext retries
+          // /auth/me without it instead of signing the user out).
           setActingProperty(null);
           emit(API_NOTICE_EVENT, { message: 'The chosen property does not exist any more. Choose another one.', status: 400 });
         }

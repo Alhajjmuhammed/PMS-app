@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { usePermissions } from '@/contexts/AuthContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { canWorkOnHkTask } from '@/lib/objectRules';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
@@ -14,8 +15,7 @@ import { PageHeader, LoadingState, DetailSection, btnPrimary, btnSecondary } fro
 export default function TaskDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { can } = usePermissions();
-  const canWork = can('housekeeping.work');
+  const { permissions, user } = useAuth();
   const [task, setTask] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +65,11 @@ export default function TaskDetailPage() {
       </span>
     );
   };
+
+  // Offered only when the server would accept it (api/object_perms.py check_hk_task).
+  const canStart = task?.status === 'PENDING' && canWorkOnHkTask(permissions, user?.id, task, 'start');
+  const canComplete = (task?.status === 'PENDING' || task?.status === 'IN_PROGRESS')
+    && canWorkOnHkTask(permissions, user?.id, task, 'complete');
 
   const crumbs = [{ label: 'Housekeeping', href: '/housekeeping' }];
   const backButton = (
@@ -131,22 +136,19 @@ export default function TaskDetailPage() {
           </div>
         )}
 
-        {canWork && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+        {(canStart || canComplete) && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Actions</p>
           <div className="flex gap-3 flex-wrap">
-            {task?.status === 'PENDING' && (
+            {canStart && (
               <button onClick={() => runAction('start')} className={btnPrimary}>
                 <PlayIcon className="w-4 h-4" /> Start Task
               </button>
             )}
-            {(task?.status === 'PENDING' || task?.status === 'IN_PROGRESS') && (
+            {canComplete && (
               <button onClick={() => runAction('complete')}
                 className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
                 <CheckCircleIcon className="w-4 h-4" /> Mark Complete
               </button>
-            )}
-            {task && !['PENDING', 'IN_PROGRESS'].includes(task.status) && (
-              <p className="text-sm text-slate-500">No actions available for this task.</p>
             )}
           </div>
         </div>}

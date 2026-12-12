@@ -24,10 +24,14 @@ const PRESET_CHANNELS = [
 ];
 
 export default function ChannelManagerPage() {
-  const { can, isSystemAdmin } = useAuth();
+  const { can, isSystemAdmin, actingProperty } = useAuth();
   const canManage = can('channels.manage');
-  // New channel types (channels/channels/ POST) are system-wide: system admin only.
+  // New channel TYPES (channels/channels/ POST) are system-wide: system admin only,
+  // and labelled as such. Connecting a channel to this property: channels.manage.
   const canAddChannel = isSystemAdmin;
+  const [showConnect, setShowConnect] = useState(false);
+  const [channelTypes, setChannelTypes] = useState<any[]>([]);
+  const [connectForm, setConnectForm] = useState({ channel: '', property_code: '' });
   const [channels, setChannels] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -87,7 +91,7 @@ export default function ChannelManagerPage() {
         commission_percent: parseFloat(addForm.commission_percent) || 0,
         is_active: true,
       });
-      showToast(`Channel "${addForm.name}" added`);
+      showToast(`Channel type "${addForm.name}" created`);
       setAddForm({ name: '', code: '', channel_type: 'OTA', commission_percent: '15' });
       setShowAddModal(false);
       await loadChannels();
@@ -97,6 +101,41 @@ export default function ChannelManagerPage() {
       setSaving(false);
     }
   };
+
+  const openConnect = async () => {
+    setConnectForm({ channel: '', property_code: '' });
+    setShowConnect(true);
+    try {
+      const r = await api.get('/api/v1/channels/channels/');
+      const list = r.data?.results ?? r.data;
+      setChannelTypes(Array.isArray(list) ? list : []);
+    } catch (error) {
+      showToast(apiErrorMessage(error, 'Failed to load the channel list'), false);
+    }
+  };
+
+  const handleConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!connectForm.channel || !connectForm.property_code) return;
+    setSaving(true);
+    try {
+      await api.post('/api/v1/channels/property-channels/', {
+        property: actingProperty?.id,
+        channel: Number(connectForm.channel),
+        property_code: connectForm.property_code,
+      });
+      showToast('Channel connected');
+      setShowConnect(false);
+      await loadChannels();
+    } catch (error) {
+      showToast(apiErrorMessage(error, 'Failed to connect the channel'), false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const connectedIds = new Set(channels.map((c) => c.channel));
+  const connectable = channelTypes.filter((c) => !connectedIds.has(c.id));
 
   const openAddWithPreset = (name: string) => {
     setAddForm(f => ({
@@ -126,10 +165,20 @@ export default function ChannelManagerPage() {
           icon={GlobeAltIcon}
           title="Channel Manager"
           subtitle={`${channels.length} channel${channels.length !== 1 ? 's' : ''} configured`}
-          actions={canAddChannel ? (
-            <button onClick={() => setShowAddModal(true)} className={btnPrimary}>
-              <PlusIcon className="w-4 h-4" /> Add Channel
-            </button>
+          actions={(canManage || canAddChannel) ? (
+            <div className="flex gap-2">
+              {canManage && (
+                <button onClick={openConnect} className={btnPrimary}>
+                  <PlusIcon className="w-4 h-4" /> Connect Channel
+                </button>
+              )}
+              {canAddChannel && (
+                <button onClick={() => setShowAddModal(true)} title="System admin: a channel type every property can connect"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50">
+                  <PlusIcon className="w-4 h-4" /> New channel type (all properties)
+                </button>
+              )}
+            </div>
           ) : undefined}
         />
 
@@ -143,7 +192,7 @@ export default function ChannelManagerPage() {
           <LoadingState />
         ) : channels.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
-            <EmptyState icon={GlobeAltIcon} title="No channels configured" text={canAddChannel ? "Pick one of the available channels below to connect it." : undefined} />
+            <EmptyState icon={GlobeAltIcon} title="No channels configured" text={canManage ? 'Use "Connect Channel" to connect this property to a channel.' : undefined} />
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -204,7 +253,8 @@ export default function ChannelManagerPage() {
         )}
 
         {canAddChannel && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Available Channels</p>
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">New channel type for all properties</p>
+          <p className="text-xs text-slate-400 mb-3">System admin: creates a channel type every property can connect (it does not connect this property).</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {PRESET_CHANNELS.map((name) => (
               <button
@@ -213,7 +263,7 @@ export default function ChannelManagerPage() {
                 className="p-4 border-2 border-dashed border-slate-200 rounded-xl hover:border-brand-500 hover:bg-brand-50 transition-colors text-center"
               >
                 <div className="font-medium text-slate-700 text-sm">{name}</div>
-                <div className="text-xs text-slate-400 mt-1">Click to connect</div>
+                <div className="text-xs text-slate-400 mt-1">Create channel type</div>
               </button>
             ))}
           </div>
@@ -224,10 +274,10 @@ export default function ChannelManagerPage() {
         open={showAddModal}
         onClose={() => setShowAddModal(false)}
         icon={GlobeAltIcon}
-        title="Add Channel"
-        subtitle="Connect a new distribution channel"
+        title="New Channel Type"
+        subtitle="System-wide: every property can then connect it"
         onSubmit={handleAddChannel}
-        footer={<SlideOverActions onCancel={() => setShowAddModal(false)} saving={saving} saveLabel="Add Channel" savingLabel="Adding…" />}
+        footer={<SlideOverActions onCancel={() => setShowAddModal(false)} saving={saving} saveLabel="Create Channel Type" savingLabel="Creating…" />}
       >
         <FormSection title="Channel Details">
           <div>
@@ -278,6 +328,36 @@ export default function ChannelManagerPage() {
               onChange={e => setAddForm(f => ({ ...f, commission_percent: e.target.value }))}
               className={inputClass}
             />
+          </div>
+        </FormSection>
+      </SlideOver>
+
+      <SlideOver
+        open={showConnect}
+        onClose={() => setShowConnect(false)}
+        icon={GlobeAltIcon}
+        title="Connect Channel"
+        subtitle={actingProperty ? `Connect ${actingProperty.name} to a channel` : 'Connect this property to a channel'}
+        onSubmit={handleConnect}
+        footer={<SlideOverActions onCancel={() => setShowConnect(false)} saving={saving} saveLabel="Connect" savingLabel="Connecting…" />}
+      >
+        <FormSection title="Channel">
+          <div>
+            <label className={labelClass}>Channel *</label>
+            <select required value={connectForm.channel}
+              onChange={(e) => setConnectForm((f) => ({ ...f, channel: e.target.value }))} className={inputClass}>
+              <option value="">— Choose a channel —</option>
+              {connectable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            {channelTypes.length > 0 && connectable.length === 0 && (
+              <p className="mt-1 text-xs text-slate-500">This property is connected to every available channel.</p>
+            )}
+          </div>
+          <div>
+            <label className={labelClass}>Property code on the channel *</label>
+            <input type="text" required value={connectForm.property_code}
+              onChange={(e) => setConnectForm((f) => ({ ...f, property_code: e.target.value }))}
+              placeholder="Your hotel ID at the channel" className={inputClass} />
           </div>
         </FormSection>
       </SlideOver>

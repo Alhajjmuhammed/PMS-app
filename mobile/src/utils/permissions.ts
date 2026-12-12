@@ -30,6 +30,8 @@ export interface PermUser {
   is_property_admin?: boolean;
   permissions?: string[] | null;
   modules?: string[] | null;
+  /** System admin: the property chosen (X-Property-Id), from /auth/me. */
+  acting_property?: { id: number; name?: string } | null;
 }
 
 /** Every permission code of the server catalogue (backend/api/permission_registry.py). */
@@ -217,11 +219,17 @@ export function isSystemAdmin(user: PermUser | null | undefined): boolean {
 /** Any signed-in user. */
 export const AUTH = 'AUTH';
 
+/** A screen rule needing every one of the codes (a form that needs several lookups). */
+export interface AllOf {
+  all: readonly string[];
+}
+
 /**
- * Screen (route name) -> what it needs: AUTH, one code, or a list (any of them).
- * A screen that is not listed here is denied (default deny).
+ * Screen (route name) -> what it needs: AUTH, one code, a list (any of them) or
+ * {all: [...]} (every one of them). A screen that is not listed here is denied
+ * (default deny).
  */
-export const SCREEN_PERMS: Record<string, string | readonly string[]> = {
+export const SCREEN_PERMS: Record<string, string | readonly string[] | AllOf> = {
   // tabs
   Dashboard: AUTH,
   Properties: 'property.view',
@@ -243,7 +251,8 @@ export const SCREEN_PERMS: Record<string, string | readonly string[]> = {
   ReservationList: 'reservations.view',
   ReservationDetail: 'reservations.view',
   ReservationEdit: 'reservations.edit',
-  CreateReservation: 'reservations.create',
+  // picks a guest and a room type: needs those lists too (web: /reservations/new)
+  CreateReservation: { all: ['reservations.create', 'guests.view', 'rooms.view'] },
   // guests
   GuestList: 'guests.view',
   GuestDetail: 'guests.view',
@@ -286,7 +295,34 @@ export function canAccessScreen(user: PermUser | null | undefined, screenName: s
   const rule = SCREEN_PERMS[screenName];
   if (rule === undefined) return false;
   if (rule === AUTH) return true;
-  return typeof rule === 'string' ? can(user, rule) : canAny(user, rule);
+  if (typeof rule === 'string') return can(user, rule);
+  if (isAllOf(rule)) return canAll(user, rule.all);
+  return canAny(user, rule);
+}
+
+export function isAllOf(rule: unknown): rule is AllOf {
+  return !!rule && typeof rule === 'object' && !Array.isArray(rule) && Array.isArray((rule as AllOf).all);
+}
+
+/** The permission codes a screen rule names (for checks / docs). */
+export function ruleCodes(rule: string | readonly string[] | AllOf): readonly string[] {
+  if (typeof rule === 'string') return rule === AUTH ? [] : [rule];
+  return isAllOf(rule) ? rule.all : rule;
+}
+
+/**
+ * Screens a system admin may open without choosing a property first. Every
+ * other screen shows hotel data, which the server answers only for the property
+ * sent in X-Property-Id (like the web app's route rule `property: false`).
+ */
+export const NO_PROPERTY_SCREENS: ReadonlySet<string> = new Set([
+  'Dashboard', 'Properties', 'PropertyList', 'PropertyDetail',
+  'Notifications', 'NotificationList', 'NotificationDetail', 'Profile',
+]);
+
+/** A system admin without a chosen property must pick one before this screen. */
+export function needsPropertyChoice(user: PermUser | null | undefined, screenName: string): boolean {
+  return isSystemAdmin(user) && !user?.acting_property && !NO_PROPERTY_SCREENS.has(screenName);
 }
 
 /** Bottom tabs in display order. */

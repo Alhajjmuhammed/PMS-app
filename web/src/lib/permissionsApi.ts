@@ -61,7 +61,9 @@ type CustomRoleInput = { name: string; description: string; base_role: string; p
 
 export const permissionsApi = {
   catalogue: () => api.get<Catalogue>(`${BASE}/catalogue/`).then((r) => r.data),
-  roles: () => api.get<RoleSetList>(`${BASE}/roles/`).then((r) => r.data),
+  /** quiet: a 403 is expected (e.g. a users.manage delegate without roles.manage) - no toast. */
+  roles: (opts: { quiet?: boolean } = {}) =>
+    api.get<RoleSetList>(`${BASE}/roles/`, { quiet: opts.quiet }).then((r) => r.data),
   saveRole: (role: string, permissions: string[]) =>
     api.put<RoleSet>(`${BASE}/roles/${role}/`, { permissions }).then((r) => r.data),
   resetRole: (role: string) => api.delete<RoleSet>(`${BASE}/roles/${role}/`).then((r) => r.data),

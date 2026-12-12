@@ -55,3 +55,21 @@ export function fieldErrors(data: any): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * A money figure that may be withheld: the server sends null for revenue /
+ * ADR / RevPAR / payments to users without reports.financial. null / undefined
+ * / non-numeric -> "—" (never "$0.00", which would look like a real figure).
+ */
+export function moneyOrDash(amount: number | string | null | undefined, currency?: string | null): string {
+  if (amount === null || amount === undefined || amount === '') return '—';
+  const n = typeof amount === 'number' ? amount : parseFloat(String(amount));
+  return Number.isFinite(n) ? formatMoney(n, currency) : '—';
+}
+
+/** A number that may be null -> "—"; otherwise rounded to `digits` decimals (+ suffix). */
+export function numberOrDash(value: number | string | null | undefined, digits = 0, suffix = ''): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = typeof value === 'number' ? value : parseFloat(String(value));
+  return Number.isFinite(n) ? `${n.toFixed(digits)}${suffix}` : '—';
+}

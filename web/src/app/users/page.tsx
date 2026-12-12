@@ -6,8 +6,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { ROLE_DEFAULTS, expand, moduleOf } from '@/lib/permissions';
+import { userEditPlan } from '@/lib/userForm';
 import { CustomRole, PermissionPreview, RoleSetList, permissionsApi, useCatalogue } from '@/lib/permissionsApi';
-import { assignableRoles as rolesEditorMayGive, withinDelegate } from '@/lib/roleGrid';
+import {
+  assignableRoles as rolesEditorMayGive, mayManageUser, targetPermissions, withinDelegate,
+} from '@/lib/roleGrid';
 import { PermissionSummary } from '@/components/PermissionGrid';
 import clsx from 'clsx';
 import {
@@ -264,8 +267,20 @@ export default function UsersPage() {
     (cr) => fullEditor || withinDelegate(cr.effective_permissions, permissions),
   );
 
-  /** Rows the editor may change (the server checks the rest: stronger people, other properties). */
-  const mayManageRow = (u: User) => canManage && (isSuperAdmin || (!u.is_superuser && u.role !== 'ADMIN'));
+  /**
+   * Rows the editor may change: same rule as the server (may_manage_user). The
+   * list does not carry the target's permissions, so they come from his custom
+   * role or his role's set at this property (saved sets when readable, else the
+   * built-in defaults).
+   */
+  const mayManageRow = (u: User) => canManage && mayManageUser(
+    u,
+    targetPermissions(u, roleSources, customRoles),
+    {
+      selfId: currentUser?.id, systemAdmin: isSuperAdmin,
+      propertyAdmin: !!currentUser?.is_property_admin, permissions,
+    },
+  );
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -282,7 +297,10 @@ export default function UsersPage() {
         isSuperAdmin && canManage
           ? api.get<any>('/api/v1/properties/', { headers: { 'X-Property-Id': '' } }) : Promise.resolve(null),
         canUseCustomRoles ? permissionsApi.customRoles().catch(() => []) : Promise.resolve([] as CustomRole[]),
-        hasProperty && can('roles.manage') ? permissionsApi.roles().catch(() => null) : Promise.resolve(null),
+        // The property's saved role sets: also for users.manage (to tell whom he may manage);
+        // a server that keeps them for roles.manage answers 403 -> built-in defaults.
+        hasProperty && (can('roles.manage') || canManage)
+          ? permissionsApi.roles({ quiet: !can('roles.manage') }).catch(() => null) : Promise.resolve(null),
       ]);
       const list = Array.isArray(usersRes.data) ? usersRes.data : (usersRes.data.results ?? []);
       setUsers(list);
@@ -350,25 +368,21 @@ export default function UsersPage() {
           email: form.email, first_name: form.first_name, last_name: form.last_name,
           role: form.role, phone: form.phone, is_active: form.is_active, password: form.password,
         };
-        if (customRole !== null) payload.custom_role = customRole;
+        // Custom roles are those of the property worked on: not for an account of another one.
+        const otherProperty = isSuperAdmin && form.assigned_property !== ''
+          && Number(form.assigned_property) !== actingProperty?.id;
+        if (customRole !== null && !otherProperty) payload.custom_role = customRole;
         // Only a system admin chooses the property; everybody else creates staff of his own.
         if (isSuperAdmin && form.assigned_property !== '') payload.assigned_property = Number(form.assigned_property);
         await api.post('/api/v1/auth/users/', payload);
         showToast('User created successfully');
       } else if (editingUser) {
-        // Send only what changed (an unchanged property / role is never re-sent).
-        const payload: any = {};
-        (['email', 'first_name', 'last_name', 'phone', 'role', 'is_active'] as const).forEach((k) => {
-          const before = (editingUser as any)[k] ?? (k === 'phone' ? '' : undefined);
-          if ((form as any)[k] !== before) payload[k] = (form as any)[k];
-        });
-        if (form.password) payload.password = form.password;
-        if (isSuperAdmin && String(form.assigned_property) !== String(propertyIdOf(editingUser))) {
-          payload.assigned_property = form.assigned_property === '' ? null : Number(form.assigned_property);
-        }
-        if (Object.keys(payload).length) await api.patch(`/api/v1/auth/users/${editingUser.id}/`, payload);
-        if (canUseCustomRoles && customRole !== (editingUser.custom_role ?? null)) {
-          await permissionsApi.assignCustomRole(editingUser.id, customRole);
+        // Send only what changed (an unchanged property / role is never re-sent);
+        // a move to another property also drops the custom role (lib/userForm.ts).
+        const plan = userEditPlan(editingUser, form, { systemAdmin: isSuperAdmin, canUseCustomRoles });
+        if (Object.keys(plan.patch).length) await api.patch(`/api/v1/auth/users/${editingUser.id}/`, plan.patch);
+        if (plan.assignCustomRole !== undefined) {
+          await permissionsApi.assignCustomRole(editingUser.id, plan.assignCustomRole);
         }
         showToast('User updated successfully');
       }
@@ -667,6 +681,12 @@ export default function UsersPage() {
                 )}
                 {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
+              {editingUser && (editingUser.custom_role != null || form.custom_role !== '')
+                && String(form.assigned_property) !== String(propertyIdOf(editingUser)) && (
+                <p className="mt-1 text-[11px] text-amber-600">
+                  Custom roles belong to one property: moving this account removes its custom role.
+                </p>
+              )}
             </div>
           )}
           {(editingId === 'new' || hasProperty) && canManage && (

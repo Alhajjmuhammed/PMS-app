@@ -43,7 +43,7 @@ describe('route map', () => {
 
   it('only uses known permission codes', () => {
     for (const rule of Object.values(ROUTE_PERMISSIONS)) {
-      if (rule.kind === 'any') {
+      if (rule.kind === 'any' || rule.kind === 'all') {
         expect(rule.perms.length).toBeGreaterThan(0);
         for (const p of rule.perms) expect(ALL_CODES).toContain(p);
       }

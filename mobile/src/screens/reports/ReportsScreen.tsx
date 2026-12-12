@@ -6,6 +6,7 @@ import { reportsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { addLocalDays, toLocalDateString } from '../../utils/dates';
 import { usePermissions } from '../../hooks/usePermissions';
+import { moneyOrDash, numberOrDash } from '../../utils/format';
 
 export default function ReportsScreen() {
   const { can } = usePermissions();
@@ -53,7 +54,8 @@ export default function ReportsScreen() {
 
   if (isLoading) return <Loading message="Loading reports..." />;
 
-  const money = (value: any, digits = 2) => `$${Number(value ?? 0).toFixed(digits)}`;
+  // Revenue / ADR / RevPAR come back null without reports.financial: never "$0.00".
+  const money = moneyOrDash;
 
   const renderDailyStats = () => {
     const stats = dailyStats?.data;
@@ -76,14 +78,14 @@ export default function ReportsScreen() {
                 <Text variant="bodySmall">Available Rooms</Text>
               </View>
               <View style={styles.stat}>
-                <Text variant="headlineMedium">{Number(stats.occupancy_percent ?? 0).toFixed(1)}%</Text>
+                <Text variant="headlineMedium">{numberOrDash(stats.occupancy_percent, 1, '%')}</Text>
                 <Text variant="bodySmall">Occupancy Rate</Text>
               </View>
             </View>
           </Card.Content>
         </Card>
 
-        <Card style={styles.card}>
+        {financial && <Card style={styles.card}>
           <Card.Title title="Revenue Statistics" />
           <Card.Content>
             <View style={styles.statRow}>
@@ -114,7 +116,7 @@ export default function ReportsScreen() {
               </Text>
             </View>
           </Card.Content>
-        </Card>
+        </Card>}
 
         <Card style={styles.card}>
           <Card.Title title="Reservations" />
@@ -158,7 +160,7 @@ export default function ReportsScreen() {
 
             <DataTable.Row>
               <DataTable.Cell>Average Occupancy</DataTable.Cell>
-              <DataTable.Cell numeric>{Number(averages.occupancy ?? 0).toFixed(1)}%</DataTable.Cell>
+              <DataTable.Cell numeric>{numberOrDash(averages.occupancy, 1, '%')}</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
@@ -171,15 +173,17 @@ export default function ReportsScreen() {
               <DataTable.Cell numeric>{peak}</DataTable.Cell>
             </DataTable.Row>
 
-            <DataTable.Row>
-              <DataTable.Cell>Average ADR</DataTable.Cell>
-              <DataTable.Cell numeric>{money(averages.adr)}</DataTable.Cell>
-            </DataTable.Row>
+            {financial && <>
+              <DataTable.Row>
+                <DataTable.Cell>Average ADR</DataTable.Cell>
+                <DataTable.Cell numeric>{money(averages.adr)}</DataTable.Cell>
+              </DataTable.Row>
 
-            <DataTable.Row>
-              <DataTable.Cell>Average RevPAR</DataTable.Cell>
-              <DataTable.Cell numeric>{money(averages.revpar)}</DataTable.Cell>
-            </DataTable.Row>
+              <DataTable.Row>
+                <DataTable.Cell>Average RevPAR</DataTable.Cell>
+                <DataTable.Cell numeric>{money(averages.revpar)}</DataTable.Cell>
+              </DataTable.Row>
+            </>}
           </DataTable>
         </Card.Content>
       </Card>

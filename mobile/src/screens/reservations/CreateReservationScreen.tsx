@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, Card, Chip, SegmentedButtons, HelperText, List } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { reservationsApi, guestsApi, roomsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { guestName, money, toNumber } from '../../utils/format';
+import { isForbidden } from '../../services/api';
+import { createReservationParams, lookupDeniedText } from '../../utils/reservations';
 
 type GuestMode = 'existing' | 'new';
 
@@ -13,8 +15,10 @@ const nightsBetween = (a: string, b: string) => {
   return Number.isFinite(ms) ? Math.round(ms / 86400000) : 0;
 };
 
-export default function CreateReservationScreen({ navigation }: any) {
+export default function CreateReservationScreen({ navigation, route }: any) {
   const queryClient = useQueryClient();
+  // Opened from a guest's or a room's detail screen: start with that guest / room.
+  const { guestId, roomId } = createReservationParams(route?.params);
   const [guestMode, setGuestMode] = useState<GuestMode>('existing');
   const [guestSearch, setGuestSearch] = useState('');
   const [guest, setGuest] = useState<any>(null);
@@ -37,16 +41,45 @@ export default function CreateReservationScreen({ navigation }: any) {
     setPrice(null);
   };
 
-  const { data: roomTypesResp } = useQuery({
+  const { data: roomTypesResp, error: roomTypesError } = useQuery({
     queryKey: ['roomTypes'],
     queryFn: () => roomsApi.types.list(),
   });
+
+  // Preselect the guest passed in (guestId).
+  const { data: presetGuest } = useQuery({
+    queryKey: ['guest', guestId],
+    queryFn: () => guestsApi.get(guestId as number),
+    enabled: guestId !== null,
+  });
+  useEffect(() => {
+    if (presetGuest?.data && !guest) {
+      setGuestMode('existing');
+      setGuest(presetGuest.data);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetGuest]);
+
+  // Room passed in (roomId): reservations are made per room type, so its type is
+  // preselected; the room itself is assigned at check-in.
+  const { data: presetRoom } = useQuery({
+    queryKey: ['room', roomId],
+    queryFn: () => roomsApi.get(roomId as number),
+    enabled: roomId !== null,
+  });
+  const presetRoomNumber: string | null = presetRoom?.data?.room_number ?? null;
+  useEffect(() => {
+    const rt = presetRoom?.data?.room_type;
+    const rtId = typeof rt === 'object' && rt !== null ? rt.id : rt;
+    if (rtId && roomTypeId === null) setRoomTypeId(Number(rtId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetRoom]);
   const roomTypes: any[] = (Array.isArray(roomTypesResp?.data) ? roomTypesResp!.data : []).filter(
     (t: any) => t.is_active !== false
   );
   const roomType = roomTypes.find((t) => t.id === roomTypeId);
 
-  const { data: guestResults, isFetching: searching } = useQuery({
+  const { data: guestResults, isFetching: searching, error: guestSearchError } = useQuery({
     queryKey: ['guests', 'search', guestSearch],
     queryFn: () => guestsApi.search(guestSearch),
     enabled: guestMode === 'existing' && !guest && guestSearch.trim().length >= 2,
@@ -214,7 +247,9 @@ export default function CreateReservationScreen({ navigation }: any) {
                     onPress={() => setGuest(g)}
                   />
                 ))}
-                {guestSearch.trim().length >= 2 && !searching && guestsFound.length === 0 && (
+                {isForbidden(guestSearchError) ? (
+                  <HelperText type="error" visible>{lookupDeniedText('guests')}</HelperText>
+                ) : guestSearch.trim().length >= 2 && !searching && guestsFound.length === 0 && (
                   <HelperText type="info" visible>No guests found. Use "New guest" to add one.</HelperText>
                 )}
               </>
@@ -238,7 +273,14 @@ export default function CreateReservationScreen({ navigation }: any) {
       <Card style={styles.card}>
         <Card.Title title="Room Type *" />
         <Card.Content>
-          {roomTypes.length === 0 ? (
+          {presetRoomNumber && (
+            <HelperText type="info" visible>
+              Booking for room {presetRoomNumber}: its room type is selected; the room is assigned at check-in.
+            </HelperText>
+          )}
+          {isForbidden(roomTypesError) ? (
+            <HelperText type="error" visible>{lookupDeniedText('room types')}</HelperText>
+          ) : roomTypes.length === 0 ? (
             <HelperText type="info" visible>No room types set up for this property.</HelperText>
           ) : (
             <View style={styles.chipWrap}>

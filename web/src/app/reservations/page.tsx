@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePermissions } from '@/contexts/AuthContext';
-import { apiErrorMessage } from '@/lib/apiErrors';
+import { apiErrorMessage, isForbiddenError } from '@/lib/apiErrors';
+import { canCancelReservation, canEditReservation, deniedLookupMessage } from '@/lib/objectRules';
 import Layout from '@/components/Layout';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { format, parseISO } from 'date-fns';
 import { toLocalDateString } from '@/lib/dates';
 import {
-  PlusIcon, EyeIcon,
+  PlusIcon, EyeIcon, PencilSquareIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
   CheckCircleIcon, ArrowRightCircleIcon, ArrowLeftCircleIcon,
   ClockIcon, Squares2X2Icon, NoSymbolIcon, MagnifyingGlassIcon, CalendarIcon,
@@ -148,11 +149,14 @@ function StatusBadge({ status }: { status: string }) {
 /* ═══════════════════════════════════════════════════════════ */
 export default function ReservationsPage() {
   const router = useRouter();
-  const { can } = usePermissions();
+  const { can, permissions } = usePermissions();
   // What the user may do (each matches the permission of its API call).
   const canCreate   = can('reservations.create') && can('guests.view') && can('rooms.view');
   const canEdit     = can('reservations.edit');     // confirm
-  const canCancel   = can('reservations.cancel');   // cancel, no-show
+  const canCancel   = can('reservations.cancel');   // no-show (cancel: canCancelReservation)
+  // Lookups the server refused (403): the form says so instead of showing an empty list.
+  const [deniedLookups, setDeniedLookups] = useState<string[]>([]);
+  const pendingView = useRef<number | null>(null);
   const canCheckIn  = can('frontdesk.checkin') && can('rooms.view');
   const canCheckOut = can('frontdesk.checkout');
   const [reservations, setReservations]     = useState<Reservation[]>([]);
@@ -182,6 +186,9 @@ export default function ReservationsPage() {
     const st = searchParams.get('status');
     if (st && STATUS_TABS.includes(st)) setStatusFilter(st);
     if (searchParams.get('new') === '1' && canCreate) openCreate();
+    // ?view=<id> (from /reservations/<id>) opens that reservation once loaded.
+    const v = Number(searchParams.get('view'));
+    if (v) pendingView.current = v;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -190,13 +197,27 @@ export default function ReservationsPage() {
     try {
       // Form data only for what the user can do (a read-only user triggers no 403s).
       const empty = Promise.resolve([] as any);
+      const denied: string[] = [];
+      // A refused lookup (403) leaves its list empty and is named in the form.
+      const lookup = (name: string, p: Promise<any>) => p.catch((err) => {
+        if (!isForbiddenError(err)) throw err;
+        denied.push(name);
+        return [];
+      });
       const [resData, guestData, rtData, roomData] = await Promise.all([
         reservationService.getAll({ page_size: 500 }),
-        canCreate ? guestService.getAll({ page_size: 500 }) : empty,
-        canCreate ? roomTypeService.getAll() : empty,
-        canCheckIn ? roomService.getAll({ page_size: 500 }) : empty,
+        canCreate ? lookup('guests', guestService.getAll({ page_size: 500 })) : empty,
+        canCreate ? lookup('room types', roomTypeService.getAll()) : empty,
+        canCheckIn ? lookup('rooms', roomService.getAll({ page_size: 500 })) : empty,
       ]);
-      setReservations(resData.results ?? resData);
+      setDeniedLookups(denied);
+      const list: Reservation[] = resData.results ?? resData;
+      setReservations(list);
+      if (pendingView.current) {
+        const r = list.find((x) => x.id === pendingView.current);
+        pendingView.current = null;
+        if (r) openView(r);
+      }
       setGuests(guestData.results ?? guestData);
       setRoomTypes(rtData.results ?? rtData);
       setRooms(roomData.results ?? roomData);
@@ -226,6 +247,8 @@ export default function ReservationsPage() {
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = paginate(filtered, page);
+
+  const createDenied = deniedLookups.filter((n) => n !== 'rooms');
 
   /* open panels */
   function openView(r: Reservation) { setSelected(r); setPanel('view'); }
@@ -481,7 +504,16 @@ export default function ReservationsPage() {
                           >
                             <EyeIcon className="w-4 h-4" />
                           </button>
-                          {canCancel && !['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(r.status) && (
+                          {canEditReservation(permissions, r.status) && (
+                            <button
+                              onClick={() => router.push(`/reservations/${r.id}/edit`)}
+                              title="Edit"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <PencilSquareIcon className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canCancelReservation(permissions, r.status) && (
                             <button
                               onClick={() => openCancel(r)}
                               title="Cancel"
@@ -551,7 +583,13 @@ export default function ReservationsPage() {
               <ClockIcon className="w-4 h-4" /> No-Show
             </button>
           )}
-          {canCancel && !['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(selected.status) && (
+          {canEditReservation(permissions, selected.status) && (
+            <button onClick={() => router.push(`/reservations/${selected.id}/edit`)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 transition-colors">
+              <PencilSquareIcon className="w-4 h-4" /> Edit
+            </button>
+          )}
+          {canCancelReservation(permissions, selected.status) && (
             <button onClick={() => openCancel(selected)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
               <XCircleIcon className="w-4 h-4" /> Cancel
@@ -756,6 +794,11 @@ export default function ReservationsPage() {
         )}
 
         <FormSection title="Guest & Room">
+          {createDenied.length > 0 && (
+            <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              {deniedLookupMessage(createDenied)}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Guest <span className="text-red-500">*</span></label>

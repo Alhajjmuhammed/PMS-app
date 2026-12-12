@@ -185,3 +185,56 @@ export function assignableRoles(
 export function withinDelegate(codes: Iterable<string>, mine: Set<string>): boolean {
   return Array.from(codes).every((c) => mine.has(c) && !MANAGER_PERMS.includes(c));
 }
+
+export interface ManagedUser {
+  id: number;
+  role: string;
+  is_superuser?: boolean;
+  custom_role?: number | null;
+}
+
+export interface ManagerContext {
+  /** The signed-in user's id (nobody manages himself). */
+  selfId?: number | null;
+  systemAdmin: boolean;
+  /** The hotel owner (ADMIN of his property). */
+  propertyAdmin: boolean;
+  /** The signed-in user's effective permissions. */
+  permissions: Set<string>;
+}
+
+/**
+ * The target's permissions as far as the client can tell: his custom role's set,
+ * else his role's set at this property (server's saved sets when readable,
+ * otherwise the built-in defaults). null = unknown.
+ */
+export function targetPermissions(
+  target: ManagedUser,
+  roleSets: { code: string; permissions: string[] }[],
+  customRoles: { id: number; effective_permissions: string[] }[],
+): string[] | null {
+  if (target.custom_role != null) {
+    const cr = customRoles.find((c) => c.id === target.custom_role);
+    return cr ? cr.effective_permissions : null;
+  }
+  const rs = roleSets.find((r) => r.code === target.role);
+  return rs ? rs.permissions : null;
+}
+
+/**
+ * May the editor change / block / delete this account? Mirror of the server's
+ * may_manage_user (backend/api/perms.py): never oneself; a system admin anybody
+ * else; nobody else an owner (ADMIN) or system admin account; the owner everybody
+ * else of his property; a delegate with users.manage / roles.manage only people
+ * who do not manage people themselves and whose permissions are all within his.
+ * targetPerms null (unknown): refused for a delegate (the server would decide).
+ */
+export function mayManageUser(target: ManagedUser, targetPerms: string[] | null, ctx: ManagerContext): boolean {
+  if (ctx.selfId != null && target.id === ctx.selfId) return false;
+  if (ctx.systemAdmin) return true;
+  if (target.is_superuser || target.role === 'ADMIN') return false;
+  if (!MANAGER_PERMS.some((c) => ctx.permissions.has(c))) return false;
+  if (ctx.propertyAdmin) return true;
+  if (!targetPerms) return false;
+  return withinDelegate(targetPerms, ctx.permissions);
+}

@@ -37,3 +37,13 @@ export interface ApiNotice {
   status: number;
   permission?: string | null;
 }
+
+/** The server refused the X-Property-Id header: that property does not exist (any more). */
+export function isBadPropertyError(err: any): boolean {
+  return err?.response?.status === 400 && err?.response?.data?.code === 'bad_property';
+}
+
+/** A 403 "permission denied" (the caller lacks a permission for this request). */
+export function isForbiddenError(err: any): boolean {
+  return err?.response?.status === 403;
+}

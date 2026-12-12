@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import { API_URL, TOKEN_KEY, REFRESH_TOKEN_KEY, REQUEST_TIMEOUT } from '../config/env';
 import { authEvents } from '../utils/authEvents';
 import { shouldHandleUnauthorized } from '../utils/authEndpoints';
-import { actingPropertyHeaders } from '../utils/actingProperty';
+import { actingPropertyHeaders, getActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
 
 const api = axios.create({
   baseURL: API_URL,
@@ -89,8 +89,18 @@ api.interceptors.response.use(
 
     // A 403 is "you may not do this": never a reason to log out; the
     // server's detail ("You do not have permission to ...") is shown as is.
+    // What the user may do may have changed: AuthContext re-reads /auth/me
+    // (throttled; not for /auth/me itself).
     const errorMessage = formatErrorMessage(error);
     const respData: any = error.response?.data;
+    if (error.response?.status === 403 && !isProfileUrl(originalRequest?.url)) {
+      authEvents.emitForbidden();
+    }
+    // The chosen property no longer exists (any request): forget it and tell the user.
+    if (isBadProperty(error.response?.status, respData) && getActingPropertyId()) {
+      await setActingPropertyId(null);
+      authEvents.emitPropertyGone();
+    }
 
     return Promise.reject({
       ...error,
@@ -125,6 +135,16 @@ export function formatErrorMessage(error: AxiosError | any): string {
     || 'An unexpected error occurred';
 }
 
+/** 400 {code: "bad_property"}: the X-Property-Id sent is unknown to the server. */
+export function isBadProperty(status: number | undefined, data: any): boolean {
+  return status === 400 && !!data && typeof data === 'object' && data.code === 'bad_property';
+}
+
+/** GET /auth/me/ (its 403s must not trigger another /auth/me). */
+export function isProfileUrl(url?: string): boolean {
+  return !!url && url.split('?')[0].replace(/^.*\/api\/v1/, '').startsWith('/auth/me');
+}
+
 /** Whether a rejected request was refused for lack of permission. */
 export function isForbidden(error: any): boolean {
   return (error?.statusCode ?? error?.response?.status) === 403;
@@ -142,7 +162,9 @@ export interface AssignableStaff {
 export const authApi = {
   login: (email: string, password: string) =>
     api.post('/auth/login/', { email, password }),
-  logout: () => api.post('/auth/logout/'),
+  // No logout call: the server keeps ONE token per account and /auth/logout/
+  // deletes it, which would sign the user out on every other device (and the
+  // web app) too. Logging out is local only (AuthContext.logout), like on web.
   getProfile: () => api.get('/auth/me/'),
   verifyMFA: (mfa_token: string, mfa_code: string) =>
     api.post('/auth/mfa/verify/', { mfa_token, mfa_code }),

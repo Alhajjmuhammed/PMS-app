@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../services/api';
 import { TOKEN_KEY, REFRESH_TOKEN_KEY } from '../config/env';
-import { authEvents } from '../utils/authEvents';
+import { authEvents, throttle } from '../utils/authEvents';
 import { isSessionInvalidError, errorStatus } from '../utils/authEndpoints';
 import { getActingPropertyId, loadActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
 import { isSystemAdmin, type PermUser } from '../utils/permissions';
@@ -13,6 +13,9 @@ import { isSystemAdmin, type PermUser } from '../utils/permissions';
 // the user signed in instead of throwing the session away.
 // (SecureStore keys: alphanumerics, '.', '-', '_' only.)
 const PROFILE_KEY = 'pms_user_profile';
+
+/** After a 403, re-read /auth/me at most this often. */
+export const FORBIDDEN_REFRESH_MS = 15 * 1000;
 
 /** The profile fields the app keeps (incl. what the user may do). */
 export const PROFILE_FIELDS = [
@@ -114,7 +117,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const response = await authApi.getProfile();
       return pickProfile(response.data);
     } catch (error: any) {
-      if (getActingPropertyId() && errorStatus(error) === 400) {
+      // (api.ts may already have dropped the choice when it saw bad_property.)
+      if (errorStatus(error) === 400 && (error?.code === 'bad_property' || getActingPropertyId())) {
         await setActingPropertyId(null);
         const response = await authApi.getProfile();
         return pickProfile(response.data);
@@ -233,6 +237,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [refreshUser]);
 
+  // A 403 anywhere: permissions may have changed on the server; re-read them
+  // (at most every FORBIDDEN_REFRESH_MS). The chosen property vanished
+  // (400 bad_property, api.ts already forgot it): clear its data and say so.
+  useEffect(() => {
+    authEvents.onForbidden(throttle(() => { refreshUser(); }, FORBIDDEN_REFRESH_MS));
+    authEvents.onPropertyGone(() => {
+      queryClient.clear();
+      refreshUser();
+      Alert.alert('Property not found', 'The chosen property does not exist any more. Choose another one.');
+    });
+    return () => {
+      authEvents.onForbidden(null);
+      authEvents.onPropertyGone(null);
+    };
+  }, [refreshUser]);
+
   const selectProperty = async (propertyId: number | null) => {
     if (!isSystemAdmin(user)) return;
     await setActingPropertyId(propertyId);
@@ -241,19 +261,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshUser();
   };
 
+  /**
+   * Local logout only (like the web app). The server keeps ONE token per
+   * account, shared by every device and browser of that account; POST
+   * /auth/logout/ deletes it and so would sign the account out everywhere
+   * (e.g. a shared front-desk login). The token still expires server-side.
+   */
   const logout = async () => {
-    try {
-      await authApi.logout();
-    } catch (error) {
-      console.error('Logout error:', error);
-    } finally {
-      await clearStoredAuth();
-      // Clear react-query cache so the next user on this device starts clean
-      queryClient.clear();
-      setToken(null);
-      setUser(null);
-      setMfaPending(null);
-    }
+    await clearStoredAuth();
+    // Clear react-query cache so the next user on this device starts clean
+    queryClient.clear();
+    setToken(null);
+    setUser(null);
+    setMfaPending(null);
   };
 
   return (

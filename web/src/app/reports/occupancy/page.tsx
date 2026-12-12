@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { moneyOrDash, numberOrDash } from '@/lib/format';
+import { useAuth } from '@/contexts/AuthContext';
 import { parseLocalDate } from '@/lib/dates';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
@@ -14,11 +16,13 @@ import {
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 
-interface OccRow { date: string; occupancy: number; adr: number; revpar: number; rooms_sold: number; }
-interface OccAverages { occupancy: number; adr: number; revpar: number; }
+// adr / revpar are null for users without reports.financial (the server withholds them).
+interface OccRow { date: string; occupancy: number | null; adr: number | null; revpar: number | null; rooms_sold: number | null; }
+interface OccAverages { occupancy: number | null; adr: number | null; revpar: number | null; }
 
 export default function OccupancyReportPage() {
   const router = useRouter();
+  const financial = useAuth().can('reports.financial');
   const [loading, setLoading] = useState(false);
   const [hasGenerated, setHasGenerated] = useState(false);
   const [rows, setRows] = useState<OccRow[]>([]);
@@ -59,7 +63,7 @@ export default function OccupancyReportPage() {
         <PageHeader
           icon={BuildingOfficeIcon}
           title="Occupancy Report"
-          subtitle="Room occupancy, ADR and RevPAR trends"
+          subtitle={financial ? 'Room occupancy, ADR and RevPAR trends' : 'Room occupancy trends'}
           crumbs={[{ label: 'Reports', href: '/reports' }]}
           actions={
             <button onClick={() => router.push('/reports')} className={btnSecondary}>
@@ -89,10 +93,12 @@ export default function OccupancyReportPage() {
         </div>
 
         {rows.length > 0 && averages && (
-          <StatGrid cols={3}>
-            <StatCard label="Avg Occupancy" value={`${Number(averages.occupancy).toFixed(1)}%`} tone="brand" />
-            <StatCard label="Avg ADR" value={`$${Number(averages.adr).toLocaleString()}`} tone="violet" />
-            <StatCard label="Avg RevPAR" value={`$${Number(averages.revpar).toLocaleString()}`} tone="green" />
+          <StatGrid cols={financial ? 3 : 2}>
+            <StatCard label="Avg Occupancy" value={numberOrDash(averages.occupancy, 1, '%')} tone="brand" />
+            {financial && <>
+              <StatCard label="Avg ADR" value={moneyOrDash(averages.adr)} tone="violet" />
+              <StatCard label="Avg RevPAR" value={moneyOrDash(averages.revpar)} tone="green" />
+            </>}
           </StatGrid>
         )}
 
@@ -104,7 +110,7 @@ export default function OccupancyReportPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className={theadRowClass}>
-                  {['Date', 'Rooms Sold', 'Occupancy %', 'ADR', 'RevPAR'].map(h => (
+                  {['Date', 'Rooms Sold', 'Occupancy %', ...(financial ? ['ADR', 'RevPAR'] : [])].map(h => (
                     <th key={h} className={thClass}>{h}</th>
                   ))}
                 </tr>
@@ -113,14 +119,16 @@ export default function OccupancyReportPage() {
                 {rows.map((r, i) => (
                   <tr key={i} className={trClass}>
                     <td className={clsx(tdClass, 'font-medium text-slate-700')}>{format(parseLocalDate(r.date), 'MMM d, yyyy')}</td>
-                    <td className={clsx(tdClass, 'text-slate-600')}>{r.rooms_sold}</td>
+                    <td className={clsx(tdClass, 'text-slate-600')}>{r.rooms_sold ?? '—'}</td>
                     <td className={tdClass}>
                       <span className={clsx('font-semibold', Number(r.occupancy) >= 80 ? 'text-emerald-600' : Number(r.occupancy) >= 50 ? 'text-amber-600' : 'text-red-500')}>
-                        {Number(r.occupancy).toFixed(1)}%
+                        {numberOrDash(r.occupancy, 1, '%')}
                       </span>
                     </td>
-                    <td className={clsx(tdClass, 'text-violet-600')}>${Number(r.adr).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'text-emerald-600')}>${Number(r.revpar).toLocaleString()}</td>
+                    {financial && <>
+                      <td className={clsx(tdClass, 'text-violet-600')}>{moneyOrDash(r.adr)}</td>
+                      <td className={clsx(tdClass, 'text-emerald-600')}>{moneyOrDash(r.revpar)}</td>
+                    </>}
                   </tr>
                 ))}
               </tbody>

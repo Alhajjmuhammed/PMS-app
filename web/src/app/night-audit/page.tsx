@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { moneyOrDash } from '@/lib/format';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -18,12 +19,17 @@ export default function NightAuditPage() {
   const { can, actingProperty } = useAuth();
   const canRun = can('night_audit.run');
   const canReports = can('reports.view');
+  // Revenue / payment figures: reports.financial only (the server sends null otherwise).
+  const financial = can('reports.financial');
+  // Running today's audit before the cutoff hour (force=true): night_audit.force only.
+  const canForce = can('night_audit.force');
   const [loading, setLoading] = useState(false);
   const [auditDate, setAuditDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [summary, setSummary] = useState<any>(null);
   const [existingAudit, setExistingAudit] = useState<any>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-  const [confirmRun, setConfirmRun] = useState(false);
+  // null = closed; otherwise whether the run overrides the cutoff hour (force=true).
+  const [confirmRun, setConfirmRun] = useState<null | { force: boolean }>(null);
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -56,7 +62,7 @@ export default function NightAuditPage() {
         available_rooms: d.total_rooms != null && d.rooms_sold != null
           ? d.total_rooms - d.rooms_sold
           : (d.available_rooms ?? 0),
-        fnb_revenue: d.fb_revenue ?? d.fnb_revenue ?? 0,
+        fnb_revenue: d.fb_revenue ?? d.fnb_revenue ?? null,
       });
     } catch (err) {
       showToast(apiErrorMessage(err, 'Could not load the daily summary.'), false);
@@ -68,9 +74,11 @@ export default function NightAuditPage() {
     loadAuditStatus(auditDate);
   }, [auditDate]);
 
-  const runNightAudit = async () => {
-    setConfirmRun(false);
-    if (!canRun) return;
+  const runNightAudit = async (force = false) => {
+    setConfirmRun(null);
+    if (!canRun || (force && !canForce)) return;
+    // force is sent only by night_audit.force holders (the server ignores it otherwise).
+    const forceBody = force ? { force: true } : {};
     try {
       setLoading(true);
       const existing = await api.get('/api/v1/reports/night-audits/', { params: { business_date: auditDate } });
@@ -96,10 +104,11 @@ export default function NightAuditPage() {
           const createResp = await api.post('/api/v1/reports/night-audits/', {
             business_date: auditDate,
             property: actingProperty?.id,
+            ...forceBody,
           });
           auditId = createResp.data.id;
         }
-        await api.post(`/api/v1/reports/night-audits/${auditId}/start/`);
+        await api.post(`/api/v1/reports/night-audits/${auditId}/start/`, forceBody);
         await api.post(`/api/v1/reports/night-audits/${auditId}/complete/`);
       }
 
@@ -114,6 +123,8 @@ export default function NightAuditPage() {
   };
 
   const isCompleted = existingAudit?.status === 'COMPLETED';
+  // Today's audit normally waits for the cutoff hour; night_audit.force may run it early.
+  const isToday = auditDate === format(new Date(), 'yyyy-MM-dd');
   const isInProgress = existingAudit?.status === 'IN_PROGRESS';
   const isPending = !existingAudit || existingAudit?.status === 'PENDING';
 
@@ -196,8 +207,8 @@ export default function NightAuditPage() {
         )}
 
         {/* Top stat cards */}
-        <StatGrid cols={3}>
-          <StatCard label="Total Revenue" value={`$${(summary?.total_revenue ?? 0).toLocaleString()}`} tone="brand" />
+        <StatGrid cols={financial ? 3 : 2}>
+          {financial && <StatCard label="Total Revenue" value={moneyOrDash(summary?.total_revenue)} tone="brand" />}
           <StatCard label="Check-ins" value={summary?.total_checkins ?? 0} tone="violet" />
           <StatCard label="Check-outs" value={summary?.total_checkouts ?? 0} tone="green" />
         </StatGrid>
@@ -231,31 +242,31 @@ export default function NightAuditPage() {
               </div>
             </div>
 
-            {/* Financial Summary */}
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+            {/* Financial Summary (reports.financial) */}
+            {financial && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-100">
                 <h2 className="font-semibold text-slate-800">Financial Summary</h2>
                 <p className="text-xs text-slate-400 mt-0.5">All charges for {format(new Date(auditDate + 'T00:00:00'), 'MMM d, yyyy')}</p>
               </div>
               <div className="px-6 py-4 space-y-3">
                 {[
-                  { label: 'Room Revenue',  value: summary?.room_revenue  ?? 0 },
-                  { label: 'F&B Revenue',   value: summary?.fnb_revenue   ?? 0 },
-                  { label: 'Other Revenue', value: summary?.other_revenue ?? 0 },
+                  { label: 'Room Revenue',  value: summary?.room_revenue },
+                  { label: 'F&B Revenue',   value: summary?.fnb_revenue },
+                  { label: 'Other Revenue', value: summary?.other_revenue },
                 ].map(({ label, value }) => (
                   <div key={label} className="flex items-center justify-between py-1">
                     <span className="text-sm text-slate-500">{label}</span>
-                    <span className="text-sm font-semibold text-slate-800">${Number(value).toLocaleString()}</span>
+                    <span className="text-sm font-semibold text-slate-800">{moneyOrDash(value)}</span>
                   </div>
                 ))}
                 <div className="flex items-center justify-between pt-3 border-t border-slate-100">
                   <span className="text-sm font-bold text-slate-900">Total</span>
                   <span className="text-base font-bold text-indigo-600">
-                    ${Number(summary?.total_revenue ?? 0).toLocaleString()}
+                    {moneyOrDash(summary?.total_revenue)}
                   </span>
                 </div>
               </div>
-            </div>
+            </div>}
 
           </div>
 
@@ -324,7 +335,7 @@ export default function NightAuditPage() {
                       : 'Click below to run all audit steps and close the business day.'}
                   </p>
                   <button
-                    onClick={() => setConfirmRun(true)}
+                    onClick={() => setConfirmRun({ force: false })}
                     disabled={loading}
                     className={clsx(
                       'w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-colors shadow-sm',
@@ -345,6 +356,15 @@ export default function NightAuditPage() {
                       </>
                     )}
                   </button>
+                  {canForce && !isInProgress && isToday && (
+                    <button
+                      onClick={() => setConfirmRun({ force: true })}
+                      disabled={loading}
+                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-amber-300 text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+                    >
+                      Run now (before cutoff)
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -355,14 +375,16 @@ export default function NightAuditPage() {
       </div>
 
       <ConfirmDialog
-        open={confirmRun}
-        title={isInProgress ? 'Complete Night Audit' : 'Run Night Audit'}
-        message="Are you sure you want to run the night audit? This will close the business day."
-        confirmLabel={isInProgress ? 'Complete Audit' : 'Run Audit'}
-        danger={false}
+        open={!!confirmRun}
+        title={confirmRun?.force ? 'Run Night Audit Now' : isInProgress ? 'Complete Night Audit' : 'Run Night Audit'}
+        message={confirmRun?.force
+          ? "Run today's night audit now, before the cutoff hour? This closes the business day early."
+          : 'Are you sure you want to run the night audit? This will close the business day.'}
+        confirmLabel={confirmRun?.force ? 'Run Now' : isInProgress ? 'Complete Audit' : 'Run Audit'}
+        danger={!!confirmRun?.force}
         busy={loading}
-        onConfirm={runNightAudit}
-        onCancel={() => setConfirmRun(false)}
+        onConfirm={() => runNightAudit(!!confirmRun?.force)}
+        onCancel={() => setConfirmRun(null)}
       />
     </Layout>
   );

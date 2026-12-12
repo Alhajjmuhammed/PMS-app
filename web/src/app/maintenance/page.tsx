@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
+import { RoomChoice, loadRoomChoices, roomChoiceLabel } from '@/lib/roomChoices';
 import clsx from 'clsx';
 import {
   PlusIcon,
@@ -71,7 +72,6 @@ interface DashboardStats {
 
 /** /maintenance/assignable-staff/ */
 interface StaffProfile { id: number; name: string; email: string; role: string; }
-interface Room { id: number; room_number: string; }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const REQUEST_TYPES = [
@@ -194,7 +194,8 @@ export default function MaintenancePage() {
   // ── State ──────────────────────────────────────────────────────────────────
   const [requests, setRequests] = useState<MaintenanceRequest[]>([]);
   const [stats, setStats]       = useState<DashboardStats | null>(null);
-  const [rooms, setRooms]       = useState<Room[]>([]);
+  const [rooms, setRooms]       = useState<RoomChoice[]>([]);
+  const [roomsUnavailable, setRoomsUnavailable] = useState(false);
   const [staff, setStaff]       = useState<StaffProfile[]>([]);
   const [loading, setLoading]   = useState(true);
 
@@ -245,20 +246,22 @@ export default function MaintenancePage() {
   useEffect(() => { setPage(1); }, [statusFilter, priorityFilter]);
 
   // Rooms for the New Request form; staff only for those who assign (and may read staff).
-  const loadRooms = canReport && can('rooms.view');
+  // Rooms come from /rooms/choices/ (no rooms.view needed; lib/roomChoices.ts).
+  const loadRooms = canReport;
+  const canReadRooms = can('rooms.view');
   const loadStaff = canAssign;
   useEffect(() => {
     if (!loadRooms && !loadStaff) return;
     Promise.all([
-      loadRooms ? api.get('/api/v1/rooms/').catch(() => null) : Promise.resolve(null),
+      loadRooms ? loadRoomChoices(canReadRooms) : Promise.resolve(null),
       loadStaff
         ? api.get('/api/v1/maintenance/assignable-staff/').catch(() => null)
         : Promise.resolve(null),
-    ]).then(([rR, sR]) => {
-      if (rR) { const d = rR.data?.results ?? rR.data; setRooms(Array.isArray(d) ? d : []); }
+    ]).then(([rc, sR]) => {
+      if (rc) { setRooms(rc.rooms); setRoomsUnavailable(rc.source === 'none'); }
       if (sR) { const d = sR.data?.results ?? sR.data; setStaff(Array.isArray(d) ? d : []); }
     });
-  }, [loadRooms, loadStaff]);
+  }, [loadRooms, loadStaff, canReadRooms]);
 
   // /maintenance?new=1 (from /maintenance/new or quick actions) opens the New Request form.
   useEffect(() => {
@@ -603,10 +606,17 @@ export default function MaintenancePage() {
         <FormSection title="Location">
           <div>
             <label className={labelClass}>Room</label>
-            <select value={form.room} onChange={(e) => setForm((p) => ({ ...p, room: e.target.value }))} className={inputClass}>
-              <option value="">— No specific room —</option>
-              {rooms.map((r) => <option key={r.id} value={r.id}>{r.room_number}</option>)}
-            </select>
+            {roomsUnavailable ? (
+              <p className="text-xs text-amber-600">
+                The room list is not available to you. Describe where the problem is in
+                &quot;Location&quot; below (e.g. &quot;Room 204, bathroom&quot;).
+              </p>
+            ) : (
+              <select value={form.room} onChange={(e) => setForm((p) => ({ ...p, room: e.target.value }))} className={inputClass}>
+                <option value="">— No specific room —</option>
+                {rooms.map((r) => <option key={r.id} value={r.id}>{roomChoiceLabel(r)}</option>)}
+              </select>
+            )}
           </div>
           <div>
             <label className={labelClass}>

@@ -308,145 +308,48 @@ class ActiveYieldRulesView(generics.ListAPIView):
 
 # ===== Rate Calculation =====
 
-def _room_rate_for(rate_plan, room_type, day):
-    """The active room rate of plan + room type for day: a plan has one rate per season
-    (unique rate_plan, room_type, season), so prefer the season covering day, then the
-    rate without a season. (.get() here raised MultipleObjectsReturned - a 500.)"""
-    from django.db.models import Q
-    qs = RoomRate.objects.filter(rate_plan=rate_plan, room_type=room_type, is_active=True)
-    rate = (qs.filter(season__start_date__lte=day, season__end_date__gte=day, season__is_active=True)
-            .order_by('-season__start_date', 'pk').first()
-            or qs.filter(season__isnull=True).order_by('pk').first()
-            or qs.filter(Q(season__isnull=True) | Q(season__is_active=True)).order_by('pk').first())
-    if rate is None:
-        raise RoomRate.DoesNotExist
-    return rate
-
-
 class CalculateRateView(APIView):
-    """Calculate rate for given dates and room type."""
+    """
+    Price a stay. The same calculation as POST /reservations/calculate-price/
+    (apps.rates.services.PricingService): every night priced on its own (season
+    priority, date rates, day-of-week rates, occupancy), yield rules, discounts and tax.
+    Without rate_plan the property's first active rate plan is used.
+    """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
-    
+
     def post(self, request):
+        from apps.rates.services import PricingService
+
         serializer = scope_serializer(RateCalculationSerializer(data=request.data), request)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-        
+
         data = serializer.validated_data
         room_type = data['room_type']
         check_in = data['check_in']
         check_out = data['check_out']
-        adults = data.get('adults', 1)
-        children = data.get('children', 0)
         rate_plan = data.get('rate_plan')
-        
-        # Calculate number of nights
-        nights = (check_out - check_in).days
-        
-        # Get base rate
-        prop = request.user.assigned_property
-        if rate_plan:
-            try:
-                room_rate = _room_rate_for(rate_plan, room_type, check_in)
-                base_rate = room_rate.single_rate
-                extra_adult = room_rate.extra_adult
-                extra_child = room_rate.extra_child
-            except RoomRate.DoesNotExist:
-                return Response(
-                    {'error': 'No rate found for this room type and rate plan'},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-        else:
-            # Use first active rate plan for this property
-            try:
-                default_plan = RatePlan.objects.filter(
-                    property=prop,
-                    is_active=True
-                ).order_by('id').first()
-                if not default_plan:
-                    raise RoomRate.DoesNotExist
-                room_rate = _room_rate_for(default_plan, room_type, check_in)
-                base_rate = room_rate.single_rate
-                extra_adult = room_rate.extra_adult
-                extra_child = room_rate.extra_child
-            except (RoomRate.DoesNotExist, AttributeError):
-                return Response(
-                    {'error': 'No default rate found for this room type'},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-        
-        # Calculate nightly rates considering date overrides
-        daily_rates = []
-        current_date = check_in
-        
-        while current_date < check_out:
-            # Check for date-specific rate
-            try:
-                # room_type is already scoped to the user's property; only use
-                # overrides that belong to that property (or to no rate plan)
-                date_rate = DateRate.objects.filter(
-                    Q(rate_plan__isnull=True) | Q(rate_plan__property_id=room_type.hotel_id),
-                    room_type=room_type,
-                    date=current_date,
-                ).order_by('-rate_plan_id').first()
-                if date_rate is None:
-                    raise DateRate.DoesNotExist
-                if date_rate.is_closed:
-                    return Response(
-                        {'error': f'Room type closed on {current_date}'},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-                nightly_rate = date_rate.rate
-            except DateRate.DoesNotExist:
-                # Use day-of-week rate if available, otherwise single_rate
-                weekday = current_date.weekday()  # 0=Mon … 5=Sat, 6=Sun
-                day_rate_map = {
-                    0: room_rate.monday_rate,
-                    1: room_rate.tuesday_rate,
-                    2: room_rate.wednesday_rate,
-                    3: room_rate.thursday_rate,
-                    4: room_rate.friday_rate,
-                    5: room_rate.saturday_rate,
-                    6: room_rate.sunday_rate,
-                }
-                day_specific = day_rate_map.get(weekday)
-                nightly_rate = day_specific if day_specific is not None else base_rate
-            
-            daily_rates.append({
-                'date': current_date.isoformat(),
-                'rate': float(nightly_rate)
-            })
-            current_date += timedelta(days=1)
-        
-        # Calculate total
-        subtotal = sum(Decimal(str(rate['rate'])) for rate in daily_rates)
-        
-        # Add extra person charges (extras beyond 2 adults)
-        extra_adults_count = max(0, adults - 2)
-        extra_children_count = children
-        
-        extra_adult_total = extra_adult * extra_adults_count * nights
-        extra_child_total = extra_child * extra_children_count * nights
-        
-        total = subtotal + extra_adult_total + extra_child_total
-        
-        # Apply yield rules if any
-        # (Simplified - in production, calculate occupancy and apply rules)
-        
+        if rate_plan is None:
+            rate_plan = RatePlan.objects.filter(property_id=room_type.hotel_id, is_active=True).order_by('id').first()
+            if rate_plan is None:
+                return Response({'error': 'No default rate found for this room type'},
+                                status=status.HTTP_404_NOT_FOUND)
+
+        pricing = PricingService.calculate_room_rate(
+            room_type.pk, rate_plan.pk, check_in, check_out, data.get('adults', 1), data.get('children', 0))
+        if 'error' in pricing:
+            code = (status.HTTP_404_NOT_FOUND if pricing['error'].startswith(('No rate', 'Rate plan not found'))
+                    else status.HTTP_400_BAD_REQUEST)
+            return Response(pricing, status=code)
+
         return Response({
+            **pricing,
             'room_type': room_type.name,
             'check_in': check_in,
             'check_out': check_out,
-            'nights': nights,
-            'adults': adults,
-            'children': children,
-            'daily_rates': daily_rates,
-            'subtotal': float(subtotal),
-            'extra_adult_charges': float(extra_adult_total),
-            'extra_child_charges': float(extra_child_total),
-            'total': float(total),
-            'currency': 'USD',
-            'rate_plan': rate_plan.name if rate_plan else 'Default'
+            'total': pricing['total_amount'],
+            'currency': getattr(room_type.hotel, 'currency', None) or 'USD',
+            'rate_plan': rate_plan.name,
         })
 
 

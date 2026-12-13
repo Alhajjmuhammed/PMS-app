@@ -14,6 +14,7 @@ from apps.guests.models import (
     GuestPreference, GuestDocument, Company,
     LoyaltyProgram, LoyaltyTier, LoyaltyTransaction, Guest
 )
+from api.guest_id import GuestDocumentAccessMixin
 from .guests_serializers import (
     GuestPreferenceSerializer,
     GuestDocumentSerializer,
@@ -70,7 +71,7 @@ class GuestPreferencesByGuestView(generics.ListAPIView):
 
 # ===== Guest Documents =====
 
-class GuestDocumentListCreateView(generics.ListCreateAPIView):
+class GuestDocumentListCreateView(GuestDocumentAccessMixin, generics.ListCreateAPIView):
     """List all guest documents or create new document."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestDocumentSerializer
@@ -87,7 +88,7 @@ class GuestDocumentListCreateView(generics.ListCreateAPIView):
         return qs
 
 
-class GuestDocumentDetailView(generics.RetrieveUpdateDestroyAPIView):
+class GuestDocumentDetailView(GuestDocumentAccessMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a guest document."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestDocumentSerializer
@@ -99,7 +100,7 @@ class GuestDocumentDetailView(generics.RetrieveUpdateDestroyAPIView):
         return qs
 
 
-class GuestDocumentsByGuestView(generics.ListAPIView):
+class GuestDocumentsByGuestView(GuestDocumentAccessMixin, generics.ListAPIView):
     """Get documents for a specific guest."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestDocumentSerializer

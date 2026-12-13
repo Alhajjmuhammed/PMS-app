@@ -169,6 +169,8 @@ VIEW_PERMS = {
     'guests.guests_views.GuestPreferenceListCreateView': _crud('guests.view', 'guests.edit'),
     'guests.guests_views.GuestPreferenceDetailView': _crud('guests.view', None, 'guests.edit', 'guests.delete'),
     'guests.guests_views.GuestPreferencesByGuestView': {'GET': 'guests.view'},
+    # guest document records are ID data: every method ALSO needs guests.documents
+    # (api.guest_id.GuestDocumentAccessMixin on the views)
     'guests.guests_views.GuestDocumentListCreateView': _crud('guests.documents', 'guests.edit'),
     'guests.guests_views.GuestDocumentDetailView': _crud('guests.documents', None, 'guests.edit', 'guests.delete'),
     'guests.guests_views.GuestDocumentsByGuestView': {'GET': 'guests.documents'},

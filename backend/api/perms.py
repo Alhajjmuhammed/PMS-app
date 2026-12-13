@@ -7,7 +7,8 @@ Views, serializers and the apps ask this module - never a role name:
     if has_perm(request.user, 'billing.charge'): ...
 
 What a person has (effective_permissions):
-  - system admin (is_superuser, active): every permission, on every property;
+  - system admin (is_superuser, active): every permission, on every property; while he
+    works on one property (X-Property-Id) minus the modules switched off there;
   - inactive users, GUEST, and anybody else without an assigned property: nothing
     (fail closed);
   - hotel owner (role ADMIN): every permission of his property except the modules the
@@ -128,6 +129,11 @@ def _compute(user, custom_role=Ellipsis):
     if user is None or not getattr(user, 'is_authenticated', False) or not getattr(user, 'is_active', False):
         return frozenset()
     if getattr(user, 'is_superuser', False):
+        # While he works on one property (X-Property-Id) the modules switched off there
+        # are off for him too, so the apps and the server agree (his SUPERUSER-only
+        # endpoints, e.g. switching modules back on, do not depend on permission codes).
+        if getattr(user, '_acting_property_id', None):
+            return frozenset(property_ceiling(_real_property(user)))
         return frozenset(ALL_CODES)
     role = getattr(user, 'role', None)
     prop = _real_property(user)
@@ -149,7 +155,8 @@ def _compute(user, custom_role=Ellipsis):
 def _cache_key(user):
     return (_generation[0], getattr(user, 'pk', None), getattr(user, 'role', None),
             getattr(user, 'custom_role_id', None), getattr(user, 'assigned_property_id', None),
-            getattr(user, 'is_active', None), getattr(user, 'is_superuser', None))
+            getattr(user, 'is_active', None), getattr(user, 'is_superuser', None),
+            getattr(user, '_acting_property_id', None))
 
 
 def effective_permissions(user):
@@ -337,6 +344,12 @@ class PermissionDenied(exceptions.PermissionDenied):
 
 
 def denial_message(user, code):
+    acting_admin = getattr(user, 'is_superuser', False) and getattr(user, '_acting_property_id', None)
+    if acting_admin and code in ALL_CODES:
+        prop = _real_property(user)
+        if prop is not None and module_of(code) in disabled_modules(prop):
+            return f'The {MODULES[module_of(code)][0]} module is switched off for this property.'
+        return DEFAULT_MESSAGE
     if code in ALL_CODES and not getattr(user, 'is_superuser', False):
         prop = _real_property(user)
         if prop is not None and module_of(code) in disabled_modules(prop):

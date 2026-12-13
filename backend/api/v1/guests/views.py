@@ -8,7 +8,7 @@ from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 from api.permissions import IsFrontDeskOrAbove
-from api.guest_id import may_see_guest_id
+from api.guest_id import GuestDocumentAccessMixin, may_see_guest_id
 from .serializers import (
     GuestSerializer, GuestCreateSerializer, GuestDocumentSerializer,
     GuestPreferenceSerializer, GuestPreferenceCreateSerializer,
@@ -126,7 +126,7 @@ class GuestSearchView(APIView):
         })
 
 
-class GuestDocumentListView(generics.ListCreateAPIView):
+class GuestDocumentListView(GuestDocumentAccessMixin, generics.ListCreateAPIView):
     """List and upload guest documents."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestDocumentSerializer
@@ -149,14 +149,14 @@ class GuestDocumentListView(generics.ListCreateAPIView):
         serializer.save(guest=guest)
 
 
-class GuestDocumentDetailView(generics.RetrieveDestroyAPIView):
+class GuestDocumentDetailView(GuestDocumentAccessMixin, generics.RetrieveDestroyAPIView):
     """Retrieve or delete a specific guest document."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestDocumentSerializer
     lookup_url_kwarg = 'document_id'
     
     def get_queryset(self):
-        qs = GuestDocument.objects.all()
+        qs = GuestDocument.objects.filter(guest_id=self.kwargs.get('guest_id'))
         if self.request.user.assigned_property:
             qs = qs.filter(guest__home_property=self.request.user.assigned_property)
         return qs

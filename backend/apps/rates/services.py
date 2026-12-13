@@ -5,6 +5,8 @@ Handles dynamic rate calculation with seasons, discounts, packages, and yield ru
 
 from decimal import Decimal
 from datetime import datetime, timedelta
+from django.db import models
+
 from apps.rates.models import RatePlan, Season, RoomRate, Discount, YieldRule
 
 
@@ -33,63 +35,30 @@ class PricingService:
         
         try:
             rate_plan = RatePlan.objects.get(id=rate_plan_id, is_active=True)
-        except RatePlan.DoesNotExist:
+        except (RatePlan.DoesNotExist, ValueError, TypeError):
             return {'error': 'Rate plan not found'}
-        
+        try:
+            adults, children = int(adults), int(children)
+        except (TypeError, ValueError):
+            return {'error': 'Invalid number of guests'}
+
         property_id = rate_plan.property_id
-
-        # Pre-fetch all seasons for this property in one query
-        all_seasons = list(
-            Season.objects.filter(
-                property_id=property_id,
-                is_active=True,
-                start_date__lte=check_out_date,
-                end_date__gte=check_in_date,
-            ).order_by('-priority')
-        )
-
-        # Pre-fetch all room rates for this rate plan + room type in one query
-        all_room_rates = list(
-            RoomRate.objects.filter(
-                rate_plan=rate_plan,
-                room_type_id=room_type_id,
-                is_active=True,
-            ).select_related('season')
-        )
-        room_rates_by_season = {rr.season_id: rr for rr in all_room_rates}
+        nightly, error = PricingService.nightly_rates(
+            rate_plan, room_type_id, check_in_date, check_out_date, adults, children)
+        if error:
+            return {'error': error}
 
         # Pre-fetch yield rules once
         yield_rules = list(YieldRule.objects.filter(property_id=property_id, is_active=True))
 
-        # Calculate daily rates
         daily_rates = []
         total_base = Decimal('0')
-        current_date = check_in_date
         today = datetime.now().date()
-        
-        while current_date < check_out_date:
-            # Get applicable season from pre-fetched list
-            season = next(
-                (s for s in all_seasons
-                 if s.start_date <= current_date <= s.end_date),
-                None
-            )
-            
-            # Get room rate from pre-fetched dict
-            season_id = season.id if season else None
-            room_rate = room_rates_by_season.get(season_id)
-            if room_rate is None:
-                return {'error': f'No rate found for date {current_date}'}
-            
-            # Calculate daily rate based on occupancy
-            if adults <= 2:
-                daily_rate = room_rate.double_rate if adults == 2 else room_rate.single_rate
-            else:
-                daily_rate = room_rate.double_rate + (room_rate.extra_adult * (adults - 2))
-            
-            if children > 0:
-                daily_rate += room_rate.extra_child * children
-            
+
+        for night in nightly:
+            current_date = night['date']
+            daily_rate = night['rate']
+
             # Apply yield management from pre-fetched rules
             for rule in yield_rules:
                 if rule.trigger_type == 'OCCUPANCY':
@@ -101,16 +70,14 @@ class PricingService:
                             daily_rate = daily_rate * (Decimal('1') + rule.adjustment_percent / 100)
                 elif rule.trigger_type == 'DEMAND':
                     pass
-            
+
             daily_rates.append({
                 'date': current_date.isoformat(),
                 'rate': float(daily_rate),
-                'season': season.name if season else 'Standard'
+                'season': night['season'],
             })
-            
             total_base += daily_rate
-            current_date += timedelta(days=1)
-        
+
         # Apply discounts
         discount_amount, discount_details = PricingService._calculate_discounts(
             rate_plan.property_id,
@@ -148,6 +115,91 @@ class PricingService:
             'average_per_night': float(total / nights) if nights > 0 else 0,
         }
     
+    # ── one night's price ────────────────────────────────────────────────────
+
+    @staticmethod
+    def seasons_by_precedence(property_id, start, end):
+        """Active seasons of the property touching [start, end], the one that wins first:
+        higher priority, then the later start (the more specific season), then id."""
+        return list(Season.objects.filter(
+            property_id=property_id, is_active=True, start_date__lte=end, end_date__gte=start,
+        ).order_by('-priority', '-start_date', 'pk'))
+
+    @staticmethod
+    def room_rate_for_night(day, seasons, rates_by_season):
+        """(RoomRate, Season or None) for one night: the rate of the winning season that
+        covers the night and has a rate in this plan; else the plan's rate without a
+        season; else (None, None). A season that does not cover the night never counts."""
+        for season in seasons:
+            if season.start_date <= day <= season.end_date and season.pk in rates_by_season:
+                return rates_by_season[season.pk], season
+        return rates_by_season.get(None), None
+
+    @staticmethod
+    def nightly_rates(rate_plan, room_type_id, check_in_date, check_out_date, adults=1, children=0):
+        """
+        Price of every night of a stay (check-in night up to, not including, the
+        check-out day) before yield rules, discounts and tax. Returns (nights, error):
+        nights = [{'date', 'rate' (Decimal), 'season'}].
+
+        Per night:
+          - the room rate: see room_rate_for_night (season priority, else the plan's
+            rate without a season); with neither, the room type's base rate (no extras);
+            with no base rate either, an error;
+          - the price: a date rate (DateRate) of this plan, else one for all plans; else
+            the rate's day-of-week rate; else single (1 adult) / double (2+ adults) rate;
+            a closed date is an error;
+          - plus extra_adult per adult beyond 2 and extra_child per child.
+        """
+        from apps.rates.models import DateRate
+        from apps.rooms.models import RoomType
+
+        room_type = RoomType.objects.filter(pk=room_type_id).first() if str(room_type_id or '').isdigit() \
+            else None
+        if room_type is None or room_type.hotel_id != rate_plan.property_id:
+            return None, 'Room type not found'
+
+        seasons = PricingService.seasons_by_precedence(rate_plan.property_id, check_in_date, check_out_date)
+        rates_by_season = {}
+        for rr in RoomRate.objects.filter(rate_plan=rate_plan, room_type=room_type,
+                                          is_active=True).order_by('pk'):
+            rates_by_season.setdefault(rr.season_id, rr)
+        date_rates = {}
+        for dr in DateRate.objects.filter(
+                room_type=room_type, date__gte=check_in_date, date__lt=check_out_date,
+        ).filter(models.Q(rate_plan=rate_plan) | models.Q(rate_plan__isnull=True)).order_by('pk'):
+            # this plan's date rate wins over one for all plans
+            if dr.date not in date_rates or (dr.rate_plan_id and not date_rates[dr.date].rate_plan_id):
+                date_rates[dr.date] = dr
+        base_rate = room_type.base_rate or Decimal('0')
+
+        nights = []
+        day = check_in_date
+        while day < check_out_date:
+            room_rate, season = PricingService.room_rate_for_night(day, seasons, rates_by_season)
+            if room_rate is None and base_rate <= 0:
+                return None, f'No rate found for date {day}'
+            date_rate = date_rates.get(day)
+            if date_rate is not None and date_rate.is_closed:
+                return None, f'Room type closed on {day}'
+            if room_rate is None:
+                rate = date_rate.rate if date_rate is not None else base_rate
+            else:
+                weekday = (room_rate.monday_rate, room_rate.tuesday_rate, room_rate.wednesday_rate,
+                           room_rate.thursday_rate, room_rate.friday_rate, room_rate.saturday_rate,
+                           room_rate.sunday_rate)[day.weekday()]
+                if date_rate is not None:
+                    rate = date_rate.rate
+                elif weekday is not None:
+                    rate = weekday
+                else:
+                    rate = room_rate.double_rate if adults >= 2 else room_rate.single_rate
+                rate = rate + room_rate.extra_adult * max(0, adults - 2) + room_rate.extra_child * max(0, children)
+            nights.append({'date': day, 'rate': Decimal(rate),
+                           'season': season.name if season else 'Standard'})
+            day += timedelta(days=1)
+        return nights, None
+
     @staticmethod
     def _get_season(property_id, date):
         """Get applicable season for a date."""

@@ -8,6 +8,7 @@ import { authEvents, throttle } from '../utils/authEvents';
 import { isSessionInvalidError, errorStatus } from '../utils/authEndpoints';
 import { getActingPropertyId, loadActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
 import { isSystemAdmin, type PermUser } from '../utils/permissions';
+import { createSessionGuard, mayApplyProfile } from '../utils/sessionGuard';
 
 // Last known profile, so a cold start while offline / on a server error keeps
 // the user signed in instead of throwing the session away.
@@ -96,10 +97,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [mfaPending, setMfaPending] = useState<MFAPending | null>(null);
   const queryClient = useQueryClient();
+  // Every sign-in / sign-out / 401 / property switch is a new session generation:
+  // a profile read started in an older one is thrown away (utils/sessionGuard.ts).
+  const session = useRef(createSessionGuard()).current;
 
   useEffect(() => {
     // Register before loading so a 401 from the profile call is handled
     authEvents.onUnauthorized(() => {
+      session.bump();
       clearStoredAuth();
       // Drop cached server data so the next user never sees the previous
       // user's (or property's) data
@@ -132,18 +137,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadStoredAuth = async () => {
     let storedToken: string | null = null;
+    const stillCurrent = session.capture();
     try {
       storedToken = await SecureStore.getItemAsync(TOKEN_KEY);
       if (storedToken) {
         setToken(storedToken);
         await loadActingPropertyId();
         const profile = await fetchProfile();
+        if (!stillCurrent()) return;   // signed out (401) or in again meanwhile
         setUser(profile);
         saveProfile(profile);
       }
     } catch (error) {
       console.error('Error loading auth:', error);
-      if (isSessionInvalidError(error)) {
+      if (!stillCurrent()) {
+        // signed out / in meanwhile: this answer is about a session that is over
+      } else if (isSessionInvalidError(error)) {
         // Token rejected by the server - the session is really over
         await clearStoredAuth();
         setToken(null);
@@ -165,6 +174,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /** A new sign-in: forget the previous user's data and property choice. */
   const startSession = async (rawUser: any) => {
+    session.bump();
     queryClient.clear();
     await setActingPropertyId(null);
     const profile = pickProfile(rawUser);
@@ -217,12 +227,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const stored = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
     if (!stored) return;
     refreshing.current = true;
-    const forProperty = getActingPropertyId();
+    const asked = { generation: session.current(), actingPropertyId: getActingPropertyId() };
     try {
       const profile = await fetchProfile();
-      // The system admin switched property meanwhile: this answer is for the old one
-      // (selectProperty reads the profile itself).
-      if (profile && getActingPropertyId() === forProperty) {
+      // Thrown away when, meanwhile, the user signed out (or another one signed in), the
+      // token was dropped (401), or the system admin switched property (selectProperty
+      // reads the profile itself): the answer belongs to a session that is over.
+      const hasToken = !!(await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null));
+      const now = { generation: session.current(), actingPropertyId: getActingPropertyId() };
+      if (profile && mayApplyProfile(asked, now, hasToken)) {
         setUser(profile);
         saveProfile(profile);
       }
@@ -279,18 +292,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const selectProperty = async (propertyId: number | null) => {
     if (!isSystemAdmin(user)) return;
     const previous = getActingPropertyId();
+    session.bump();
+    const stillCurrent = session.capture();
     await setActingPropertyId(propertyId);
     // Everything cached belongs to the previous property
     queryClient.clear();
     try {
       const profile = await authApi.getProfile().then((r) => pickProfile(r.data));
+      if (!stillCurrent()) return;   // signed out / switched again meanwhile
       if (profile) {
         setUser(profile);
         saveProfile(profile);
       }
     } catch (error) {
-      await setActingPropertyId(previous);
-      queryClient.clear();
+      if (stillCurrent()) {
+        await setActingPropertyId(previous);
+        queryClient.clear();
+      }
       throw error;
     }
   };
@@ -302,6 +320,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * (e.g. a shared front-desk login). The token still expires server-side.
    */
   const logout = async () => {
+    session.bump();
     await clearStoredAuth();
     // Clear react-query cache so the next user on this device starts clean
     queryClient.clear();

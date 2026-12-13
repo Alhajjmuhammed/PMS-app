@@ -15,9 +15,16 @@ What happens without 'guests.documents':
     guest's ID) but is not echoed back.
 People with the permission see and edit everything as before.
 
-    from api.guest_id import GuestIdFieldsMixin, may_see_guest_id
+The guest document records (GuestDocument: /guests/documents/..., /guests/<id>/documents/
+...) are nothing but ID data, so every method on them - list, read, create, edit,
+delete - needs 'guests.documents' (on top of the method's own permission, e.g.
+guests.edit to change one): GuestDocumentAccessMixin. No built-in role has guests.edit
+without guests.documents, and no app screen creates these records, so there is no
+"enter but don't see" case here.
+
+    from api.guest_id import GuestDocumentAccessMixin, GuestIdFieldsMixin, may_see_guest_id
 """
-from api.perms import has_perm
+from api.perms import has_perm, require_perm
 
 PERMISSION = 'guests.documents'
 
@@ -70,3 +77,13 @@ class GuestIdFieldsMixin:
                 if name in fields:
                     fields[name].read_only = True
         return fields
+
+
+class GuestDocumentAccessMixin:
+    """For views of GuestDocument records: every method (but OPTIONS) also needs
+    'guests.documents', after the view's own policy (endpoint_perms) passed."""
+
+    def check_permissions(self, request):
+        super().check_permissions(request)
+        if request.method != 'OPTIONS':
+            require_perm(request, PERMISSION)

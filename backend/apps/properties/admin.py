@@ -39,7 +39,7 @@ class PropertyAdmin(admin.ModelAdmin):
             'fields': ('address', 'city', 'state', 'country', 'postal_code')
         }),
         ('Settings', {
-            'fields': ('total_rooms', 'total_floors', 'check_in_time', 'check_out_time', 'currency', 'timezone', 'tax_id')
+            'fields': ('total_rooms', 'total_floors', 'check_in_time', 'check_out_time', 'currency', 'timezone', 'tax_id', 'vrn')
         }),
         ('Media', {
             'fields': ('logo', 'image')

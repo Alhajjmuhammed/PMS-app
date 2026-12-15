@@ -6,6 +6,7 @@ import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
+import { InvoiceHotel } from '../../components/InvoiceHotel';
 import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -36,6 +37,13 @@ export default function InvoiceDetailScreen() {
     queryKey: ['folio', folioId],
     queryFn: async () => (await billingApi.folios.get(folioId)).data,
     enabled: !!folioId,
+  });
+
+  // Hotel details (name, address, TIN, VRN) and the tax split, as on the printed invoice
+  const { data: doc } = useQuery({
+    queryKey: ['invoice', invoiceId, 'document'],
+    queryFn: async () => (await billingApi.invoices.document(invoiceId)).data,
+    enabled: !!invoiceId,
   });
 
   // Closing (settling) the folio of the invoice: billing.close
@@ -87,6 +95,8 @@ export default function InvoiceDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
+      <InvoiceHotel doc={doc} />
+
       {/* Invoice Header */}
       <Card style={styles.card}>
         <Card.Content>
@@ -168,6 +178,16 @@ export default function InvoiceDetailScreen() {
               <Text variant="bodyMedium">{money(invoice.tax_amount)}</Text>
             </View>
           )}
+
+          {/* the split is of the folio's current charges: only when the invoice still matches them */}
+          {!doc?.invoiced_total && (doc?.taxes ?? []).map((t: any) => (
+            <View key={t.name} style={styles.totalRow}>
+              <Text variant="bodySmall" style={styles.label}>
+                {`   ${t.name}${t.rate ? ` ${t.rate}%` : ''} on ${money(t.taxable, doc.currency)}`}
+              </Text>
+              <Text variant="bodySmall" style={styles.label}>{money(t.amount, doc.currency)}</Text>
+            </View>
+          ))}
 
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>

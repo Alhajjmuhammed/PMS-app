@@ -133,7 +133,7 @@ class PropertySerializer(serializers.ModelSerializer):
             'state', 'country', 'postal_code', 'phone', 'email',
             'website', 'check_in_time', 'check_out_time', 'currency',
             'timezone', 'star_rating', 'is_active', 'buildings', 'total_rooms',
-            'disabled_modules',
+            'disabled_modules', 'tax_id', 'vrn',
         ]
         # switched through /api/v1/permissions/modules/ (system admin)
         read_only_fields = ['disabled_modules']

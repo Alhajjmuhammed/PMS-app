@@ -49,6 +49,8 @@ interface Property {
   check_in_time: string;
   check_out_time: string;
   currency: string;
+  tax_id: string;
+  vrn: string;
   is_active: boolean;
 }
 
@@ -57,9 +59,10 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   address: '', city: '', state: '', country: '', postal_code: '',
   phone: '', email: '', website: '',
   star_rating: 3, check_in_time: '14:00', check_out_time: '12:00',
-  currency: 'TZS', is_active: true,
+  currency: 'TZS', tax_id: '', vrn: '', is_active: true,
 };
 
+const TAX_HINT = 'Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.';
 const CURRENCY_HINT = 'The currency all prices and bills are shown in. Changing it does not convert amounts already entered.';
 
 const TYPE_COLORS: Record<string, string> = {
@@ -554,6 +557,20 @@ function PropertiesManager() {
           </div>
         </FormSection>
 
+        <FormSection title="Tax Registration">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>TIN</label>
+              <input {...f('tax_id')} maxLength={50} placeholder="Taxpayer number" className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>VRN</label>
+              <input {...f('vrn')} maxLength={50} placeholder="VAT registration number" className={inputClass} />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500">{TAX_HINT}</p>
+        </FormSection>
+
         <FormSection title="Operational Settings">
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -641,6 +658,10 @@ function PropertiesManager() {
               ['Phone', viewingProp.phone],
               ['Email', viewingProp.email],
               ['Website', viewingProp.website],
+            ]},
+            { label: 'Tax Registration', rows: [
+              ['TIN', viewingProp.tax_id],
+              ['VRN', viewingProp.vrn],
             ]},
             { label: 'Operations', rows: [
               ['Check-in', viewingProp.check_in_time],
@@ -787,6 +808,22 @@ function SinglePropertySettings() {
                     <label className={labelClass}>Website</label>
                     <input {...f('website')} type="url" className={inputClass} />
                   </div>
+                </FormSection>
+              </div>
+
+              <div className={cardClass}>
+                <FormSection title="Tax Registration">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelClass}>TIN</label>
+                      <input {...f('tax_id')} maxLength={50} placeholder="Taxpayer number" className={inputClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>VRN</label>
+                      <input {...f('vrn')} maxLength={50} placeholder="VAT registration number" className={inputClass} />
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500">{TAX_HINT}</p>
                 </FormSection>
               </div>
             </div>

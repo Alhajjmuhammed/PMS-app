@@ -51,7 +51,8 @@ class Property(models.Model):
     check_out_time = models.TimeField(_('check-out time'), default='12:00')
     
     # Taxes and Settings
-    tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)
+    tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)   # TIN in Tanzania
+    vrn = models.CharField(_('VAT registration number'), max_length=50, blank=True)
     # The currency of every amount of this property (see apps/core/money.py).
     currency = models.CharField(_('currency'), max_length=3, default='TZS')
     timezone = models.CharField(_('timezone'), max_length=50, default='UTC')

@@ -12,7 +12,7 @@ import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
   CreditCardIcon, DocumentArrowDownIcon, ArrowLeftIcon, DocumentTextIcon, PlusIcon,
-  ReceiptPercentIcon, LockClosedIcon,
+  ReceiptPercentIcon, LockClosedIcon, PrinterIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
@@ -254,6 +254,9 @@ export default function FolioDetailPage() {
           actions={<>
             <button onClick={() => router.push('/billing')} className={btnSecondary}>
               <ArrowLeftIcon className="w-4 h-4" /> Back
+            </button>
+            <button onClick={() => router.push(`/billing/${params.id}/invoice`)} className={btnSecondary}>
+              <PrinterIcon className="w-4 h-4" /> Invoice
             </button>
             <button onClick={handleExport} className={btnSecondary}>
               <DocumentArrowDownIcon className="w-4 h-4" /> Export PDF

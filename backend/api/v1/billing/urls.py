@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import cashier_shift_views
+from . import document_views
 
 app_name = 'billing'
 
@@ -12,7 +13,8 @@ urlpatterns = [
     path('folios/<int:pk>/add-charge/', views.AddChargeView.as_view(), name='add_charge'),
     path('folios/<int:pk>/payments/', views.AddPaymentView.as_view(), name='add_payment'),
     path('folios/<int:pk>/close/', views.CloseFolioView.as_view(), name='close_folio'),
-    path('folios/<int:pk>/export/', views.FolioExportView.as_view(), name='export_folio'),
+    path('folios/<int:pk>/document/', document_views.FolioDocumentView.as_view(), name='folio_document'),
+    path('folios/<int:pk>/export/', document_views.FolioExportView.as_view(), name='export_folio'),
     
     # Charge Code endpoints
     path('charge-codes/', views.ChargeCodeListCreateView.as_view(), name='charge_codes'),
@@ -21,6 +23,8 @@ urlpatterns = [
     # Invoice endpoints
     path('invoices/', views.InvoiceListView.as_view(), name='invoice_list'),
     path('invoices/<int:pk>/', views.InvoiceDetailView.as_view(), name='invoice_detail'),
+    path('invoices/<int:pk>/document/', document_views.InvoiceDocumentView.as_view(), name='invoice_document'),
+    path('invoices/<int:pk>/export/', document_views.InvoiceExportView.as_view(), name='invoice_export'),
     path('invoices/<int:pk>/pay/', views.InvoicePayView.as_view(), name='invoice_pay'),
     
     # Payment endpoints

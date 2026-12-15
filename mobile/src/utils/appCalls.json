@@ -1185,6 +1185,17 @@
    "primary": true
   },
   {
+   "id": "billing.invoiceDocument",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/billing/invoices/{invoice}/document/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
    "id": "billing.folio",
    "screen": "InvoiceDetail",
    "method": "GET",

@@ -5,12 +5,14 @@ This module contains the core business logic for billing operations.
 Separating business logic from views improves testability and maintainability.
 """
 
+import uuid
 from decimal import Decimal
 from typing import Dict, Any, Optional
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import F
 from apps.core.money import money
-from .models import Folio, FolioCharge, Payment, ChargeCode
+from .models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
 
 
 class BillingServiceError(Exception):
@@ -235,6 +237,26 @@ class BillingService:
         }
 
 
+def next_invoice_number(hotel):
+    """
+    The hotel's next invoice number: INV-<hotel code>-000001, 000002, ...
+
+    The counter row stays locked until the surrounding transaction ends, so two
+    invoices never get the same number and a failed one leaves no gap. Invoices made
+    before this (random numbers) keep theirs.
+    """
+    if hotel is None:
+        return f'INV-{uuid.uuid4().hex[:8].upper()}'
+    with transaction.atomic():
+        InvoiceCounter.objects.get_or_create(property=hotel)
+        counter = InvoiceCounter.objects.filter(property=hotel)
+        while True:
+            counter.update(last_number=F('last_number') + 1)
+            number = f"INV-{hotel.code}-{counter.values_list('last_number', flat=True).get():06d}"
+            if not Invoice.objects.filter(invoice_number=number).exists():
+                return number
+
+
 class InvoiceService:
     """Service class for invoice operations."""
     
@@ -291,124 +313,6 @@ class InvoiceService:
         return payment, invoice
 
 
-class PDFService:
-    """Service class for PDF generation."""
-    
-    @staticmethod
-    def generate_folio_pdf(folio: Folio) -> bytes:
-        """
-        Generate a PDF invoice for a folio.
-        
-        Args:
-            folio: The folio to generate PDF for
-            
-        Returns:
-            PDF content as bytes
-            
-        Raises:
-            ImportError: If reportlab is not installed
-        """
-        from io import BytesIO
-        from reportlab.lib import colors
-        from reportlab.lib.pagesizes import letter
-        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import inch
-        from reportlab.lib.enums import TA_CENTER
-        
-        buffer = BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=letter)
-        elements = []
-        styles = getSampleStyleSheet()
-        
-        # Title
-        title_style = ParagraphStyle(
-            'CustomTitle',
-            parent=styles['Heading1'],
-            fontSize=24,
-            textColor=colors.HexColor('#1a1a1a'),
-            spaceAfter=30,
-            alignment=TA_CENTER
-        )
-        elements.append(Paragraph(f"Invoice - {folio.folio_number}", title_style))
-        elements.append(Spacer(1, 0.3*inch))
-        
-        # Guest Info
-        reservation = folio.reservation
-        if reservation and reservation.guest:
-            guest_data = [
-                ['Guest:', f"{reservation.guest.first_name} {reservation.guest.last_name}"],
-                ['Email:', reservation.guest.email or 'N/A'],
-                ['Check-in:', reservation.check_in_date.strftime('%Y-%m-%d')],
-                ['Check-out:', reservation.check_out_date.strftime('%Y-%m-%d')],
-            ]
-        else:
-            g = folio.guest
-            guest_data = [
-                ['Guest:', f"{g.first_name} {g.last_name}"],
-                ['Email:', g.email or 'N/A'],
-                ['Folio:', folio.folio_number],
-            ]
-        
-        guest_table = Table(guest_data, colWidths=[1.5*inch, 4*inch])
-        guest_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-        ]))
-        elements.append(guest_table)
-        elements.append(Spacer(1, 0.3*inch))
-        
-        # Charges Table
-        charge_data = [['Date', 'Description', 'Quantity', 'Amount']]
-        for charge in folio.charges.all():
-            charge_data.append([
-                charge.charge_date.strftime('%Y-%m-%d'),
-                charge.description,
-                str(charge.quantity),
-                money(charge.amount, folio.hotel)
-            ])
-        
-        charge_table = Table(charge_data, colWidths=[1*inch, 3*inch, 1*inch, 1.5*inch])
-        charge_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('ALIGN', (2, 0), (-1, -1), 'RIGHT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black),
-        ]))
-        elements.append(charge_table)
-        elements.append(Spacer(1, 0.2*inch))
-        
-        # Totals
-        totals_data = [
-            ['Subtotal:', money(folio.total_charges, folio.hotel)],
-            ['Taxes:', money(folio.total_taxes, folio.hotel)],
-            ['Total:', money(folio.total_charges + folio.total_taxes, folio.hotel)],
-            ['Paid:', money(folio.total_payments, folio.hotel)],
-            ['Balance:', money(folio.balance, folio.hotel)]
-        ]
-        totals_table = Table(totals_data, colWidths=[4.5*inch, 1.5*inch])
-        totals_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (-1, -1), 'RIGHT'),
-            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('LINEABOVE', (0, -1), (-1, -1), 2, colors.black),
-            ('TOPPADDING', (0, -1), (-1, -1), 10),
-        ]))
-        elements.append(totals_table)
-        
-        # Build PDF
-        doc.build(elements)
-        buffer.seek(0)
-        
-        return buffer.getvalue()
-
-
 # Convenience functions for backward compatibility and simpler imports
 def add_charge_to_folio(*args, **kwargs):
     """Convenience function - delegates to BillingService."""
@@ -423,11 +327,6 @@ def add_payment_to_folio(*args, **kwargs):
 def close_folio(*args, **kwargs):
     """Convenience function - delegates to BillingService."""
     return BillingService.close_folio(*args, **kwargs)
-
-
-def generate_folio_pdf(*args, **kwargs):
-    """Convenience function - delegates to PDFService."""
-    return PDFService.generate_folio_pdf(*args, **kwargs)
 
 
 def process_invoice_payment(*args, **kwargs):

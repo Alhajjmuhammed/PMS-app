@@ -269,9 +269,9 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
 
             # Auto-create a DRAFT invoice from the folio if none exists
             from apps.billing.models import Invoice
-            import uuid as _uuid
+            from apps.billing.services import next_invoice_number
             if not folio.invoices.exists():
-                invoice_number = f"INV-{_uuid.uuid4().hex[:8].upper()}"
+                invoice_number = next_invoice_number(folio.hotel)
                 Invoice.objects.create(
                     invoice_number=invoice_number,
                     folio=folio,

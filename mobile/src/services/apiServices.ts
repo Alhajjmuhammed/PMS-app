@@ -148,6 +148,7 @@ export const billingApi = {
   invoices: {
     list: (params?: any) => api.get('/billing/invoices/', { params }),
     get: (id: number) => api.get(`/billing/invoices/${id}/`),
+    document: (id: number) => api.get(`/billing/invoices/${id}/document/`),
     create: (data: any) => api.post('/billing/invoices/', data),
     pay: (id: number, data: any) => api.post(`/billing/invoices/${id}/pay/`, data),
   },

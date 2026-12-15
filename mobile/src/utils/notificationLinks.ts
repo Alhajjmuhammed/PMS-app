@@ -42,3 +42,21 @@ export function notificationTarget(link: string | null | undefined): LinkTarget 
   }
   return null;
 }
+
+/**
+ * Where a tapped notification leads: the record it is about when the person may open it,
+ * else the notification itself, else the list. `own`: the notification as the server
+ * answered for the signed-in person; null when the server does not know it for them (it was
+ * for somebody who used this phone before); undefined when there was no answer.
+ */
+export function tapTarget(
+  data: { id: number | null; link: string | null },
+  own: { id: number; link?: string | null } | null | undefined,
+  mayOpen: (screen: string) => boolean,
+): LinkTarget {
+  const list: LinkTarget = { tab: 'Notifications', screen: 'NotificationList' };
+  if (own === null) return list;
+  const target = notificationTarget(own ? own.link : data.link);
+  if (target && mayOpen(target.tab) && mayOpen(target.screen)) return target;
+  return own ? { tab: 'Notifications', screen: 'NotificationDetail', params: { id: own.id } } : list;
+}

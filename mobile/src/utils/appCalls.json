@@ -56,6 +56,22 @@
    }
   },
   {
+   "id": "push.unregister",
+   "screen": "Profile",
+   "method": "DELETE",
+   "path": "/notifications/register-device/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200,
+    404
+   ],
+   "body": {
+    "token": "ExponentPushToken[test]"
+   },
+   "note": "at sign-out"
+  },
+  {
    "id": "dashboard.reports",
    "screen": "Dashboard",
    "method": "GET",

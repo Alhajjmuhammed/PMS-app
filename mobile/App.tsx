@@ -4,6 +4,7 @@ import { PaperProvider, MD3LightTheme } from 'react-native-paper';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NavigationContainer } from '@react-navigation/native';
 import RootNavigator from './src/navigation/RootNavigator';
+import { navigationRef } from './src/navigation/navigationRef';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { ErrorBoundary } from './src/components';
 import { NotificationProvider } from './src/components/NotificationProvider';
@@ -36,7 +37,7 @@ export default function App() {
           <SafeAreaProvider>
             <AuthProvider>
               <NotificationProvider>
-                <NavigationContainer>
+                <NavigationContainer ref={navigationRef}>
                   <RootNavigator />
                   <StatusBar style="auto" />
                 </NavigationContainer>

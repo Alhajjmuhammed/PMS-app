@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
@@ -43,7 +44,7 @@ export default function TaskListScreen() {
   const canWork = can('housekeeping.work');
 
   // Real tasks assigned to the current user (pending / in progress for today)
-  const { data, isFetching, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
   });
@@ -93,9 +94,7 @@ export default function TaskListScreen() {
     onError,
   });
 
-  const onRefresh = React.useCallback(() => {
-    refetch();
-  }, [refetch]);
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
 
   const getPriorityColor = (priority: TaskPriority) => {
     switch (priority) {
@@ -252,7 +251,7 @@ export default function TaskListScreen() {
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={isFetching} onRefresh={onRefresh} />
+          <RefreshControl refreshing={refreshing || isLoading} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
           error ? (

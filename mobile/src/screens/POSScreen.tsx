@@ -1,17 +1,20 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, FlatList, Alert } from 'react-native';
-import { Text, Card, Button, Chip, Searchbar, FAB } from 'react-native-paper';
+import { View, StyleSheet, ScrollView, FlatList, Alert, useWindowDimensions } from 'react-native';
+import { Text, Card, Button, Chip, IconButton, Modal, Portal, Searchbar } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { posApi } from '../services/apiServices';
 import { Loading, ErrorMessage } from '../components';
 import { money, toNumber } from '../utils/format';
-import { buildOrderLines } from '../utils/pos';
+import { buildOrderLines, cartCount, posLayout } from '../utils/pos';
 
 export default function POSScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [cart, setCart] = useState<any[]>([]);
   const [selectedOutlet, setSelectedOutlet] = useState<number | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const layout = posLayout(width);
   const queryClient = useQueryClient();
   // Synchronous re-entry guard: a fast double tap fires twice before
   // `isPending` re-renders the button as disabled.
@@ -43,6 +46,7 @@ export default function POSScreen() {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['posOrders'] });
       setCart([]);
+      setCartOpen(false);
       Alert.alert('Order Created', `Order ${order?.order_number ?? ''} total $${money(order?.total)}`);
     },
     onError: (err: any) => {
@@ -109,7 +113,7 @@ export default function POSScreen() {
       return <ErrorMessage error={outletsError} message="Failed to load outlets" onRetry={refetchOutlets} />;
     }
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, styles.outlets]}>
         <Text variant="headlineSmall" style={styles.title}>Select an Outlet</Text>
         <ScrollView>
           {outletList.length === 0 && (
@@ -128,9 +132,69 @@ export default function POSScreen() {
   if (isLoading) return <Loading message="Loading menu..." />;
   if (error) return <ErrorMessage error={error} message="Failed to load menu" onRetry={refetch} />;
 
+  const cartLines = cart.map((item) => (
+    <View key={item.product.id} style={styles.cartItem}>
+      <View style={styles.cartItemInfo}>
+        <Text variant="bodyMedium">{item.product.name}</Text>
+        <Text variant="bodySmall">{`$${money(item.unit_price)} × ${item.quantity}`}</Text>
+      </View>
+      <IconButton
+        icon="minus" size={18} mode="outlined" style={styles.step}
+        accessibilityLabel={`One less ${item.product.name}`}
+        disabled={createOrder.isPending}
+        onPress={() => updateQuantity(item.product.id, item.quantity - 1)}
+      />
+      <Text style={styles.quantity}>{String(item.quantity)}</Text>
+      <IconButton
+        icon="plus" size={18} mode="outlined" style={styles.step}
+        accessibilityLabel={`One more ${item.product.name}`}
+        disabled={createOrder.isPending}
+        onPress={() => updateQuantity(item.product.id, item.quantity + 1)}
+      />
+      <Text variant="titleSmall" style={styles.itemTotal}>
+        ${money(toNumber(item.unit_price) * item.quantity)}
+      </Text>
+    </View>
+  ));
+
+  const cartPanel = (
+    <View style={styles.cart}>
+      <View style={styles.cartHeader}>
+        <View>
+          <Text variant="titleLarge">Current Order</Text>
+          <Text variant="bodySmall">{`${cartCount(cart)} items`}</Text>
+        </View>
+        {!layout.sideCart && <IconButton icon="close" accessibilityLabel="Back to the menu" onPress={() => setCartOpen(false)} />}
+      </View>
+      <ScrollView style={styles.cartItems}>
+        {cart.length === 0 ? <Text style={styles.cartEmpty}>Tap a product to add it.</Text> : cartLines}
+      </ScrollView>
+      <View style={styles.total}>
+        <Text variant="titleLarge">Total:</Text>
+        <Text variant="titleLarge" style={styles.totalAmount}>${money(calculateTotal())}</Text>
+      </View>
+      <View style={styles.cartActions}>
+        <Button
+          onPress={() => { setCart([]); setCartOpen(false); }}
+          disabled={cart.length === 0 || createOrder.isPending}
+        >
+          Clear
+        </Button>
+        <Button
+          mode="contained"
+          onPress={handleCheckout}
+          disabled={cart.length === 0 || createOrder.isPending}
+          loading={createOrder.isPending}
+        >
+          Checkout
+        </Button>
+      </View>
+    </View>
+  );
+
   return (
-    <View style={styles.container}>
-      <View style={styles.leftPanel}>
+    <View style={[styles.container, layout.sideCart && styles.sideBySide]}>
+      <View style={styles.menu}>
         <Searchbar
           placeholder="Search products..."
           onChangeText={setSearchQuery}
@@ -139,7 +203,7 @@ export default function POSScreen() {
         />
 
         {/* Categories */}
-        <ScrollView horizontal style={styles.categories}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categories}>
           <Chip
             selected={!selectedCategory}
             onPress={() => setSelectedCategory(null)}
@@ -159,76 +223,59 @@ export default function POSScreen() {
           ))}
         </ScrollView>
 
-        {/* Products Grid */}
+        {/* Products: one per row on a phone, a grid where there is room */}
         <FlatList
+          key={layout.columns}   // (the number of columns cannot change on the fly)
           data={filteredProducts}
-          numColumns={2}
+          numColumns={layout.columns}
           keyExtractor={(item, index) => String(item.id ?? index)}
-          renderItem={({ item }) => (
-            <Card style={styles.productCard} onPress={() => addToCart(item)}>
-              <Card.Content>
-                <Text variant="titleMedium" numberOfLines={2}>{item.name}</Text>
-                {!!item.category_name && (
-                  <Text variant="bodySmall" style={styles.productCode}>{item.category_name}</Text>
-                )}
-                <Text variant="titleLarge" style={styles.price}>${money(item.price)}</Text>
-              </Card.Content>
-            </Card>
-          )}
+          renderItem={({ item }) => {
+            const inCart = cart.find((line) => line.product.id === item.id)?.quantity;
+            return (
+              <Card
+                style={[styles.productCard, { maxWidth: `${100 / layout.columns}%` }]}
+                onPress={() => addToCart(item)}
+                accessibilityLabel={`Add ${item.name}`}
+              >
+                <Card.Content style={layout.columns === 1 && styles.productRow}>
+                  <View style={layout.columns === 1 && styles.productName}>
+                    <Text variant="titleMedium" numberOfLines={2}>{item.name}</Text>
+                    {!!item.category_name && (
+                      <Text variant="bodySmall" style={styles.productCode}>{item.category_name}</Text>
+                    )}
+                  </View>
+                  <Text variant="titleMedium" style={styles.price}>${money(item.price)}</Text>
+                  {!!inCart && <Text variant="labelLarge" style={styles.inCart}>{`× ${inCart}`}</Text>}
+                </Card.Content>
+              </Card>
+            );
+          }}
           contentContainerStyle={styles.productGrid}
+          ListEmptyComponent={<Text style={styles.cartEmpty}>No products found</Text>}
         />
       </View>
 
-      {/* Cart Panel */}
-      <View style={styles.rightPanel}>
-        <Card style={styles.cartCard}>
-          <Card.Title title="Current Order" subtitle={`${cart.length} items`} />
-          <Card.Content>
-            <ScrollView style={styles.cartItems}>
-              {cart.map((item) => (
-                <View key={item.product.id} style={styles.cartItem}>
-                  <View style={styles.cartItemInfo}>
-                    <Text variant="bodyMedium">{item.product.name}</Text>
-                    <Text variant="bodySmall">{`$${money(item.unit_price)} × ${item.quantity}`}</Text>
-                  </View>
-                  <View style={styles.cartItemActions}>
-                    <Button onPress={() => updateQuantity(item.product.id, item.quantity - 1)}>
-                      -
-                    </Button>
-                    <Text>{String(item.quantity)}</Text>
-                    <Button onPress={() => updateQuantity(item.product.id, item.quantity + 1)}>
-                      +
-                    </Button>
-                  </View>
-                  <Text variant="titleMedium" style={styles.itemTotal}>
-                    ${money(toNumber(item.unit_price) * item.quantity)}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-
-            <View style={styles.total}>
-              <Text variant="headlineSmall">Total:</Text>
-              <Text variant="headlineMedium" style={styles.totalAmount}>
-                ${calculateTotal().toFixed(2)}
-              </Text>
+      {layout.sideCart ? <View style={styles.sidePanel}>{cartPanel}</View> : (
+        <>
+          {cart.length > 0 && (
+            <View style={styles.cartBar}>
+              <Button mode="contained" icon="cart" onPress={() => setCartOpen(true)} contentStyle={styles.cartButton}>
+                {`Order: ${cartCount(cart)} items · $${money(calculateTotal())}`}
+              </Button>
             </View>
-          </Card.Content>
-          <Card.Actions>
-            <Button onPress={() => setCart([])} disabled={cart.length === 0 || createOrder.isPending}>
-              Clear
-            </Button>
-            <Button
-              mode="contained"
-              onPress={handleCheckout}
-              disabled={cart.length === 0 || createOrder.isPending}
-              loading={createOrder.isPending}
+          )}
+          <Portal>
+            <Modal
+              visible={cartOpen}
+              onDismiss={() => setCartOpen(false)}
+              style={styles.sheetHolder}
+              contentContainerStyle={[styles.sheet, { height: Math.round(height * 0.8) }]}
             >
-              Checkout
-            </Button>
-          </Card.Actions>
-        </Card>
-      </View>
+              {cartPanel}
+            </Modal>
+          </Portal>
+        </>
+      )}
     </View>
   );
 }
@@ -236,8 +283,12 @@ export default function POSScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    flexDirection: 'row',
     backgroundColor: '#f5f5f5',
+  },
+  sideBySide: {
+    flexDirection: 'row',
+  },
+  outlets: {
     padding: 16,
   },
   title: {
@@ -246,13 +297,15 @@ const styles = StyleSheet.create({
   outletCard: {
     marginBottom: 12,
   },
-  leftPanel: {
+  menu: {
     flex: 2,
-    padding: 16,
+    paddingHorizontal: 12,
+    paddingTop: 12,
   },
-  rightPanel: {
+  sidePanel: {
     flex: 1,
-    padding: 16,
+    minWidth: 320,
+    backgroundColor: '#fff',
     borderLeftWidth: 1,
     borderLeftColor: '#e0e0e0',
   },
@@ -260,8 +313,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   categories: {
-    marginBottom: 12,
-    maxHeight: 50,
+    marginBottom: 8,
+    flexGrow: 0,
   },
   categoryChip: {
     marginRight: 8,
@@ -271,55 +324,103 @@ const styles = StyleSheet.create({
   },
   productCard: {
     flex: 1,
-    margin: 8,
-    maxWidth: '48%',
+    margin: 4,
+  },
+  productRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  productName: {
+    flex: 1,
   },
   productCode: {
     color: '#666',
-    marginTop: 4,
+    marginTop: 2,
   },
   price: {
     color: '#2196f3',
     fontWeight: 'bold',
-    marginTop: 8,
   },
-  cartCard: {
+  inCart: {
+    color: '#4caf50',
+  },
+  cartBar: {
+    padding: 12,
+    backgroundColor: '#fff',
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  cartButton: {
+    minHeight: 48,
+  },
+  sheetHolder: {
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
+  cart: {
     flex: 1,
+    padding: 16,
+  },
+  cartHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   cartItems: {
-    maxHeight: 400,
+    flex: 1,
+    marginTop: 8,
+  },
+  cartEmpty: {
+    padding: 16,
+    textAlign: 'center',
+    color: '#666',
   },
   cartItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
   },
   cartItemInfo: {
     flex: 1,
   },
-  cartItemActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  step: {
+    margin: 0,
+    width: 40,
+    height: 40,
+  },
+  quantity: {
+    minWidth: 28,
+    textAlign: 'center',
   },
   itemTotal: {
-    marginLeft: 12,
-    minWidth: 80,
+    marginLeft: 8,
+    minWidth: 72,
     textAlign: 'right',
   },
   total: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 20,
-    paddingTop: 20,
+    marginTop: 12,
+    paddingTop: 12,
     borderTopWidth: 2,
     borderTopColor: '#2196f3',
   },
   totalAmount: {
     color: '#2196f3',
     fontWeight: 'bold',
+  },
+  cartActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginTop: 12,
   },
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { Card, Text, Title, Paragraph, Chip, Divider, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { reportsApi, housekeepingApi, maintenanceApi, frontdeskApi, isForbidden } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -15,7 +16,7 @@ export default function DashboardScreen({ navigation }: any) {
   // Only endpoints the user may call: the reports dashboard (reports.view), else
   // the front desk summary (frontdesk.view), else no figures at all.
   const source = dashboardSource(user);
-  const { data: stats, isLoading, error: statsError, refetch } = useQuery({
+  const { data: stats, error: statsError, refetch } = useQuery({
     queryKey: ['dashboardStats', source],
     enabled: source !== null,
     queryFn: async () => {
@@ -40,18 +41,21 @@ export default function DashboardScreen({ navigation }: any) {
   // System admin without a chosen property: no hotel data until he picks one.
   const noProperty = needsPropertyChoice(user, 'HotelData');
   const showMyTasks = canDo('dashboard.myTasks') && !noProperty;
-  const { data: myTasks } = useQuery({
+  const { data: myTasks, refetch: refetchTasks } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
     enabled: showMyTasks,
   });
 
   const showMyRequests = canDo('dashboard.myRequests') && !noProperty;
-  const { data: myRequests } = useQuery({
+  const { data: myRequests, refetch: refetchRequests } = useQuery({
     queryKey: ['myMaintenanceRequests'],
     queryFn: () => maintenanceApi.getMyRequests(),
     enabled: showMyRequests,
   });
+
+  const { refreshing, onRefresh } = useAutoRefresh(
+    [source !== null && refetch, showMyTasks && refetchTasks, showMyRequests && refetchRequests], { interval: 2 * 60 * 1000 });
 
   const propertyName = user?.acting_property?.name || user?.assigned_property?.name
     || (isSystemAdmin ? 'No property chosen' : '');
@@ -67,7 +71,7 @@ export default function DashboardScreen({ navigation }: any) {
     <ScrollView
       style={styles.container}
       refreshControl={
-        <RefreshControl refreshing={source !== null && isLoading} onRefresh={() => { if (source) refetch(); }} />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
     >
       <View style={styles.header}>
@@ -104,7 +108,7 @@ export default function DashboardScreen({ navigation }: any) {
         </Card>
       )}
 
-      {source !== null && !!statsError && (
+      {source !== null && !!statsError && !stats && (
         <Card style={styles.card}>
           <Card.Title title={isForbidden(statsError) ? 'No access to the figures' : 'Figures not loaded'} />
           <Card.Content>
@@ -113,7 +117,7 @@ export default function DashboardScreen({ navigation }: any) {
         </Card>
       )}
 
-      {source !== null && !statsError && (<>
+      {source !== null && (!statsError || !!stats) && (<>
       {/* Stats Cards */}
       <View style={styles.statsRow}>
         <Card style={styles.statCard} accessible={true} accessibilityLabel={`Occupancy rate: ${occupancy} percent`}>

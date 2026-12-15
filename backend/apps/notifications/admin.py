@@ -12,8 +12,8 @@ class NotificationTemplateAdmin(admin.ModelAdmin):
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ('title', 'user', 'priority', 'is_read', 'created_at')
-    list_filter = ('priority', 'is_read')
+    list_display = ('title', 'user', 'priority', 'is_read', 'push_status', 'created_at')
+    list_filter = ('priority', 'is_read', 'push_status')
 
 
 @admin.register(EmailLog)

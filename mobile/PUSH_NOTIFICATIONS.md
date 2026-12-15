@@ -1,209 +1,54 @@
-# 📱 Push Notifications Guide
+# Notifications on phones: what to supply
 
-## Current Status
+The app and the server are ready. Until the three things below are there, phones get no
+notifications while the app is closed. Nothing breaks: staff still see everything in the
+Notifications list of the app and under the bell on the web.
 
-✅ **Push notifications are fully implemented** in the mobile app.  
-⚠️ **They won't work in Expo Go** (this is a known Expo limitation, not a bug).
+## 1. An Expo project (free account)
 
-## Why the Warning?
+1. Make an account on https://expo.dev and, in the `mobile` folder, run
+   `npx eas-cli login` and then `npx eas-cli init`.
+2. This writes the project id into `app.json`, under `expo`:
 
-Starting with Expo SDK 53, push notifications require native code that isn't available in Expo Go. The warning you see is expected and can be safely ignored when testing in Expo Go.
-
-```
-ERROR  expo-notifications: Android Push notifications (remote notifications) 
-functionality provided by expo-notifications was removed from Expo Go with 
-the release of SDK 53. Use a development build instead of Expo Go.
-```
-
-## ✅ What's Fixed
-
-The app now automatically detects when running in Expo Go and **skips push notification registration** gracefully. You'll see a console message instead of errors:
-
-```
-📱 Running in Expo Go - Push notifications are not available.
-ℹ️  To test push notifications, create a development build
-```
-
-## Testing Options
-
-### Option 1: Test Without Push Notifications (Current - Expo Go)
-**Best for**: Quick UI testing, development
-
-```bash
-# Continue using Expo Go (current setup)
-npm start
-# Scan QR code in Expo Go app
-```
-
-✅ Everything works except push notifications  
-✅ Fast reload, easy testing  
-✅ No build required
-
----
-
-### Option 2: Development Build (Full Features)
-**Best for**: Testing push notifications
-
-```bash
-# Install EAS CLI
-npm install -g eas-cli
-
-# Login to Expo
-eas login
-
-# Configure project
-eas build:configure
-
-# Build for Android (takes ~20 minutes)
-eas build --profile development --platform android
-
-# Or build for iOS
-eas build --profile development --platform ios
-
-# Install the .apk/.ipa on your device
-# Then run:
-npx expo start --dev-client
-```
-
-✅ Push notifications work  
-✅ All native features available  
-⚠️ Takes 20+ minutes to build
-
----
-
-### Option 3: Production Build
-**Best for**: Real deployment
-
-```bash
-# Build production APK
-eas build --platform android --profile production
-
-# Build production IPA  
-eas build --platform ios --profile production
-
-# Submit to stores
-eas submit --platform android
-eas submit --platform ios
-```
-
-## Backend Integration
-
-The app is configured to register push tokens with your backend:
-
-**Endpoint**: `POST /api/v1/notifications/register-device/`
-
-```json
-{
-  "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
-  "device_type": "android" // or "ios"
-}
-```
-
-The backend is ready to:
-- ✅ Store device tokens
-- ✅ Send push notifications via Firebase FCM
-- ✅ Handle notification preferences
-
-## Testing Push Notifications
-
-### 1. With Development Build:
-```bash
-# Send test notification from backend
-curl -X POST http://localhost:8000/api/v1/notifications/send/ \
-  -H "Authorization: Token YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "user_id": 1,
-    "title": "Test Notification",
-    "body": "This is a test",
-    "type": "test"
-  }'
-```
-
-### 2. From Backend Admin:
-- Go to Django admin
-- Navigate to Notifications → Send Notification
-- Select user and send
-
-### 3. Programmatically:
-```python
-from apps.notifications.services import PushNotificationService
-
-PushNotificationService.send_push(
-    user=user,
-    title="Housekeeping Task",
-    body="Room 101 needs cleaning",
-    data={"screen": "HousekeepingTask", "task_id": 123}
-)
-```
-
-## Firebase FCM Setup (Required for Production)
-
-1. **Create Firebase Project**:
-   - Go to https://console.firebase.google.com
-   - Create new project
-   - Add Android/iOS app
-
-2. **Get Server Key**:
-   - Project Settings → Cloud Messaging
-   - Copy Server Key
-
-3. **Update Backend** ([.env](../backend/.env)):
-   ```env
-   FCM_SERVER_KEY=your_firebase_server_key_here
-   ```
-
-4. **Update Mobile** ([app.json](app.json)):
    ```json
-   {
-     "expo": {
-       "android": {
-         "googleServicesFile": "./google-services.json"
-       },
-       "ios": {
-         "googleServicesFile": "./GoogleService-Info.plist"
-       }
-     }
-   }
+   "extra": { "eas": { "projectId": "the id Expo gives you" } }
    ```
 
-## Current Implementation
+Do not type an example there. The app ignores anything that is not a real id.
 
-### Files Modified:
-1. ✅ [src/services/notifications.ts](src/services/notifications.ts)
-   - Added Expo Go detection
-   - Graceful fallback
-   - Better error handling
+## 2. Android: a Firebase project (free)
 
-2. ✅ [src/components/NotificationProvider.tsx](src/components/NotificationProvider.tsx)
-   - Wrapped registration in try-catch
-   - Logs helpful messages
+1. On https://console.firebase.google.com make a project and add an Android app with the
+   package name `com.hotelpms.mobile` (the one in `app.json`).
+2. Download `google-services.json`, put it into the `mobile` folder and add to `app.json`,
+   under `expo.android`: `"googleServicesFile": "./google-services.json"`.
+3. In Firebase: Project settings, Service accounts, Generate new private key. Give that file
+   to Expo with `npx eas-cli credentials` (Android, Google Service Account, FCM V1).
+   Keep it secret: never put it into the project folder or into git.
 
-### What Works:
-- ✅ Notification permissions (in dev/prod builds)
-- ✅ Foreground notification handling
-- ✅ Background notification handling
-- ✅ Notification taps/actions
-- ✅ Badge count management
-- ✅ Backend token registration
+## 3. iPhone: an Apple Developer account (paid, yearly)
 
-## Recommended Development Workflow
+Run `npx eas-cli credentials`, choose iOS, and let it make the push key (you sign in with the
+Apple account).
 
-1. **UI Development**: Use Expo Go (current setup)
-2. **Push Testing**: Build dev build once, test thoroughly
-3. **Production**: Build production when ready to deploy
+## Then
 
-## Need Help?
+1. Build and install the app again: `npx eas-cli build --platform android` (or `ios`). An app
+   that is installed already does not change. Expo Go cannot receive notifications.
+2. On the server, in `.env`: `PUSH_NOTIFICATIONS_ENABLED=True` (this is the default in
+   production). Only if "Enhanced security for push notifications" is switched on at Expo, also
+   `EXPO_ACCESS_TOKEN=` with a token from there. Restart the server, the Celery worker and
+   Celery beat; the server must be able to reach `https://exp.host`.
 
-- **Expo Go limitations**: https://docs.expo.dev/workflow/expo-go/
-- **Development builds**: https://docs.expo.dev/develop/development-builds/introduction/
-- **Push notifications**: https://docs.expo.dev/push-notifications/overview/
-- **EAS Build**: https://docs.expo.dev/build/introduction/
+## Try it
 
-## Summary
+1. Sign in on a real phone and answer "Yes" when the app asks about notifications.
+2. Close the app. On the web, give that person a housekeeping task.
+3. The phone shows "New housekeeping task for you". A tap opens the task.
 
-🎉 **Your app is working correctly!**  
-- The warning is expected in Expo Go
-- All other features work perfectly
-- Push notifications are ready for dev/prod builds
-- No code changes needed - already fixed!
+If nothing comes: is the person's own choice on (web: Settings, Notification preferences)? Are
+notifications allowed for the app in the phone's settings? Does the Celery worker run? In the
+Django admin, "Notifications" shows for each one whether it was sent to the phone.
+
+The text on the locked screen never contains names of guests, rooms or prices. It says only
+what kind of message it is; the details are read in the app after signing in.

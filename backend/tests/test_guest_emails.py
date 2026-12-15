@@ -33,7 +33,8 @@ def desk(hotel):
 
 
 @pytest.fixture
-def commit(django_capture_on_commit_callbacks):
+def commit(django_capture_on_commit_callbacks, monkeypatch):
+    monkeypatch.setattr("apps.core.background._broker_down_until", 0.0)
     return lambda: django_capture_on_commit_callbacks(execute=True)
 
 

@@ -1,4 +1,7 @@
+import re
+
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -24,6 +27,20 @@ class ChargeCodeWritePermission(HasPerm):
     (see api/endpoint_perms.py).
     """
     fallback = {'GET': 'billing.view', 'WRITE': SUPERUSER}
+
+
+def idempotency_key(request):
+    """
+    The key the app made for this payment (body ``idempotency_key`` or header
+    ``Idempotency-Key``), or None for apps that do not send one.
+    """
+    raw = request.data.get('idempotency_key') if hasattr(request.data, 'get') else None
+    raw = raw or request.headers.get('Idempotency-Key')
+    if raw in (None, ''):
+        return None
+    if not isinstance(raw, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', raw.strip()):
+        raise ValidationError({'idempotency_key': ['Use 8 to 64 letters, digits, "-" or "_" (for example a UUID).']})
+    return raw.strip()
 
 
 from .serializers import (
@@ -227,13 +244,15 @@ class AddPaymentView(APIView):
                 card_last_four=data.get('card_last_four', ''),
                 notes=data.get('notes', ''),
                 user=request.user,
+                key=idempotency_key(request),
             )
         except PaymentError as e:
             return Response(e.body(), status=e.status)
         except FolioClosedError as e:
             return Response({'error': str(e), 'code': 'FOLIO_CLOSED'}, status=status.HTTP_400_BAD_REQUEST)
         
-        return Response({**FolioSerializer(folio).data, 'payment': PaymentSerializer(payment).data})
+        return Response({**FolioSerializer(folio).data, 'payment': PaymentSerializer(payment).data,
+                         'replayed': getattr(payment, 'replayed', False)})
 
 
 class CloseFolioView(APIView):
@@ -472,10 +491,14 @@ class InvoicePayView(APIView):
                 {'error': f'Invalid payment method. Choose one of: {", ".join(Payment.PaymentMethod.values)}'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if invoice.status in ('PAID', 'CANCELLED'):
+        # A retry of a payment that was already recorded (it may have settled the
+        # invoice or closed the folio) is answered with that payment.
+        key = idempotency_key(request)
+        retry = key and Payment.objects.filter(folio_id=invoice.folio_id, idempotency_key=key).exists()
+        if invoice.status in ('PAID', 'CANCELLED') and not retry:
             return Response({'error': f'Invoice is already {invoice.status.lower()}'},
                             status=status.HTTP_400_BAD_REQUEST)
-        if invoice.folio.status != 'OPEN':
+        if invoice.folio.status != 'OPEN' and not retry:
             return Response({'error': f'The folio of this invoice is {invoice.folio.status.lower()}; '
                                       'payments can only be added to an open folio.'},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -492,7 +515,8 @@ class InvoicePayView(APIView):
                 amount=amount,
                 payment_method=payment_method,
                 reference_number=str(reference),
-                received_by=request.user
+                received_by=request.user,
+                key=key,
             )
         except PaymentError as e:
             return Response(e.body(), status=e.status)
@@ -500,7 +524,8 @@ class InvoicePayView(APIView):
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         
         from .serializers import InvoiceSerializer
-        return Response({**InvoiceSerializer(invoice).data, 'payment': PaymentSerializer(payment).data})
+        return Response({**InvoiceSerializer(invoice).data, 'payment': PaymentSerializer(payment).data,
+                         'replayed': getattr(payment, 'replayed', False)})
 
 
 class PaymentDetailView(generics.RetrieveAPIView):

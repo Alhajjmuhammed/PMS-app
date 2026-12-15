@@ -5,7 +5,7 @@ Every path (folio page, invoice, check-out screen, mobile app) goes through
 ``take_payment`` so the same checks apply everywhere. The folio row is locked while
 a payment is checked and saved.
 """
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
@@ -23,6 +23,11 @@ class PaymentError(ValueError):
 
     def body(self):
         return {'error': str(self), 'code': self.code, **self.extra}
+
+
+def money(value):
+    """A Decimal with two places, the way amounts are stored."""
+    return Decimal(value).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
 def lock_folio(folio):
@@ -44,6 +49,26 @@ def folio_property(folio):
 
 def method_label(method):
     return dict(Payment.PaymentMethod.choices).get(method, method)
+
+
+def replay_of(queryset, key, **same):
+    """
+    The record already made with this idempotency key, or None. ``same`` are the
+    details of the new request: the same key for something else is a mistake of the
+    app and is refused rather than answered with the wrong payment.
+    Call it with the folio (or account) locked.
+    """
+    if not key:
+        return None
+    found = queryset.filter(idempotency_key=key).first()
+    if found is None:
+        return None
+    different = [name for name, value in same.items() if getattr(found, name) != value]
+    if different:
+        raise PaymentError('This request was already used for another entry. Check the list before trying again.',
+                           'IDEMPOTENCY_KEY_REUSED', 409, existing_id=found.pk)
+    found.replayed = True
+    return found
 
 
 def check_reference(method, reference):
@@ -72,16 +97,24 @@ def sync_invoices(folio):
 
 
 @transaction.atomic
-def take_payment(folio, *, amount, method, reference='', card_last_four='', notes='', user=None):
+def take_payment(folio, *, amount, method, reference='', card_last_four='', notes='', user=None, key=None):
     """
     Record a payment staff received. Returns the Payment.
+    ``key``: idempotency key; a second call with it returns the first payment
+    (``payment.replayed`` is True) and records nothing.
     Raises PaymentError (a ValueError) or FolioClosedError.
     """
     from .services import FolioClosedError
 
-    amount = Decimal(amount)
+    amount = money(amount)
     reference = (reference or '').strip()
     lock_folio(folio)
+
+    # Before any other check: the first try may have settled the bill or closed the folio.
+    earlier = replay_of(Payment.objects.filter(folio=folio), key, amount=amount, payment_method=method,
+                        reference=reference)
+    if earlier:
+        return earlier
 
     if folio.status != Folio.Status.OPEN:
         raise FolioClosedError(f'Cannot add payments to closed folio {folio.folio_number}')
@@ -92,6 +125,7 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
     payment = Payment.objects.create(
         folio=folio, payment_method=method, amount=amount, reference=reference,
         card_last_four=card_last_four or '', notes=notes or '', received_by=user,
+        idempotency_key=key or None,
     )
     sync_invoices(folio)
     return payment

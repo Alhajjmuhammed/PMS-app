@@ -232,11 +232,18 @@ class Payment(models.Model):
     
     payment_date = models.DateTimeField(_('payment date'), default=timezone.now)
     received_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+
+    # Made by the app for one payment and sent again when it retries after a dropped
+    # connection, so that the payment is recorded once. Empty for older apps.
+    idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
     
     class Meta:
         verbose_name = _('payment')
         verbose_name_plural = _('payments')
         ordering = ['-payment_date']
+        constraints = [
+            models.UniqueConstraint(fields=['folio', 'idempotency_key'], name='uniq_payment_idempotency_key'),
+        ]
     
     def __str__(self):
         return f"{self.payment_number} - {self.amount}"

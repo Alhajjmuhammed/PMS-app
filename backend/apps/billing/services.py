@@ -227,7 +227,8 @@ class InvoiceService:
         amount: Decimal,
         payment_method: str,
         reference_number: str = '',
-        received_by = None
+        received_by = None,
+        key: Optional[str] = None
     ):
         """
         Process a payment for an invoice.
@@ -238,6 +239,7 @@ class InvoiceService:
             payment_method: Payment method
             reference_number: Optional reference number
             received_by: User receiving payment
+            key: Idempotency key of the app; a retry returns the first payment
             
         Returns:
             Tuple of (Payment, updated Invoice)
@@ -246,12 +248,10 @@ class InvoiceService:
             ValueError: If amount is invalid
         """
         from .payments import take_payment
-        if invoice.folio.status != Folio.Status.OPEN:
-            raise ValueError("Payments can only be added to an open folio")
         payment = take_payment(invoice.folio, amount=amount, method=payment_method,
-                               reference=reference_number, user=received_by)
+                               reference=reference_number, user=received_by, key=key)
         invoice.refresh_from_db(fields=['status'])
-        if invoice.status == Invoice.Status.DRAFT:
+        if invoice.status == Invoice.Status.DRAFT and payment.status == Payment.Status.COMPLETED:
             invoice.status = Invoice.Status.ISSUED
             invoice.save(update_fields=['status'])
         

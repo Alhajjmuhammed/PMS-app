@@ -17,7 +17,7 @@ import logging
 from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
 from apps.frontdesk.services import FrontDeskError, check_in_guest, move_guest
 from apps.rooms.models import Room
-from apps.reservations.models import Reservation, ReservationRoom
+from apps.reservations.models import Reservation
 from apps.guests.models import Guest
 from apps.billing.models import Folio
 from decimal import Decimal
@@ -372,21 +372,17 @@ class ConvertWalkInView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            # Pricing as for normal reservations: the agreed walk-in rate, else
-            # the property's active rate for the room type, else its base rate.
-            nights = (check_out_date - check_in_date).days
-            nightly_rate = walk_in.rate_per_night
-            if not nightly_rate:
-                from apps.rates.models import RoomRate
-                room_rate = RoomRate.objects.filter(
-                    room_type=room_type,
-                    is_active=True,
-                    rate_plan__property=walk_in.property,
-                    rate_plan__is_active=True,
-                ).order_by('rate_plan__rate_type').first()
-                nightly_rate = room_rate.single_rate if room_rate else room_type.base_rate
-            nightly_rate = nightly_rate or Decimal('0')
-            total = nightly_rate * nights
+            # The agreed walk-in rate, else the hotel's price of each night, as for
+            # every booking.
+            nightly_rate, nightly, rate_plan = walk_in.rate_per_night or None, None, None
+            if nightly_rate is None:
+                from apps.rates.services import PricingError, PricingService
+                try:
+                    nightly, rate_plan = PricingService.price_stay(
+                        room_type, check_in_date, check_out_date, walk_in.adults, walk_in.children)
+                except PricingError as e:
+                    hint = '' if e.code == 'CLOSED' else ' Set a price for the room type or type the agreed rate.'
+                    return Response({'error': f'{e}.{hint}', 'code': e.code}, status=status.HTTP_400_BAD_REQUEST)
 
             # Get or create a Guest record from the walk-in contact info,
             # only ever matching guests of this property.
@@ -420,19 +416,13 @@ class ConvertWalkInView(APIView):
                 status='CONFIRMED',
                 source='WALK_IN',
                 internal_notes=walk_in.notes,
-                total_amount=total,
+                rate_plan=rate_plan,
                 created_by=request.user,
             )
 
             # Link the requested room type to the reservation
-            ReservationRoom.objects.create(
-                reservation=reservation,
-                room_type=room_type,
-                rate_per_night=nightly_rate,
-                total_rate=total,
-                adults=walk_in.adults,
-                children=walk_in.children,
-            )
+            from apps.reservations.pricing import book_room
+            book_room(reservation, room_type, nightly=nightly, rate=nightly_rate)
 
             # Mark walk-in as converted
             walk_in.is_converted = True

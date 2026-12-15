@@ -572,6 +572,7 @@ class ReservationWebhookService(BaseChannelService):
             res_room.rate_per_night = rate
             res_room.total_rate = total
             res_room.save()
+            res_room.rate_details.all().delete()   # the channel's rate now counts for every night
         else:
             ReservationRoom.objects.create(
                 reservation=reservation, room_type=room_type, rate_per_night=rate,

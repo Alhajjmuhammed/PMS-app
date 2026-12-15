@@ -462,6 +462,8 @@ def room_night_posted(folio, res_room, night, charge_code=None):
 
 def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
     """Post one night for one reservation room. Returns the charge, or None if already posted."""
+    from apps.reservations.pricing import night_rate
+
     charge_code = charge_code or get_room_charge_code()
     if room_night_posted(folio, res_room, night, charge_code):
         return None
@@ -469,7 +471,7 @@ def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
         folio=folio,
         charge_code=charge_code,
         description=room_night_description(res_room, night),
-        unit_price=res_room.rate_per_night or Decimal('0'),
+        unit_price=night_rate(res_room, night),
         quantity=1,
         charge_date=night,
         reference=room_night_reference(res_room, night),

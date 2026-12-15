@@ -1,120 +1,143 @@
 """
 Pricing Service
-Handles dynamic rate calculation with seasons, discounts, packages, and yield rules
+Handles dynamic rate calculation with seasons, date rates and yield rules
 """
 
-from decimal import Decimal
-from datetime import datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from datetime import timedelta
 from django.db import models
 
-from apps.rates.models import RatePlan, Season, RoomRate, Discount, YieldRule
+from apps.rates.models import RatePlan, Season, RoomRate, YieldRule
+
+CENT = Decimal('0.01')
+
+
+class PricingError(ValueError):
+    """The stay has no price. ``code`` is for programs, the text for people."""
+
+    def __init__(self, message, code='NO_PRICE'):
+        super().__init__(message)
+        self.code = code
 
 
 class PricingService:
-    """Service for calculating dynamic prices."""
-    
+    """
+    What a stay costs. ``price_stay`` prices it night by night; quotes, new bookings,
+    walk-ins, date changes and the nightly room charge all use it, so the guest is
+    charged what was quoted.
+    """
+
+    @staticmethod
+    def default_plan(hotel_id, room_type_id, check_in_date, nights=1):
+        """
+        The rate plan of a guest who did not ask for one: an active plan with a price
+        for the room type, valid on the arrival day and for this many nights. Best
+        available rate first, then rack rate, then the others. None: the hotel has no
+        such plan (the room type's base rate counts then).
+        """
+        plans = RatePlan.objects.filter(
+            models.Q(room_rates__room_type_id=room_type_id, room_rates__is_active=True)
+            | models.Q(daterate__room_type_id=room_type_id, daterate__date__gte=check_in_date,
+                       daterate__date__lt=check_in_date + timedelta(days=nights)),
+            models.Q(valid_from__isnull=True) | models.Q(valid_from__lte=check_in_date),
+            models.Q(valid_to__isnull=True) | models.Q(valid_to__gte=check_in_date),
+            models.Q(max_nights__isnull=True) | models.Q(max_nights__gte=nights),
+            property_id=hotel_id, is_active=True, min_nights__lte=max(nights, 1),
+        ).distinct()
+        order = {RatePlan.RateType.BAR: 0, RatePlan.RateType.RACK: 1}
+        return min(plans, key=lambda plan: (order.get(plan.rate_type, 2), plan.pk), default=None)
+
+    @staticmethod
+    def price_stay(room_type, check_in_date, check_out_date, adults=1, children=0, rate_plan=None,
+                   ignore_closed=False):
+        """
+        The price of every night (check-in night up to, not including, the check-out
+        day) before tax. Returns (nights, rate plan or None); nights =
+        [{'date', 'rate' (Decimal, 2 places), 'season'}]. Raises PricingError.
+        ``ignore_closed``: for a guest who already has the room.
+        """
+        if rate_plan is None:
+            rate_plan = PricingService.default_plan(
+                room_type.hotel_id, room_type.pk, check_in_date, (check_out_date - check_in_date).days)
+        nights, error = PricingService.nightly_rates(
+            rate_plan, room_type, check_in_date, check_out_date, adults, children, ignore_closed)
+        if error:
+            raise PricingError(error, 'CLOSED' if 'closed' in error else 'NO_PRICE')
+        PricingService._apply_yield_rules(room_type.hotel, nights, check_in_date, check_out_date)
+        for night in nights:
+            night['rate'] = max(night['rate'], Decimal('0')).quantize(CENT, ROUND_HALF_UP)
+        return nights, rate_plan
+
     @staticmethod
     def calculate_room_rate(room_type_id, rate_plan_id, check_in_date, check_out_date, adults=1, children=0):
         """
-        Calculate total room rate for a stay.
-        
-        Args:
-            room_type_id: Room type ID
-            rate_plan_id: Rate plan ID
-            check_in_date: Check-in date
-            check_out_date: Check-out date
-            adults: Number of adults
-            children: Number of children
-            
-        Returns:
-            dict: Pricing breakdown
+        A quote for a stay: the nights of ``price_stay`` plus the tax the folio will
+        carry. ``rate_plan_id`` None or '': the hotel's default plan. Returns a dict,
+        with only 'error' in it when there is no price.
         """
+        from apps.rooms.models import RoomType
+
         nights = (check_out_date - check_in_date).days
         if nights <= 0:
             return {'error': 'Invalid date range'}
-        
-        try:
-            rate_plan = RatePlan.objects.get(id=rate_plan_id, is_active=True)
-        except (RatePlan.DoesNotExist, ValueError, TypeError):
-            return {'error': 'Rate plan not found'}
+        room_type = RoomType.objects.select_related('hotel').filter(pk=room_type_id).first() \
+            if str(room_type_id or '').isdigit() else None
+        rate_plan = None
+        if rate_plan_id not in (None, ''):
+            rate_plan = RatePlan.objects.filter(pk=rate_plan_id, is_active=True).first() \
+                if str(rate_plan_id).isdigit() else None
+            if rate_plan is None:
+                return {'error': 'Rate plan not found'}
+        if room_type is None:
+            return {'error': 'Room type not found'}
         try:
             adults, children = int(adults), int(children)
         except (TypeError, ValueError):
             return {'error': 'Invalid number of guests'}
+        try:
+            nightly, rate_plan = PricingService.price_stay(
+                room_type, check_in_date, check_out_date, adults, children, rate_plan)
+        except PricingError as e:
+            return {'error': str(e)}
 
-        property_id = rate_plan.property_id
-        nightly, error = PricingService.nightly_rates(
-            rate_plan, room_type_id, check_in_date, check_out_date, adults, children)
-        if error:
-            return {'error': error}
-
-        # Pre-fetch yield rules once
-        yield_rules = list(YieldRule.objects.filter(property_id=property_id, is_active=True))
-
-        daily_rates = []
-        total_base = Decimal('0')
-        today = datetime.now().date()
-
-        for night in nightly:
-            current_date = night['date']
-            daily_rate = night['rate']
-
-            # Apply yield management from pre-fetched rules
-            for rule in yield_rules:
-                if rule.trigger_type == 'OCCUPANCY':
-                    daily_rate = daily_rate * (Decimal('1') + rule.adjustment_percent / 100)
-                elif rule.trigger_type == 'DAY_AHEAD':
-                    days_until = (current_date - today).days
-                    if rule.min_threshold <= days_until:
-                        if rule.max_threshold is None or days_until <= rule.max_threshold:
-                            daily_rate = daily_rate * (Decimal('1') + rule.adjustment_percent / 100)
-                elif rule.trigger_type == 'DEMAND':
-                    pass
-
-            daily_rates.append({
-                'date': current_date.isoformat(),
-                'rate': float(daily_rate),
-                'season': night['season'],
-            })
-            total_base += daily_rate
-
-        # Apply discounts
-        discount_amount, discount_details = PricingService._calculate_discounts(
-            rate_plan.property_id,
-            rate_plan_id,
-            total_base,
-            nights,
-            check_in_date
-        )
-        
-        # Apply packages
-        package_value, package_details = PricingService._apply_packages(
-            rate_plan_id,
-            nights
-        )
-        
-        subtotal = total_base - discount_amount
-        tax_rate = Decimal('0.15')  # 15% tax (configure per property)
-        tax_amount = subtotal * tax_rate
-        total = subtotal + tax_amount + package_value
-        
+        subtotal = sum((night['rate'] for night in nightly), Decimal('0'))
+        tax_amount = PricingService.room_tax(room_type.hotel, [night['rate'] for night in nightly])
+        total = subtotal + tax_amount
         return {
             'nights': nights,
             'adults': adults,
             'children': children,
-            'daily_rates': daily_rates,
-            'base_amount': float(total_base),
-            'discount_amount': float(discount_amount),
-            'discount_details': discount_details,
-            'package_value': float(package_value),
-            'package_details': package_details,
+            'rate_plan_id': rate_plan.pk if rate_plan else None,
+            'rate_plan_name': rate_plan.name if rate_plan else None,
+            'daily_rates': [{'date': night['date'].isoformat(), 'rate': float(night['rate']),
+                             'season': night['season']} for night in nightly],
+            'base_amount': float(subtotal),
+            # Discount codes are not taken off by themselves: nobody asked for one, and
+            # a booking would not get it either.
+            'discount_amount': 0.0,
+            'discount_details': [],
+            'package_value': 0.0,
+            'package_details': [],
             'subtotal': float(subtotal),
-            'tax_rate': float(tax_rate),
+            'tax_rate': float(tax_amount / subtotal) if subtotal else 0.0,
             'tax_amount': float(tax_amount),
             'total_amount': float(total),
-            'average_per_night': float(total / nights) if nights > 0 else 0,
+            'average_rate': float((subtotal / nights).quantize(CENT, ROUND_HALF_UP)),
+            'average_per_night': float(total / nights),
         }
-    
+
+    @staticmethod
+    def room_tax(hotel, rates):
+        """The tax the folio will add to these room nights (see FolioCharge.save)."""
+        from apps.billing.models import ChargeCode
+        from apps.properties.models import TaxConfiguration
+
+        if ChargeCode.objects.filter(code='ROOM', is_taxable=False).exists():
+            return Decimal('0')
+        taxes = list(TaxConfiguration.objects.filter(property=hotel, is_active=True, applies_to_room=True))
+        return sum((sum((rate * tax.rate / 100 if tax.is_percentage else tax.rate for tax in taxes),
+                        Decimal('0')).quantize(CENT, ROUND_HALF_UP) for rate in rates), Decimal('0'))
+
     # ── one night's price ────────────────────────────────────────────────────
 
     @staticmethod
@@ -136,11 +159,13 @@ class PricingService:
         return rates_by_season.get(None), None
 
     @staticmethod
-    def nightly_rates(rate_plan, room_type_id, check_in_date, check_out_date, adults=1, children=0):
+    def nightly_rates(rate_plan, room_type, check_in_date, check_out_date, adults=1, children=0,
+                      ignore_closed=False):
         """
         Price of every night of a stay (check-in night up to, not including, the
-        check-out day) before yield rules, discounts and tax. Returns (nights, error):
-        nights = [{'date', 'rate' (Decimal), 'season'}].
+        check-out day) before yield rules and tax. Returns (nights, error):
+        nights = [{'date', 'rate' (Decimal), 'season'}]. ``rate_plan`` None: only the
+        date rates for all plans and the base rate count.
 
         Per night:
           - the room rate: see room_rate_for_night (season priority, else the plan's
@@ -152,17 +177,14 @@ class PricingService:
           - plus extra_adult per adult beyond 2 and extra_child per child.
         """
         from apps.rates.models import DateRate
-        from apps.rooms.models import RoomType
 
-        room_type = RoomType.objects.filter(pk=room_type_id).first() if str(room_type_id or '').isdigit() \
-            else None
-        if room_type is None or room_type.hotel_id != rate_plan.property_id:
+        if rate_plan is not None and room_type.hotel_id != rate_plan.property_id:
             return None, 'Room type not found'
 
-        seasons = PricingService.seasons_by_precedence(rate_plan.property_id, check_in_date, check_out_date)
+        seasons = PricingService.seasons_by_precedence(room_type.hotel_id, check_in_date, check_out_date)
         rates_by_season = {}
         for rr in RoomRate.objects.filter(rate_plan=rate_plan, room_type=room_type,
-                                          is_active=True).order_by('pk'):
+                                          is_active=True).order_by('pk') if rate_plan else ():
             rates_by_season.setdefault(rr.season_id, rr)
         date_rates = {}
         for dr in DateRate.objects.filter(
@@ -171,16 +193,16 @@ class PricingService:
             # this plan's date rate wins over one for all plans
             if dr.date not in date_rates or (dr.rate_plan_id and not date_rates[dr.date].rate_plan_id):
                 date_rates[dr.date] = dr
-        base_rate = room_type.base_rate or Decimal('0')
+        base_rate = Decimal(room_type.base_rate or 0)
 
         nights = []
         day = check_in_date
         while day < check_out_date:
             room_rate, season = PricingService.room_rate_for_night(day, seasons, rates_by_season)
-            if room_rate is None and base_rate <= 0:
-                return None, f'No rate found for date {day}'
             date_rate = date_rates.get(day)
-            if date_rate is not None and date_rate.is_closed:
+            if room_rate is None and date_rate is None and base_rate <= 0:
+                return None, f'No rate found for date {day}'
+            if date_rate is not None and date_rate.is_closed and not ignore_closed:
                 return None, f'Room type closed on {day}'
             if room_rate is None:
                 rate = date_rate.rate if date_rate is not None else base_rate
@@ -201,93 +223,46 @@ class PricingService:
         return nights, None
 
     @staticmethod
-    def _get_season(property_id, date):
-        """Get applicable season for a date."""
-        seasons = Season.objects.filter(
-            property_id=property_id,
-            is_active=True,
-            start_date__lte=date,
-            end_date__gte=date
-        ).order_by('-priority')
-        
-        return seasons.first()
-    
+    def _apply_yield_rules(hotel, nights, check_in_date, check_out_date):
+        """
+        Adjust the nights by the hotel's active rules. A rule counts for a night when its
+        figure lies within the thresholds: OCCUPANCY - percent of the hotel's rooms
+        booked that night; DAY_AHEAD - days from today to that night. DEMAND has no
+        figure to look at and changes nothing.
+        """
+        rules = list(YieldRule.objects.filter(property=hotel, is_active=True,
+                                              trigger_type__in=['OCCUPANCY', 'DAY_AHEAD']))
+        if not rules:
+            return
+        from apps.core.business_date import property_today
+        today = property_today(hotel)
+        occupancy = PricingService._occupancy(hotel, check_in_date, check_out_date) \
+            if any(rule.trigger_type == 'OCCUPANCY' for rule in rules) else {}
+        for night in nights:
+            for rule in rules:
+                figure = occupancy[night['date']] if rule.trigger_type == 'OCCUPANCY' \
+                    else (night['date'] - today).days
+                if rule.min_threshold <= figure and (rule.max_threshold is None or figure <= rule.max_threshold):
+                    night['rate'] *= 1 + rule.adjustment_percent / 100
+
     @staticmethod
-    def _apply_yield_rules(property_id, room_type_id, date, base_rate):
-        """Apply yield management rules to adjust pricing."""
-        rules = YieldRule.objects.filter(
-            property_id=property_id,
-            is_active=True
-        )
-        
-        for rule in rules:
-            # Apply rules based on trigger type
-            if rule.trigger_type == 'OCCUPANCY':
-                # Would need actual occupancy calculation
-                # For now, apply adjustment
-                base_rate = base_rate * (Decimal('1') + rule.adjustment_percent / 100)
-            elif rule.trigger_type == 'DAY_AHEAD':
-                # Calculate days until check-in
-                days_until = (date - datetime.now().date()).days
-                if rule.min_threshold <= days_until:
-                    if rule.max_threshold is None or days_until <= rule.max_threshold:
-                        base_rate = base_rate * (Decimal('1') + rule.adjustment_percent / 100)
-            elif rule.trigger_type == 'DEMAND':
-                # Would need demand calculation
-                pass
-        
-        return base_rate
-    
-    @staticmethod
-    def _calculate_discounts(property_id, rate_plan_id, base_amount, nights, check_in_date):
-        """Calculate applicable discounts."""
-        discount_amount = Decimal('0')
-        discount_details = []
-        
-        # Get applicable discounts
-        discounts = Discount.objects.filter(
-            property_id=property_id,
-            is_active=True,
-            valid_from__lte=check_in_date,
-            valid_to__gte=check_in_date
-        )
-        
-        for discount in discounts:
-            amount = Decimal('0')
-            applies = False
-            
-            # Check if discount applies
-            if discount.min_nights and nights < discount.min_nights:
-                continue
-            
-            # Calculate discount
-            if discount.discount_type == 'PERCENTAGE':
-                amount = base_amount * (discount.value / 100)
-                applies = True
-            elif discount.discount_type == 'FIXED':
-                amount = discount.value
-                applies = True
-            
-            if applies:
-                discount_amount += amount
-                discount_details.append({
-                    'name': discount.name,
-                    'type': discount.discount_type,
-                    'amount': float(amount)
-                })
-        
-        return discount_amount, discount_details
-    
-    @staticmethod
-    def _apply_packages(rate_plan_id, nights):
-        """Apply package additions."""
-        # Packages functionality can be added later
-        # For now, return empty values
-        package_value = Decimal('0')
-        package_details = []
-        
-        return package_value, package_details
-    
+    def _occupancy(hotel, check_in_date, check_out_date):
+        """{night: percent of the sellable rooms booked}."""
+        from apps.reservations.models import ReservationRoom
+        from apps.reservations.services import AvailabilityService
+
+        rooms = AvailabilityService.sellable_rooms(hotel.pk).count()
+        stays = list(ReservationRoom.objects.filter(
+            reservation__hotel=hotel, reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
+            reservation__check_in_date__lt=check_out_date, reservation__check_out_date__gt=check_in_date,
+        ).values_list('reservation__check_in_date', 'reservation__check_out_date'))
+        result, day = {}, check_in_date
+        while day < check_out_date:
+            booked = sum(1 for start, end in stays if start <= day < end)
+            result[day] = booked * 100 / rooms if rooms else 0
+            day += timedelta(days=1)
+        return result
+
     @staticmethod
     def get_rate_comparison(room_type_id, check_in_date, check_out_date, property_id):
         """Compare rates across all available rate plans."""

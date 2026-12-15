@@ -52,12 +52,27 @@ class ReservationAdmin(admin.ModelAdmin):
     
     inlines = [ReservationRoomInline, ReservationLogInline]
 
+    def save_formset(self, request, form, formset, change):
+        super().save_formset(request, form, formset, change)
+        for line_form in formset.forms:
+            _one_rate_for_all_nights(line_form)
+
+
+def _one_rate_for_all_nights(form):
+    """A rate typed in the admin replaces the stored prices of the nights."""
+    if form.instance.pk and isinstance(form.instance, ReservationRoom) and 'rate_per_night' in form.changed_data:
+        form.instance.rate_details.all().delete()
+
 
 @admin.register(ReservationRoom)
 class ReservationRoomAdmin(admin.ModelAdmin):
     list_display = ('reservation', 'room_type', 'room', 'rate_per_night', 'total_rate')
     list_filter = ('room_type', 'reservation__hotel')
     search_fields = ('reservation__confirmation_number', 'room__room_number')
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        _one_rate_for_all_nights(form)
 
 
 @admin.register(GroupBooking)

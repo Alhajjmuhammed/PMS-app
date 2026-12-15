@@ -13,7 +13,9 @@ from django.db import transaction
 
 from apps.billing.models import Folio
 from apps.core.business_date import property_now, property_today
+from apps.rates.services import PricingError, PricingService
 from apps.reservations.models import Reservation, ReservationRoom
+from apps.reservations.pricing import book_room
 from apps.rooms.models import Room, RoomBlock
 
 from .models import CheckIn, CheckOut, RoomMove
@@ -131,12 +133,18 @@ def _name_room_on_booking(reservation, room):
         line.room = room
         line.save(update_fields=['room'])
     elif not lines:
-        room_type = room.room_type
-        rate = room_type.base_rate if room_type else Decimal('0')
-        nights = (reservation.check_out_date - reservation.check_in_date).days or 1
-        ReservationRoom.objects.create(
-            reservation=reservation, room=room, room_type=room_type, rate_per_night=rate,
-            total_rate=rate * nights, adults=reservation.adults, children=reservation.children)
+        agreed = reservation.total_amount
+        if agreed:   # the booking has a total but no room line: share it over the nights
+            nights = (reservation.check_out_date - reservation.check_in_date).days or 1
+            book_room(reservation, room.room_type, rate=(agreed / nights).quantize(Decimal('0.01')), room=room)
+            return
+        try:
+            nightly, _plan = PricingService.price_stay(
+                room.room_type, reservation.check_in_date, reservation.check_out_date, reservation.adults,
+                reservation.children, reservation.rate_plan, ignore_closed=True)
+        except PricingError:
+            nightly = None
+        book_room(reservation, room.room_type, nightly=nightly, rate=None if nightly else Decimal('0'), room=room)
 
 
 def _occupy(room):

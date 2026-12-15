@@ -77,6 +77,7 @@ def settlement_data(s):
         'method_label': s.get_payment_method_display(), 'reference': s.reference, 'notes': s.notes,
         'status': s.status, 'payment_date': s.payment_date, 'received_by_name': person_name(s.received_by),
         'voided_at': s.voided_at, 'voided_by_name': person_name(s.voided_by), 'void_reason': s.void_reason,
+        'idempotency_key': s.idempotency_key,
     }
 
 

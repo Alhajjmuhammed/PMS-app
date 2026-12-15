@@ -7,6 +7,7 @@ everywhere. Rows are always locked in the same order - reservation, rooms (by id
 folio - so two desks working at the same moment wait for each other.
 """
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -14,7 +15,7 @@ from django.db import transaction
 from apps.billing.models import Folio
 from apps.core.business_date import property_now, property_today
 from apps.rates.services import PricingError, PricingService
-from apps.reservations.models import Reservation, ReservationRoom
+from apps.reservations.models import Reservation, ReservationLog, ReservationRoom
 from apps.reservations.pricing import book_room
 from apps.rooms.models import Room, RoomBlock
 
@@ -244,10 +245,242 @@ def move_guest(check_in_id, new_room_id, reason, user, notes=''):
     return move
 
 
+# ── check-out ────────────────────────────────────────────────────────────────
+
+ZERO = Decimal('0')
+
+
+def _nights_stayed(reservation, check_in):
+    """The nights the guest has slept here (from the arrival day up to yesterday)."""
+    night = property_now(reservation.hotel, check_in.check_in_time).date()
+    today = property_today(reservation.hotel)
+    while night < today:
+        yield night
+        night += timedelta(days=1)
+
+
+def _missing_nights(reservation, check_in, folio):
+    """[(booked room, night)] not charged yet: the night audit did not run, or the folio was closed."""
+    from apps.billing.services import room_night_posted
+    lines = list(reservation.rooms.select_related('room', 'room_type'))
+    return [(line, night) for night in _nights_stayed(reservation, check_in) for line in lines
+            if folio is None or not room_night_posted(folio, line, night)]
+
+
+def post_missing_nights(reservation, check_in, user=None):
+    """Charge the nights slept but not posted yet. Returns the guest's folio (None: billing is off)."""
+    from apps.billing.payments import lock_folio, settle_state
+    from apps.billing.services import get_room_charge_code, post_room_night
+
+    folio = _open_folio(reservation)
+    if folio is None:
+        return None
+    lock_folio(folio)
+    missing = _missing_nights(reservation, check_in, folio)
+    code = get_room_charge_code() if missing else None
+    for line, night in missing:
+        post_room_night(folio, line, night, posted_by=user, charge_code=code)
+    folio.refresh_from_db()
+    if missing:
+        settle_state(folio)   # a bill closed too early is open again
+    return folio
+
+
+def _stay_folios(reservation, check_in, folio):
+    """
+    The bills of this stay: the booking's folio and the guest's own folios without a
+    booking opened during the stay.
+    """
+    arrival = property_now(reservation.hotel, check_in.check_in_time).date()
+    others = Folio.objects.filter(
+        reservation__isnull=True, guest=reservation.guest, guest__home_property=reservation.hotel,
+        folio_type=Folio.FolioType.GUEST, open_date__gte=arrival)
+    return ([folio] if folio else []) + list(others.order_by('pk'))
+
+
+def _open_orders(reservation, check_in):
+    """Restaurant orders of the stay that are neither paid nor on the bill."""
+    from django.db.models import Q
+
+    from api.perms import module_on
+    if not module_on(reservation.hotel, 'pos'):
+        return []
+    from apps.pos.models import POSOrder
+    return list(POSOrder.objects.filter(
+        Q(check_in=check_in) | Q(check_in__isnull=True, room_number=check_in.room.room_number,
+                                 created_at__gte=check_in.check_in_time),
+        outlet__property=reservation.hotel, status=POSOrder.Status.OPEN, is_posted_to_room=False, total__gt=0,
+    ).select_related('outlet').order_by('pk'))
+
+
+def _amount(value):
+    return f'{value:.2f}'
+
+
+def _bill(reservation, check_in, folio, nights=()):
+    """What is open on both sides. ``nights``: [(line, night, rate, tax)] not posted yet."""
+    folios = _stay_folios(reservation, check_in, folio)
+    unposted = sum((rate + tax for _line, _night, rate, tax in nights), ZERO)
+    balances = [(f, f.balance + (unposted if f is folio else ZERO)) for f in folios]
+    if folio is None:   # not made yet: the nights will be its first charges
+        balances.insert(0, (None, unposted))
+    due = sum((b for _f, b in balances if b > 0), ZERO)
+    credit = -sum((b for _f, b in balances if b < 0), ZERO)
+    orders = _open_orders(reservation, check_in)
+    orders_total = sum((o.total for o in orders), ZERO)
+    owing = [f for f, b in balances if b > 0 and f is not None]
+    main = owing[0] if owing else folio
+    return {
+        'folios': folios, 'due': due, 'credit': credit, 'orders': orders, 'orders_total': orders_total,
+        'body': {
+            'amount': _amount(due),
+            'credit': _amount(credit),
+            'folio_id': main.pk if main else None,
+            'folio_number': main.folio_number if main else None,
+            'folios': [{'id': f.pk, 'folio_number': f.folio_number, 'balance': _amount(b)}
+                       for f, b in balances if f is not None],
+            'unposted_nights': [{'date': night.isoformat(), 'room': line.room.room_number if line.room_id else '',
+                                 'amount': _amount(rate + tax)} for line, night, rate, tax in nights],
+            'open_orders': [{'id': o.pk, 'order_number': o.order_number, 'outlet': o.outlet.name,
+                             'total': _amount(o.total)} for o in orders],
+            'open_orders_total': _amount(orders_total),
+        },
+    }
+
+
+def _in_house(reservation):
+    check_in = CheckIn.objects.select_related('room', 'guest').filter(reservation=reservation).first()
+    if check_in is None:
+        raise FrontDeskError('No check-in record found for this reservation', 'NOT_CHECKED_IN')
+    if CheckOut.objects.filter(check_in=check_in).exists():
+        raise FrontDeskError('Guest has already checked out', 'ALREADY_CHECKED_OUT')
+    if reservation.status != Reservation.Status.CHECKED_IN:
+        raise FrontDeskError(f'Cannot check out a reservation with status {reservation.status}. '
+                             'Only CHECKED_IN reservations can be checked out', 'WRONG_STATUS')
+    return check_in
+
+
+def check_out_bill(reservation):
+    """What the guest owes if he left now. Changes nothing (nights not posted yet are counted in)."""
+    from api.perms import module_on
+    from apps.rates.services import PricingService
+    from apps.reservations.pricing import night_rate
+
+    check_in = _in_house(reservation)
+    if not module_on(reservation.hotel, 'billing'):
+        return {'billing': False, 'amount': '0.00', 'credit': '0.00', 'folio_id': None, 'folio_number': None,
+                'folios': [], 'unposted_nights': [], 'open_orders': [], 'open_orders_total': '0.00'}
+    folio = Folio.objects.filter(reservation=reservation).first()
+    nights = []
+    for line, night in _missing_nights(reservation, check_in, folio):
+        rate = night_rate(line, night)
+        nights.append((line, night, rate, PricingService.room_tax(reservation.hotel, [rate])))
+    return {'billing': True, **_bill(reservation, check_in, folio, nights)['body']}
+
+
+@transaction.atomic
+def prepare_check_out(reservation_id, user):
+    """Charge the missing nights, so the bill is complete and can be paid. Returns check_out_bill."""
+    reservation = _lock(Reservation, pk=reservation_id)
+    post_missing_nights(reservation, _in_house(reservation), user)
+    return check_out_bill(reservation)
+
+
+def check_out_guest(reservation_id, user, *, unpaid_reason=None, **details):
+    """
+    Check the guest of a reservation out. Returns (CheckOut, bill): bill['credit'] is
+    money the hotel still owes the guest (the folio stays open for the refund).
+
+    A guest who owes money, or has restaurant orders that are not on the bill, is not
+    checked out (409 UNPAID_BALANCE / OPEN_ORDERS) unless ``unpaid_reason`` is given:
+    the caller has checked that the user may allow it. The debt then stays on the open
+    folio, and the check-out keeps who allowed it, why and how much.
+    ``details``: other CheckOut fields (keys, rating ...).
+    """
+    # On its own, so that the nights are on the bill also when the guest has to pay first.
+    prepare_check_out(reservation_id, user)
+    with transaction.atomic():
+        reservation = _lock(Reservation, pk=reservation_id)
+        check_in = _in_house(reservation)
+        _lock(Room, pk=check_in.room_id)
+        folio = post_missing_nights(reservation, check_in, user)
+        bill = _settle_bill(reservation, check_in, folio, unpaid_reason) if folio is not None else None
+        owed = bill is not None and (bill['due'] > 0 or bool(bill['orders']))
+        folios = bill['folios'] if bill else []
+
+        check_out = CheckOut.objects.create(
+            check_in=check_in, checked_out_by=user,
+            total_charges=sum((f.total_charges + f.total_taxes for f in folios), ZERO),
+            total_payments=sum((f.total_payments for f in folios), ZERO),
+            balance=sum((f.balance for f in folios), ZERO),
+            unpaid_amount=bill['due'] + bill['orders_total'] if owed else ZERO,
+            unpaid_reason=unpaid_reason if owed else '',
+            unpaid_allowed_by=user if owed else None, **details)
+        reservation.status = Reservation.Status.CHECKED_OUT
+        reservation.modified_by = user
+        reservation.save()
+        leave_room(check_in)
+        if owed:
+            ReservationLog.objects.create(
+                reservation=reservation, action='CHECKED_OUT_UNPAID', user=user, notes=unpaid_reason,
+                new_value=_amount(check_out.unpaid_amount))
+        if bill is not None:
+            _finish_bill(bill, check_in, user)
+        _ask_for_cleaning(check_in)
+    return check_out, (bill['body'] if bill else None)
+
+
+def _settle_bill(reservation, check_in, folio, unpaid_reason):
+    from apps.billing.payments import lock_folio
+    for extra in _stay_folios(reservation, check_in, folio):
+        lock_folio(extra)
+    bill = _bill(reservation, check_in, folio)
+    if unpaid_reason or not (bill['due'] > 0 or bill['orders']):
+        return bill
+    if bill['due'] > 0:
+        number = bill['body']['folio_number']
+        raise FrontDeskError(f"The guest still owes {bill['due']:,.2f} (folio {number}). Take the payment before "
+                             'checking out.', 'UNPAID_BALANCE', 409, **bill['body'])
+    raise FrontDeskError(
+        f"Restaurant orders of {bill['orders_total']:,.2f} are not on the bill yet. Post them to the room or have "
+        'them paid before checking out.', 'OPEN_ORDERS', 409, **bill['body'])
+
+
+def _finish_bill(bill, check_in, user):
+    """Close what is settled; a debt, a credit or a restaurant order keeps the folio open."""
+    from apps.billing.models import Invoice
+    from apps.billing.payments import mark_closed, sync_invoices
+
+    for folio in bill['folios']:
+        folio.refresh_from_db()
+        if folio.balance == 0 and folio.status == Folio.Status.OPEN and not bill['orders']:
+            mark_closed(folio, user)
+        if folio.reservation_id != check_in.reservation_id:
+            continue
+        totals = {'subtotal': folio.total_charges, 'tax_amount': folio.total_taxes,
+                  'total': folio.total_charges + folio.total_taxes}
+        invoices = list(folio.invoices.exclude(status=Invoice.Status.CANCELLED))
+        if not folio.invoices.exists():
+            Invoice.objects.create(invoice_number=f'INV-{uuid.uuid4().hex[:8].upper()}', folio=folio,
+                                   status=Invoice.Status.DRAFT, bill_to_name=check_in.guest.full_name, **totals)
+        elif len(invoices) == 1 and invoices[0].status == Invoice.Status.DRAFT:
+            Invoice.objects.filter(pk=invoices[0].pk).update(**totals)   # nights were added since
+        sync_invoices(folio)
+
+
+def _ask_for_cleaning(check_in):
+    from api.perms import module_on
+    from apps.housekeeping.models import HousekeepingTask
+    if not module_on(check_in.room.hotel, 'housekeeping'):
+        return
+    HousekeepingTask.objects.create(
+        room=check_in.room, task_type=HousekeepingTask.TaskType.CLEANING,
+        priority=HousekeepingTask.Priority.HIGH, status=HousekeepingTask.Status.PENDING,
+        notes=f'Post-checkout cleaning — {check_in.guest.first_name} {check_in.guest.last_name} checked out')
+
+
 def leave_room(check_in):
     """The guest's room becomes free and dirty (the room row is locked)."""
     room = _lock(Room, pk=check_in.room_id)
     _vacate(room)
     check_in.room = room
-
-

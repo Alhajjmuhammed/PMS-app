@@ -538,52 +538,43 @@ class ReinstateNoShowView(APIView):
 
 class ReservationCheckoutView(APIView):
     """
-    Check out a guest. Looks up the CheckIn record by reservation, then
-    sets reservation to CHECKED_OUT and room to vacant-dirty.
+    GET: what the guest owes if he leaves now (nights not posted yet counted in, orders
+    of the restaurant that are not on the bill, money the hotel owes him).
+    POST: check the guest out. Refused (409, code UNPAID_BALANCE or OPEN_ORDERS, with
+    the amount and the folio id) while money is open, unless ``allow_unpaid`` is sent
+    with a ``reason`` by someone who may allow it. {"prepare": true} only puts the
+    missing nights on the folio, so that the whole bill can be paid.
     """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
-    @transaction.atomic
-    def post(self, request, pk):
-        from apps.frontdesk.models import CheckIn, CheckOut
+    def _reservation(self, request, pk):
+        qs = Reservation.objects.select_related('hotel')
+        if request.user.assigned_property:
+            qs = qs.filter(hotel=request.user.assigned_property)
+        return qs.filter(pk=pk).first()
 
-        try:
-            qs = Reservation.objects.all()
-            if request.user.assigned_property:
-                qs = qs.filter(hotel=request.user.assigned_property)
-            reservation = qs.get(pk=pk)
-        except Reservation.DoesNotExist:
+    def get(self, request, pk):
+        from api.v1.frontdesk.checkout import bill_response
+        reservation = self._reservation(request, pk)
+        if reservation is None:
             return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
+        return bill_response(request, reservation)
 
-        if reservation.status != 'CHECKED_IN':
-            return Response(
-                {'error': 'Only CHECKED_IN reservations can be checked out'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+    def post(self, request, pk):
+        from api.v1.frontdesk.checkout import bill_response, check_out, refusal
+        from apps.frontdesk.services import FrontDeskError
 
-        check_in = CheckIn.objects.filter(reservation=reservation).first()
-        if not check_in:
-            return Response({'error': 'No check-in record found for this reservation'}, status=status.HTTP_400_BAD_REQUEST)
-
-        # Create check-out record
-        CheckOut.objects.create(
-            check_in=check_in,
-            checked_out_by=request.user,
-        )
-
-        # Update reservation status
-        reservation.status = 'CHECKED_OUT'
-        reservation.modified_by = request.user
-        reservation.save(update_fields=['status', 'modified_by'])
-
-        # Update room to vacant-dirty
-        room = check_in.room
-        if room:
-            room.status = 'VD'
-            room.fo_status = 'VACANT'
-            room.save(update_fields=['status', 'fo_status'])
-
-        return Response(ReservationSerializer(reservation).data)
+        reservation = self._reservation(request, pk)
+        if reservation is None:
+            return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
+        if request.data.get('prepare') is True:
+            return bill_response(request, reservation, prepare=True)
+        try:
+            _record, extra = check_out(request, reservation)
+        except FrontDeskError as e:
+            return refusal(e)
+        reservation = with_reservation_details(Reservation.objects.filter(pk=pk)).get()
+        return Response({**ReservationSerializer(reservation).data, **extra})
 
 
 class ArrivalsView(generics.ListAPIView):

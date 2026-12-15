@@ -77,6 +77,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             'card_last_four', 'payment_date', 'notes', 'received_by_name',
             'company_account', 'company_name', 'loyalty_points',
             'refund_of', 'refund_reason', 'refundable_amount', 'voided_at', 'voided_by_name', 'void_reason',
+            'idempotency_key',
         ]
 
     def get_received_by_name(self, obj):
@@ -98,6 +99,7 @@ class FolioDiscountSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'discount_type', 'value', 'amount', 'tax_amount', 'reason', 'created_by_name', 'created_at',
             'cancelled_at', 'cancelled_by_name', 'cancel_reason',
+            'idempotency_key',
         ]
 
     def get_created_by_name(self, obj):
@@ -123,13 +125,14 @@ class FolioSerializer(serializers.ModelSerializer):
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
     room_number = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    left_unpaid = serializers.SerializerMethodField()
     
     class Meta:
         model = Folio
         fields = [
             'id', 'folio_number', 'folio_type', 'status', 'guest', 'guest_name',
             'room_number', 'total_charges', 'total_taxes', 'total_payments',
-            'balance', 'charges', 'payments', 'discounts', 'open_date', 'close_date',
+            'balance', 'charges', 'payments', 'discounts', 'left_unpaid', 'open_date', 'close_date',
             'created_at', 'updated_at'
         ]
         # Totals are computed from charges/payments; status changes only via
@@ -141,6 +144,17 @@ class FolioSerializer(serializers.ModelSerializer):
     
     def get_room_number(self, obj):
         return first_room_number(obj)
+
+    def get_left_unpaid(self, obj):
+        """The guest was checked out with money open: how much, why, who allowed it (else null)."""
+        from apps.frontdesk.models import CheckOut
+        record = CheckOut.objects.select_related('unpaid_allowed_by').filter(
+            check_in__reservation_id=obj.reservation_id, unpaid_amount__gt=0).first() if obj.reservation_id else None
+        if record is None:
+            return None
+        return {'amount': f'{record.unpaid_amount:.2f}', 'reason': record.unpaid_reason,
+                'allowed_by': record.unpaid_allowed_by.get_full_name() if record.unpaid_allowed_by else None,
+                'date': record.check_out_time}
 
 
 class FolioListSerializer(serializers.ModelSerializer):

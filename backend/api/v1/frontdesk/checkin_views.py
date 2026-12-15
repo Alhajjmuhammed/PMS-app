@@ -10,7 +10,6 @@ from rest_framework import filters
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q, Count
-from django.core.exceptions import ObjectDoesNotExist
 from datetime import date
 import logging
 
@@ -19,9 +18,7 @@ from apps.frontdesk.services import FrontDeskError, check_in_guest, move_guest
 from apps.rooms.models import Room
 from apps.reservations.models import Reservation
 from apps.guests.models import Guest
-from apps.billing.models import Folio
 from decimal import Decimal
-import uuid
 from .checkin_serializers import (
     CheckInSerializer,
     CheckOutSerializer,
@@ -34,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from api.params import parse_date
+from .checkout import check_out, refusal
 from api.v1.reports.financial import FinancialRedactionMixin
 
 
@@ -133,71 +131,17 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
         
         return queryset
     
-    @transaction.atomic
-    def perform_create(self, serializer):
-        # Money figures come from the guest's folio, never from the client
-        check_in = serializer.validated_data['check_in']
-        totals = {'total_charges': Decimal('0'), 'total_payments': Decimal('0'), 'balance': Decimal('0')}
-        folio = Folio.objects.filter(reservation_id=check_in.reservation_id).first() \
-            if check_in.reservation_id else None
-        if folio:
-            folio.recalculate_totals()
-            totals = {
-                'total_charges': folio.total_charges + folio.total_taxes,
-                'total_payments': folio.total_payments,
-                'balance': folio.balance,
-            }
-        check_out = serializer.save(
-            checked_out_by=self.request.user,
-            check_out_time=timezone.now(),
-            **totals,
-        )
-        
-        # Update room status to vacant dirty
-        check_out.check_in.room.status = 'VD'
-        check_out.check_in.room.fo_status = 'VACANT'
-        check_out.check_in.room.save()
-        
-        # Update reservation status if exists
-        if check_out.check_in.reservation:
-            check_out.check_in.reservation.status = 'CHECKED_OUT'
-            check_out.check_in.reservation.save()
-
-        # Close the folio (only if balance is zero) and auto-create invoice - not when the
-        # billing module is switched off (folios and invoices are then left alone)
-        from api.perms import module_on
-        if not module_on(check_out.check_in.room.hotel, 'billing'):
-            return
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        details = dict(serializer.validated_data)
+        check_in = details.pop('check_in')
         try:
-            folio = check_out.check_in.reservation.folio
-            if folio.status == 'OPEN':
-                if folio.balance == 0:
-                    # Use service layer — enforces balance check properly
-                    from apps.billing.services import BillingService
-                    BillingService.close_folio(folio, closed_by=self.request.user)
-                else:
-                    logger.warning(
-                        f"Folio {folio.folio_number} not closed at checkout — "
-                        f"outstanding balance ${folio.balance}"
-                    )
-
-            # Auto-create a DRAFT invoice from the folio if none exists
-            from apps.billing.models import Invoice
-            import uuid as _uuid
-            if not folio.invoices.exists():
-                invoice_number = f"INV-{_uuid.uuid4().hex[:8].upper()}"
-                Invoice.objects.create(
-                    invoice_number=invoice_number,
-                    folio=folio,
-                    status=Invoice.Status.DRAFT,
-                    subtotal=folio.total_charges,
-                    tax_amount=folio.total_taxes,
-                    total=folio.total_charges + folio.total_taxes,
-                    bill_to_name=check_out.check_in.guest.full_name,
-                )
-        except (ObjectDoesNotExist, AttributeError) as e:
-            # No folio or no reservation - non-fatal but log for monitoring
-            logger.info(f"Could not process folio/invoice during checkout: {str(e)}")
+            # money figures come from the guest's folio, never from the client
+            record, extra = check_out(request, check_in.reservation, **details)
+        except FrontDeskError as e:
+            return refusal(e)
+        return Response({**self.get_serializer(record).data, **extra}, status=status.HTTP_201_CREATED)
 
 
 class CheckOutDetailView(generics.RetrieveUpdateAPIView):

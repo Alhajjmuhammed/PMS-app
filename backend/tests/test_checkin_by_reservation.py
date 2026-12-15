@@ -12,6 +12,8 @@ from apps.reservations.models import Reservation
 
 from tests.test_fixes_billing_frontdesk_pos import make_hotel, client_for
 
+from apps.billing.payments import take_payment
+
 
 @pytest.fixture
 def a(db):
@@ -47,6 +49,11 @@ def test_check_out_by_reservation_creates_cleaning_task(a):
     c, _ = client_for(a['hotel'], 'desk@a.example.com', 'FRONT_DESK')
     assert c.post(f"/api/v1/frontdesk/check-in/{a['res'].id}/", {'room_id': a['room'].id},
                   format='json').status_code == 201
+    # the first night is on the bill: it has to be paid first
+    resp = c.post(f"/api/v1/frontdesk/check-out/{a['res'].id}/", {}, format='json')
+    assert resp.status_code == 409 and resp.data['code'] == 'UNPAID_BALANCE'
+    folio = Folio.objects.get(reservation=a['res'])
+    take_payment(folio, amount=folio.balance, method='CASH')
     resp = c.post(f"/api/v1/frontdesk/check-out/{a['res'].id}/", {}, format='json')
     assert resp.status_code == 201, resp.data
     a['res'].refresh_from_db(); a['room'].refresh_from_db()

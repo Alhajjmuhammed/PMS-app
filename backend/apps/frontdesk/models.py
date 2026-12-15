@@ -97,6 +97,12 @@ class CheckOut(models.Model):
     total_payments = models.DecimalField(_('total payments'), max_digits=12, decimal_places=2, default=0)
     balance = models.DecimalField(_('balance'), max_digits=12, decimal_places=2, default=0)
     
+    # The guest left with money open: how much, why, and who allowed it
+    unpaid_amount = models.DecimalField(_('left unpaid'), max_digits=12, decimal_places=2, default=0)
+    unpaid_reason = models.CharField(_('reason for leaving unpaid'), max_length=255, blank=True, default='')
+    unpaid_allowed_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                          related_name='+')
+    
     # Key return
     keys_returned = models.PositiveIntegerField(_('keys returned'), default=0)
     

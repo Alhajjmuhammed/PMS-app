@@ -148,7 +148,7 @@ VIEW_PERMS = {
     'reservations.views.ConfirmReservationView': {'POST': 'reservations.edit'},
     'reservations.views.NoShowView': {'POST': 'reservations.cancel'},
     'reservations.views.ReinstateNoShowView': {'POST': 'reservations.reinstate'},
-    'reservations.views.ReservationCheckoutView': {'POST': 'frontdesk.checkout'},
+    'reservations.views.ReservationCheckoutView': {'GET': 'frontdesk.checkout', 'POST': 'frontdesk.checkout'},
     'reservations.views.ArrivalsView': {'GET': 'reservations.view'},
     'reservations.views.DeparturesView': {'GET': 'reservations.view'},
     # price / availability calculations write nothing

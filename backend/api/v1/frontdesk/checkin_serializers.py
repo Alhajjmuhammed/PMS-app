@@ -105,6 +105,8 @@ class CheckOutSerializer(serializers.ModelSerializer):
     room_number = serializers.CharField(source='check_in.room.room_number', read_only=True)
     check_in_time = serializers.DateTimeField(source='check_in.check_in_time', read_only=True)
     nights_stayed = serializers.SerializerMethodField()
+    unpaid_allowed_by_name = serializers.CharField(source='unpaid_allowed_by.get_full_name', read_only=True,
+                                                   default=None)
     
     class Meta:
         model = CheckOut
@@ -117,6 +119,9 @@ class CheckOutSerializer(serializers.ModelSerializer):
             'total_charges',
             'total_payments',
             'balance',
+            'unpaid_amount',
+            'unpaid_reason',
+            'unpaid_allowed_by_name',
             'is_express',
             'rating',
             'feedback',
@@ -126,7 +131,8 @@ class CheckOutSerializer(serializers.ModelSerializer):
         ]
         
         # Money fields are computed from the folio at check-out time
-        read_only_fields = ['id', 'check_out_time', 'total_charges', 'total_payments', 'balance']
+        read_only_fields = ['id', 'check_out_time', 'total_charges', 'total_payments', 'balance',
+                            'unpaid_amount', 'unpaid_reason']
     
     def get_nights_stayed(self, obj):
         """Calculate nights stayed."""

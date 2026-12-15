@@ -122,23 +122,25 @@ class BillingService:
             The updated Folio instance
             
         Raises:
-            InsufficientBalanceError: If folio has outstanding balance
+            InsufficientBalanceError: If money is open on either side
             FolioClosedError: If folio is already closed
         """
+        from .payments import lock_folio, mark_closed
+        lock_folio(folio)
         if folio.status == 'CLOSED':
             raise FolioClosedError(f"Folio {folio.folio_number} is already closed")
         
-        # Check if balance is positive (guest still owes money)
         if folio.balance > 0:
             raise InsufficientBalanceError(
                 f"Cannot close folio {folio.folio_number} with outstanding balance ${folio.balance}"
             )
+        if folio.balance < 0:
+            raise InsufficientBalanceError(
+                f"The hotel owes the guest {-folio.balance:,.2f} on folio {folio.folio_number}. "
+                "Refund it before closing the folio."
+            )
         
-        # Close the folio
-        folio.status = 'CLOSED'
-        folio.closed_at = timezone.now()
-        folio.closed_by = closed_by
-        folio.save()
+        mark_closed(folio, closed_by)
         
         return folio
     

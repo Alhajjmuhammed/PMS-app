@@ -5,20 +5,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from django.db.models import Count
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from datetime import date
-from decimal import Decimal
 import logging
 
 from apps.reservations.models import Reservation, ReservationRoom
 from apps.rooms.models import Room
-from apps.frontdesk.models import CheckIn, CheckOut, WalkIn
+from apps.frontdesk.models import CheckIn, WalkIn
 from apps.frontdesk.services import FrontDeskError, check_in_guest, move_guest
-from apps.billing.models import Folio
-from apps.housekeeping.models import HousekeepingTask
 from apps.guests.models import Guest
 from api.permissions import IsFrontDeskOrAbove
 from .serializers import (
@@ -26,6 +22,7 @@ from .serializers import (
     CheckInRequestSerializer, CheckOutRequestSerializer, RoomMoveSerializer,
     WalkInSerializer, WalkInCreateSerializer, WalkInUpdateSerializer
 )
+from .checkout import check_out, refusal
 from api.v1.reservations.serializers import ReservationSerializer, with_reservation_details
 
 logger = logging.getLogger(__name__)
@@ -108,78 +105,31 @@ class CheckInView(APIView):
 
 
 class CheckOutView(APIView):
+    """
+    Check a guest out. 409 UNPAID_BALANCE / OPEN_ORDERS (with the amount and the folio)
+    while money is open; ``allow_unpaid`` + ``reason`` for those who may allow it.
+    """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
     def post(self, request):
         return self.perform_check_out(request, request.data)
 
-    @transaction.atomic
     def perform_check_out(self, request, payload):
         serializer = CheckOutRequestSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        
+
         prop = request.user.assigned_property
-        try:
-            checkin_qs = CheckIn.objects.all()
-            if prop:
-                checkin_qs = checkin_qs.filter(reservation__hotel=prop)
-            check_in = checkin_qs.get(pk=data['check_in_id'])
-        except CheckIn.DoesNotExist:
+        check_in = CheckIn.objects.select_related('reservation__hotel').filter(
+            pk=data['check_in_id'], **({'reservation__hotel': prop} if prop else {})).first()
+        if check_in is None:
             return Response({'error': 'Check-in not found'}, status=status.HTTP_404_NOT_FOUND)
-
-        # Only an in-house stay can be checked out, and only once
-        if CheckOut.objects.filter(check_in=check_in).exists():
-            return Response({'error': 'Guest has already checked out'},
-                            status=status.HTTP_400_BAD_REQUEST)
-        if check_in.reservation.status != 'CHECKED_IN':
-            return Response(
-                {'error': f'Cannot check out a reservation with status {check_in.reservation.status}'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Create check-out
-        check_out = CheckOut.objects.create(
-            check_in=check_in,
-            checked_out_by=request.user,
-            keys_returned=data.get('key_cards_returned', 0),
-        )
-        
-        # Update reservation status
-        check_in.reservation.status = 'CHECKED_OUT'
-        check_in.reservation.save()
-        
-        # Update room status to dirty
-        check_in.room.status = 'VD'
-        check_in.room.fo_status = 'VACANT'
-        check_in.room.save()
-
-        # Auto-close the guest folio if balance is zero (international standard) - not
-        # when the billing module is switched off (folios are then left alone)
-        from api.perms import module_on
-        hotel = check_in.reservation.hotel
-        folio = Folio.objects.filter(reservation=check_in.reservation, status='OPEN').first() \
-            if module_on(hotel, 'billing') else None
-        if folio:
-            folio.recalculate_totals()
-            if folio.balance == 0:
-                from django.utils import timezone as _tz
-                folio.status = Folio.Status.CLOSED
-                folio.close_date = _tz.now().date()
-                folio.save(update_fields=['status', 'close_date'])
-
-        # Create a housekeeping CLEANING task for the vacated room (international standard)
-        # - only when the housekeeping module is on
-        if module_on(hotel, 'housekeeping'):
-            HousekeepingTask.objects.create(
-                room=check_in.room,
-                task_type=HousekeepingTask.TaskType.CLEANING,
-                priority=HousekeepingTask.Priority.HIGH,
-                status=HousekeepingTask.Status.PENDING,
-                notes=f'Post-checkout cleaning — {check_in.guest.first_name} {check_in.guest.last_name} checked out',
-            )
-        
-        return Response(CheckOutSerializer(check_out).data, status=status.HTTP_201_CREATED)
+        try:
+            record, extra = check_out(request, check_in.reservation,
+                                      keys_returned=data.get('key_cards_returned', 0))
+        except FrontDeskError as e:
+            return refusal(e)
+        return Response({**CheckOutSerializer(record).data, **extra}, status=status.HTTP_201_CREATED)
 
 
 class RoomMoveView(APIView):

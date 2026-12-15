@@ -6,7 +6,7 @@ import Layout from '@/components/Layout';
 import { formatMoney } from '@/lib/format';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { parseLocalDate, hotelTime } from '@/lib/dates';
+import { parseLocalDate, hotelTime, showDate } from '@/lib/dates';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
 import { CurrencyDollarIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
@@ -14,6 +14,7 @@ import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState, Toast, btnPrimary, btnSecondary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { t } from '@/lib/i18n';
 
 interface RevenueRow {
   date: string;
@@ -55,7 +56,7 @@ export default function RevenueReportPage() {
       setRows(resp.data.data ?? []);
       setTotals(resp.data.totals ?? null);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to generate revenue report'), false);
+      showToast(apiErrorMessage(err, t('Failed to generate revenue report')), false);
     } finally {
       setLoading(false);
       setHasGenerated(true);
@@ -70,12 +71,12 @@ export default function RevenueReportPage() {
 
         <PageHeader
           icon={CurrencyDollarIcon}
-          title="Revenue Report"
-          subtitle="Daily revenue breakdown by category"
-          crumbs={[{ label: 'Reports', href: '/reports' }]}
+          title={t('Revenue Report')}
+          subtitle={t('Daily revenue breakdown by category')}
+          crumbs={[{ label: t('Reports'), href: '/reports' }]}
           actions={
             <button onClick={() => router.push('/reports')} className={btnSecondary}>
-              <ArrowLeftIcon className="w-4 h-4" /> Back
+              <ArrowLeftIcon className="w-4 h-4" /> {t('Back')}
             </button>
           }
         />
@@ -83,41 +84,41 @@ export default function RevenueReportPage() {
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <div className="flex flex-wrap gap-3 items-end">
             <div>
-              <label className={labelClass}>From</label>
+              <label className={labelClass}>{t('From')}</label>
               <input type="date" value={dates.start}
                 onChange={e => setDates(d => ({ ...d, start: e.target.value }))}
                 className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>To</label>
+              <label className={labelClass}>{t('To')}</label>
               <input type="date" value={dates.end}
                 onChange={e => setDates(d => ({ ...d, end: e.target.value }))}
                 className={inputClass} />
             </div>
             <button onClick={generate} disabled={loading} className={btnPrimary}>
-              {loading ? 'Loading…' : 'Generate Report'}
+              {loading ? t('Loading…') : t('Generate Report')}
             </button>
           </div>
         </div>
 
         {rows.length > 0 && totals && (
           <StatGrid>
-            <StatCard label="Total Revenue" value={formatMoney(totals.total)} tone="violet" />
-            <StatCard label="Room Revenue" value={formatMoney(totals.room_revenue)} tone="brand" />
-            <StatCard label="F&B Revenue" value={formatMoney(totals.fb_revenue)} tone="amber" />
-            <StatCard label="Other Revenue" value={formatMoney(totals.other_revenue)} />
+            <StatCard label={t('Total Revenue')} value={formatMoney(totals.total)} tone="violet" />
+            <StatCard label={t('Room Revenue')} value={formatMoney(totals.room_revenue)} tone="brand" />
+            <StatCard label={t('F&B Revenue')} value={formatMoney(totals.fb_revenue)} tone="amber" />
+            <StatCard label={t('Other Revenue')} value={formatMoney(totals.other_revenue)} />
           </StatGrid>
         )}
 
         {rows.length > 0 && (
           <TableCard>
             <div className="px-5 py-4 border-b border-slate-100">
-              <h2 className="font-semibold text-slate-800">Daily Breakdown</h2>
+              <h2 className="font-semibold text-slate-800">{t('Daily Breakdown')}</h2>
             </div>
             <table className="w-full text-sm">
               <thead>
                 <tr className={theadRowClass}>
-                  {['Date', 'Room Revenue', 'F&B Revenue', 'Other', 'Total'].map(h => (
+                  {[t('Date'), t('Room Revenue'), t('F&B Revenue'), t('Other'), t('Total')].map(h => (
                     <th key={h} className={thClass}>{h}</th>
                   ))}
                 </tr>
@@ -125,7 +126,7 @@ export default function RevenueReportPage() {
               <tbody className={tbodyClass}>
                 {rows.map((r, i) => (
                   <tr key={i} className={trClass}>
-                    <td className={clsx(tdClass, 'font-medium text-slate-700')}>{format(parseLocalDate(r.date), 'MMM d, yyyy')}</td>
+                    <td className={clsx(tdClass, 'font-medium text-slate-700')}>{showDate(parseLocalDate(r.date))}</td>
                     <td className={clsx(tdClass, 'text-blue-600')}>{formatMoney(r.room_revenue)}</td>
                     <td className={clsx(tdClass, 'text-amber-600')}>{formatMoney(r.fb_revenue)}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>{formatMoney(r.other_revenue)}</td>
@@ -136,7 +137,7 @@ export default function RevenueReportPage() {
               {rows.length > 0 && totals && (
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 bg-slate-50/60">
-                    <td className={clsx(tdClass, 'font-bold text-slate-700')}>Totals</td>
+                    <td className={clsx(tdClass, 'font-bold text-slate-700')}>{t('Totals')}</td>
                     <td className={clsx(tdClass, 'font-bold text-blue-600')}>{formatMoney(totals.room_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-amber-600')}>{formatMoney(totals.fb_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-slate-700')}>{formatMoney(totals.other_revenue)}</td>
@@ -154,7 +155,7 @@ export default function RevenueReportPage() {
           <TableCard>
             <EmptyState
               icon={CurrencyDollarIcon}
-              title={hasGenerated ? 'No revenue data for this period' : 'Select a date range and click Generate Report'}
+              title={hasGenerated ? t('No revenue data for this period') : t('Select a date range and click Generate Report')}
             />
           </TableCard>
         )}

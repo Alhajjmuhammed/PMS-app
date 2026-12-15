@@ -14,6 +14,7 @@ import { CreditCardIcon, ArrowLeftIcon, DocumentTextIcon } from '@heroicons/reac
 import {
   PageHeader, Toast, LoadingState, EmptyState, btnPrimary, btnSecondary,
 } from '@/components/ui';
+import { t } from '@/lib/i18n';
 
 interface Folio {
   id: number;
@@ -52,13 +53,13 @@ function PaymentForm() {
     setFetching(true);
     api.get(`/api/v1/billing/folios/${folioId}/`)
       .then(r => { setFolio(r.data); forgetRecordedKey(`pay:${folioId}`, r.data.payments); })
-      .catch((err) => showToast(apiErrorMessage(err, 'Failed to load folio'), false))
+      .catch((err) => showToast(apiErrorMessage(err, t('Failed to load folio')), false))
       .finally(() => setFetching(false));
   }, [folioId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!folioId) { showToast('No folio selected', false); return; }
+    if (!folioId) { showToast(t('No folio selected'), false); return; }
     if (submittingRef.current || submitted) return;
     submittingRef.current = true;
     setErrors({});
@@ -67,13 +68,13 @@ function PaymentForm() {
       const r = await sendOnce(`pay:${folioId}`, (key) =>
         api.post(`/api/v1/billing/folios/${folioId}/payments/`, { ...paymentBody(form), idempotency_key: key }));
       setSubmitted(true);
-      showToast(r.data.replayed ? 'This payment was already recorded' : 'Payment recorded successfully');
+      showToast(r.data.replayed ? t('This payment was already recorded') : t('Payment recorded successfully'));
       setTimeout(() => router.push(`/billing/${folioId}`), 1200);
     } catch (e: any) {
       submittingRef.current = false;
       setErrors(fieldErrors(e?.response?.data));
       if (e?.response?.status === 409) setReload((n) => n + 1);   // another rate: show the new amount
-      showToast(isDefiniteAnswer(e) ? apiErrorMessage(e, 'Payment failed') : NO_ANSWER_TEXT, false);
+      showToast(isDefiniteAnswer(e) ? apiErrorMessage(e, t('Payment failed')) : t(NO_ANSWER_TEXT), false);
     } finally {
       setLoading(false);
     }
@@ -89,22 +90,22 @@ function PaymentForm() {
 
         <PageHeader
           icon={CreditCardIcon}
-          title="Record Payment"
-          subtitle="Apply a payment to folio"
+          title={t('Record Payment')}
+          subtitle={t('Apply a payment to folio')}
           crumbs={[
-            { label: 'Billing', href: '/billing' },
-            ...(folioId ? [{ label: `Folio #${folioId}`, href: `/billing/${folioId}` }] : []),
+            { label: t('Billing'), href: '/billing' },
+            ...(folioId ? [{ label: t('Folio {number}', { number: folio?.folio_number ?? folioId }), href: `/billing/${folioId}` }] : []),
           ]}
           actions={
             <button onClick={goBack} className={btnSecondary}>
-              <ArrowLeftIcon className="w-4 h-4" /> Back
+              <ArrowLeftIcon className="w-4 h-4" /> {t('Back')}
             </button>
           }
         />
 
         {!folioId ? (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm max-w-2xl">
-            <EmptyState icon={DocumentTextIcon} title="No folio selected." text="Open a folio in Billing and use Add Payment." />
+            <EmptyState icon={DocumentTextIcon} title={t('No folio selected.')} text={t('Open a folio in Billing and use Add Payment.')} />
           </div>
         ) : fetching ? (
           <LoadingState />
@@ -114,12 +115,12 @@ function PaymentForm() {
             {folio && (
               <div className="flex justify-between items-start bg-slate-50 rounded-xl px-4 py-3">
                 <div>
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Folio</p>
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">{t('Folio')}</p>
                   <p className="font-semibold text-slate-900">{folio.folio_number}</p>
-                  <p className="text-sm text-slate-500 mt-0.5">{folio.guest_name} · Room {folio.room_number}</p>
+                  <p className="text-sm text-slate-500 mt-0.5">{`${folio.guest_name} · ${t('Room {number}', { number: folio.room_number })}`}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Balance</p>
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">{t('Balance')}</p>
                   <p className={clsx(
                     'text-xl font-bold',
                     parseFloat(folio.amount_due) > 0 ? 'text-red-600' : 'text-emerald-600'
@@ -140,10 +141,10 @@ function PaymentForm() {
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <button type="button" onClick={goBack} className={btnSecondary}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" disabled={loading || submitted} className={btnPrimary}>
-                {loading ? 'Processing...' : submitted ? 'Payment recorded' : 'Record Payment'}
+                {loading ? t('Processing...') : submitted ? t('Payment recorded') : t('Record Payment')}
               </button>
             </div>
 
@@ -157,7 +158,7 @@ function PaymentForm() {
 
 export default function PaymentsPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-slate-400">Loading...</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-slate-400">{t('Loading...')}</div>}>
       <PaymentForm />
     </Suspense>
   );

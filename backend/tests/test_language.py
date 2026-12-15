@@ -2,6 +2,7 @@
 Language of the apps: the user's own choice on /auth/me, the Swahili bill, and the labels
 the server sends (choices, role names) are in the apps' Swahili dictionaries.
 """
+import ast
 import json
 import re
 from pathlib import Path
@@ -10,12 +11,16 @@ import pytest
 
 from apps.accounts.models import User
 from apps.billing.invoice_sw import TEXTS
-from apps.billing.models import Folio, Payment
+from apps.billing.models import ChargeCode, Folio, FolioDiscount, Invoice, Payment
 from apps.guests.models import Guest, GuestPreference
 from apps.housekeeping.models import HousekeepingTask, LinenInventory, StockMovement
 from apps.maintenance.models import MaintenanceRequest
 from apps.notifications.models import Notification
+from apps.pos.models import Outlet, POSOrder
 from apps.properties.models import Property
+from apps.rates.models import RatePlan
+from apps.reports.models import NightAudit
+from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from tests.test_fixes_billing_frontdesk_pos import client_for
 from tests.test_invoice_document import make_bill, pdf_text
@@ -92,7 +97,9 @@ def code_text(code):
     HousekeepingTask.TaskType, HousekeepingTask.Priority, HousekeepingTask.Status, LinenInventory.LinenType,
     StockMovement.MovementType, MaintenanceRequest.RequestType, MaintenanceRequest.Priority, MaintenanceRequest.Status,
     Guest.Gender, GuestPreference.PreferenceCategory, Room.RoomStatus, Room.FrontOfficeStatus, User.Role,
-    Property.PropertyType, Notification.Priority, Folio.Status,
+    Property.PropertyType, Notification.Priority, Folio.Status, ChargeCode.ChargeCategory, FolioDiscount.DiscountType,
+    Payment.PaymentMethod, Payment.Status, Invoice.Status, Reservation.Status, Reservation.Source, Outlet.OutletType,
+    POSOrder.Status, RatePlan.RateType, NightAudit.Status,
 ], ids=lambda c: c.__qualname__)
 def test_labels_of_the_server_have_a_swahili_text(choices):
     for name, dictionary in (('web', WEB), ('mobile', MOBILE)):
@@ -107,3 +114,42 @@ def test_permission_catalogue_and_log_actions_have_a_swahili_text():
     texts = [x for pair in MODULES.values() for x in pair] + [x for _, *pair in PERMISSIONS for x in pair]
     texts += [str(label) for _, label in ActivityLog._meta.get_field('action').choices]
     assert [x for x in texts if x not in WEB] == []
+
+
+def english(node):
+    """The text of a literal, {} for each value put into an f-string; None for anything else."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return ''.join(v.value if isinstance(v, ast.Constant) else '{}' for v in node.values)
+    return None
+
+
+@pytest.mark.parametrize('path', [
+    'apps/billing/payments.py', 'apps/billing/adjustments.py', 'apps/billing/company_accounts.py',
+    'apps/billing/loyalty.py', 'apps/billing/services.py', 'apps/frontdesk/services.py', 'api/v1/frontdesk/checkout.py',
+    'api/v1/billing/cashier_shift_views.py', 'api/v1/billing/company_views.py', 'api/v1/billing/exchange_views.py',
+    'api/v1/pos/pos_views.py',
+])
+def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
+    """What staff read when a payment, a check-in or an order is refused."""
+    tree = ast.parse((REPO / 'backend' / path).read_text(encoding='utf-8'))
+    texts = set()
+    for node in ast.walk(tree):
+        found = []
+        if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+            found = node.exc.args[:1]
+        elif isinstance(node, ast.Dict):
+            found = [v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and k.value == 'error']
+        texts |= {english(x) for x in found} - {None}
+    texts = {x for x in texts if ' ' in x and not x.startswith('{} can only pay')}   # that one: next test
+    assert texts
+    for name, dictionary in (('web', WEB), ('mobile', MOBILE)):
+        known = {re.sub(r'\{\w+\}', '{}', k) for k in dictionary}
+        assert sorted(texts - known) == [], name
+
+
+def test_limits_of_company_and_points_have_a_swahili_text():
+    for what in ('A company account', 'Loyalty points'):
+        text = f'{what} can only pay what is owed on the folio ({{amount}}).'
+        assert text in WEB and text in MOBILE

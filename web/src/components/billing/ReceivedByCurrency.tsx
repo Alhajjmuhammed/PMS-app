@@ -2,6 +2,7 @@ import { formatMoney } from '@/lib/format';
 import type { CurrencyRow } from '@/lib/secondCurrency';
 import { tbodyClass, tdClass, thClass, theadRowClass, trClass } from '@/components/ui';
 import clsx from 'clsx';
+import { t } from '@/lib/i18n';
 
 /**
  * Money received, each currency on its own line as a drawer holds it. Nothing for a
@@ -15,15 +16,15 @@ export default function ReceivedByCurrency({ rows }: { rows?: CurrencyRow[] | nu
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-slate-100">
-        <h2 className="font-semibold text-slate-800">Money received per currency</h2>
-        <p className="text-xs text-slate-400 mt-0.5">Refunds are taken off. Each payment counts at the rate it was taken at.</p>
+        <h2 className="font-semibold text-slate-800">{t('Money received per currency')}</h2>
+        <p className="text-xs text-slate-400 mt-0.5">{t('Refunds are taken off. Each payment counts at the rate it was taken at.')}</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className={theadRowClass}>
-              <th className={thClass}>Currency</th>
-              {['Cash', 'Mobile money', 'Card', 'Bank', 'Received', `Worth in ${own}`].map((h) => (
+              <th className={thClass}>{t('Currency')}</th>
+              {[t('Cash'), t('Mobile money'), t('Card'), t('Bank'), t('Received'), t('Worth in {currency}', { currency: own })].map((h) => (
                 <th key={h} className={clsx(thClass, 'text-right')}>{h}</th>
               ))}
             </tr>
@@ -40,7 +41,7 @@ export default function ReceivedByCurrency({ rows }: { rows?: CurrencyRow[] | nu
           </tbody>
           <tfoot>
             <tr className="border-t border-slate-200 bg-slate-50/60">
-              <td colSpan={6} className={clsx(right, 'font-bold text-slate-700')}>Total</td>
+              <td colSpan={6} className={clsx(right, 'font-bold text-slate-700')}>{t('Total')}</td>
               <td className={clsx(right, 'font-bold text-slate-900')}>{formatMoney(total, own)}</td>
             </tr>
           </tfoot>

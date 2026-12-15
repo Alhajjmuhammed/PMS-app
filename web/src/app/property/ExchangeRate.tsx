@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { format } from 'date-fns';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { hotelTime } from '@/lib/dates';
+import { hotelTime, showDate } from '@/lib/dates';
 import { currencyChoices, rateUnit, usualSecondCurrency } from '@/lib/format';
 import { ConfirmDialog, FormSection, btnPrimary, btnSecondary, inputClass, labelClass } from '@/components/ui';
+import { t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 interface Rate {
   id: number;
@@ -23,7 +24,7 @@ interface RatePage {
   history: (Rate & { before: string })[];
 }
 
-const shown = (text: string) => (text === 'off' ? 'Own currency only' : text);
+const shown = (text: string) => (text === 'off' ? t('Own currency only') : text);
 
 /** The second currency the hotel takes payments in, with a rate typed by the hotel. Off until it is set. */
 export default function ExchangeRate({ propertyId, canManage }: { propertyId: number; canManage: boolean }) {
@@ -37,7 +38,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
 
   const load = useCallback(() => {
     setError('');
-    api.get(url).then((r) => setPage(r.data)).catch((err) => setError(apiErrorMessage(err, 'Failed to load the exchange rate')));
+    api.get(url).then((r) => setPage(r.data)).catch((err) => setError(apiErrorMessage(err, t('Failed to load the exchange rate'))));
   }, [url]);
   useEffect(load, [load]);
 
@@ -59,7 +60,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
       setPage((await api.post(url, body)).data);
       setForm(null);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Failed to save the exchange rate'));
+      setError(apiErrorMessage(err, t('Failed to save the exchange rate')));
     } finally {
       setSaving(false);
     }
@@ -82,29 +83,31 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
 
   return (
     <div>
-      <FormSection title="Second Currency">
+      <FormSection title={t('Second Currency')}>
         <p className="text-sm text-slate-600">
-          Let guests pay in one more currency, at a rate you set yourself. Prices, bills and reports stay in {own || 'the hotel\'s currency'}.
+          {t('Let guests pay in one more currency, at a rate you set yourself. Prices, bills and reports stay in {own}.', { own: own || t("the hotel's currency") })}
         </p>
         {error && (
           <p className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
-            {error} {!page && <button type="button" onClick={load} className="font-semibold underline">Try again</button>}
+            {error} {!page && <button type="button" onClick={load} className="font-semibold underline">{t('Try again')}</button>}
           </p>
         )}
         {page && !form && (
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <p className="font-semibold text-slate-800">{current ? current.text : `Off: payments only in ${own}`}</p>
+              <p className="font-semibold text-slate-800">{current ? current.text : t('Off: payments only in {own}', { own })}</p>
               {current && (
                 <p className="text-xs text-slate-400">
-                  Set {format(hotelTime(current.set_at), 'MMM d, yyyy HH:mm')}{current.set_by ? ` by ${current.set_by}` : ''}
+                  {current.set_by
+                    ? t('Set {date} by {name}', { date: showDate(hotelTime(current.set_at), true), name: current.set_by })
+                    : t('Set {date}', { date: showDate(hotelTime(current.set_at), true) })}
                 </p>
               )}
             </div>
             {canManage && (
               <div className="flex gap-2">
-                {current && <button type="button" onClick={() => setConfirm('off')} disabled={saving} className={btnSecondary}>Turn Off</button>}
-                <button type="button" onClick={edit} className={btnPrimary}>{current ? 'Change Rate' : 'Set Up'}</button>
+                {current && <button type="button" onClick={() => setConfirm('off')} disabled={saving} className={btnSecondary}>{t('Turn Off')}</button>}
+                <button type="button" onClick={edit} className={btnPrimary}>{current ? t('Change Rate') : t('Set Up')}</button>
               </div>
             )}
           </div>
@@ -113,7 +116,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
           <form onSubmit={submit} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className={labelClass} htmlFor="rate-second">Second currency</label>
+                <label className={labelClass} htmlFor="rate-second">{t('Second currency')}</label>
                 <select id="rate-second" value={form.second} className={inputClass}
                   onChange={(e) => setForm({ second: e.target.value, unit: unitFor(e.target.value), rate: '' })}>
                   {currencyChoices(current?.second_currency).filter((c) => c !== own)
@@ -121,54 +124,54 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
                 </select>
               </div>
               <div>
-                <label className={labelClass} htmlFor="rate-unit">One</label>
+                <label className={labelClass} htmlFor="rate-unit">{t('One')}</label>
                 <select id="rate-unit" value={form.unit} className={inputClass}
                   onChange={(e) => setForm({ ...form, unit: e.target.value, rate: '' })}>
                   {[own, form.second].map((c) => <option key={c} value={c}>1 {c}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass} htmlFor="rate-value">is worth (in {other}) *</label>
+                <label className={labelClass} htmlFor="rate-value">{t('is worth (in {currency}) *', { currency: other })}</label>
                 <input id="rate-value" type="number" min="1" step="0.000001" required value={form.rate} className={inputClass}
                   onChange={(e) => setForm({ ...form, rate: e.target.value })} />
               </div>
             </div>
             {Number(form.rate) > 0 && <p className="text-sm font-semibold text-slate-800">{newText}</p>}
             <p className="text-xs text-slate-500">
-              The new rate is used for payments from now on. Payments already taken keep the rate they were taken at.
+              {t('The new rate is used for payments from now on. Payments already taken keep the rate they were taken at.')}
             </p>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setForm(null); setError(''); }} className={btnSecondary}>Cancel</button>
-              <button type="submit" disabled={saving} className={btnPrimary}>{saving ? 'Saving…' : 'Save Rate'}</button>
+              <button type="button" onClick={() => { setForm(null); setError(''); }} className={btnSecondary}>{t('Cancel')}</button>
+              <button type="submit" disabled={saving} className={btnPrimary}>{saving ? t('Saving…') : t('Save Rate')}</button>
             </div>
           </form>
         )}
         {history.length > 0 && (
           <div>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">History</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">{t('History')}</p>
             <ul className="divide-y divide-slate-50 text-sm">
               {history.map((h) => (
                 <li key={h.id} className="py-2 flex items-start justify-between gap-3 flex-wrap">
                   <span className="text-slate-700">{shown(h.before)} → <span className="font-medium">{shown(h.text)}</span></span>
                   <span className="text-xs text-slate-400">
-                    {format(hotelTime(h.set_at), 'MMM d, yyyy HH:mm')}{h.set_by ? ` · ${h.set_by}` : ''}
+                    {showDate(hotelTime(h.set_at), true)}{h.set_by ? ` · ${h.set_by}` : ''}
                   </span>
                 </li>
               ))}
             </ul>
             {!showAll && page!.history.length > 5 && (
-              <button type="button" onClick={() => setShowAll(true)} className="mt-1 text-xs font-semibold text-brand-600">Show all</button>
+              <button type="button" onClick={() => setShowAll(true)} className="mt-1 text-xs font-semibold text-brand-600">{t('Show all')}</button>
             )}
           </div>
         )}
       </FormSection>
       <ConfirmDialog
-        open={confirm === 'off'} title="Turn Off Second Currency" confirmLabel="Turn Off" danger={false} busy={saving}
-        message={`New payments can then only be taken in ${own}. Payments already taken stay as they are.`}
+        open={confirm === 'off'} title={t('Turn Off Second Currency')} confirmLabel={t('Turn Off')} danger={false} busy={saving}
+        message={t('New payments can then only be taken in {own}. Payments already taken stay as they are.', { own })}
         onConfirm={() => post({ second_currency: '' })} onCancel={() => setConfirm(null)} />
       <ConfirmDialog
-        open={confirm === 'big'} title="Check the Rate" confirmLabel="Save Rate" danger={false} busy={saving}
-        message={<>The new rate is very different: {current?.text} → <span className="font-semibold">{newText}</span>. Is it right?</>}
+        open={confirm === 'big'} title={t('Check the Rate')} confirmLabel={t('Save Rate')} danger={false} busy={saving}
+        message={tNodes('The new rate is very different: {old} → {new}. Is it right?', { old: current?.text, new: <span className="font-semibold">{newText}</span> })}
         onConfirm={save} onCancel={() => setConfirm(null)} />
     </div>
   );

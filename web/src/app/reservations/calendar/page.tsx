@@ -12,8 +12,9 @@ import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
 import { canCreateReservation } from '@/lib/objectRules';
-import { stayOverlaps, toLocalDateString, hotelTime } from '@/lib/dates';
+import { stayOverlaps, toLocalDateString, hotelTime, monthLabel } from '@/lib/dates';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
+import { t } from '@/lib/i18n';
 
 export default function ReservationCalendarPage() {
   const router = useRouter();
@@ -43,7 +44,7 @@ export default function ReservationCalendarPage() {
       // the server ignores / interprets the filter differently.
       setReservations(all.filter((r) => stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
     } catch (error) {
-      setError(apiErrorMessage(error, 'Failed to load reservations.'));
+      setError(apiErrorMessage(error, t('Failed to load reservations.')));
     } finally {
       setLoading(false);
     }
@@ -73,12 +74,12 @@ export default function ReservationCalendarPage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={CalendarDaysIcon}
-          title="Reservation Calendar"
-          subtitle={`${reservations.length} reservation${reservations.length !== 1 ? 's' : ''} in ${format(currentDate, 'MMMM yyyy')}`}
-          crumbs={[{ label: 'Reservations', href: '/reservations' }]}
+          title={t('Reservation Calendar')}
+          subtitle={t('{month}: {count} reservations', { month: monthLabel(currentDate), count: reservations.length })}
+          crumbs={[{ label: t('Reservations'), href: '/reservations' }]}
           actions={canCreateReservation(permissions) ? (
             <button onClick={() => router.push('/reservations/new')} className={btnPrimary}>
-              <PlusIcon className="w-4 h-4" /> New Reservation
+              <PlusIcon className="w-4 h-4" /> {t('New Reservation')}
             </button>
           ) : undefined}
         />
@@ -89,26 +90,26 @@ export default function ReservationCalendarPage() {
           active="calendar"
           onChange={(k) => { if (k === 'list') router.push('/reservations'); }}
           tabs={[
-            { key: 'list', label: 'List', icon: ListBulletIcon },
-            { key: 'calendar', label: 'Calendar', icon: CalendarDaysIcon },
+            { key: 'list', label: t('List'), icon: ListBulletIcon },
+            { key: 'calendar', label: t('Calendar'), icon: CalendarDaysIcon },
           ]}
         />
 
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center flex-wrap gap-3">
             <h2 className="text-lg font-bold text-slate-800">
-              {format(currentDate, 'MMMM yyyy')}
+              {monthLabel(currentDate)}
             </h2>
             <div className="flex items-center gap-2">
-              <button onClick={previousMonth} title="Previous month"
+              <button onClick={previousMonth} title={t('Previous month')}
                 className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors">
                 <ChevronLeftIcon className="w-4 h-4" />
               </button>
               <button onClick={() => setCurrentDate(hotelTime())}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-colors">
-                Today
+                {t('Today')}
               </button>
-              <button onClick={nextMonth} title="Next month"
+              <button onClick={nextMonth} title={t('Next month')}
                 className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors">
                 <ChevronRightIcon className="w-4 h-4" />
               </button>
@@ -122,7 +123,7 @@ export default function ReservationCalendarPage() {
             <div className="min-w-[640px]">
             {/* Calendar Header */}
             <div className="grid grid-cols-7 gap-2 mb-2">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+              {[t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')].map(day => (
                 <div key={day} className="text-center text-xs font-semibold text-slate-500 uppercase tracking-wider py-2">
                   {day}
                 </div>
@@ -163,7 +164,7 @@ export default function ReservationCalendarPage() {
                       ))}
                       {dayReservations.length > 3 && (
                         <div className="text-xs text-slate-500">
-                          +{dayReservations.length - 3} more
+                          {t('+{count} more', { count: dayReservations.length - 3 })}
                         </div>
                       )}
                     </div>

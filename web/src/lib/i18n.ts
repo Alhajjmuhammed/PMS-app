@@ -79,6 +79,42 @@ export function tCode(code: string | null | undefined): string {
   return t(code.toLowerCase().replace(/_/g, ' ').replace(/\b(?:(?:hvac|vip|pos|sms|ota)\b|[a-z])/g, (c) => c.toUpperCase()));
 }
 
+/** Dictionary texts with values in them, as patterns: "Room {room} is occupied." finds "Room 12 is occupied.". */
+let patterns: { start: string; find: RegExp; names: string[]; text: string }[] | null = null;
+
+function serverPatterns() {
+  patterns ??= Object.keys(swahili)
+    .filter((key) => /\{\w+\}/.test(key) && key.replace(/\{\w+\}/g, '').replace(/[^A-Za-z]/g, '').length >= 6)
+    .sort((a, b) => b.replace(/\{\w+\}/g, '').length - a.replace(/\{\w+\}/g, '').length)
+    .map((key) => ({
+      start: key.slice(0, key.indexOf('{')),
+      find: new RegExp(/^/.source + key.split(/\{\w+\}/)
+        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`)).join('([\\s\\S]+?)') + /$/.source),
+      names: (key.match(/\{\w+\}/g) ?? []).map((name) => name.slice(1, -1)),
+      text: key,
+    }));
+  return patterns;
+}
+
+/** A value inside a server text that is itself words: a status, a payment method, a reason. */
+function serverValue(name: string, value: string): string {
+  if (name === 'status') return tCode(value.replace(/ /g, '_'));
+  return name === 'method' || name === 'reason' ? tServer(value) : value;
+}
+
+/**
+ * A text written by the server (an error, a bill line, a log entry) in the user's language:
+ * the server writes English with the values already filled in. Unknown texts stay as sent.
+ */
+export function tServer(text: string): string {
+  if (language !== 'sw' || Object.prototype.hasOwnProperty.call(swahili, text)) return t(text);
+  for (const p of serverPatterns()) {
+    const found = text.startsWith(p.start) && p.find.exec(text);
+    if (found) return t(p.text, Object.fromEntries(p.names.map((name, i) => [name, serverValue(name, found[i + 1])])));
+  }
+  return text;
+}
+
 /** Locale for dates with month and day names: `english` is the one the page used before. */
 export function dateLocale(english = 'en-US'): string {
   return language === 'sw' ? 'sw-TZ' : english;

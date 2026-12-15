@@ -10,6 +10,7 @@ import { DocumentPlusIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
+import { msg, t } from '@/lib/i18n';
 
 interface Guest {
   id: number;
@@ -29,10 +30,10 @@ interface Reservation {
 }
 
 const FOLIO_TYPES = [
-  { value: 'GUEST', label: 'Guest' },
-  { value: 'MASTER', label: 'Master' },
-  { value: 'GROUP', label: 'Group' },
-  { value: 'COMPANY', label: 'Company' },
+  { value: 'GUEST', label: msg('Guest') },
+  { value: 'MASTER', label: msg('Master') },
+  { value: 'GROUP', label: msg('Group') },
+  { value: 'COMPANY', label: msg('Company') },
 ];
 
 export default function NewFolioPage() {
@@ -67,7 +68,7 @@ export default function NewFolioPage() {
     if (!canPickGuest) return;
     api.get('/api/v1/guests/')
       .then(r => setGuests(r.data.results ?? r.data))
-      .catch((err) => showToast(apiErrorMessage(err, 'Failed to load guests'), false));
+      .catch((err) => showToast(apiErrorMessage(err, t('Failed to load guests')), false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -83,7 +84,7 @@ export default function NewFolioPage() {
       setReservations(items);
     } catch (err) {
       // the reservation is optional, but say why the list is empty
-      setResError(apiErrorMessage(err, 'Could not load the guest\'s reservations.'));
+      setResError(apiErrorMessage(err, t("Could not load the guest's reservations.")));
     } finally {
       setLoadingRes(false);
     }
@@ -91,7 +92,7 @@ export default function NewFolioPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.guest) { showToast('Select a guest', false); return; }
+    if (!form.guest) { showToast(t('Select a guest'), false); return; }
     if (submittingRef.current || submitted) return;
     submittingRef.current = true;
     setLoading(true);
@@ -105,11 +106,11 @@ export default function NewFolioPage() {
       if (form.reservation) body.reservation = parseInt(form.reservation);
       const resp = await api.post('/api/v1/billing/folios/', body);
       setSubmitted(true);
-      showToast('Folio created');
+      showToast(t('Folio created'));
       setTimeout(() => router.push(`/billing/${resp.data.id}`), 1000);
     } catch (e: any) {
       submittingRef.current = false;
-      showToast(apiErrorMessage(e, 'Failed to create folio'), false);
+      showToast(apiErrorMessage(e, t('Failed to create folio')), false);
     } finally {
       setLoading(false);
     }
@@ -123,33 +124,32 @@ export default function NewFolioPage() {
 
         <PageHeader
           icon={DocumentPlusIcon}
-          title="New Folio"
-          subtitle="Create a guest billing folio"
-          crumbs={[{ label: 'Billing', href: '/billing' }]}
+          title={t('New Folio')}
+          subtitle={t('Create a guest billing folio')}
+          crumbs={[{ label: t('Billing'), href: '/billing' }]}
           actions={
             <button onClick={() => router.back()} className={btnSecondary}>
-              <ArrowLeftIcon className="w-4 h-4" /> Back
+              <ArrowLeftIcon className="w-4 h-4" /> {t('Back')}
             </button>
           }
         />
 
         {!canPickGuest && (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 max-w-2xl">
-            Creating a folio needs a guest, and your account may not see guests (permission &quot;View guests&quot;).
-            Ask your manager for it.
+            {t('Creating a folio needs a guest, and your account may not see guests (permission "View guests"). Ask your manager for it.')}
           </p>
         )}
 
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-6 max-w-2xl">
 
-          <FormSection title="Folio Details">
+          <FormSection title={t('Folio Details')}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Guest *</label>
+                <label className={labelClass}>{t('Guest *')}</label>
                 <select value={form.guest} required
                   onChange={e => handleGuestChange(e.target.value)}
                   className={inputClass}>
-                  <option value="">Select a guest...</option>
+                  <option value="">{t('Select a guest...')}</option>
                   {guests.map(g => (
                     <option key={g.id} value={g.id}>
                       {g.first_name} {g.last_name}
@@ -158,11 +158,11 @@ export default function NewFolioPage() {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Folio Type</label>
+                <label className={labelClass}>{t('Folio Type')}</label>
                 <select value={form.folio_type}
                   onChange={e => setForm(f => ({ ...f, folio_type: e.target.value }))}
                   className={inputClass}>
-                  {FOLIO_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  {FOLIO_TYPES.map(type => <option key={type.value} value={type.value}>{t(type.label)}</option>)}
                 </select>
               </div>
             </div>
@@ -172,18 +172,18 @@ export default function NewFolioPage() {
             {form.guest && canSeeReservations && (
               <div>
                 <label className={labelClass}>
-                  Link to Reservation
-                  <span className="text-gray-400 font-normal ml-1">(optional — links room number)</span>
+                  {t('Link to Reservation')}
+                  <span className="text-gray-400 font-normal ml-1">{t('(optional — links room number)')}</span>
                 </label>
                 <select value={form.reservation}
                   onChange={e => setForm(f => ({ ...f, reservation: e.target.value }))}
                   disabled={loadingRes}
                   className={`${inputClass} disabled:opacity-50`}>
-                  <option value="">{loadingRes ? 'Loading reservations…' : reservations.length === 0 ? 'No open reservations' : 'No reservation (standalone folio)'}</option>
+                  <option value="">{loadingRes ? t('Loading reservations…') : reservations.length === 0 ? t('No open reservations') : t('No reservation (standalone folio)')}</option>
                   {reservations.map(r => (
                     <option key={r.id} value={r.id}>
                       {r.confirmation_number} · {r.check_in_date} → {r.check_out_date}
-                      {(r.assigned_room_number ?? r.rooms?.[0]?.room_number) ? ` · Room ${r.assigned_room_number ?? r.rooms[0].room_number}` : ''}
+                      {(r.assigned_room_number ?? r.rooms?.[0]?.room_number) ? ` · ${t('Room {number}', { number: r.assigned_room_number ?? r.rooms[0].room_number })}` : ''}
                     </option>
                   ))}
                 </select>
@@ -191,29 +191,29 @@ export default function NewFolioPage() {
             )}
           </FormSection>
 
-          <FormSection title="Billing Info">
+          <FormSection title={t('Billing Info')}>
             <div>
-              <label className={labelClass}>Billing Address</label>
+              <label className={labelClass}>{t('Billing Address')}</label>
               <input value={form.billing_address}
                 onChange={e => setForm(f => ({ ...f, billing_address: e.target.value }))}
-                placeholder="Optional billing address"
+                placeholder={t('Optional billing address')}
                 className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Notes</label>
+              <label className={labelClass}>{t('Notes')}</label>
               <textarea rows={3} value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                placeholder="Internal notes..."
+                placeholder={t('Internal notes...')}
                 className={`${inputClass} resize-none`} />
             </div>
           </FormSection>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
             <button type="button" onClick={() => router.back()} className={btnSecondary}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="submit" disabled={loading || submitted} className={btnPrimary}>
-              {loading ? 'Creating...' : submitted ? 'Folio created' : 'Create Folio'}
+              {loading ? t('Creating...') : submitted ? t('Folio created') : t('Create Folio')}
             </button>
           </div>
 

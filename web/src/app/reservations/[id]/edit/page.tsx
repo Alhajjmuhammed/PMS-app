@@ -9,6 +9,7 @@ import {
 } from '@/components/ui';
 import { reservationService } from '@/lib/services';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { t } from '@/lib/i18n';
 
 export default function EditReservationPage() {
   const params = useParams();
@@ -37,13 +38,13 @@ export default function EditReservationPage() {
     try {
       const data = await reservationService.getById(parseInt(params.id as string));
       const guestName = [data.guest?.first_name, data.guest?.last_name].filter(Boolean).join(' ');
-      setGuestLabel(guestName || (data.guest?.id ? `Guest #${data.guest.id}` : '—'));
+      setGuestLabel(guestName || (data.guest?.id ? t('Guest no. {id}', { id: data.guest.id }) : '—'));
       // The API returns rooms[] (ReservationRoom), not a single `room`
       const firstRoom = data.rooms?.[0];
       setRoomLabel(
         data.assigned_room_number ||
         firstRoom?.room_number ||
-        (firstRoom?.room_type_name ? `${firstRoom.room_type_name} (unassigned)` : '') ||
+        (firstRoom?.room_type_name ? t('{type} (no room yet)', { type: firstRoom.room_type_name }) : '') ||
         '—',
       );
       setFormData({
@@ -54,7 +55,7 @@ export default function EditReservationPage() {
         special_requests: data.special_requests || '',
       });
     } catch (error) {
-      setMessage({ text: apiErrorMessage(error, 'Failed to load reservation.'), ok: false });
+      setMessage({ text: apiErrorMessage(error, t('Failed to load reservation.')), ok: false });
     } finally {
       setLoading(false);
     }
@@ -73,11 +74,11 @@ export default function EditReservationPage() {
         children: formData.children,
         special_requests: formData.special_requests,
       });
-      setMessage({ text: 'Reservation updated successfully!', ok: true });
+      setMessage({ text: t('Reservation updated successfully!'), ok: true });
       // /reservations/<id> only redirects to the list, so go there directly
       setTimeout(() => router.push('/reservations'), 1000);
     } catch (error: any) {
-      setMessage({ text: apiErrorMessage(error, 'Failed to update reservation.'), ok: false });
+      setMessage({ text: apiErrorMessage(error, t('Failed to update reservation.')), ok: false });
     } finally {
       setLoading(false);
     }
@@ -86,10 +87,10 @@ export default function EditReservationPage() {
   const header = (
     <PageHeader
       icon={PencilSquareIcon}
-      title="Edit Reservation"
-      subtitle="Update the reservation details"
-      crumbs={[{ label: 'Reservations', href: '/reservations' }]}
-      actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>Cancel</button>}
+      title={t('Edit Reservation')}
+      subtitle={t('Update the reservation details')}
+      crumbs={[{ label: t('Reservations'), href: '/reservations' }]}
+      actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>{t('Cancel')}</button>}
     />
   );
 
@@ -114,26 +115,26 @@ export default function EditReservationPage() {
 
         <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
           <form onSubmit={handleSubmit} className="space-y-5">
-            <FormSection title="Guest & Room">
+            <FormSection title={t('Guest & Room')}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Guest</label>
+                  <label className={labelClass}>{t('Guest')}</label>
                   <input type="text" value={guestLabel} readOnly disabled className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>Room</label>
+                  <label className={labelClass}>{t('Room')}</label>
                   <input type="text" value={roomLabel} readOnly disabled className={inputClass} />
                 </div>
               </div>
               <p className="text-xs text-slate-500">
-                Guest and room cannot be changed here. Room assignment happens at check-in.
+                {t('Guest and room cannot be changed here. Room assignment happens at check-in.')}
               </p>
             </FormSection>
 
-            <FormSection title="Stay Dates">
+            <FormSection title={t('Stay Dates')}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Check-in Date *</label>
+                  <label className={labelClass}>{t('Check-in Date *')}</label>
                   <input
                     type="date"
                     value={formData.check_in_date}
@@ -143,7 +144,7 @@ export default function EditReservationPage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Check-out Date *</label>
+                  <label className={labelClass}>{t('Check-out Date *')}</label>
                   <input
                     type="date"
                     value={formData.check_out_date}
@@ -155,10 +156,10 @@ export default function EditReservationPage() {
               </div>
             </FormSection>
 
-            <FormSection title="Occupancy">
+            <FormSection title={t('Occupancy')}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Adults *</label>
+                  <label className={labelClass}>{t('Adults *')}</label>
                   <input
                     type="number"
                     min="1"
@@ -169,7 +170,7 @@ export default function EditReservationPage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Children</label>
+                  <label className={labelClass}>{t('Children')}</label>
                   <input
                     type="number"
                     min="0"
@@ -181,9 +182,9 @@ export default function EditReservationPage() {
               </div>
             </FormSection>
 
-            <FormSection title="Notes">
+            <FormSection title={t('Notes')}>
               <div>
-                <label className={labelClass}>Special Requests</label>
+                <label className={labelClass}>{t('Special Requests')}</label>
                 <textarea
                   value={formData.special_requests}
                   onChange={(e) => setFormData({ ...formData, special_requests: e.target.value })}
@@ -195,10 +196,10 @@ export default function EditReservationPage() {
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <button type="button" onClick={() => router.back()} className={btnSecondary}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" disabled={loading} className={btnPrimary}>
-                {loading ? 'Saving…' : 'Update Reservation'}
+                {loading ? t('Saving…') : t('Update Reservation')}
               </button>
             </div>
           </form>

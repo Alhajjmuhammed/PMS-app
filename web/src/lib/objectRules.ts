@@ -3,6 +3,7 @@
  * so buttons are offered only when the server would accept the action.
  */
 import { PermissionCode } from './permissions';
+import { t } from './i18n';
 
 export interface HkTaskLike {
   assigned_to?: number | null;
@@ -46,8 +47,9 @@ export function canEditReservation(perms: Set<PermissionCode>, status: string | 
 /** The message for lists the server refused (403), e.g. ['guests'] -> "... see the guests list ...". */
 export function deniedLookupMessage(names: string[]): string {
   if (!names.length) return '';
-  const what = names.length > 1 ? `${names.join(' and ')} lists` : `${names[0]} list`;
-  return `You do not have permission to see the ${what}, so nothing can be chosen here. Ask a manager for access.`;
+  return t('You do not have permission to see these lists: {lists}. Nothing can be chosen here. Ask a manager for access.', {
+    lists: names.map((name) => t(name)).join(', '),
+  });
 }
 
 /** New reservation form: needs the guests and room-type lists too (same as the /reservations/new route). */

@@ -132,16 +132,19 @@ export default function InvoiceDetailScreen() {
           </Text>
           <DataTable>
             <DataTable.Header>
-              <DataTable.Title>{t('Description')}</DataTable.Title>
-              <DataTable.Title numeric>{t('Qty')}</DataTable.Title>
-              <DataTable.Title numeric>{t('Amount')}</DataTable.Title>
+              <DataTable.Title style={styles.wide}>{t('Description')}</DataTable.Title>
+              <DataTable.Title numeric style={styles.narrow}>{t('Qty')}</DataTable.Title>
+              <DataTable.Title numeric style={styles.amount}>{t('Amount')}</DataTable.Title>
             </DataTable.Header>
 
             {lines.map((item: any, index: number) => (
               <DataTable.Row key={item.id ?? index}>
-                <DataTable.Cell>{tServer(item.description || '-')}</DataTable.Cell>
-                <DataTable.Cell numeric>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric>{money(item.amount)}</DataTable.Cell>
+                <DataTable.Cell style={styles.wide}>
+                  {/* Own Text: a plain string is cut after one line, which hid the order number on a phone */}
+                  <Text variant="bodyMedium" style={styles.lineText}>{tServer(item.description || '-')}</Text>
+                </DataTable.Cell>
+                <DataTable.Cell numeric style={styles.narrow}>{String(item.quantity ?? 1)}</DataTable.Cell>
+                <DataTable.Cell numeric style={styles.amount}>{money(item.amount)}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -313,6 +316,10 @@ export default function InvoiceDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  wide: { flex: 2.4 },
+  narrow: { flex: 0.7 },
+  amount: { flex: 1.7 },
+  lineText: { flexShrink: 1, paddingVertical: 6 },
   container: {
     flex: 1,
     backgroundColor: C.page,

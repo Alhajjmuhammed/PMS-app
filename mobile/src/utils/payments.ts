@@ -1,4 +1,5 @@
 /** Payments as the server sends them (billing serializers), and what the payment form needs. */
+import { hasDecimals, money } from './format';
 
 export const MOBILE_MONEY_METHODS = ['M_PESA', 'TIGO_PESA', 'AIRTEL_MONEY', 'HALOPESA'];
 
@@ -24,19 +25,9 @@ export interface SecondCurrency {
   balance?: string;
 }
 
-const NO_DECIMALS = ['TZS', 'UGX', 'RWF', 'BIF', 'KMF', 'JPY', 'KRW', 'VND', 'CLP', 'XAF', 'XOF'];
-
-/** "TZS 250,000", "USD 60.40": an amount with its currency. */
-export function moneyIn(amount: any, currency: string): string {
-  const value = Number(amount) || 0;
-  const [whole, cents] = Math.abs(value).toFixed(NO_DECIMALS.includes(currency) ? 0 : 2).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${value < 0 ? '-' : ''}${currency} ${grouped}${cents ? `.${cents}` : ''}`;
-}
-
 /** "or TZS 250,000 (1 USD = 2,500 TZS)", null when there is no second currency or nothing to pay. */
 export const inSecondCurrency = (second: SecondCurrency | null | undefined): string | null =>
-  second && Number(second.balance) > 0 ? `${moneyIn(second.balance, second.currency)} (${second.rate_text})` : null;
+  second && Number(second.balance) > 0 ? `${money(second.balance, second.currency)} (${second.rate_text})` : null;
 
 /** About what `amount` pays of the bill in the hotel's currency (the server decides). */
 export function paysOfBill(amount: string, second: SecondCurrency, due: string): number {
@@ -70,7 +61,7 @@ export function referenceLabel(method: string): string {
 /** What is wrong with the form, or null. */
 export function paymentFormError(form: PaymentForm): string | null {
   if (!(parseFloat(form.amount) > 0)) return 'Please enter a valid payment amount';
-  if (form.currency && NO_DECIMALS.includes(form.currency) && !Number.isInteger(parseFloat(form.amount))) {
+  if (form.currency && !hasDecimals(form.currency) && !Number.isInteger(parseFloat(form.amount))) {
     return `${form.currency} has no decimals. Enter a whole amount.`;
   }
   if (form.method === 'CITY_LEDGER' && !form.companyAccount) return 'Choose the company that pays later';
@@ -106,7 +97,7 @@ export function paymentLine(payment: any): PaymentLine {
   const title = refund ? `Refund · ${label}` : label;
   const got = payment.received;
   const received = got
-    ? `${refund ? 'Given back' : 'Received'} ${moneyIn(got.amount, got.currency)} (${got.rate_text})` : null;
+    ? `${refund ? 'Given back' : 'Received'} ${money(Math.abs(Number(got.amount)), got.currency)} (${got.rate_text})` : null;
   if (payment.status === 'VOIDED') {
     const by = payment.voided_by_name ? ` by ${payment.voided_by_name}` : '';
     return { title, kind: 'voided', received, note: `Voided${by}: ${payment.void_reason || ''}` };

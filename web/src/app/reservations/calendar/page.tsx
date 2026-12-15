@@ -12,12 +12,12 @@ import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
 import { canCreateReservation } from '@/lib/objectRules';
-import { stayOverlaps, toLocalDateString } from '@/lib/dates';
+import { stayOverlaps, toLocalDateString, hotelTime } from '@/lib/dates';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
 
 export default function ReservationCalendarPage() {
   const router = useRouter();
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(hotelTime());
   const [reservations, setReservations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -104,7 +104,7 @@ export default function ReservationCalendarPage() {
                 className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors">
                 <ChevronLeftIcon className="w-4 h-4" />
               </button>
-              <button onClick={() => setCurrentDate(new Date())}
+              <button onClick={() => setCurrentDate(hotelTime())}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-colors">
                 Today
               </button>
@@ -139,7 +139,7 @@ export default function ReservationCalendarPage() {
               {/* Days of the month */}
               {daysInMonth.map(day => {
                 const dayReservations = getReservationsForDay(day);
-                const isToday = isSameDay(day, new Date());
+                const isToday = isSameDay(day, hotelTime());
 
                 return (
                   <div

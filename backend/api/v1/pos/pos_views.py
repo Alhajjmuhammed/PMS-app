@@ -10,7 +10,6 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
 from django.db.models import Count, Sum
-from datetime import date
 from decimal import Decimal
 
 from apps.pos.models import MenuCategory, MenuItem, POSOrder, POSOrderItem, Outlet
@@ -591,7 +590,7 @@ class POSDashboardView(APIView):
     permission_classes = [IsAuthenticated, IsPOSStaff]
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Order statistics

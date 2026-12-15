@@ -5,9 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import FiscalReceipts from '@/components/FiscalReceipts';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
-import { parseLocalDate } from '@/lib/dates';
+import { hotelTime, parseLocalDate } from '@/lib/dates';
 import { isRefund, isVoided, type FolioDiscount, type FolioPayment } from '@/lib/payments';
 import type { SecondCurrency } from '@/lib/secondCurrency';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
@@ -17,7 +18,7 @@ import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
   CreditCardIcon, DocumentArrowDownIcon, ArrowLeftIcon, DocumentTextIcon, PlusIcon,
-  ReceiptPercentIcon, LockClosedIcon,
+  ReceiptPercentIcon, LockClosedIcon, PrinterIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
@@ -281,6 +282,9 @@ export default function FolioDetailPage() {
             <button onClick={() => router.push('/billing')} className={btnSecondary}>
               <ArrowLeftIcon className="w-4 h-4" /> Back
             </button>
+            <button onClick={() => router.push(`/billing/${params.id}/invoice`)} className={btnSecondary}>
+              <PrinterIcon className="w-4 h-4" /> Invoice
+            </button>
             <button onClick={handleExport} className={btnSecondary}>
               <DocumentArrowDownIcon className="w-4 h-4" /> Export PDF
             </button>
@@ -323,7 +327,7 @@ export default function FolioDetailPage() {
 
         {folio.left_unpaid && (
           <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-            The guest was checked out on {format(new Date(folio.left_unpaid.date), 'MMM d, yyyy')} with{' '}
+            The guest was checked out on {format(hotelTime(folio.left_unpaid.date), 'MMM d, yyyy')} with{' '}
             <span className="font-semibold">{formatMoney(folio.left_unpaid.amount)}</span> unpaid
             {folio.left_unpaid.allowed_by ? `, allowed by ${folio.left_unpaid.allowed_by}` : ''}. Reason: {folio.left_unpaid.reason}
           </p>
@@ -345,7 +349,7 @@ export default function FolioDetailPage() {
                   <tr className={theadRowClass}>
                     <th className={thClass}>Date</th>
                     <th className={thClass}>Description</th>
-                    <th className={clsx(thClass, 'text-right')}>Qty</th>
+                    <th className={clsx(thClass, 'text-right max-sm:hidden')}>Qty</th>
                     <th className={clsx(thClass, 'text-right')}>Amount</th>
                   </tr>
                 </thead>
@@ -353,15 +357,19 @@ export default function FolioDetailPage() {
                   {folio.charges.map(c => (
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
-                      <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>{c.description}</td>
-                      <td className={clsx(tdClass, 'text-right text-slate-500')}>{Number(c.quantity)}</td>
-                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800')}>{formatMoney(c.amount)}</td>
+                      <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
+                        {c.description}
+                        {Number(c.quantity) !== 1 && <span className="sm:hidden"> × {Number(c.quantity)}</span>}
+                      </td>
+                      <td className={clsx(tdClass, 'text-right text-slate-500 max-sm:hidden')}>{Number(c.quantity)}</td>
+                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800 whitespace-nowrap')}>{formatMoney(c.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/60">
-                    <td colSpan={3} className={clsx(tdClass, 'text-sm font-bold text-slate-700 text-right')}>Total Charges</td>
+                    <td className="max-sm:hidden" />
+                    <td colSpan={2} className={clsx(tdClass, 'text-sm font-bold text-slate-700 text-right')}>Total Charges</td>
                     <td className={clsx(tdClass, 'text-right font-bold text-slate-900')}>{formatMoney(folio.total_charges)}</td>
                   </tr>
                 </tfoot>
@@ -390,11 +398,11 @@ export default function FolioDetailPage() {
                             {refund ? 'Refund · ' : ''}{p.method_label}{p.company_name ? ` · ${p.company_name}` : ''}
                           </p>
                           <p className="text-xs text-slate-400">
-                            {format(new Date(p.payment_date), 'MMM d, yyyy HH:mm')}{p.received_by_name ? ` · ${p.received_by_name}` : ''}
+                            {format(hotelTime(p.payment_date), 'MMM d, yyyy HH:mm')}{p.received_by_name ? ` · ${p.received_by_name}` : ''}
                           </p>
                           {p.received && (
                             <p className="text-xs text-slate-500">
-                              {refund ? 'Given back' : 'Received'} {formatMoney(p.received.amount, p.received.currency)} ({p.received.rate_text})
+                              {refund ? 'Given back' : 'Received'} {formatMoney(Math.abs(Number(p.received.amount)), p.received.currency)} ({p.received.rate_text})
                             </p>
                           )}
                           {p.reference && <p className="text-xs text-slate-400 break-all">Ref: {p.reference}</p>}
@@ -447,7 +455,7 @@ export default function FolioDetailPage() {
                         <p className={clsx('text-sm font-medium', d.cancelled_at ? 'text-slate-400 line-through' : 'text-slate-800')}>
                           {d.discount_type === 'PERCENT' ? `${Number(d.value)}%` : 'Amount'} · {d.reason}
                         </p>
-                        <p className="text-xs text-slate-400">{format(new Date(d.created_at), 'MMM d, yyyy HH:mm')} · {d.created_by_name}</p>
+                        <p className="text-xs text-slate-400">{format(hotelTime(d.created_at), 'MMM d, yyyy HH:mm')} · {d.created_by_name}</p>
                         {d.cancelled_at && <p className="text-xs text-red-600">Cancelled by {d.cancelled_by_name}: {d.cancel_reason}</p>}
                       </div>
                       <span className={clsx('font-bold whitespace-nowrap', d.cancelled_at ? 'text-slate-400 line-through' : 'text-amber-600')}>
@@ -466,6 +474,8 @@ export default function FolioDetailPage() {
           </div>
 
         </div>
+
+        <FiscalReceipts folioId={folio.id} />
 
       </div>
 

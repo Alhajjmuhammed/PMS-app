@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.core.mail import send_mail
 from django.conf import settings
-from datetime import timedelta, date
+from datetime import timedelta
 from decimal import Decimal
 import logging
 
@@ -152,6 +152,7 @@ def night_audit_dates(prop, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_D
 
 
 def run_night_audit(property_id=None, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_DAYS):
+    from apps.core.business_date import property_tz
     from apps.properties.models import Property
 
     properties = Property.objects.filter(is_active=True)
@@ -165,7 +166,8 @@ def run_night_audit(property_id=None, now=None, max_catchup_days=NIGHT_AUDIT_MAX
         if not module_on(prop, 'night_audit'):
             continue   # the system admin switched the night audit off for this property
         for audit_date in night_audit_dates(prop, now, max_catchup_days):
-            result = _audit_property_date(prop, audit_date)
+            with timezone.override(property_tz(prop)):
+                result = _audit_property_date(prop, audit_date)
             if result is None:
                 continue
             results.append(result)

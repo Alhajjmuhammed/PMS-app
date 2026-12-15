@@ -5,93 +5,26 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
-from django.db.models import Q, Sum
+from django.db import transaction
+from django.db.models import Sum
 from decimal import Decimal
 
-from apps.billing.exchange import currency_of, current_rate
-from apps.billing.models import CashierShift, CompanySettlement, Payment
-from apps.billing.reporting import count_by_currency
+from apps.billing.cashier import (
+    accepted_currencies, count_other_drawers, set_shift_totals, shift_by_currency, shift_payments, shift_settlements,
+)
+from apps.billing.models import CashierShift, Payment
+from apps.billing.reporting import day_bounds
+from apps.core.money import format_money, property_currency
 from .cashier_shift_serializers import (
     CashierShiftSerializer,
     CashierShiftOpenSerializer,
     CashierShiftCloseSerializer,
     CashierShiftReconcileSerializer
 )
+from api.audit import audit
 from api.permissions import IsAccountantOrAbove, IsAccountantOrPOS
 from api.perms import PermissionDenied, has_perm
 from api.params import parse_date
-
-
-def shift_payments(shift, end_time=None):
-    """
-    Completed payments taken by this shift's cashier during the shift, on
-    folios of the shift's property (the reservation's hotel; for folios with
-    no reservation, the guest's home property).
-    """
-    end_time = end_time or shift.shift_end or timezone.now()
-    return Payment.objects.filter(
-        Q(folio__reservation__hotel_id=shift.property_id)
-        | Q(folio__reservation__isnull=True, folio__guest__home_property_id=shift.property_id),
-        received_by_id=shift.user_id,
-        status=Payment.Status.COMPLETED,
-        payment_date__gte=shift.shift_start,
-        payment_date__lte=end_time,
-    )
-
-
-def shift_settlements(shift, end_time=None):
-    """What companies paid on their accounts to this cashier during the shift."""
-    end_time = end_time or shift.shift_end or timezone.now()
-    return CompanySettlement.objects.filter(
-        account__property_id=shift.property_id, received_by_id=shift.user_id, status=Payment.Status.COMPLETED,
-        payment_date__gte=shift.shift_start, payment_date__lte=end_time,
-    )
-
-
-def shift_by_currency(shift, end_time=None):
-    """One row per currency received (apps/billing/reporting.count_by_currency), the hotel's own first."""
-    return count_by_currency(currency_of(shift.property), shift_payments(shift, end_time),
-                             shift_settlements(shift, end_time))
-
-
-def set_shift_totals(shift, end_time=None):
-    """
-    Fill in what the shift received: the totals in the property's currency, and for
-    every other currency the money itself. Returns the rows.
-    """
-    rows = shift_by_currency(shift, end_time)
-    shift.total_cash_received, shift.total_card_received, shift.total_mobile_received = (
-        sum((Decimal(row[f'{kind}_base']) for row in rows), Decimal('0')) for kind in ('cash', 'card', 'mobile'))
-    keys = [f'{kind}{base}' for kind in ('cash', 'card', 'mobile') for base in ('', '_base')]
-    others = {code: {**data, **dict.fromkeys(keys, '0.00')} for code, data in shift.other_currencies.items()}
-    for row in rows[1:]:
-        others.setdefault(row['currency'], {'opening': '0.00'}).update({k: row[k] for k in keys})
-    shift.other_currencies = others
-    return rows
-
-
-def count_other_drawers(shift, counted):
-    """
-    The counted cash of every other currency in the drawer. Returns the currencies that
-    were not counted although there must be money of them.
-    """
-    missing = []
-    for code in sorted(set(shift.other_currencies) | set(counted)):
-        data = shift.other_currencies.setdefault(code, {'opening': '0.00'})
-        expected = Decimal(data['opening']) + Decimal(data.get('cash', '0'))
-        if code not in counted:
-            if expected:
-                missing.append(code)
-                continue
-            counted = {**counted, code: Decimal('0')}
-        data.update(closing=f'{counted[code]:.2f}', variance=f'{counted[code] - expected:.2f}')
-    return missing
-
-
-def accepted_currencies(prop):
-    """Other currencies the hotel takes now."""
-    rate = current_rate(prop)
-    return {rate.second_currency} if rate else set()
 
 
 class CashierShiftListView(generics.ListAPIView):
@@ -109,14 +42,15 @@ class CashierShiftListView(generics.ListAPIView):
             'property'
         ).filter(property=self.request.user.assigned_property)
         
-        # Filter by date range
+        # Filter by date range (the hotel's days, the last one included)
+        prop = self.request.user.assigned_property
         start_date = parse_date(self.request.query_params, 'start_date')
         end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
-            queryset = queryset.filter(shift_start__gte=start_date)
+            queryset = queryset.filter(shift_start__gte=day_bounds(prop, start_date, start_date)[0])
         if end_date:
-            queryset = queryset.filter(shift_start__lte=end_date)
+            queryset = queryset.filter(shift_start__lt=day_bounds(prop, end_date, end_date)[1])
         
         # Filter open/closed
         is_open = self.request.query_params.get('is_open')
@@ -141,11 +75,17 @@ class CashierShiftDetailView(generics.RetrieveAPIView):
 
 
 class OpenCashierShiftView(APIView):
-    """Open a new cashier shift."""
+    """Open a new cashier shift. GET: the currencies whose cash is counted at the start, the hotel's own first."""
     permission_classes = [IsAuthenticated, IsAccountantOrPOS]
+
+    def get(self, request):
+        prop = request.user.assigned_property
+        return Response({'currencies': [property_currency(prop), *sorted(accepted_currencies(prop))]})
     
+    @transaction.atomic
     def post(self, request):
-        # Check if user already has an open shift
+        # One at a time, also when the button is pressed twice
+        list(type(request.user).objects.select_for_update().filter(pk=request.user.pk).values_list('pk', flat=True))
         open_shift = CashierShift.objects.filter(
             user=request.user,
             property=request.user.assigned_property,
@@ -173,9 +113,10 @@ class CloseCashierShiftView(APIView):
     permission_classes = [IsAuthenticated, IsAccountantOrPOS]
     required_perms = {'POST': 'cashier.shift'}   # somebody else's shift: cashier.close_others
     
+    @transaction.atomic
     def post(self, request, pk):
         try:
-            shift = CashierShift.objects.get(
+            shift = CashierShift.objects.select_for_update(of=('self',)).select_related('property', 'user').get(
                 pk=pk,
                 property=request.user.assigned_property
             )
@@ -221,10 +162,15 @@ class CloseCashierShiftView(APIView):
         shift.is_balanced = all(abs(v) < 1 for v in variances)  # within 1 of the currency
         
         if serializer.validated_data.get('notes'):
-            shift.notes = serializer.validated_data['notes']
+            # the note of the opening stays
+            shift.notes = '\n'.join(n for n in (shift.notes, serializer.validated_data['notes']) if n)
         
         shift.save()
-        
+
+        currency = property_currency(shift.property)
+        off = ', '.join(format_money(v, code) for v, code in zip(variances, [currency, *shift.other_currencies]) if v)
+        audit(request, 'UPDATE', f'Cashier shift of {shift.user.get_full_name()} closed: '
+              + (f'difference {off}' if off else 'no difference'), target=shift, prop=shift.property)
         return Response(CashierShiftSerializer(shift).data)
 
 

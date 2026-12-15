@@ -1,7 +1,8 @@
 /** A payment is recorded once, with what its method needs, and shown for what it is. */
 import {
-  followRate, inSecondCurrency, moneyIn, needsReference, paymentBody, paymentFormError, paymentLine, paysOfBill,
+  followRate, inSecondCurrency, needsReference, paymentBody, paymentFormError, paymentLine, paysOfBill,
 } from '../payments';
+import { money } from '../format';
 import { clearRequestKey, forgetRecordedKey, isDefiniteAnswer, requestKey, sendOnce } from '../requestKey';
 
 const mockStore = new Map<string, string>();
@@ -84,8 +85,8 @@ describe('second currency', () => {
   const paying = { ...form, amount: '250025.00', currency: 'TZS', rateId: 4 };
 
   it('writes amounts with their currency', () => {
-    expect(moneyIn('1250025.00', 'TZS')).toBe('TZS 1,250,025');
-    expect(moneyIn('-60.4', 'USD')).toBe('-USD 60.40');
+    expect(money('1250025.00', 'TZS')).toBe('TZS 1,250,025');
+    expect(money('-60.4', 'USD')).toBe('-USD 60.40');
     expect(inSecondCurrency(tzs)).toBe('TZS 250,025 (1 USD = 2,500 TZS)');
     expect(inSecondCurrency(null)).toBeNull();
     expect(inSecondCurrency({ ...tzs, balance: '0.00' })).toBeNull();
@@ -119,6 +120,6 @@ describe('second currency', () => {
       received: { currency: 'TZS', amount: '250000.00', rate_text: '1 USD = 2,500 TZS' } };
     expect(paymentLine(payment).received).toBe('Received TZS 250,000 (1 USD = 2,500 TZS)');
     expect(paymentLine({ ...payment, refund_of: 1, received: { ...payment.received, amount: '-5000.00' } }).received)
-      .toBe('Given back -TZS 5,000 (1 USD = 2,500 TZS)');
+      .toBe('Given back TZS 5,000 (1 USD = 2,500 TZS)');
   });
 });

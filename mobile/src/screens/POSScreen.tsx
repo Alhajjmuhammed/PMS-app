@@ -47,7 +47,7 @@ export default function POSScreen() {
       queryClient.invalidateQueries({ queryKey: ['posOrders'] });
       setCart([]);
       setCartOpen(false);
-      Alert.alert('Order Created', `Order ${order?.order_number ?? ''} total $${money(order?.total)}`);
+      Alert.alert('Order Created', `Order ${order?.order_number ?? ''} total ${money(order?.total)}`);
     },
     onError: (err: any) => {
       Alert.alert('Error', err?.message || 'Failed to create order');
@@ -136,7 +136,7 @@ export default function POSScreen() {
     <View key={item.product.id} style={styles.cartItem}>
       <View style={styles.cartItemInfo}>
         <Text variant="bodyMedium">{item.product.name}</Text>
-        <Text variant="bodySmall">{`$${money(item.unit_price)} × ${item.quantity}`}</Text>
+        <Text variant="bodySmall">{`${money(item.unit_price)} × ${item.quantity}`}</Text>
       </View>
       <IconButton
         icon="minus" size={18} mode="outlined" style={styles.step}
@@ -152,7 +152,7 @@ export default function POSScreen() {
         onPress={() => updateQuantity(item.product.id, item.quantity + 1)}
       />
       <Text variant="titleSmall" style={styles.itemTotal}>
-        ${money(toNumber(item.unit_price) * item.quantity)}
+        {money(toNumber(item.unit_price) * item.quantity)}
       </Text>
     </View>
   ));
@@ -171,7 +171,7 @@ export default function POSScreen() {
       </ScrollView>
       <View style={styles.total}>
         <Text variant="titleLarge">Total:</Text>
-        <Text variant="titleLarge" style={styles.totalAmount}>${money(calculateTotal())}</Text>
+        <Text variant="titleLarge" style={styles.totalAmount}>{money(calculateTotal())}</Text>
       </View>
       <View style={styles.cartActions}>
         <Button
@@ -244,7 +244,7 @@ export default function POSScreen() {
                       <Text variant="bodySmall" style={styles.productCode}>{item.category_name}</Text>
                     )}
                   </View>
-                  <Text variant="titleMedium" style={styles.price}>${money(item.price)}</Text>
+                  <Text variant="titleMedium" style={styles.price}>{money(item.price)}</Text>
                   {!!inCart && <Text variant="labelLarge" style={styles.inCart}>{`× ${inCart}`}</Text>}
                 </Card.Content>
               </Card>
@@ -260,7 +260,7 @@ export default function POSScreen() {
           {cart.length > 0 && (
             <View style={styles.cartBar}>
               <Button mode="contained" icon="cart" onPress={() => setCartOpen(true)} contentStyle={styles.cartButton}>
-                {`Order: ${cartCount(cart)} items · $${money(calculateTotal())}`}
+                {`Order: ${cartCount(cart)} items · ${money(calculateTotal())}`}
               </Button>
             </View>
           )}

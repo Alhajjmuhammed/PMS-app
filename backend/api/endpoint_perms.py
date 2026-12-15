@@ -187,6 +187,7 @@ VIEW_PERMS = {
     # ---- loyalty -----------------------------------------------------------------
     'guests.guests_views.LoyaltyProgramListCreateView': _crud('loyalty.manage', 'loyalty.manage'),
     'guests.guests_views.LoyaltyProgramDetailView': _crud('loyalty.manage', None, 'loyalty.manage', 'loyalty.manage'),
+    'guests.guests_views.LoyaltyPointValueView': {'GET': 'loyalty.manage', 'PUT': 'loyalty.manage'},
     'guests.guests_views.ActiveLoyaltyProgramsView': {'GET': 'loyalty.view'},
     'guests.guests_views.LoyaltyTierListCreateView': _crud('loyalty.manage', 'loyalty.manage'),
     'guests.guests_views.LoyaltyTierDetailView': _crud('loyalty.manage', None, 'loyalty.manage', 'loyalty.manage'),
@@ -285,7 +286,6 @@ VIEW_PERMS = {
     'billing.views.FolioDiscountView': {'POST': 'billing.discount'},
     'billing.views.CancelDiscountView': {'POST': 'billing.discount'},
     'billing.views.CloseFolioView': {'POST': 'billing.close', 'PATCH': 'billing.close'},
-    'billing.views.FolioExportView': {'GET': 'billing.view'},
     # ChargeCode is global master data (no property): changes by the system admin only
     'billing.views.ChargeCodeListCreateView': _crud('billing.view', SUPERUSER),
     'billing.views.ChargeCodeDetailView': _crud('billing.view', None, SUPERUSER, SUPERUSER),
@@ -297,7 +297,7 @@ VIEW_PERMS = {
     'billing.views.FolioChargeListView': {'GET': 'billing.view'},
     'billing.cashier_shift_views.CashierShiftListView': {'GET': 'cashier.shift'},
     'billing.cashier_shift_views.CashierShiftDetailView': {'GET': 'cashier.shift'},
-    'billing.cashier_shift_views.OpenCashierShiftView': {'POST': 'cashier.shift'},
+    'billing.cashier_shift_views.OpenCashierShiftView': {'GET': 'cashier.shift', 'POST': 'cashier.shift'},
     'billing.cashier_shift_views.ReconcileCashierShiftView': {'POST': 'cashier.reconcile'},
     'billing.cashier_shift_views.CashierShiftSummaryView': {'GET': 'cashier.reconcile'},
     'billing.cashier_shift_views.CurrentShiftView': {'GET': 'cashier.shift'},

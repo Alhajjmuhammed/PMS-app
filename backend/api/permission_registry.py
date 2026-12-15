@@ -121,6 +121,8 @@ PERMISSIONS = [
     ('billing.void', 'Void payments', 'Take back a payment that was recorded by mistake (a reason is required).'),
     ('billing.refund', 'Refund payments', 'Record money given back to a guest (a reason is required).'),
     ('billing.discount', 'Give discounts', 'Give and cancel discounts on a folio (a reason is required).'),
+    ('billing.fiscal_correct', 'Correct TRA receipts',
+     'Correct or remove a TRA receipt number recorded on a folio. Whoever takes payments or closes folios can record one.'),
     # cashier
     ('cashier.shift', 'Cashier shift', 'Open and close your own cashier shift and see shifts.'),
     ('cashier.reconcile', 'Reconcile shifts', 'Reconcile cashier shifts and see shift summaries.'),
@@ -209,6 +211,7 @@ IMPLIES = {
     'billing.void': ('billing.view',),
     'billing.refund': ('billing.view',),
     'billing.discount': ('billing.view',),
+    'billing.fiscal_correct': ('billing.view',),
     'cashier.reconcile': ('cashier.shift',),
     'cashier.close_others': ('cashier.shift',),
     'pos.order': ('pos.view',),

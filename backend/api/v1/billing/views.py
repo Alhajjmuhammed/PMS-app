@@ -12,15 +12,16 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Prefetch, Q
 from apps.billing.company_accounts import why_not, with_balances
 from apps.billing.loyalty import points_info
-from apps.billing.exchange import currency_of, folio_due, payment_received, second_currency
+from apps.billing.exchange import folio_due, payment_received, second_currency
 from apps.billing.models import CompanyAccount, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
     InsufficientBalanceError
 )
+from apps.core.money import property_currency
 from apps.billing.adjustments import DISCOUNT_CODES, apply_discount, cancel_discount
 from apps.billing.payments import (
-    PaymentError, folio_property, refund_payment, take_payment, void_payment,
+    PaymentError, refund_payment, take_payment, void_payment,
 )
 from api.audit import audit
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
@@ -261,7 +262,7 @@ def chosen_account(request, folio, raw):
     pk = parse_id(raw, 'company_account')
     if pk is None:
         return None
-    account = CompanyAccount.objects.filter(pk=pk, property=folio_property(folio)).first()
+    account = CompanyAccount.objects.filter(pk=pk, property=folio.hotel).first()
     if account is None:
         raise ValidationError({'company_account': ['This company has no account at this hotel.']})
     return account
@@ -283,7 +284,7 @@ class PaymentOptionsView(APIView):
     def get(self, request, pk):
         folio = get_object_or_404(
             Folio.objects.filter(of_property(request.user)).select_related('guest', 'reservation__hotel'), pk=pk)
-        prop = folio_property(folio)
+        prop = folio.hotel
         loyalty = points_info(folio)
         if loyalty['available'] and not has_perm(request.user, 'loyalty.redeem'):
             loyalty.update(available=False, reason='You may not redeem loyalty points.')
@@ -304,7 +305,7 @@ class PaymentOptionsView(APIView):
         return Response({
             'folio': folio.pk,
             'balance': f'{folio.balance:.2f}',
-            'currency': currency_of(prop),
+            'currency': property_currency(prop),
             'amount_due': f'{folio_due(folio):.2f}',
             # the other currency this hotel takes, with the rate to send back (null: none)
             'second_currency': second_currency(prop, balance=folio_due(folio)),
@@ -389,7 +390,7 @@ class FolioMoneyView(APIView):
         replayed = getattr(result, 'replayed', False)
         if not replayed:
             audit(request, 'UPDATE', f'Folio {folio.folio_number}: {text}', target=result,
-                  prop=folio_property(folio), extra={'folio': folio.pk, **extra})
+                  prop=folio.hotel, extra={'folio': folio.pk, **extra})
         key = 'discount' if isinstance(result, FolioDiscount) else 'payment'
         one = FolioDiscountSerializer if key == 'discount' else PaymentSerializer
         return Response({**FolioSerializer(folio).data, key: one(result).data, 'replayed': replayed})
@@ -473,141 +474,6 @@ class CloseFolioView(APIView):
 
     def patch(self, request, pk):
         return self._close_folio(request, pk)
-
-
-class FolioExportView(APIView):
-    """Export folio as PDF."""
-    permission_classes = [IsAuthenticated, IsAccountantOrAbove]
-    
-    def get(self, request, pk):
-        from django.http import HttpResponse
-        import json
-        
-        prop = request.user.assigned_property
-        folio_qs = Folio.objects.select_related(
-            'reservation__guest',
-            'reservation__hotel'
-        ).prefetch_related(
-            'charges__charge_code',
-            'payments'
-        )
-        if prop:
-            folio_qs = folio_qs.filter(
-                Q(reservation__hotel=prop) |
-                Q(reservation__isnull=True, guest__home_property=prop)
-            )
-        folio = get_object_or_404(folio_qs, pk=pk)
-        
-        # Generate PDF using service layer
-        try:
-            from io import BytesIO
-            from reportlab.lib import colors
-            from reportlab.lib.pagesizes import letter
-            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-            from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-            from reportlab.lib.units import inch
-            from reportlab.lib.enums import TA_CENTER
-            
-            buffer = BytesIO()
-            doc = SimpleDocTemplate(buffer, pagesize=letter)
-            elements = []
-            styles = getSampleStyleSheet()
-            
-            # Title
-            title_style = ParagraphStyle(
-                'CustomTitle',
-                parent=styles['Heading1'],
-                fontSize=24,
-                textColor=colors.HexColor('#1a1a1a'),
-                spaceAfter=30,
-                alignment=TA_CENTER
-            )
-            elements.append(Paragraph(f"Invoice - {folio.folio_number}", title_style))
-            elements.append(Spacer(1, 0.3*inch))
-            
-            # Guest Info
-            reservation = folio.reservation
-            if reservation and reservation.guest:
-                guest_data = [
-                    ['Guest:', f"{reservation.guest.first_name} {reservation.guest.last_name}"],
-                    ['Email:', reservation.guest.email or 'N/A'],
-                    ['Check-in:', reservation.check_in_date.strftime('%Y-%m-%d')],
-                    ['Check-out:', reservation.check_out_date.strftime('%Y-%m-%d')],
-                ]
-            else:
-                g = folio.guest
-                guest_data = [
-                    ['Guest:', f"{g.first_name} {g.last_name}"],
-                    ['Email:', g.email or 'N/A'],
-                    ['Folio:', folio.folio_number],
-                ]
-            guest_table = Table(guest_data, colWidths=[1.5*inch, 4*inch])
-            guest_table.setStyle(TableStyle([
-                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-                ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 10),
-                ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-            ]))
-            elements.append(guest_table)
-            elements.append(Spacer(1, 0.3*inch))
-            
-            # Charges Table
-            charge_data = [['Date', 'Description', 'Quantity', 'Amount']]
-            for charge in folio.charges.all():
-                charge_data.append([
-                    charge.charge_date.strftime('%Y-%m-%d'),
-                    charge.description,
-                    str(charge.quantity),
-                    f"${charge.amount:.2f}"
-                ])
-            
-            charge_table = Table(charge_data, colWidths=[1*inch, 3*inch, 1*inch, 1.5*inch])
-            charge_table.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-                ('ALIGN', (2, 0), (-1, -1), 'RIGHT'),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 9),
-                ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-                ('GRID', (0, 0), (-1, -1), 1, colors.black),
-            ]))
-            elements.append(charge_table)
-            elements.append(Spacer(1, 0.2*inch))
-            
-            # Totals
-            totals_data = [
-                ['Subtotal:', f"${folio.total_charges:.2f}"],
-                ['Taxes:', f"${folio.total_taxes:.2f}"],
-                ['Total:', f"${folio.total_charges + folio.total_taxes:.2f}"],
-                ['Paid:', f"${folio.total_payments:.2f}"],
-                ['Balance:', f"${folio.balance:.2f}"]
-            ]
-            totals_table = Table(totals_data, colWidths=[4.5*inch, 1.5*inch])
-            totals_table.setStyle(TableStyle([
-                ('ALIGN', (0, 0), (-1, -1), 'RIGHT'),
-                ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 10),
-                ('LINEABOVE', (0, -1), (-1, -1), 2, colors.black),
-                ('TOPPADDING', (0, -1), (-1, -1), 10),
-            ]))
-            elements.append(totals_table)
-            
-            # Build PDF
-            doc.build(elements)
-            buffer.seek(0)
-            
-            response = HttpResponse(buffer.getvalue(), content_type='application/pdf')
-            response['Content-Disposition'] = f'attachment; filename="folio_{folio.folio_number}.pdf"'
-            return response
-            
-        except ImportError:
-            # Fallback if reportlab not installed
-            response = HttpResponse(content_type='application/json')
-            response['Content-Disposition'] = f'attachment; filename="folio_{folio.folio_number}.json"'
-            data = FolioSerializer(folio).data
-            response.write(json.dumps(data, indent=2))
-            return response
 
 
 class InvoiceDetailView(generics.RetrieveAPIView):

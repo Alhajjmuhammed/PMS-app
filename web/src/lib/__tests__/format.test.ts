@@ -1,24 +1,44 @@
-import { apiErrorMessage, fieldErrors, formatMoney } from '../format';
+import { apiErrorMessage, fieldErrors, currencyChoices, formatMoney, moneyOrDash, setPropertyCurrency } from '../format';
 
 describe('formatMoney', () => {
-  it('always shows two decimals (toLocaleString() dropped cents)', () => {
-    expect(formatMoney(10)).toBe('$10.00');
-    expect(formatMoney(10.5)).toBe('$10.50');
-    expect(formatMoney('1234.5')).toBe('$1,234.50');
+  afterEach(() => setPropertyCurrency(null));
+
+  it("uses the property's currency; shillings have no decimals", () => {
+    setPropertyCurrency('TZS');
+    expect(formatMoney(150000)).toBe('TZS\u00a0150,000');
+    expect(formatMoney('150000.00')).toBe('TZS\u00a0150,000');
+    expect(formatMoney(1234.5)).toBe('TZS\u00a01,235');
+    expect(moneyOrDash('99.00')).toBe('TZS\u00a099');
+    expect(moneyOrDash(null)).toBe('—');
+  });
+
+  it('always shows two decimals for other currencies', () => {
+    setPropertyCurrency('USD');
+    expect(formatMoney(10)).toBe('USD\u00a010.00');
+    expect(formatMoney('1234.5')).toBe('USD\u00a01,234.50');
+  });
+
+  it("a record's own currency wins", () => {
+    setPropertyCurrency('TZS');
+    expect(formatMoney(5, 'EUR')).toBe('EUR\u00a05.00');
+  });
+
+  it('no currency known: the plain number, never a guessed "$"', () => {
+    expect(formatMoney(5)).toBe('5.00');
   });
 
   it('handles negatives, null and garbage', () => {
-    expect(formatMoney(-5)).toBe('-$5.00');
-    expect(formatMoney(null)).toBe('$0.00');
-    expect(formatMoney('abc')).toBe('$0.00');
+    setPropertyCurrency('TZS');
+    expect(formatMoney(-5000)).toBe('-TZS\u00a05,000');
+    expect(formatMoney(0.44)).toBe('TZS\u00a00.44');
+    expect(formatMoney(-0.001)).toBe('TZS\u00a00.00');
+    expect(formatMoney(null)).toBe('TZS\u00a00');
+    expect(formatMoney('abc')).toBe('TZS\u00a00');
   });
 
-  it('uses an ISO currency when given', () => {
-    expect(formatMoney(5, 'EUR')).toBe('€5.00');
-  });
-
-  it('falls back to $ on an unknown currency code', () => {
-    expect(formatMoney(5, 'NOT_A_CODE')).toBe('$5.00');
+  it('keeps a currency that is not in the list selectable', () => {
+    expect(currencyChoices('TZS')).toContain('TZS');
+    expect(currencyChoices('CHF')[0]).toBe('CHF');
   });
 });
 

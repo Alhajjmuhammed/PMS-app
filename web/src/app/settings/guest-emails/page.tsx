@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { EnvelopeIcon } from '@heroicons/react/24/outline';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
+import { hotelTime } from '@/lib/dates';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import {
   emailStatusClass, GuestEmail, guestEmailService, GuestEmailSettings, GuestEmailSwitch,
@@ -122,7 +123,7 @@ export default function GuestEmailsPage() {
               <tbody className={tbodyClass}>
                 {log.map((e) => (
                   <tr key={e.id} className={trClass}>
-                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{format(parseISO(e.sent_at || e.created_at), 'dd MMM yyyy, HH:mm')}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{format(hotelTime(e.sent_at || e.created_at), 'dd MMM yyyy, HH:mm')}</td>
                     <td className={tdClass}>{e.kind_display || 'Email'}</td>
                     <td className={`${tdClass} text-xs text-slate-600`}>{e.to_email || '—'}</td>
                     <td className={tdClass}>

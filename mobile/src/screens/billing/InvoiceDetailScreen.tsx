@@ -6,6 +6,7 @@ import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
+import { InvoiceHotel } from '../../components/InvoiceHotel';
 import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
 import { inSecondCurrency, paymentLine } from '../../utils/payments';
@@ -39,6 +40,13 @@ export default function InvoiceDetailScreen() {
     enabled: !!folioId,
   });
 
+  // Hotel details (name, address, TIN, VRN) and the tax split, as on the printed invoice
+  const { data: doc } = useQuery({
+    queryKey: ['invoice', invoiceId, 'document'],
+    queryFn: async () => (await billingApi.invoices.document(invoiceId)).data,
+    enabled: !!invoiceId,
+  });
+
   // Closing (settling) the folio of the invoice: billing.close
   const closeFolio = useMutation({
     mutationFn: () => billingApi.folios.close(folioId),
@@ -66,10 +74,13 @@ export default function InvoiceDetailScreen() {
   }
 
   const total = toNumber(invoice.total);
-  const paid = toNumber(folio?.total_payments);
+  const paid = toNumber(folio?.total_payments);   // after refunds
+  const refunded = toNumber(doc?.refunded);
   // the folio knows everything that was charged and paid, the invoice only its own total
   const balance = folio ? toNumber(folio.amount_due ?? folio.balance) : total - paid;
   const charges: any[] = Array.isArray(folio?.charges) ? folio.charges : [];
+  // Lines, discounts and the second currency as on the printed invoice, once it is loaded
+  const lines: any[] = doc?.lines ?? charges.map((c) => ({ ...c, description: c.description || c.charge_code_name, amount: c.total ?? c.amount }));
   const payments: any[] = Array.isArray(folio?.payments) ? folio.payments : [];
 
   const getStatusColor = (status: string) => {
@@ -89,6 +100,8 @@ export default function InvoiceDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
+      <InvoiceHotel doc={doc} />
+
       {/* Invoice Header */}
       <Card style={styles.card}>
         <Card.Content>
@@ -148,50 +161,80 @@ export default function InvoiceDetailScreen() {
               <DataTable.Title numeric>Amount</DataTable.Title>
             </DataTable.Header>
 
-            {charges.map((item: any, index: number) => (
+            {lines.map((item: any, index: number) => (
               <DataTable.Row key={item.id ?? index}>
-                <DataTable.Cell>{item.description || item.charge_code_name || '-'}</DataTable.Cell>
+                <DataTable.Cell>{item.description || '-'}</DataTable.Cell>
                 <DataTable.Cell numeric>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric>${money(item.total ?? item.amount)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(item.amount)}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
 
           <Divider style={styles.divider} />
 
+          {!!doc?.discount_total && (
+            <View style={styles.totalRow}>
+              <Text variant="bodyMedium" style={styles.label}>Discount (included):</Text>
+              <Text variant="bodyMedium">{money(doc.discount_total)}</Text>
+            </View>
+          )}
+
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
-            <Text variant="bodyMedium">${money(invoice.subtotal)}</Text>
+            <Text variant="bodyMedium">{money(invoice.subtotal)}</Text>
           </View>
 
           {toNumber(invoice.tax_amount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Tax:</Text>
-              <Text variant="bodyMedium">${money(invoice.tax_amount)}</Text>
+              <Text variant="bodyMedium">{money(invoice.tax_amount)}</Text>
             </View>
           )}
+
+          {/* the split is of the folio's current charges: only when the invoice still matches them */}
+          {!doc?.invoiced_total && (doc?.taxes ?? []).map((t: any) => (
+            <View key={t.name} style={styles.totalRow}>
+              <Text variant="bodySmall" style={styles.label}>
+                {`   ${t.name}${t.rate ? ` ${t.rate}%` : ''} on ${money(t.taxable, doc.currency)}`}
+              </Text>
+              <Text variant="bodySmall" style={styles.label}>{money(t.amount, doc.currency)}</Text>
+            </View>
+          ))}
 
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>
             <Text variant="titleLarge" style={styles.totalAmount}>
-              ${money(total)}
+              {money(total)}
             </Text>
           </View>
 
-          {(paid !== 0 || balance < 0) && (
+          {!!doc?.second && !doc.invoiced_total && (
+            <View style={styles.totalRow}>
+              <Text variant="bodyMedium" style={styles.label}>Total in {doc.second.currency} ({doc.second.rate_text}):</Text>
+              <Text variant="bodyMedium">{money(doc.second.total, doc.second.currency)}</Text>
+            </View>
+          )}
+
+          {(paid !== 0 || refunded !== 0 || balance < 0) && (
             <>
               <View style={styles.totalRow}>
                 <Text variant="bodyMedium" style={styles.label}>Paid:</Text>
                 <Text variant="bodyMedium" style={styles.paidAmount}>
-                  ${money(paid)}
+                  {money(paid + refunded)}
                 </Text>
               </View>
+              {refunded !== 0 && (
+                <View style={styles.totalRow}>
+                  <Text variant="bodyMedium" style={styles.label}>Refunded:</Text>
+                  <Text variant="bodyMedium">{money(-refunded)}</Text>
+                </View>
+              )}
               <View style={styles.totalRow}>
                 <Text variant="titleMedium" style={styles.label}>
                   {balance < 0 ? 'Hotel owes the guest:' : 'Balance Due:'}
                 </Text>
                 <Text variant="titleMedium" style={styles.balanceAmount}>
-                  ${money(Math.abs(balance))}
+                  {money(Math.abs(balance))}
                 </Text>
               </View>
             </>
@@ -223,7 +266,7 @@ export default function InvoiceDetailScreen() {
                       variant="bodyMedium"
                       style={[styles.paymentAmount, line.kind === 'back' && styles.refundAmount, voided]}
                     >
-                      {toNumber(payment.amount) < 0 ? '-' : ''}${money(Math.abs(toNumber(payment.amount)))}
+                      {money(payment.amount)}
                     </Text>
                   </View>
                   <Text variant="bodySmall" style={styles.paymentDate}>

@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { canWorkOnHkTask } from '@/lib/objectRules';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { parseLocalDate } from '@/lib/dates';
+import { parseLocalDate, hotelTime } from '@/lib/dates';
 import { format } from 'date-fns';
 import { ArrowLeftIcon, ClipboardDocumentListIcon, PlayIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import { PageHeader, LoadingState, DetailSection, btnPrimary, btnSecondary } from '@/components/ui';
@@ -120,10 +120,10 @@ export default function TaskDetailPage() {
               ['Assigned To', task?.assigned_to_name || (task?.assigned_to ? `User #${task.assigned_to}` : 'Unassigned')],
               ['Scheduled', task?.scheduled_date ? format(parseLocalDate(task.scheduled_date), 'PP') : 'N/A'],
               ...(task?.started_at
-                ? [['Started', format(new Date(task.started_at), 'PPpp')] as [string, string]]
+                ? [['Started', format(hotelTime(task.started_at), 'PPpp')] as [string, string]]
                 : []),
               ...(task?.completed_at
-                ? [['Completed', format(new Date(task.completed_at), 'PPpp')] as [string, string]]
+                ? [['Completed', format(hotelTime(task.completed_at), 'PPpp')] as [string, string]]
                 : []),
             ]} />
           </div>

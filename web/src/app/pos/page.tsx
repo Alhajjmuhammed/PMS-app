@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { moduleOn } from '@/lib/permissions';
@@ -295,7 +296,7 @@ export default function POSPage() {
                     >
                       <div className="font-semibold text-gray-900 text-sm leading-tight group-hover:text-brand-700">{item.name}</div>
                       {item.description && <div className="text-xs text-gray-400 mt-1 line-clamp-1">{item.description}</div>}
-                      <div className="text-lg font-bold text-brand-600 mt-2">${parseFloat(item.price).toFixed(2)}</div>
+                      <div className="text-lg font-bold text-brand-600 mt-2">{formatMoney(item.price)}</div>
                     </button>
                   ))
                 )}
@@ -355,7 +356,7 @@ export default function POSPage() {
                     <div key={item.id} className="flex items-center gap-3 px-4 py-3">
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-gray-900 truncate">{item.name}</div>
-                        <div className="text-xs text-gray-400">${parseFloat(item.price).toFixed(2)} each</div>
+                        <div className="text-xs text-gray-400">{formatMoney(item.price)} each</div>
                       </div>
                       <div className="flex items-center gap-1">
                         <button onClick={() => updateQty(item.id, item.quantity - 1)}
@@ -369,7 +370,7 @@ export default function POSPage() {
                         </button>
                       </div>
                       <div className="text-sm font-bold text-gray-900 w-16 text-right">
-                        ${(parseFloat(item.price) * item.quantity).toFixed(2)}
+                        {formatMoney(parseFloat(item.price) * item.quantity)}
                       </div>
                     </div>
                   ))}
@@ -379,11 +380,11 @@ export default function POSPage() {
                   <div className="border-t border-gray-100 p-4 space-y-3">
                     <div className="flex justify-between text-sm text-gray-600">
                       <span>Subtotal</span>
-                      <span>${getSubtotal().toFixed(2)}</span>
+                      <span>{formatMoney(getSubtotal())}</span>
                     </div>
                     <div className="flex justify-between font-bold text-gray-900">
                       <span>Est. Total</span>
-                      <span className="text-brand-600">${getSubtotal().toFixed(2)}</span>
+                      <span className="text-brand-600">{formatMoney(getSubtotal())}</span>
                     </div>
                     <button
                       onClick={handlePlaceOrder}
@@ -421,7 +422,7 @@ export default function POSPage() {
                     {order.room_number && <div className="text-xs text-brand-600">Room {order.room_number}</div>}
                   </div>
                   <div className="text-right">
-                    <div className="text-lg font-bold text-brand-600">${parseFloat(order.total).toFixed(2)}</div>
+                    <div className="text-lg font-bold text-brand-600">{formatMoney(order.total)}</div>
                     <div className="text-xs text-gray-400">{order.items?.length ?? 0} items</div>
                   </div>
                 </div>
@@ -434,13 +435,13 @@ export default function POSPage() {
                       {order.items?.map(item => (
                         <div key={item.id} className="flex justify-between text-sm">
                           <span className="text-gray-700">{item.quantity}× {item.menu_item_name}</span>
-                          <span className="text-gray-500">${parseFloat(item.amount).toFixed(2)}</span>
+                          <span className="text-gray-500">{formatMoney(item.amount)}</span>
                         </div>
                       ))}
                     </div>
                     <div className="flex items-center justify-between text-xs text-gray-400 pt-1 border-t border-gray-50">
-                      <span>Tax: ${parseFloat(order.tax_amount).toFixed(2)}</span>
-                      <span>Total: ${parseFloat(order.total).toFixed(2)}</span>
+                      <span>Tax: {formatMoney(order.tax_amount)}</span>
+                      <span>Total: {formatMoney(order.total)}</span>
                     </div>
                     {canOrder && <div className="flex gap-2 pt-1">
                       {order.room_number && !order.is_posted_to_room && billingOn && (
@@ -477,7 +478,7 @@ export default function POSPage() {
                 <StatGrid>
                   <StatCard label="Open Orders" value={stats.open_orders} tone="amber" />
                   <StatCard label="Orders Today" value={stats.orders_today} tone="brand" />
-                  <StatCard label="Today's Revenue" value={`$${parseFloat(stats.revenue_today).toFixed(2)}`} tone="green" />
+                  <StatCard label="Today's Revenue" value={formatMoney(stats.revenue_today)} tone="green" />
                   <StatCard label="Covers Today" value={stats.covers_today} tone="violet" />
                 </StatGrid>
 
@@ -485,7 +486,7 @@ export default function POSPage() {
                   {/* Avg check */}
                   <div className={`${cardClass} p-5`}>
                     <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Avg Check Size</p>
-                    <div className="text-4xl font-bold text-brand-600">${parseFloat(stats.avg_check_size).toFixed(2)}</div>
+                    <div className="text-4xl font-bold text-brand-600">{formatMoney(stats.avg_check_size)}</div>
                     <div className="text-sm text-slate-400 mt-1">per order today</div>
                   </div>
 
@@ -504,7 +505,7 @@ export default function POSPage() {
                             </div>
                             <div className="flex items-center gap-3">
                               <span className="text-gray-500">{item.quantity} sold</span>
-                              <span className="font-semibold text-emerald-600">${item.amount.toFixed(2)}</span>
+                              <span className="font-semibold text-emerald-600">{formatMoney(item.amount)}</span>
                             </div>
                           </div>
                         ))}

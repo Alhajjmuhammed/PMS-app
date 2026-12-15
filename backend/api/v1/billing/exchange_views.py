@@ -10,8 +10,9 @@ from rest_framework.views import APIView
 
 from api.audit import audit
 from api.perms import HasPerm
-from apps.billing.exchange import currency_of, current_rate, rate_text, set_rate
+from apps.billing.exchange import current_rate, rate_text, set_rate
 from apps.billing.models import ExchangeRate
+from apps.core.money import property_currency
 from apps.properties.models import Property
 
 from .serializers import person_name
@@ -70,7 +71,7 @@ def rate_page(prop):
     for i, entry in enumerate(entries[:100]):
         before = entries[i + 1] if i + 1 < len(entries) else None
         history.append({**rate_data(entry), 'before': str(before) if before else 'off'})
-    return {'currency': currency_of(prop), 'current': rate_data(current_rate(prop)), 'history': history}
+    return {'currency': property_currency(prop), 'current': rate_data(current_rate(prop)), 'history': history}
 
 
 class ExchangeRateView(APIView):
@@ -90,9 +91,9 @@ class ExchangeRateView(APIView):
 
     def post(self, request, pk):
         prop = self._property(request, pk)
-        if not currency_of(prop):
+        if not property_currency(prop):
             return Response({'error': 'Set the currency of the hotel first.'}, status=status.HTTP_400_BAD_REQUEST)
-        serializer = RateSerializer(data=request.data, context={'base': currency_of(prop)})
+        serializer = RateSerializer(data=request.data, context={'base': property_currency(prop)})
         serializer.is_valid(raise_exception=True)
         before = current_rate(prop)
         entry, changed = set_rate(prop, user=request.user, **serializer.validated_data)

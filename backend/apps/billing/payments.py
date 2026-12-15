@@ -15,10 +15,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from .exchange import (
-    amount_due, as_text, convert, currency_of, current_rate, folio_due, folio_property, round_to_unit, second_currency,
-    to_base, unit_of,
-)
+from apps.core.money import format_money, property_currency
+
+from .exchange import amount_due, convert, current_rate, folio_due, round_to_unit, second_currency, to_base, unit_of
 from .models import Folio, Invoice, Payment
 
 
@@ -35,7 +34,7 @@ class PaymentError(ValueError):
         return {'error': str(self), 'code': self.code, **self.extra}
 
 
-def money(value):
+def to_cents(value):
     """A Decimal with two places, the way amounts are stored."""
     return Decimal(value).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
@@ -87,7 +86,7 @@ def check_reference(method, reference):
 def sync_invoices(folio):
     """Bring the status of the folio's invoices in line with what has been paid."""
     paid = folio.total_payments
-    unit = unit_of(currency_of(folio_property(folio)))
+    unit = unit_of(property_currency(folio.hotel))
     for invoice in Invoice.objects.filter(folio_id=folio.pk).exclude(status=Invoice.Status.CANCELLED):
         if paid > 0 and invoice.total - paid < unit:
             status = Invoice.Status.PAID
@@ -125,7 +124,7 @@ def mark_closed(folio, user=None):
     folio.status = Folio.Status.CLOSED
     folio.closed_at = timezone.now()
     folio.closed_by = user
-    folio.close_date = property_today(folio_property(folio))
+    folio.close_date = property_today(folio.hotel)
     folio.save(update_fields=['status', 'closed_at', 'closed_by', 'close_date', 'updated_at'])
 
 
@@ -143,10 +142,10 @@ def clean_reason(reason):
 
 def _check_not_more_than_balance(folio, amount, what):
     """Points and company debt pay what is owed, never a deposit."""
-    if amount - folio.balance >= unit_of(currency_of(folio_property(folio))):   # up to the rounded balance
+    if amount - folio.balance >= unit_of(property_currency(folio.hotel)):   # up to the rounded balance
         owed = max(folio_due(folio), Decimal('0'))
-        raise PaymentError(f'{what} can only pay what is owed on the folio ({owed:,.2f}).', 'MORE_THAN_BALANCE',
-                           field='amount', balance=f'{owed:.2f}')
+        raise PaymentError(f'{what} can only pay what is owed on the folio ({format_money(owed, property_currency(folio.hotel))}).',
+                           'MORE_THAN_BALANCE', field='amount', balance=f'{owed:.2f}')
 
 
 def check_whole_units(amount, currency, field='amount'):
@@ -159,17 +158,17 @@ def rate_in_force(folio, currency, rate_id):
     The hotel's rate for a payment in ``currency``. ``rate_id`` is the rate the person
     saw: with another one in force now the payment is refused with the new amount.
     """
-    prop = folio_property(folio)
+    prop = folio.hotel
     due = folio_due(folio)
     rate = current_rate(prop)
     if rate is None or rate.second_currency != currency:
         raise PaymentError(
             f'This hotel does not take payments in {currency}. The guest owes '
-            f'{as_text(max(due, Decimal("0")), currency_of(prop))}.', 'CURRENCY_NOT_ACCEPTED', 409, field='currency',
+            f'{format_money(max(due, Decimal("0")), property_currency(prop))}.', 'CURRENCY_NOT_ACCEPTED', 409, field='currency',
             amount_due=f'{due:.2f}')
     if rate_id != rate.pk:
         second = second_currency(prop, balance=due)
-        owed = as_text(max(Decimal(second['balance']), Decimal('0')), currency)
+        owed = format_money(max(Decimal(second['balance']), Decimal('0')), currency)
         raise PaymentError(
             f'The exchange rate has changed: {rate}. The guest now owes {owed}. Check the amount and save again.',
             'RATE_CHANGED', 409, field='amount', second_currency=second, amount_due=f'{due:.2f}')
@@ -191,11 +190,11 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
     """
     from .services import FolioClosedError
 
-    amount = money(amount)
+    amount = to_cents(amount)
     reference = (reference or '').strip()
     lock_folio(folio)
     currency = (currency or '').strip().upper()
-    if currency == currency_of(folio_property(folio)):
+    if currency == property_currency(folio.hotel):
         currency = ''
     received = {'received_currency': currency, 'received_amount' if currency else 'amount': amount}
 
@@ -214,13 +213,13 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
     if currency:
         if method in Payment.NOT_MONEY:
             raise PaymentError(f'A {method_label(method)} payment can only be entered in '
-                               f'{currency_of(folio_property(folio))}.', 'CURRENCY_METHOD', field='currency')
+                               f'{property_currency(folio.hotel)}.', 'CURRENCY_METHOD', field='currency')
         check_whole_units(amount, currency)
         rate = rate_in_force(folio, currency, rate_id)
         received.update(exchange_rate=rate.rate, exchange_rate_unit=rate.unit_currency, exchange_rate_text=str(rate))
         amount = to_base(amount, rate, folio.balance)
         if amount <= 0:
-            raise PaymentError(f'This amount is worth less than {as_text(unit_of(rate.base_currency), rate.base_currency)}'
+            raise PaymentError(f'This amount is worth less than {format_money(unit_of(rate.base_currency), rate.base_currency)}'
                                '.', 'INVALID_AMOUNT', field='amount')
     received['amount'] = amount
     if amount >= Decimal('1e10'):
@@ -283,11 +282,11 @@ def _refund_of_second_currency(payment, received, left):
     check_whole_units(received, currency)
     left_received = refundable_received(payment)
     if received > left_received:
-        raise PaymentError(f'At most {as_text(left_received, currency)} of this payment can still be refunded.',
+        raise PaymentError(f'At most {format_money(left_received, currency)} of this payment can still be refunded.',
                            'REFUND_TOO_HIGH', field='amount', refundable=f'{left_received:.2f}')
     if received == left_received:
         return left
-    base = currency_of(folio_property(payment.folio))
+    base = property_currency(payment.folio.hotel)
     unit = unit_of(base)
     amount = min(convert(received, payment.exchange_rate, payment.exchange_rate_unit, base), left - unit)
     if amount <= 0:
@@ -332,7 +331,7 @@ def refund_payment(payment, *, amount, reason, method=None, reference='', user=N
     must then name it, so that nobody enters the amount in the wrong one.
     """
     folio = _locked_payment(payment)
-    amount = money(amount)
+    amount = to_cents(amount)
     method = method or payment.payment_method
     reference = (reference or '').strip()
 
@@ -346,7 +345,7 @@ def refund_payment(payment, *, amount, reason, method=None, reference='', user=N
                            'REFUND_METHOD')
 
     currency = (currency or '').strip().upper()
-    mine = payment.received_currency or currency_of(folio_property(folio))
+    mine = payment.received_currency or property_currency(folio.hotel)
     if currency != mine and (currency or payment.received_currency):
         raise PaymentError(f'This payment was received in {mine}. Enter the refund in {mine}.', 'REFUND_CURRENCY',
                            field='currency', currency=mine)
@@ -372,8 +371,8 @@ def refund_payment(payment, *, amount, reason, method=None, reference='', user=N
                         exchange_rate_text=payment.exchange_rate_text)
     received['amount'] = -amount
     if amount > left:
-        raise PaymentError(f'At most {left:,.2f} of this payment can still be refunded.', 'REFUND_TOO_HIGH',
-                           field='amount', refundable=str(left))
+        raise PaymentError(f'At most {format_money(left, property_currency(payment.folio.hotel))} of this payment can still '
+                           'be refunded.', 'REFUND_TOO_HIGH', field='amount', refundable=str(left))
     check_reference(method, reference)
 
     points = 0

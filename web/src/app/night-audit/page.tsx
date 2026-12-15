@@ -15,6 +15,7 @@ import {
 } from '@heroicons/react/24/outline';
 import ReceivedByCurrency from '@/components/billing/ReceivedByCurrency';
 import { PageHeader, StatGrid, StatCard, ConfirmDialog, Toast, inputClass } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 export default function NightAuditPage() {
   const { can, actingProperty } = useAuth();
@@ -25,7 +26,7 @@ export default function NightAuditPage() {
   // Running today's audit before the cutoff hour (force=true): night_audit.force only.
   const canForce = can('night_audit.force');
   const [loading, setLoading] = useState(false);
-  const [auditDate, setAuditDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [auditDate, setAuditDate] = useState(format(hotelTime(), 'yyyy-MM-dd'));
   const [summary, setSummary] = useState<any>(null);
   const [existingAudit, setExistingAudit] = useState<any>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -128,7 +129,7 @@ export default function NightAuditPage() {
   // audit be created for the same business date.
   const isRolledBack = existingAudit?.status === 'ROLLED_BACK';
   // Today's audit normally waits for the cutoff hour; night_audit.force may run it early.
-  const isToday = auditDate === format(new Date(), 'yyyy-MM-dd');
+  const isToday = auditDate === format(hotelTime(), 'yyyy-MM-dd');
   const isInProgress = existingAudit?.status === 'IN_PROGRESS';
   const isPending = !existingAudit || existingAudit?.status === 'PENDING';
 
@@ -191,7 +192,7 @@ export default function NightAuditPage() {
               <p className="font-semibold text-emerald-800">Night Audit Completed</p>
               <p className="text-emerald-600 text-sm mt-0.5">
                 Closed on {existingAudit.completed_at
-                  ? format(new Date(existingAudit.completed_at), 'MMM d, yyyy · HH:mm')
+                  ? format(hotelTime(existingAudit.completed_at), 'MMM d, yyyy · HH:mm')
                   : format(new Date(auditDate + 'T00:00:00'), 'MMM d, yyyy')}
                 {existingAudit.completed_by_name && ` by ${existingAudit.completed_by_name}`}
               </p>

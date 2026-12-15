@@ -6,7 +6,7 @@ desk. Independent of any company; a provider translates it into its own format.
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from apps.billing.exchange import currency_of
+from apps.core.money import property_currency
 from apps.rates.services import PricingError, PricingService
 from apps.reservations.services import AvailabilityService
 
@@ -22,7 +22,7 @@ def _header(property_channel, start, end):
     return {
         'property_code': property_channel.property_code,
         'channel': property_channel.channel.code,
-        'currency': currency_of(property_channel.property),
+        'currency': property_currency(property_channel.property),
         'start_date': start.isoformat(),
         'end_date': end.isoformat(),
     }

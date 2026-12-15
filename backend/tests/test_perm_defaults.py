@@ -45,7 +45,7 @@ DEFAULTS_MATRIX = {
     'maintenance.view': 'SAMT', 'maintenance.report': 'SAMFT', 'maintenance.work': 'SAMT',
     'maintenance.supervise': 'SAM', 'maintenance.assign': 'SAM', 'maintenance.manage': 'SAM',
     'billing.view': 'SAMFC', 'billing.edit': 'SAMC', 'billing.charge': 'SAMC', 'billing.payment': 'SAMC',
-    'billing.close': 'SAMFC',
+    'billing.close': 'SAMFC', 'billing.fiscal_correct': 'SAM',
     'cashier.shift': 'SAMCP', 'cashier.reconcile': 'SAMC', 'cashier.close_others': 'SA',
     'pos.view': 'SAMFP', 'pos.order': 'SAMP', 'pos.discount': 'SAM', 'pos.void': 'SAM', 'pos.menu': 'SAM',
     'rates.view': 'SAMF', 'rates.manage': 'SAM',

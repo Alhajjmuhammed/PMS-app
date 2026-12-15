@@ -6,6 +6,7 @@ import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
+import { money } from '../../utils/format';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -140,7 +141,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             </View>
             <View style={styles.stat}>
               <Text variant="titleLarge" style={styles.revenue}>
-                ${Number(g.total_revenue ?? 0).toFixed(2)}
+                {money(g.total_revenue)}
               </Text>
               <Text variant="labelSmall">Total Revenue</Text>
             </View>

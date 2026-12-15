@@ -114,7 +114,7 @@ describe('order screen, 360 wide', () => {
     expect(texts()).not.toContain('Current Order');
     await press(label('Add Ugali'));
     await press(label('Add Ugali'));
-    expect(texts()).toContain('Order: 2 items · $10000.00');
+    expect(texts()).toContain('Order: 2 items · 10,000.00');
     expect(texts()).not.toContain('Current Order');
     await press((n) => String(n.props.children).startsWith('Order: 2 items'));
     expect(texts()).toContain('Current Order');

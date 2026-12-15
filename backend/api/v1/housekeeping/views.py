@@ -1,10 +1,10 @@
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
-from datetime import date
 from apps.housekeeping.models import (
     HousekeepingTask, AmenityInventory, LinenInventory,
     StockMovement
@@ -44,7 +44,7 @@ class RoomStatusView(APIView):
         room_ids = [r.id for r in rooms]
         
         # Pre-fetch all today's pending/in-progress tasks in one query
-        today = date.today()
+        today = timezone.localdate()
         tasks_by_room = {}
         for task in HousekeepingTask.objects.filter(
             room_id__in=room_ids,

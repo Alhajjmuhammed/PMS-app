@@ -4,6 +4,7 @@ from rest_framework.response import Response
 
 from api.audit import audit
 from api.perms import PermissionDenied, denial_message, has_perm
+from apps.core.money import money
 from apps.frontdesk.services import FrontDeskError, check_out_bill, check_out_guest, prepare_check_out
 
 OVERRIDE = 'frontdesk.checkout_unpaid'
@@ -51,7 +52,8 @@ def check_out(request, reservation, **details):
         raise
 
     if record.unpaid_amount:
-        audit(request, 'UPDATE', f'{reservation.confirmation_number}: checked out with {record.unpaid_amount:.2f} '
+        audit(request, 'UPDATE', f'{reservation.confirmation_number}: checked out with '
+              f'{money(record.unpaid_amount, reservation.hotel)} '
               f'unpaid: {record.unpaid_reason}', target=record, prop=reservation.hotel,
               extra={'reservation': reservation.pk, 'amount': record.unpaid_amount, 'reason': record.unpaid_reason,
                      'folio': bill['folio_id']})
@@ -59,7 +61,7 @@ def check_out(request, reservation, **details):
     if bill and bill['credit'] != '0.00':
         warnings.append({
             'code': 'CREDIT', 'amount': bill['credit'], 'folio_id': bill['folio_id'],
-            'message': f"The hotel owes the guest {float(bill['credit']):,.2f}. The folio stays open until it is "
-                       'refunded.'})
+            'message': f"The hotel owes the guest {money(bill['credit'], reservation.hotel)}. The folio stays open "
+                       'until it is refunded.'})
     return record, {'warnings': warnings, 'unpaid_amount': f'{record.unpaid_amount:.2f}',
                     'folio_id': bill['folio_id'] if bill else None}

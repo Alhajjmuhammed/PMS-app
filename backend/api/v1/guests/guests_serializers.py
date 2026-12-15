@@ -1,6 +1,7 @@
 """
 Serializers for Guests Enhanced Module
 """
+from django.utils import timezone
 from rest_framework import serializers
 from apps.guests.models import (
     GuestPreference, GuestDocument, Company,
@@ -57,7 +58,7 @@ class GuestDocumentSerializer(serializers.ModelSerializer):
         """Check if document is expired."""
         if obj.expiry_date:
             from datetime import date
-            return date.today() > obj.expiry_date
+            return timezone.localdate() > obj.expiry_date
         return False
     
     def validate(self, data):
@@ -116,7 +117,7 @@ class CompanySerializer(serializers.ModelSerializer):
         """Check if contract is currently active."""
         if obj.contract_start and obj.contract_end:
             from datetime import date
-            today = date.today()
+            today = timezone.localdate()
             return obj.contract_start <= today <= obj.contract_end
         return None
     
@@ -171,7 +172,8 @@ class LoyaltyProgramSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id']
+        # a program cannot be moved to another hotel
+        read_only_fields = ['id', 'property']
     
     def validate_point_value(self, value):
         """Empty (points cannot pay a bill) or more than zero."""

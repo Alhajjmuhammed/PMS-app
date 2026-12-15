@@ -2,7 +2,8 @@
 
 /** The emails a guest got about a booking, with "send again" (reservation panel). */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
+import { hotelTime } from '@/lib/dates';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { emailStatusClass, guestEmailService, ReservationEmails } from '@/lib/guestEmails';
 
@@ -93,7 +94,7 @@ export default function GuestEmails({ reservationId, status, canSend }: {
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${emailStatusClass(e.status)}`}>{e.status_display}</span>
             </div>
             <p className="mt-0.5 break-words text-[11px] text-slate-500">
-              {format(parseISO(e.sent_at || e.created_at), 'dd MMM yyyy, HH:mm')}
+              {format(hotelTime(e.sent_at || e.created_at), 'dd MMM yyyy, HH:mm')}
               {e.to_email && ` · ${e.to_email}`}
               {e.requested_by_name && ` · sent by ${e.requested_by_name}`}
             </p>

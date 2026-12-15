@@ -234,7 +234,7 @@ class DiscountSerializer(serializers.ModelSerializer):
     def get_is_valid(self, obj):
         """Check if discount is currently valid."""
         from django.utils import timezone
-        today = timezone.now().date()
+        today = timezone.localdate()
         
         if not obj.is_active:
             return False

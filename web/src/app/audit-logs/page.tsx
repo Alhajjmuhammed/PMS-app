@@ -13,6 +13,7 @@ import {
   PageHeader, TableCard, LoadingState, EmptyState, Toast,
   btnPrimary, btnSecondary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { hotelTime, toLocalDateString } from '@/lib/dates';
 
 interface AuditLog {
   id: number;
@@ -148,7 +149,7 @@ export default function AuditLogsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `audit-logs-${toLocalDateString()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
       showToast(`Exported ${exportedLogs.length} log${exportedLogs.length !== 1 ? 's' : ''}`);
@@ -292,7 +293,7 @@ export default function AuditLogsPage() {
                 {logs.map((log) => (
                   <tr key={log.id} className={trClass}>
                     <td className={`${tdClass} text-xs text-slate-500 whitespace-nowrap`}>
-                      {format(new Date(log.timestamp), 'MMM dd, yyyy HH:mm:ss')}
+                      {format(hotelTime(log.timestamp), 'MMM dd, yyyy HH:mm:ss')}
                     </td>
                     <td className={tdClass}>
                       <div className="font-semibold text-slate-800">{log.user_name}</div>

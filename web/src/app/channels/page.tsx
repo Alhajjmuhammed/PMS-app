@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
+import { hotelTime } from '@/lib/dates';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { useAuth } from '@/contexts/AuthContext';
 import clsx from 'clsx';
@@ -283,7 +284,7 @@ export default function ChannelManagerPage() {
                 <dl className="bg-slate-50 rounded-xl divide-y divide-slate-100">
                   {([
                     ['Rooms and prices', channel.sending_connected
-                      ? (channel.last_sync ? `Last sent ${new Date(channel.last_sync).toLocaleString()}` : 'Not sent yet')
+                      ? (channel.last_sync ? `Last sent ${hotelTime(channel.last_sync).toLocaleString()}` : 'Not sent yet')
                       : 'Not sent: change them by hand'],
                     ['Bookings from the site', !channel.is_active ? 'Switched off'
                       : channel.incoming_ready ? 'Can come in' : 'Cannot come in: no key set'],
@@ -339,7 +340,7 @@ export default function ChannelManagerPage() {
               <tbody className={tbodyClass}>
                 {logs.map((log) => (
                   <tr key={log.id} className={trClass}>
-                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{new Date(log.created_at).toLocaleString()}</td>
+                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{hotelTime(log.created_at).toLocaleString()}</td>
                     <td className={tdClass}>{log.channel_name}<span className="block text-xs text-slate-400">{log.type_display}</span></td>
                     <td className={tdClass}>{badge(log.status_display, LOG_COLOURS[log.status] ?? 'bg-slate-100 text-slate-600')}</td>
                     <td className={`${tdClass} text-xs text-slate-600`}>{log.message}</td>

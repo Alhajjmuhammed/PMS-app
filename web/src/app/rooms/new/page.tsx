@@ -5,6 +5,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import { HomeModernIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
@@ -117,7 +118,7 @@ export default function CreateRoomPage() {
                   <option value="">Select a room type...</option>
                   {roomTypes.map((rt) => (
                     <option key={rt.id} value={rt.id}>
-                      {rt.name} — ${rt.base_rate}/night · {rt.max_occupancy} guests
+                      {rt.name} — {formatMoney(rt.base_rate)}/night · {rt.max_occupancy} guests
                     </option>
                   ))}
                 </select>

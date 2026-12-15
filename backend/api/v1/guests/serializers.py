@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 from datetime import date
 import re
@@ -137,9 +138,9 @@ class GuestCreateSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     def validate_date_of_birth(self, value):
         """Validate date of birth."""
         if value:
-            if value > date.today():
+            if value > timezone.localdate():
                 raise serializers.ValidationError("Date of birth cannot be in the future.")
-            age = (date.today() - value).days // 365
+            age = (timezone.localdate() - value).days // 365
             if age < 18:
                 raise serializers.ValidationError("Guest must be at least 18 years old.")
             if age > 120:

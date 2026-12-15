@@ -16,8 +16,9 @@ from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.billing.exchange import as_text, convert, currency_of, current_rate
+from apps.billing.exchange import convert, current_rate
 from apps.channels.models import ChannelReservation, PropertyChannel, RoomTypeMapping
+from apps.core.money import format_money, property_currency
 from apps.guests.models import Guest
 from apps.rates.services import PricingError, PricingService
 from apps.reservations.models import Reservation, ReservationRoom
@@ -215,7 +216,7 @@ class ReservationWebhookService:
         currency = _text(data.get('currency'), 10).upper()
         if currency and not re.fullmatch('[A-Z]{3}', currency):
             raise ChannelBookingRejected(f'Unknown currency: {currency}')
-        return '' if currency == currency_of(self.property) else currency
+        return '' if currency == property_currency(self.property) else currency
 
     def _hotel_price(self, sent, room_type, adults, children):
         """
@@ -225,19 +226,19 @@ class ReservationWebhookService:
         check_in, check_out, nights, rate, total, currency = sent
         if not currency:
             return rate, total, ''
-        own = currency_of(self.property)
-        said = f'The booking site sent {as_text(total, currency)}'
+        own = property_currency(self.property)
+        said = f'The booking site sent {format_money(total, currency)}'
         exchange = current_rate(self.property)
         if exchange is not None and exchange.second_currency == currency:
             total = convert(total, exchange.rate, exchange.unit_currency, own)
-            note = f'{said}, counted as {as_text(total, own)} ({exchange}).'
+            note = f'{said}, counted as {format_money(total, own)} ({exchange}).'
         else:
             try:
                 priced, _plan = PricingService.price_stay(
                     room_type, check_in, check_out, adults, children, ignore_closed=True)
                 total = sum((night['rate'] for night in priced), Decimal('0'))
                 note = (f'{said}, and the hotel has no exchange rate for {currency}. The hotel\'s own price '
-                        f'{as_text(total, own)} was used: please check it.')
+                        f'{format_money(total, own)} was used: please check it.')
             except PricingError:
                 total = Decimal('0')
                 note = (f'{said}, and the hotel has neither an exchange rate for {currency} nor a price for '

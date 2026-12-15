@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 from datetime import date
 from apps.reservations.models import Reservation, ReservationRoom, GroupBooking
@@ -148,13 +149,13 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
     
     def validate_check_in_date(self, value):
         """Validate check-in date is not in the past."""
-        if value < date.today():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Check-in date cannot be in the past.")
         return value
     
     def validate_check_out_date(self, value):
         """Validate check-out date."""
-        if value < date.today():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Check-out date cannot be in the past.")
         return value
     

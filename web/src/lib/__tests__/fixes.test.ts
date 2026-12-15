@@ -110,8 +110,8 @@ describe('W3 withheld money figures', () => {
   it('null / undefined show a dash, numbers are formatted', () => {
     expect(moneyOrDash(null)).toBe('—');
     expect(moneyOrDash(undefined)).toBe('—');
-    expect(moneyOrDash('12.5')).toBe('$12.50');
-    expect(moneyOrDash(0)).toBe('$0.00');
+    expect(moneyOrDash('12.5')).toBe('12.50');
+    expect(moneyOrDash(0)).toBe('0.00');
     expect(numberOrDash(null, 1, '%')).toBe('—');
     expect(numberOrDash(72.345, 1, '%')).toBe('72.3%');
   });

@@ -5,9 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ErrorMessage, Loading } from '../../components';
-import { money, toNumber } from '../../utils/format';
+import { money, propertyCurrency, toNumber } from '../../utils/format';
 import {
-  followRate, inSecondCurrency, MOBILE_MONEY_METHODS, moneyIn, paymentBody, paymentFormError, paysOfBill, referenceLabel,
+  followRate, inSecondCurrency, MOBILE_MONEY_METHODS, paymentBody, paymentFormError, paysOfBill, referenceLabel,
   type PaymentForm, type SecondCurrency,
 } from '../../utils/payments';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '../../utils/requestKey';
@@ -144,17 +144,17 @@ export default function PaymentScreen() {
               keyboardType="decimal-pad"
               value={amount}
               onChangeText={setAmount}
-              left={<TextInput.Affix text={inSecond ? currency : '$'} />}
+              left={<TextInput.Affix text={inSecond ? currency : options.currency || propertyCurrency()} />}
               style={styles.input}
             />
             {inSecond && parseFloat(amount) > 0 && (
               <HelperText type="info" visible>
-                Pays {moneyIn(paysOfBill(amount, second, due), options.currency)} of the bill at {second.rate_text}.
+                Pays {money(paysOfBill(amount, second, due), options.currency)} of the bill at {second.rate_text}.
               </HelperText>
             )}
             {toNumber(due) > 0 && (
               <HelperText type="info" visible>
-                Balance of the folio: ${money(due)}{second ? ` or ${inSecondCurrency(second)}` : ''}
+                Balance of the folio: {money(due)}{second ? ` or ${inSecondCurrency(second)}` : ''}
               </HelperText>
             )}
           </View>
@@ -174,7 +174,7 @@ export default function PaymentScreen() {
             )}
             {method === 'LOYALTY' && (
               <HelperText type="info" visible>
-                {options.loyalty?.points} points, worth up to ${money(options.loyalty?.max_amount)} on this bill.
+                {options.loyalty?.points} points, worth up to {money(options.loyalty?.max_amount)} on this bill.
               </HelperText>
             )}
           </View>
@@ -192,7 +192,7 @@ export default function PaymentScreen() {
                     value={String(a.id)}
                     position="leading"
                     labelStyle={styles.radioLabel}
-                    label={`${a.name}${a.credit_left !== null ? ` · can still take $${money(a.credit_left)}` : ''}`}
+                    label={`${a.name}${a.credit_left !== null ? ` · can still take ${money(a.credit_left)}` : ''}`}
                   />
                 ))}
               </RadioButton.Group>

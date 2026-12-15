@@ -81,7 +81,7 @@ export default function OrderHistoryScreen() {
             {`${Number(item.items_count) || 0} items`}
           </Text>
           <Text variant="titleMedium" style={styles.totalAmount}>
-            ${money(item.total)}
+            {money(item.total)}
           </Text>
         </View>
       </Card.Content>

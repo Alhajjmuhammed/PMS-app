@@ -12,7 +12,6 @@ const defaultPreferences: Preferences = {
   language: 'en',
   timezone: 'UTC',
   dateFormat: 'MM/DD/YYYY',
-  currency: 'USD',
   theme: 'light',
   itemsPerPage: 20,
   emailDigest: 'daily',
@@ -23,7 +22,6 @@ interface Preferences {
   language: string;
   timezone: string;
   dateFormat: string;
-  currency: string;
   theme: string;
   itemsPerPage: number;
   emailDigest: string;
@@ -138,22 +136,6 @@ export default function PreferencesPage() {
                   <option value="MM/DD/YYYY">MM/DD/YYYY (US)</option>
                   <option value="DD/MM/YYYY">DD/MM/YYYY (UK/EU)</option>
                   <option value="YYYY-MM-DD">YYYY-MM-DD (ISO)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Currency</label>
-                <select
-                  className={inputClass}
-                  value={preferences.currency}
-                  onChange={(e) => setPreferences({ ...preferences, currency: e.target.value })}
-                >
-                  <option value="USD">USD - US Dollar</option>
-                  <option value="EUR">EUR - Euro</option>
-                  <option value="GBP">GBP - British Pound</option>
-                  <option value="AED">AED - UAE Dirham</option>
-                  <option value="JPY">JPY - Japanese Yen</option>
-                  <option value="AUD">AUD - Australian Dollar</option>
                 </select>
               </div>
             </div>

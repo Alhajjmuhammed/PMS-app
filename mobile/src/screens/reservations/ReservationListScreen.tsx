@@ -78,7 +78,7 @@ export default function ReservationListScreen({ navigation }: any) {
 
         {!!item.total_amount && (
           <Text variant="titleSmall" style={styles.amount}>
-            ${money(item.total_amount)}
+            {money(item.total_amount)}
           </Text>
         )}
       </Card.Content>

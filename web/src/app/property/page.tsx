@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
+import { currencyChoices } from '@/lib/format';
 import clsx from 'clsx';
 import {
   BuildingOfficeIcon,
@@ -30,6 +31,8 @@ import {
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
 import ExchangeRate from './ExchangeRate';
+import LoyaltyPointValue from './LoyaltyPointValue';
+import { timeZoneChoices } from '@/lib/dates';
 
 interface Property {
   id: number;
@@ -49,6 +52,9 @@ interface Property {
   check_in_time: string;
   check_out_time: string;
   currency: string;
+  timezone: string;
+  tax_id: string;
+  vrn: string;
   is_active: boolean;
 }
 
@@ -57,8 +63,12 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   address: '', city: '', state: '', country: '', postal_code: '',
   phone: '', email: '', website: '',
   star_rating: 3, check_in_time: '14:00', check_out_time: '12:00',
-  currency: 'USD', is_active: true,
+  currency: 'TZS', timezone: 'Africa/Dar_es_Salaam', tax_id: '', vrn: '', is_active: true,
 };
+
+const TAX_HINT = 'Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.';
+const TIME_ZONE_HINT = 'The hotel\'s clock: "today", payment times and daily reports follow it. Best changed right after a night audit: payments taken near midnight may then be counted on another day in reports.';
+const CURRENCY_HINT = 'The currency all prices and bills are shown in. Changing it does not convert amounts already entered.';
 
 const TYPE_COLORS: Record<string, string> = {
   HOTEL:      'bg-blue-100 text-blue-700',
@@ -222,7 +232,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 /* ── Superadmin: full property manager ── */
 /** System admin: every property; create / deactivate / delete are system-admin-only actions. */
 function PropertiesManager() {
-  const { can, actingProperty } = useAuth();
+  const { can, actingProperty, refreshUser } = useAuth();
   const canEditSettings = can('property.settings');
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,6 +290,7 @@ function PropertiesManager() {
       } else {
         await api.patch(`/api/v1/properties/${editingId}/`, form);
         showToast('Property updated successfully');
+        refreshUser();   // the currency or time zone may have changed
       }
       await load();
       closePanel();
@@ -315,7 +326,7 @@ function PropertiesManager() {
 
   const f = (key: keyof typeof form) => ({
     value: String(form[key] ?? ''),
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((prev) => ({ ...prev, [key]: e.target.value })),
   });
 
@@ -512,7 +523,7 @@ function PropertiesManager() {
           </div>
           <div>
             <label className={labelClass}>Address</label>
-            <input {...f('address')} placeholder="100 Grand Avenue" className={inputClass} />
+            <textarea {...f('address')} rows={2} placeholder="100 Grand Avenue" className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -551,6 +562,20 @@ function PropertiesManager() {
           </div>
         </FormSection>
 
+        <FormSection title="Tax Registration">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>TIN</label>
+              <input {...f('tax_id')} maxLength={50} placeholder="Taxpayer number" className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>VRN</label>
+              <input {...f('vrn')} maxLength={50} placeholder="VAT registration number" className={inputClass} />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500">{TAX_HINT}</p>
+        </FormSection>
+
         <FormSection title="Operational Settings">
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -566,10 +591,11 @@ function PropertiesManager() {
             <div>
               <label className={labelClass}>Currency</label>
               <select {...f('currency')} className={inputClass}>
-                {['USD','EUR','GBP','JPY','AUD','CAD','SGD','AED','SAR','MYR'].map((c) => (
+                {currencyChoices(form.currency).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
+              <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
             </div>
             <div>
               <label className={labelClass}>Star Rating</label>
@@ -577,6 +603,13 @@ function PropertiesManager() {
                 {[1,2,3,4,5].map((s) => <option key={s} value={s}>{s} Star{s > 1 ? 's' : ''}</option>)}
               </select>
             </div>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="new-property-timezone">Time Zone</label>
+            <select {...f('timezone')} id="new-property-timezone" className={inputClass}>
+              {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-gray-500">{TIME_ZONE_HINT}</p>
           </div>
           <div className="flex items-center gap-2 pt-1">
             <input
@@ -625,6 +658,7 @@ function PropertiesManager() {
               ['Code', viewingProp.code],
               ['Total Rooms', String(viewingProp.total_rooms)],
               ['Currency', viewingProp.currency],
+              ['Time Zone', viewingProp.timezone],
             ]},
             { label: 'Location', rows: [
               ['Address', viewingProp.address],
@@ -637,6 +671,10 @@ function PropertiesManager() {
               ['Phone', viewingProp.phone],
               ['Email', viewingProp.email],
               ['Website', viewingProp.website],
+            ]},
+            { label: 'Tax Registration', rows: [
+              ['TIN', viewingProp.tax_id],
+              ['VRN', viewingProp.vrn],
             ]},
             { label: 'Operations', rows: [
               ['Check-in', viewingProp.check_in_time],
@@ -664,7 +702,7 @@ function PropertiesManager() {
 
 /** One property (the user's own, or the one a system admin chose): property.view to see, property.settings to edit. */
 function SinglePropertySettings() {
-  const { can, actingProperty } = useAuth();
+  const { can, actingProperty, refreshUser } = useAuth();
   const propertyId = actingProperty?.id;
   const [saving, setSaving] = useState(false);
   const [property, setProperty] = useState<any>(null);
@@ -687,7 +725,7 @@ function SinglePropertySettings() {
 
   const f = (key: string) => ({
     value: form[key] ?? '',
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((prev: any) => ({ ...prev, [key]: e.target.value })),
   });
 
@@ -698,6 +736,7 @@ function SinglePropertySettings() {
       const saved = await api.patch(`/api/v1/properties/${property.id}/`, form);
       setProperty(saved.data);
       showToast('Settings saved successfully');
+      refreshUser();   // the currency or time zone may have changed
     } catch (err) {
       showToast(apiErrorMessage(err, 'Failed to save settings'), false);
     } finally {
@@ -744,7 +783,7 @@ function SinglePropertySettings() {
                   </div>
                   <div>
                     <label className={labelClass}>Address</label>
-                    <input {...f('address')} className={inputClass} />
+                    <textarea {...f('address')} rows={2} className={inputClass} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -787,6 +826,22 @@ function SinglePropertySettings() {
                   </div>
                 </FormSection>
               </div>
+
+              <div className={cardClass}>
+                <FormSection title="Tax Registration">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={labelClass}>TIN</label>
+                      <input {...f('tax_id')} maxLength={50} placeholder="Taxpayer number" className={inputClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>VRN</label>
+                      <input {...f('vrn')} maxLength={50} placeholder="VAT registration number" className={inputClass} />
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-500">{TAX_HINT}</p>
+                </FormSection>
+              </div>
             </div>
 
             {/* Right column — Operational + Save */}
@@ -804,10 +859,18 @@ function SinglePropertySettings() {
                   <div>
                     <label className={labelClass}>Currency</label>
                     <select {...f('currency')} className={inputClass}>
-                      {['USD','EUR','GBP','JPY','AUD','CAD','SGD','AED','SAR','MYR'].map((c) => (
+                      {currencyChoices(form.currency).map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
+                    <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="property-timezone">Time Zone</label>
+                    <select {...f('timezone')} id="property-timezone" className={inputClass}>
+                      {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500">{TIME_ZONE_HINT}</p>
                   </div>
                 </FormSection>
               </div>
@@ -824,6 +887,7 @@ function SinglePropertySettings() {
             {/* a rate belongs to the hotel's currency: load it again when that changes */}
             <ExchangeRate key={property.currency} propertyId={property.id} canManage={canManage} />
           </div>
+          {can('loyalty.manage') && <div className={cardClass}><LoyaltyPointValue key={property.currency} /></div>}
           </>
         )}
       </div>

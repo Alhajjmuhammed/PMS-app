@@ -98,6 +98,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
           <Text variant="bodyMedium">
             {res.check_in_date} → {res.check_out_date} · {res.nights || 0} night(s)
           </Text>
+          <Text variant="titleMedium" style={styles.total}>Booking total: {money(res.total_amount)}</Text>
         </Card.Content>
       </Card>
 
@@ -106,7 +107,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
           <Card.Content>
             <View style={styles.row}>
               <Text variant="titleMedium">Still to pay</Text>
-              <Text variant="titleMedium" style={owes ? styles.due : styles.paid}>${money(bill.amount)}</Text>
+              <Text variant="titleMedium" style={owes ? styles.due : styles.paid}>{money(bill.amount)}</Text>
             </View>
             {owes && !!inSecondCurrency(bill.second_currency) && (
               <View style={styles.row}>
@@ -117,21 +118,21 @@ export default function CheckOutScreen({ route, navigation }: any) {
             {(bill.folios || []).map((f: any) => (
               <View key={f.id} style={styles.row}>
                 <Text variant="bodySmall" style={styles.muted}>Folio {f.folio_number}</Text>
-                <Text variant="bodySmall" style={styles.muted}>${money(f.balance)}</Text>
+                <Text variant="bodySmall" style={styles.muted}>{money(f.balance)}</Text>
               </View>
             ))}
             {nights.length > 0 && <Text variant="bodySmall" style={styles.heading}>Nights not charged yet (counted above)</Text>}
             {nights.map((n) => (
               <View key={`${n.date}-${n.room}`} style={styles.row}>
                 <Text variant="bodySmall">{n.date}{n.room ? ` · Room ${n.room}` : ''}</Text>
-                <Text variant="bodySmall">${money(n.amount)}</Text>
+                <Text variant="bodySmall">{money(n.amount)}</Text>
               </View>
             ))}
             {orders.length > 0 && <Text variant="bodySmall" style={styles.heading}>Restaurant orders not on the bill</Text>}
             {orders.map((o) => (
               <View key={o.id} style={styles.row}>
                 <Text variant="bodySmall">{o.outlet} · {o.order_number}</Text>
-                <Text variant="bodySmall">${money(o.total)}</Text>
+                <Text variant="bodySmall">{money(o.total)}</Text>
               </View>
             ))}
             {orders.length > 0 && (
@@ -139,7 +140,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
             )}
             {toNumber(bill.credit) > 0 && (
               <HelperText type="error" visible>
-                The hotel owes the guest ${money(bill.credit)}. Refund it before the guest leaves, or the folio stays open until it is refunded.
+                The hotel owes the guest {money(bill.credit)}. Refund it before the guest leaves, or the folio stays open until it is refunded.
               </HelperText>
             )}
             {owes && !canTakePayment && (
@@ -209,6 +210,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   card: { margin: 16, marginBottom: 0 },
   muted: { color: '#666', marginBottom: 4 },
+  total: { marginTop: 8, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   heading: { marginTop: 12, fontWeight: '600' },
   due: { color: '#f44336', fontWeight: '600' },

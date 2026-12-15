@@ -11,7 +11,9 @@ import { authEvents, throttle } from '../authEvents';
 import { getActingPropertyId, setActingPropertyId } from '../actingProperty';
 import { canAccessScreen, needsPropertyChoice, ALL_PERMISSIONS } from '../permissions';
 import { dashboardSource } from '../dashboard';
-import { moneyOrDash, numberOrDash } from '../format';
+import {
+  money, moneyOrDash, numberOrDash, propertyCurrency, setPropertyCurrency,
+} from '../format';
 import { createReservationParams, lookupDeniedText } from '../reservations';
 
 const originalAdapter = (api.defaults as any).adapter;
@@ -92,13 +94,39 @@ describe('logout is local only', () => {
 });
 
 describe('W3 withheld money', () => {
-  it('null shows a dash, never $0.00', () => {
+  it('null shows a dash, never 0.00', () => {
     expect(moneyOrDash(null)).toBe('—');
     expect(moneyOrDash(undefined)).toBe('—');
-    expect(moneyOrDash('150')).toBe('$150.00');
-    expect(moneyOrDash(12.345, 0)).toBe('$12');
+    expect(moneyOrDash('150')).toBe('150.00');
+    expect(moneyOrDash(12.345, 0)).toBe('12');
     expect(numberOrDash(null, 1, '%')).toBe('—');
     expect(numberOrDash('55.55', 1, '%')).toBe('55.5%');
+  });
+});
+
+describe('money', () => {
+  afterEach(() => setPropertyCurrency(null));
+
+  it("uses the property's currency; shillings have no decimals", () => {
+    setPropertyCurrency('TZS');
+    expect(money('150000.00')).toBe('TZS 150,000');
+    expect(money(1234567)).toBe('TZS 1,234,567');
+    expect(money(-5000)).toBe('-TZS 5,000');
+    expect(money(null)).toBe('TZS 0');
+    expect(money(0.44)).toBe('TZS 0.44');
+    expect(moneyOrDash('99.4')).toBe('TZS 99');
+    expect(propertyCurrency()).toBe('TZS');
+  });
+
+  it("other currencies keep two decimals; the record's own currency wins", () => {
+    setPropertyCurrency('USD');
+    expect(money(1234.5)).toBe('USD 1,234.50');
+    expect(money(5, 'TZS')).toBe('TZS 5');
+    expect(moneyOrDash(1234.5, 0)).toBe('USD 1,235');
+  });
+
+  it('no currency known: the plain number', () => {
+    expect(money(10)).toBe('10.00');
   });
 });
 

@@ -18,6 +18,7 @@ import {
   WrenchScrewdriverIcon,
   ShoppingCartIcon,
   BanknotesIcon,
+  CalculatorIcon,
   ChartBarIcon,
   MoonIcon,
   SignalIcon,
@@ -32,6 +33,7 @@ import {
   Squares2X2Icon,
   UserCircleIcon,
 } from '@heroicons/react/24/outline';
+import { hotelTime } from '@/lib/dates';
 
 interface LayoutProps {
   children: ReactNode;
@@ -79,6 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Finance',
     items: [
       { name: 'Billing',     href: '/billing',     icon: BanknotesIcon },
+      { name: 'Cashier Shifts', href: '/cashier',  icon: CalculatorIcon },
       { name: 'Reports',     href: '/reports',     icon: ChartBarIcon },
       { name: 'Night Audit', href: '/night-audit', icon: MoonIcon },
     ],
@@ -142,7 +145,7 @@ export default function Layout({ children, title }: LayoutProps) {
   const roleLabel = isSuperAdmin
     ? 'System Admin'
     : (user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'Owner (Admin)' : user?.role?.replace(/_/g, ' ') ?? ''));
-  const todayLabel = new Date().toLocaleDateString('en-GB', {
+  const todayLabel = hotelTime().toLocaleDateString('en-GB', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
 

@@ -1,6 +1,7 @@
 """
 Serializers for Channels Module
 """
+from django.utils import timezone
 from rest_framework import serializers
 from apps.channels.models import (
     PropertyChannel, RoomTypeMapping, RatePlanMapping,
@@ -217,7 +218,7 @@ class AvailabilityUpdateSerializer(NotSentUpdate, serializers.ModelSerializer):
     def validate_date(self, value):
         """Validate date is not in the past."""
         from datetime import date
-        if value < date.today():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Cannot update availability for past dates")
         return value
 
@@ -260,7 +261,7 @@ class RateUpdateSerializer(NotSentUpdate, serializers.ModelSerializer):
     def validate_date(self, value):
         """Validate date is not in the past."""
         from datetime import date
-        if value < date.today():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Cannot update rates for past dates")
         return value
 

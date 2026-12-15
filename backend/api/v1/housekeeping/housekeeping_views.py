@@ -11,7 +11,6 @@ from django.utils import timezone
 from django.db.models import Q, Count
 from django.core.exceptions import ValidationError
 from django.db import transaction, DatabaseError
-from datetime import date
 import logging
 
 from apps.housekeeping.models import (
@@ -105,7 +104,7 @@ class TodayTasksView(generics.ListAPIView):
     serializer_class = HousekeepingTaskSerializer
     
     def get_queryset(self):
-        today = date.today()
+        today = timezone.localdate()
         return HousekeepingTask.objects.filter(
             room__hotel=self.request.user.assigned_property,
             scheduled_date=today
@@ -609,7 +608,7 @@ class HousekeepingDashboardView(APIView):
     required_perms = {'GET': 'housekeeping.view'}
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Simplified dashboard data with safe defaults

@@ -223,24 +223,24 @@ def _long_date(day, t):
 
 def _prices(reservation, rooms, t):
     """Price rows in the hotel's currency: room price, taxes of the bill, total."""
-    from apps.billing.exchange import as_text, currency_of
+    from apps.core.money import format_money, property_currency
     from apps.rates.services import PricingService
 
-    currency = currency_of(reservation.hotel)
+    currency = property_currency(reservation.hotel)
     price = reservation.total_amount or Decimal('0')
     if price <= 0:
         return []
     if reservation.channel_id:   # the price agreed on the booking site
-        return [(t['total'], as_text(price, currency))]
+        return [(t['total'], format_money(price, currency))]
     rates = []
     for room in rooms:
         nights = [detail.rate for detail in room.rate_details.all()]
         rates += nights or [room.rate_per_night] * reservation.nights
     tax = PricingService.room_tax(reservation.hotel, rates)
     if not tax:
-        return [(t['total'], as_text(price, currency))]
-    return [(t['room_price'], as_text(price, currency)), (t['taxes'], as_text(tax, currency)),
-            (t['total'], as_text(price + tax, currency))]
+        return [(t['total'], format_money(price, currency))]
+    return [(t['room_price'], format_money(price, currency)), (t['taxes'], format_money(tax, currency)),
+            (t['total'], format_money(price + tax, currency))]
 
 
 def _guests(reservation, t):

@@ -17,7 +17,7 @@ def hotel(db):
 
 @pytest.fixture
 def other(db):
-    return Property.objects.create(name='Other Hotel', code='ENG2')
+    return Property.objects.create(name='Other Hotel', code='ENG2', disabled_modules=[])
 
 
 def mk(prop, email, role, **extra):

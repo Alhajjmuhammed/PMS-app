@@ -18,7 +18,7 @@ import { MONTHS, RunStatus } from '@/lib/payroll';
 const MENU = [
   { label: msg('Pay runs'), href: '/payroll' },
   { label: msg('Employees'), href: '/payroll/employees' },
-  { label: msg('Rates'), href: '/payroll/rates' },
+  { label: msg('Tax rates'), href: '/payroll/rates' },
   { label: msg('Reports'), href: '/payroll/reports' },
 ];
 

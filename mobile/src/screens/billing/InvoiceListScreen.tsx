@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
-import { Card, Text, Chip } from 'react-native-paper';
+import { Card, Text } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
 import { billingApi } from '../../services/apiServices';
@@ -9,6 +9,7 @@ import { money } from '../../utils/format';
 import { StatusBadge } from '../../components/StatusBadge';
 import { msg, t, tCode } from '../../i18n';
 import { displayDate } from '../../utils/dates';
+import { FilterChips } from '../../components/FilterChips';
 import { C } from '../../theme';
 
 const STATUS_FILTERS = [
@@ -83,17 +84,7 @@ export default function InvoiceListScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.filters}>
-        {STATUS_FILTERS.map((f) => (
-          <Chip
-            key={f.value}
-            selected={statusFilter === f.value}
-            mode={statusFilter === f.value ? 'flat' : 'outlined'}
-            onPress={() => setStatusFilter(f.value)}
-            style={styles.filterChip}
-          >
-            {t(f.label)}
-          </Chip>
-        ))}
+        <FilterChips value={statusFilter} onChange={setStatusFilter} options={STATUS_FILTERS.map((f) => ({ ...f, label: t(f.label) }))} />
       </View>
 
       <FlatList

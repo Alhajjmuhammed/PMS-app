@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { Text, Card, SegmentedButtons, DataTable } from 'react-native-paper';
+import { Text, Card, DataTable } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
-import { addLocalDays, toLocalDateString } from '../../utils/dates';
+import { addLocalDays, displayDate, toLocalDateString } from '../../utils/dates';
 import { usePermissions } from '../../hooks/usePermissions';
 import { moneyOrDash, numberOrDash } from '../../utils/format';
 import { C } from '../../theme';
+import { FilterChips } from '../../components/FilterChips';
 import { t } from '../../i18n';
 
 export default function ReportsScreen() {
@@ -73,17 +74,17 @@ export default function ReportsScreen() {
             <View style={styles.statRow}>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.rooms_sold ?? 0)}</Text>
-                <Text variant="bodySmall">{t('Occupied Rooms')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Occupied Rooms')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">
                   {Math.max(Number(stats.total_rooms ?? 0) - Number(stats.rooms_sold ?? 0), 0)}
                 </Text>
-                <Text variant="bodySmall">{t('Available Rooms')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Available Rooms')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{numberOrDash(stats.occupancy_percent, 1, '%')}</Text>
-                <Text variant="bodySmall">{t('Occupancy Rate')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Occupancy Rate')}</Text>
               </View>
             </View>
           </Card.Content>
@@ -94,16 +95,16 @@ export default function ReportsScreen() {
           <Card.Content>
             <View style={styles.statRow}>
               <View style={styles.stat}>
-                <Text variant="headlineMedium" style={styles.revenue}>
+                <Text variant="titleLarge" style={styles.revenue}>
                   {money(stats.room_revenue, 0)}
                 </Text>
-                <Text variant="bodySmall">{t('Room Revenue')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Room Revenue')}</Text>
               </View>
               <View style={styles.stat}>
-                <Text variant="headlineMedium" style={styles.revenue}>
+                <Text variant="titleLarge" style={styles.revenue}>
                   {money(stats.total_revenue, 0)}
                 </Text>
-                <Text variant="bodySmall">{t('Total Revenue')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Total Revenue')}</Text>
               </View>
             </View>
 
@@ -128,15 +129,15 @@ export default function ReportsScreen() {
             <View style={styles.statRow}>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.arrivals ?? 0)}</Text>
-                <Text variant="bodySmall">{t('Arrivals')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Arrivals')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.departures ?? 0)}</Text>
-                <Text variant="bodySmall">{t('Departures')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('Departures')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.in_house ?? 0)}</Text>
-                <Text variant="bodySmall">{t('In House')}</Text>
+                <Text variant="bodySmall" style={styles.statName}>{t('In House')}</Text>
               </View>
             </View>
           </Card.Content>
@@ -154,7 +155,7 @@ export default function ReportsScreen() {
 
     return (
       <Card style={styles.card}>
-        <Card.Title title={t('Occupancy Report')} subtitle={t('{start} to {end}', range)} />
+        <Card.Title title={t('Occupancy Report')} subtitle={t('{start} to {end}', { start: displayDate(range.start), end: displayDate(range.end) })} />
         <Card.Content>
           <DataTable>
             <DataTable.Header>
@@ -201,7 +202,7 @@ export default function ReportsScreen() {
     return (
       <View>
         <Card style={styles.card}>
-          <Card.Title title={t('Revenue Breakdown')} subtitle={t('{start} to {end}', range)} />
+          <Card.Title title={t('Revenue Breakdown')} subtitle={t('{start} to {end}', { start: displayDate(range.start), end: displayDate(range.end) })} />
           <Card.Content>
             <DataTable>
               <DataTable.Header>
@@ -257,16 +258,17 @@ export default function ReportsScreen() {
 
   return (
     <View style={styles.container}>
-      <SegmentedButtons
-        value={view}
-        onValueChange={setView}
-        buttons={[
-          { value: 'daily', label: t('Daily') },
-          { value: 'occupancy', label: t('Occupancy') },
-          ...(financial ? [{ value: 'revenue', label: t('Revenue') }] : []),
-        ]}
-        style={styles.segmented}
-      />
+      <View style={styles.filters}>
+        <FilterChips
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'daily', label: t('Daily') },
+            { value: 'occupancy', label: t('Occupancy') },
+            ...(financial ? [{ value: 'revenue', label: t('Revenue') }] : []),
+          ]}
+        />
+      </View>
 
       <ScrollView
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -290,8 +292,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: C.page,
   },
-  segmented: {
-    margin: 16,
+  filters: {
+    marginTop: 16,
   },
   card: {
     margin: 16,
@@ -299,14 +301,24 @@ const styles = StyleSheet.create({
   },
   statRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-around',
+    gap: 12,
     marginVertical: 8,
   },
   stat: {
+    flexGrow: 1,
+    flexBasis: 90,
     alignItems: 'center',
+  },
+  statName: {
+    color: C.muted,
+    textAlign: 'center',
   },
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 12,
     justifyContent: 'space-between',
     paddingVertical: 8,
   },

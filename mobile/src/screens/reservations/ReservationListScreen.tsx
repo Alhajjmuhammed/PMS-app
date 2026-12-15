@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, RefreshControl, FlatList } from 'react-native';
-import { Text, Card, Searchbar, FAB, Button, SegmentedButtons } from 'react-native-paper';
+import { View, StyleSheet, RefreshControl, FlatList } from 'react-native';
+import { Text, Card, Searchbar, FAB, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
@@ -8,6 +8,8 @@ import { guestName, money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
 import { StatusBadge } from '../../components/StatusBadge';
 import { t, tCode } from '../../i18n';
+import { FilterChips } from '../../components/FilterChips';
+import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 
 export default function ReservationListScreen({ navigation }: any) {
@@ -53,10 +55,10 @@ export default function ReservationListScreen({ navigation }: any) {
         
         <View style={styles.dateRow}>
           <Text variant="bodySmall" style={styles.dateText}>
-            {t('Check-in: {date}', { date: item.check_in_date })}
+            {t('Check-in: {date}', { date: displayDate(item.check_in_date) })}
           </Text>
           <Text variant="bodySmall" style={styles.dateText}>
-            {t('Check-out: {date}', { date: item.check_out_date })}
+            {t('Check-out: {date}', { date: displayDate(item.check_out_date) })}
           </Text>
         </View>
         
@@ -84,15 +86,14 @@ export default function ReservationListScreen({ navigation }: any) {
         style={styles.searchbar}
       />
 
-      <SegmentedButtons
+      <FilterChips
         value={statusFilter}
-        onValueChange={setStatusFilter}
-        buttons={[
+        onChange={setStatusFilter}
+        options={[
           { value: 'all', label: t('All') },
           { value: 'CONFIRMED', label: t('Confirmed') },
           { value: 'CHECKED_IN', label: t('In-House') },
         ]}
-        style={styles.segmented}
       />
 
       <FlatList
@@ -126,10 +127,6 @@ const styles = StyleSheet.create({
   searchbar: {
     margin: 16,
     marginBottom: 8,
-  },
-  segmented: {
-    marginHorizontal: 16,
-    marginBottom: 16,
   },
   card: {
     marginHorizontal: 16,

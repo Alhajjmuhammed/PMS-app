@@ -8,6 +8,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomNumber, money, toNumber } from '../../utils/format';
 import { inSecondCurrency } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
+import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 import { t, tCode, tServer } from '../../i18n';
 
@@ -100,7 +101,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
           <Text variant="bodyMedium" style={styles.muted}>#{res.confirmation_number}</Text>
           <Text variant="bodyMedium">{t('Room: {room}', { room: roomNumber(res) || '—' })}</Text>
           <Text variant="bodyMedium">
-            {`${res.check_in_date} → ${res.check_out_date} · ${t('{count} night(s)', { count: res.nights || 0 })}`}
+            {`${displayDate(res.check_in_date)} → ${displayDate(res.check_out_date)} · ${t('{count} night(s)', { count: res.nights || 0 })}`}
           </Text>
           <Text variant="titleMedium" style={styles.total}>{t('Booking total: {amount}', { amount: money(res.total_amount) })}</Text>
         </Card.Content>

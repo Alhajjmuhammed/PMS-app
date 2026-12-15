@@ -8,6 +8,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { guestName, roomTypeName, roomNumber } from '../../utils/format';
 import { StatusBadge } from '../../components/StatusBadge';
 import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { SummaryBand } from '../../components/SummaryBand';
 import { C } from '../../theme';
 
 export default function InHouseScreen({ navigation }: any) {
@@ -31,8 +33,8 @@ export default function InHouseScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleMedium">{guestName(item)}</Text>
-          <StatusBadge code="CHECKED_IN" icon="bed">{t('In-House')}</StatusBadge>
+          <Text variant="titleMedium" style={styles.name}>{guestName(item)}</Text>
+          <StatusBadge code="CHECKED_IN" icon="bed">{tCode('CHECKED_IN')}</StatusBadge>
         </View>
         
         <View style={styles.row}>
@@ -41,8 +43,8 @@ export default function InHouseScreen({ navigation }: any) {
         </View>
         
         <View style={styles.row}>
-          <Text variant="bodySmall">{t('Check-in: {date}', { date: item.check_in_date })}</Text>
-          <Text variant="bodySmall">{t('Check-out: {date}', { date: item.check_out_date })}</Text>
+          <Text variant="bodySmall">{t('Check-in: {date}', { date: displayDate(item.check_in_date) })}</Text>
+          <Text variant="bodySmall">{t('Check-out: {date}', { date: displayDate(item.check_out_date) })}</Text>
         </View>
         
         <View style={styles.row}>
@@ -62,13 +64,7 @@ export default function InHouseScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <Card style={styles.summaryCard}>
-        <Card.Content>
-          <Text variant="headlineSmall">{t('In-House Guests')}</Text>
-          <Text variant="titleLarge" style={styles.count}>{guestsList.length}</Text>
-          <Text variant="bodyMedium">{t('Currently staying')}</Text>
-        </Card.Content>
-      </Card>
+      <SummaryBand title={t('In-House Guests')} count={guestsList.length} note={t('Currently staying')} />
 
       <FlatList
         data={guestsList}
@@ -85,18 +81,12 @@ export default function InHouseScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  name: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: C.page,
-  },
-  summaryCard: {
-    margin: 16,
-    backgroundColor: C.ok,
-  },
-  count: {
-    color: C.white,
-    fontWeight: 'bold',
-    marginVertical: 8,
   },
   card: {
     marginHorizontal: 16,
@@ -106,6 +96,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 8,
   },
   row: {

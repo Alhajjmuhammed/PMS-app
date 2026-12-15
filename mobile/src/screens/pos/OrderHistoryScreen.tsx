@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
-import { Card, Text, Chip, Searchbar, FAB } from 'react-native-paper';
+import { Card, Text, Searchbar, FAB } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { posApi } from '../../services/apiServices';
 import { useNavigation } from '@react-navigation/native';
@@ -9,6 +9,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { StatusBadge } from '../../components/StatusBadge';
 import { t, tCode } from '../../i18n';
 import { displayDate } from '../../utils/dates';
+import { FilterChips } from '../../components/FilterChips';
 import { C } from '../../theme';
 
 export default function OrderHistoryScreen() {
@@ -85,40 +86,16 @@ export default function OrderHistoryScreen() {
         style={styles.searchbar}
       />
 
-      <View style={styles.filters}>
-        <Chip
-          selected={statusFilter === 'all'}
-          mode={statusFilter === 'all' ? 'flat' : 'outlined'}
-          onPress={() => setStatusFilter('all')}
-          style={styles.filterChip}
-        >
-          {t('All')}
-        </Chip>
-        <Chip
-          selected={statusFilter === 'OPEN'}
-          mode={statusFilter === 'OPEN' ? 'flat' : 'outlined'}
-          onPress={() => setStatusFilter('OPEN')}
-          style={styles.filterChip}
-        >
-          {t('Open')}
-        </Chip>
-        <Chip
-          selected={statusFilter === 'CLOSED'}
-          mode={statusFilter === 'CLOSED' ? 'flat' : 'outlined'}
-          onPress={() => setStatusFilter('CLOSED')}
-          style={styles.filterChip}
-        >
-          {t('Closed')}
-        </Chip>
-        <Chip
-          selected={statusFilter === 'VOIDED'}
-          mode={statusFilter === 'VOIDED' ? 'flat' : 'outlined'}
-          onPress={() => setStatusFilter('VOIDED')}
-          style={styles.filterChip}
-        >
-          {t('Voided')}
-        </Chip>
-      </View>
+      <FilterChips
+        value={statusFilter}
+        onChange={setStatusFilter}
+        options={[
+          { value: 'all', label: t('All') },
+          { value: 'OPEN', label: t('Open') },
+          { value: 'CLOSED', label: t('Closed') },
+          { value: 'VOIDED', label: t('Voided') },
+        ]}
+      />
 
       <FlatList
         data={orders}

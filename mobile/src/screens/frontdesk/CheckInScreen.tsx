@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi, roomsApi, frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomTypeName, roomNumber, roomTypeId } from '../../utils/format';
+import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 import { msg, t, tCode } from '../../i18n';
 
@@ -70,7 +71,7 @@ export default function CheckInScreen({ route, navigation }: any) {
           <Text variant="titleLarge">{guestName(res)}</Text>
           <Text variant="bodyMedium" style={styles.muted}>#{res.confirmation_number}</Text>
           <Text variant="bodyMedium">
-            {`${res.check_in_date} → ${res.check_out_date} · ${t('{count} night(s)', { count: res.nights || 0 })}`}
+            {`${displayDate(res.check_in_date)} → ${displayDate(res.check_out_date)} · ${t('{count} night(s)', { count: res.nights || 0 })}`}
           </Text>
           {!!roomTypeName(res) && <Text variant="bodyMedium">{t('Room type: {type}', { type: roomTypeName(res) })}</Text>}
         </Card.Content>
@@ -98,11 +99,13 @@ export default function CheckInScreen({ route, navigation }: any) {
             <RadioButton.Group onValueChange={(v) => setRoomId(Number(v))} value={selected ? String(selected) : ''}>
               {rooms.map((room: any) => (
                 <View key={room.id} style={styles.roomRow}>
-                  <RadioButton.Item
-                    label={`${t('Room {number}', { number: room.room_number })}${room.room_type_name ? ` · ${room.room_type_name}` : ''}`}
-                    value={String(room.id)}
-                    style={styles.radio}
-                  />
+                  <View style={styles.radioBox}>
+                    <RadioButton.Item
+                      label={`${t('Room {number}', { number: room.room_number })}${room.room_type_name ? ` · ${room.room_type_name}` : ''}`}
+                      value={String(room.id)}
+                      style={styles.radio}
+                    />
+                  </View>
                   {!!STATUS_LABEL[room.status] && (
                     <Chip compact style={room.status === 'VD' ? styles.dirty : styles.clean}>
                       {t(STATUS_LABEL[room.status])}
@@ -133,8 +136,9 @@ const styles = StyleSheet.create({
   card: { margin: 16, marginBottom: 0 },
   muted: { color: C.muted, marginBottom: 4 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  roomRow: { flexDirection: 'row', alignItems: 'center' },
-  radio: { flex: 1, paddingHorizontal: 0 },
+  roomRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  radioBox: { flex: 1 },
+  radio: { paddingHorizontal: 0, paddingVertical: 4 },
   clean: { backgroundColor: C.ok100 },
   dirty: { backgroundColor: C.warn100 },
   button: { margin: 16 },

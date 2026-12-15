@@ -160,7 +160,7 @@ function ReservationsNavigator() {
       <ReservationsStack.Screen
         name="PaymentScreen"
         component={G.PaymentScreen}
-        options={{ title: 'Record Payment' }}
+        options={{ title: t('Record Payment') }}
       />
     </ReservationsStack.Navigator>
   );
@@ -234,7 +234,7 @@ function FrontDeskNavigator() {
       <FrontDeskStack.Screen
         name="PaymentScreen"
         component={G.PaymentScreen}
-        options={{ title: 'Record Payment' }}
+        options={{ title: t('Record Payment') }}
       />
     </FrontDeskStack.Navigator>
   );

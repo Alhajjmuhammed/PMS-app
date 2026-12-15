@@ -8,6 +8,7 @@ import { guestName, roomTypeName, roomNumber, money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
 import { StatusBadge } from '../../components/StatusBadge';
 import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 
 export default function ReservationDetailScreen({ route, navigation }: any) {
@@ -68,11 +69,11 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
         <Card.Content>
           <View style={styles.row}>
             <Text variant="bodyMedium">{t('Check-in:')}</Text>
-            <Text variant="bodyMedium" style={styles.value}>{res.check_in_date}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{displayDate(res.check_in_date)}</Text>
           </View>
           <View style={styles.row}>
             <Text variant="bodyMedium">{t('Check-out:')}</Text>
-            <Text variant="bodyMedium" style={styles.value}>{res.check_out_date}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{displayDate(res.check_out_date)}</Text>
           </View>
           <View style={styles.row}>
             <Text variant="bodyMedium">{t('Nights:')}</Text>

@@ -1,13 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, FlatList, Alert } from 'react-native';
-import { Text, Card, Button, Chip, Searchbar, FAB } from 'react-native-paper';
+import { View, StyleSheet, useWindowDimensions, ScrollView, FlatList, Alert } from 'react-native';
+import { Text, Card, Button, Chip, IconButton, Searchbar } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { posApi } from '../services/apiServices';
 import { Loading, ErrorMessage } from '../components';
 import { money, toNumber } from '../utils/format';
 import { buildOrderLines } from '../utils/pos';
 import { C } from '../theme';
-import { t } from '../i18n';
+import { t, tCode } from '../i18n';
 
 export default function POSScreen() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -15,6 +15,8 @@ export default function POSScreen() {
   const [cart, setCart] = useState<any[]>([]);
   const [selectedOutlet, setSelectedOutlet] = useState<number | null>(null);
   const queryClient = useQueryClient();
+  // Phone: the order below the menu. Tablet: beside it.
+  const wide = useWindowDimensions().width >= 700;
   // Synchronous re-entry guard: a fast double tap fires twice before
   // `isPending` re-renders the button as disabled.
   const submittingRef = useRef(false);
@@ -111,7 +113,7 @@ export default function POSScreen() {
       return <ErrorMessage error={outletsError} message={t('Failed to load outlets')} onRetry={refetchOutlets} />;
     }
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, styles.stacked]}>
         <Text variant="headlineSmall" style={styles.title}>{t('Select an Outlet')}</Text>
         <ScrollView>
           {outletList.length === 0 && (
@@ -119,7 +121,7 @@ export default function POSScreen() {
           )}
           {outletList.map((outlet: any) => (
             <Card key={outlet.id} style={styles.outletCard} onPress={() => setSelectedOutlet(outlet.id)}>
-              <Card.Title title={outlet.name} subtitle={outlet.location || outlet.outlet_type || ''} />
+              <Card.Title title={outlet.name} subtitle={outlet.location || (outlet.outlet_type ? tCode(outlet.outlet_type) : '')} />
             </Card>
           ))}
         </ScrollView>
@@ -131,7 +133,7 @@ export default function POSScreen() {
   if (error) return <ErrorMessage error={error} message={t('Failed to load menu')} onRetry={refetch} />;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, !wide && styles.stacked]}>
       <View style={styles.leftPanel}>
         <Searchbar
           placeholder={t('Search products...')}
@@ -175,7 +177,7 @@ export default function POSScreen() {
                 {!!item.category_name && (
                   <Text variant="bodySmall" style={styles.productCode}>{item.category_name}</Text>
                 )}
-                <Text variant="titleLarge" style={styles.price}>{money(item.price)}</Text>
+                <Text variant="titleMedium" style={styles.price}>{money(item.price)}</Text>
               </Card.Content>
             </Card>
           )}
@@ -184,11 +186,11 @@ export default function POSScreen() {
       </View>
 
       {/* Cart Panel */}
-      <View style={styles.rightPanel}>
-        <Card style={styles.cartCard}>
+      <View style={wide ? styles.rightPanel : styles.bottomPanel}>
+        <Card style={wide && styles.cartCard}>
           <Card.Title title={t('Current Order')} subtitle={t('{count} items', { count: cart.length })} />
           <Card.Content>
-            <ScrollView style={styles.cartItems}>
+            <ScrollView style={wide ? styles.cartItems : styles.cartItemsPhone}>
               {cart.map((item) => (
                 <View key={item.product.id} style={styles.cartItem}>
                   <View style={styles.cartItemInfo}>
@@ -196,13 +198,9 @@ export default function POSScreen() {
                     <Text variant="bodySmall">{`${money(item.unit_price)} × ${item.quantity}`}</Text>
                   </View>
                   <View style={styles.cartItemActions}>
-                    <Button onPress={() => updateQuantity(item.product.id, item.quantity - 1)}>
-                      -
-                    </Button>
+                    <IconButton icon="minus" size={20} accessibilityLabel={t('One less')} onPress={() => updateQuantity(item.product.id, item.quantity - 1)} />
                     <Text>{String(item.quantity)}</Text>
-                    <Button onPress={() => updateQuantity(item.product.id, item.quantity + 1)}>
-                      +
-                    </Button>
+                    <IconButton icon="plus" size={20} accessibilityLabel={t('One more')} onPress={() => updateQuantity(item.product.id, item.quantity + 1)} />
                   </View>
                   <Text variant="titleMedium" style={styles.itemTotal}>
                     {money(toNumber(item.unit_price) * item.quantity)}
@@ -212,8 +210,8 @@ export default function POSScreen() {
             </ScrollView>
 
             <View style={styles.total}>
-              <Text variant="headlineSmall">{t('Total:')}</Text>
-              <Text variant="headlineMedium" style={styles.totalAmount}>
+              <Text variant="titleLarge">{t('Total:')}</Text>
+              <Text variant="titleLarge" style={styles.totalAmount}>
                 {money(calculateTotal())}
               </Text>
             </View>
@@ -250,13 +248,19 @@ const styles = StyleSheet.create({
   outletCard: {
     marginBottom: 12,
   },
+  stacked: {
+    flexDirection: 'column',
+  },
   leftPanel: {
     flex: 2,
-    padding: 16,
+  },
+  bottomPanel: {
+    paddingTop: 8,
   },
   rightPanel: {
     flex: 1,
-    padding: 16,
+    marginLeft: 16,
+    paddingLeft: 16,
     borderLeftWidth: 1,
     borderLeftColor: C.line,
   },
@@ -275,15 +279,15 @@ const styles = StyleSheet.create({
   },
   productCard: {
     flex: 1,
-    margin: 8,
-    maxWidth: '48%',
+    margin: 4,
+    maxWidth: '49%',
   },
   productCode: {
     color: C.muted,
     marginTop: 4,
   },
   price: {
-    color: C.sky,
+    color: C.ok,
     fontWeight: 'bold',
     marginTop: 8,
   },
@@ -293,10 +297,13 @@ const styles = StyleSheet.create({
   cartItems: {
     maxHeight: 400,
   },
+  cartItemsPhone: {
+    maxHeight: 130,
+  },
   cartItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 4,
     borderBottomWidth: 1,
     borderBottomColor: C.line,
   },
@@ -306,7 +313,6 @@ const styles = StyleSheet.create({
   cartItemActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
   },
   itemTotal: {
     marginLeft: 12,
@@ -317,13 +323,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 20,
-    paddingTop: 20,
+    marginTop: 8,
+    paddingTop: 8,
     borderTopWidth: 2,
-    borderTopColor: C.sky,
+    borderTopColor: C.brand,
   },
   totalAmount: {
-    color: C.sky,
+    color: C.ok,
     fontWeight: 'bold',
   },
 });

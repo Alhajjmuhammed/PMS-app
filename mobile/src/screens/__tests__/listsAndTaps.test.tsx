@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import GuestListScreen from '../guests/GuestListScreen';
 import CreateGuestScreen from '../guests/CreateGuestScreen';
 import MaintenanceListScreen from '../maintenance/MaintenanceListScreen';
+import PaymentScreen from '../billing/PaymentScreen';
+import { setPropertyCurrency } from '../../utils/format';
 import HousekeepingListScreen from '../housekeeping/HousekeepingListScreen';
 
 const mockGuests = { list: jest.fn(), create: jest.fn() };
@@ -14,12 +16,17 @@ const mockRequests = jest.fn();
 const mockTasks = jest.fn();
 jest.mock('../../services/apiServices', () => ({
   guestsApi: { list: () => mockGuests.list(), create: (b: any) => mockGuests.create(b) },
+  billingApi: {
+    paymentOptions: () => Promise.resolve({ data: { currency: 'TZS', amount_due: '40570.00', methods: [] } }),
+    folios: { get: () => Promise.resolve({ data: {} }) },
+  },
 }));
+jest.mock('../../utils/requestKey', () => ({ ...jest.requireActual('../../utils/requestKey'), forgetRecordedKey: async () => undefined }));
 jest.mock('../../services/api', () => ({
   maintenanceApi: { getRequests: (p: any) => mockRequests(p) },
   housekeepingApi: { getTasks: (p: any) => mockTasks(p) },
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ navigate: jest.fn() }), DefaultTheme: { colors: {} } }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ navigate: jest.fn() }), useRoute: () => ({ params: { folioId: 1, balance: '40570.00' } }), DefaultTheme: { colors: {} } }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ canAccessScreen: () => true, can: () => true }) }));
@@ -85,4 +92,10 @@ it('two quick taps make one guest', async () => {
   await act(async () => { save.props.onPress(); save.props.onPress(); });
   await settle();
   expect(mockGuests.create).toHaveBeenCalledTimes(1);
+});
+
+it('the balance is filled in as shillings, without cents', async () => {
+  setPropertyCurrency('TZS');
+  await show(<PaymentScreen />);
+  expect(field('Amount').props.value).toBe('40570');
 });

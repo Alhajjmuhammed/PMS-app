@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ErrorMessage, Loading } from '../../components';
-import { money, propertyCurrency, toNumber } from '../../utils/format';
+import { hasDecimals, money, propertyCurrency, toNumber } from '../../utils/format';
 import {
   followRate, inSecondCurrency, MOBILE_MONEY_METHODS, paymentBody, paymentFormError, paysOfBill, referenceLabel,
   type PaymentForm, type SecondCurrency,
@@ -13,6 +13,9 @@ import {
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '../../utils/requestKey';
 import { C } from '../../theme';
 import { t } from '../../i18n';
+
+/** 40570, not 40570.00, for a currency without cents. */
+const plain = (value: string | number) => (hasDecimals(propertyCurrency()) ? Number(value).toFixed(2) : String(Number(value)));
 
 /** Record a payment on a folio (from check-out) or on an invoice of it. */
 export default function PaymentScreen() {
@@ -24,7 +27,7 @@ export default function PaymentScreen() {
   const scope = `pay.${folioId}`;
 
   const [method, setMethod] = useState('CASH');
-  const [amount, setAmount] = useState(Number.isFinite(balance) && balance > 0 ? balance.toFixed(2) : '');
+  const [amount, setAmount] = useState(Number.isFinite(balance) && balance > 0 ? plain(balance) : '');
   const [reference, setReference] = useState('');
   const [companyAccount, setCompanyAccount] = useState<number | null>(null);
   const [currency, setCurrency] = useState('');
@@ -60,7 +63,7 @@ export default function PaymentScreen() {
     setCurrency(value);
     setRateId(value && second ? second.rate_id : null);
     setAmount(value && second ? (Number(second.balance) > 0 ? String(second.balance) : '')
-      : toNumber(due) > 0 ? due : '');
+      : toNumber(due) > 0 ? plain(due) : '');
   };
 
   // Once, when the screen opens: an earlier try may have been recorded although its answer got lost

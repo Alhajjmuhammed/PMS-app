@@ -31,6 +31,8 @@ import {
   SlideOver, SlideOverActions, FormSection, DetailSection, ConfirmDialog, Toast,
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { dateLocale, msg, t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 // ── Types ─────────────────────────────────────────────────────────
 interface Choice { value: string; label: string; }
@@ -114,17 +116,17 @@ interface StaffUser { id: number; name: string; email: string; role: string; }
 
 // ── Fallback constants (used until choices loaded) ─────────────────
 const DEFAULT_PRIORITIES = [
-  { value: 'LOW', label: 'Low' },
-  { value: 'NORMAL', label: 'Normal' },
-  { value: 'HIGH', label: 'High' },
-  { value: 'URGENT', label: 'Urgent' },
+  { value: 'LOW', label: msg('Low') },
+  { value: 'NORMAL', label: msg('Normal') },
+  { value: 'HIGH', label: msg('High') },
+  { value: 'URGENT', label: msg('Urgent') },
 ];
 const DEFAULT_STATUSES = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'IN_PROGRESS', label: 'In Progress' },
-  { value: 'COMPLETED', label: 'Completed' },
-  { value: 'INSPECTED', label: 'Inspected' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'PENDING', label: msg('Pending') },
+  { value: 'IN_PROGRESS', label: msg('In Progress') },
+  { value: 'COMPLETED', label: msg('Completed') },
+  { value: 'INSPECTED', label: msg('Inspected') },
+  { value: 'CANCELLED', label: msg('Cancelled') },
 ];
 
 // ── Colour helpers ────────────────────────────────────────────────
@@ -155,16 +157,16 @@ function sColor(s: string) { return STATUS_COLORS[s] ?? 'bg-slate-100 text-slate
 function mColor(m: string) { return MOVEMENT_COLORS[m] ?? 'bg-slate-100 text-slate-600'; }
 
 function choiceLabel(choices: Choice[], val: string) {
-  return choices.find((c) => c.value === val)?.label ?? val;
+  return t(choices.find((c) => c.value === val)?.label ?? val);
 }
 
 function formatDate(s: string) {
   if (!s) return '—';
-  return parseLocalDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return parseLocalDate(s).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 function formatDateTime(s: string | null) {
   if (!s) return '—';
-  return hotelTime(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return hotelTime(s).toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 const EMPTY_TASK_FORM = {
@@ -198,15 +200,15 @@ const EMPTY_LINEN_FORM = {
 };
 
 const AMENITY_CATEGORIES = [
-  'Bathroom',
-  'Bedroom',
-  'Food & Beverage',
-  'Entertainment',
-  'Business',
-  'Fitness',
-  'Cleaning',
-  'Safety',
-  'Other',
+  msg('Bathroom'),
+  msg('Bedroom'),
+  msg('Food & Beverage'),
+  msg('Entertainment'),
+  msg('Business'),
+  msg('Fitness'),
+  msg('Cleaning'),
+  msg('Safety'),
+  msg('Other'),
 ];
 
 const EMPTY_AMENITY_FORM = {
@@ -226,14 +228,14 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
   return (
     <div className="flex items-center justify-between flex-wrap gap-3 pt-2 px-2">
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <span>Rows:</span>
+        <span>{t('Rows:')}</span>
         <select value={perPage} onChange={(e) => onPerPageChange(Number(e.target.value))}
           className="border border-slate-200 rounded-lg px-2 py-1 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300">
           {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-slate-500">{start}–{end} of {total}</span>
+        <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
           <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
@@ -255,15 +257,15 @@ export default function HousekeepingPage() {
   const canTasks = can('housekeeping.tasks');        // create tasks
   // Same rule as the server (api/object_perms.py check_hk_task): own / created tasks,
   // or housekeeping.supervise; an unassigned task may be started (taken).
-  const canStartTask = (t: Task) => canWorkOnHkTask(permissions, user?.id, t, 'start');
-  const canCompleteTask = (t: Task) => canWorkOnHkTask(permissions, user?.id, t, 'complete');
+  const canStartTask = (task: Task) => canWorkOnHkTask(permissions, user?.id, task, 'start');
+  const canCompleteTask = (task: Task) => canWorkOnHkTask(permissions, user?.id, task, 'complete');
   const canAssign = can('housekeeping.tasks'); // assignee picker: /housekeeping/assignable-staff/
   const canInventory = can('housekeeping.inventory'); // linen / amenity items
   const canStock = can('housekeeping.stock');         // stock movements
 
   // ── Choices (dynamic from backend) ────────────────────────────
   const [choices, setChoices] = useState<Choices>({
-    task_types: [{ value: 'CLEANING', label: 'Cleaning' }],
+    task_types: [{ value: 'CLEANING', label: t('Cleaning') }],
     priorities: DEFAULT_PRIORITIES,
     statuses: DEFAULT_STATUSES,
     movement_types: [],
@@ -352,7 +354,7 @@ export default function HousekeepingPage() {
       ]);
       setTasks(Array.isArray(tRes.data?.results ?? tRes.data) ? (tRes.data?.results ?? tRes.data) : []);
       setStats(sRes.data);
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to load tasks'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to load tasks')), false); }
     finally { setLoading(false); }
   }, [statusFilter, priorityFilter]);
 
@@ -366,7 +368,7 @@ export default function HousekeepingPage() {
       ]);
       setLinens(lRes.data?.results ?? lRes.data ?? []);
       setAmenities(aRes.data?.results ?? aRes.data ?? []);
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to load inventory'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to load inventory')), false); }
     finally { setInvLoading(false); }
   }, []);
 
@@ -376,7 +378,7 @@ export default function HousekeepingPage() {
     try {
       const r = await api.get('/api/v1/housekeeping/inventory/movements/');
       setMovements(r.data?.results ?? r.data ?? []);
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to load movements'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to load movements')), false); }
     finally { setMovLoading(false); }
   }, []);
 
@@ -438,18 +440,18 @@ export default function HousekeepingPage() {
   const handleStart = async (task: Task) => {
     try {
       await api.post(`/api/v1/housekeeping/tasks/${task.id}/start/`);
-      showToast('Task started');
+      showToast(t('Task started'));
       loadTasks();
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to start task'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to start task')), false); }
   };
 
   const handleComplete = async (task: Task) => {
     try {
       await api.post(`/api/v1/housekeeping/tasks/${task.id}/complete/`);
-      showToast('Task completed');
+      showToast(t('Task completed'));
       if (viewTask?.id === task.id) setViewTask(null);
       loadTasks();
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to complete task'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to complete task')), false); }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -459,12 +461,12 @@ export default function HousekeepingPage() {
       const payload: any = { ...taskForm };
       if (!payload.assigned_to || !canAssign) delete payload.assigned_to;
       await api.post('/api/v1/housekeeping/tasks/', payload);
-      showToast('Task created');
+      showToast(t('Task created'));
       setShowTaskForm(false);
       setTaskForm({ ...EMPTY_TASK_FORM, scheduled_date: toLocalDateString() });
       loadTasks();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to create task'), false);
+      showToast(apiErrorMessage(err, t('Failed to create task')), false);
     } finally { setSaving(false); }
   };
 
@@ -482,9 +484,9 @@ export default function HousekeepingPage() {
       });
     } else {
       const usedTypes = new Set(linens.map((ln) => ln.linen_type));
-      const available = choices.linen_types.filter((t) => !usedTypes.has(t.value));
+      const available = choices.linen_types.filter((lt) => !usedTypes.has(lt.value));
       if (available.length === 0) {
-        showToast('All linen types are already added for this property', false);
+        showToast(t('All linen types are already added for this property'), false);
         return;
       }
       setEditLinen(null);
@@ -497,7 +499,7 @@ export default function HousekeepingPage() {
     e.preventDefault();
     setSaving(true);
     const propertyId = actingProperty?.id;
-    if (!propertyId) { showToast('No property assigned to your account', false); setSaving(false); return; }
+    if (!propertyId) { showToast(t('No property assigned to your account'), false); setSaving(false); return; }
     try {
       const payload = {
         hotel: propertyId,
@@ -510,15 +512,15 @@ export default function HousekeepingPage() {
       };
       if (editLinen) {
         await api.patch(`/api/v1/housekeeping/inventory/linens/${editLinen.id}/`, payload);
-        showToast('Linen updated');
+        showToast(t('Linen updated'));
       } else {
         await api.post('/api/v1/housekeeping/inventory/linens/', payload);
-        showToast('Linen added');
+        showToast(t('Linen added'));
       }
       setShowLinenForm(false);
       loadInventory();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to save linen'), false);
+      showToast(apiErrorMessage(err, t('Failed to save linen')), false);
     } finally { setSaving(false); }
   };
 
@@ -526,9 +528,9 @@ export default function HousekeepingPage() {
   const doDeleteLinen = async (l: LinenInventory) => {
     try {
       await api.delete(`/api/v1/housekeeping/inventory/linens/${l.id}/`);
-      showToast('Linen deleted');
+      showToast(t('Linen deleted'));
       loadInventory();
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to delete linen'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to delete linen')), false); }
   };
 
   // ── Open amenity form ──────────────────────────────────────────
@@ -554,7 +556,7 @@ export default function HousekeepingPage() {
     e.preventDefault();
     setSaving(true);
     const propertyId = actingProperty?.id;
-    if (!propertyId) { showToast('No property assigned to your account', false); setSaving(false); return; }
+    if (!propertyId) { showToast(t('No property assigned to your account'), false); setSaving(false); return; }
     try {
       const payload = {
         hotel: propertyId,
@@ -567,15 +569,15 @@ export default function HousekeepingPage() {
       };
       if (editAmenity) {
         await api.patch(`/api/v1/housekeeping/inventory/amenities/${editAmenity.id}/`, payload);
-        showToast('Amenity updated');
+        showToast(t('Amenity updated'));
       } else {
         await api.post('/api/v1/housekeeping/inventory/amenities/', payload);
-        showToast('Amenity added');
+        showToast(t('Amenity added'));
       }
       setShowAmenityForm(false);
       loadInventory();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to save amenity'), false);
+      showToast(apiErrorMessage(err, t('Failed to save amenity')), false);
     } finally { setSaving(false); }
   };
 
@@ -583,9 +585,9 @@ export default function HousekeepingPage() {
   const doDeleteAmenity = async (a: AmenityInventory) => {
     try {
       await api.delete(`/api/v1/housekeeping/inventory/amenities/${a.id}/`);
-      showToast('Amenity deleted');
+      showToast(t('Amenity deleted'));
       loadInventory();
-    } catch (err) { showToast(apiErrorMessage(err, 'Failed to delete amenity'), false); }
+    } catch (err) { showToast(apiErrorMessage(err, t('Failed to delete amenity')), false); }
   };
 
   // Stock movements are an audit trail and cannot be deleted - record a correcting movement instead.
@@ -611,7 +613,7 @@ export default function HousekeepingPage() {
     ?? '';
 
   const exportCSV = () => {
-    const header = ['ID', 'Type', 'Item', 'Qty', 'Balance After', 'Reason', 'Notes', 'By', 'Date'];
+    const header = ['ID', t('Type'), t('Item'), t('Qty'), t('Balance After'), t('Reason'), t('Notes'), t('By'), t('Date')];
     const rows = filteredMovements.map((m) => [
       m.id,
       choiceLabel(choices.movement_types, m.movement_type),
@@ -647,7 +649,7 @@ export default function HousekeepingPage() {
       by: m.created_by_name ?? '—',
       date: formatDateTime(m.created_at),
     }));
-    const headers = ['ID', 'Type', 'Item', 'Qty', 'Balance', 'Reason', 'By', 'Date'];
+    const headers = ['ID', t('Type'), t('Item'), t('Qty'), t('Balance'), t('Reason'), t('By'), t('Date')];
     const colW = [30, 60, 100, 30, 50, 100, 80, 120];
     const totalW = colW.reduce((a, b) => a + b, 0) + colW.length * 8;
     const rowH = 18;
@@ -658,7 +660,7 @@ export default function HousekeepingPage() {
     const height = paddingY * 2 + titleH + headerH + data.length * rowH + 10;
     const svgLines: string[] = [];
     let y = paddingY;
-    svgLines.push(`<text x="${paddingX}" y="${y + 16}" font-family="Arial" font-size="14" font-weight="bold" fill="#1e293b">Stock Movements Export</text>`);
+    svgLines.push(`<text x="${paddingX}" y="${y + 16}" font-family="Arial" font-size="14" font-weight="bold" fill="#1e293b">${t('Stock Movements Export')}</text>`);
     svgLines.push(`<text x="${paddingX + totalW - 10}" y="${y + 16}" font-family="Arial" font-size="10" fill="#94a3b8" text-anchor="end">${hotelTime().toLocaleDateString()}</text>`);
     y += titleH;
     svgLines.push(`<rect x="${paddingX}" y="${y}" width="${totalW}" height="${headerH}" fill="#f1f5f9" rx="4"/>`);
@@ -707,13 +709,13 @@ export default function HousekeepingPage() {
       if (moveForm.item_type === 'amenity') payload.amenity_inventory = Number(moveForm.amenity_inventory);
       else payload.linen_inventory = Number(moveForm.linen_inventory);
       await api.post('/api/v1/housekeeping/inventory/movements/', payload);
-      showToast('Movement logged');
+      showToast(t('Movement logged'));
       setShowMoveForm(false);
       setMoveForm(EMPTY_MOVE_FORM);
       loadMovements();
       loadInventory(); // refresh stock numbers
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to log movement'), false);
+      showToast(apiErrorMessage(err, t('Failed to log movement')), false);
     } finally { setSaving(false); }
   };
 
@@ -731,41 +733,42 @@ export default function HousekeepingPage() {
 
         <PageHeader
           icon={SparklesIcon}
-          title="Housekeeping"
-          subtitle={
-            tab === 'tasks'
-              ? `${tasks.length} task${tasks.length !== 1 ? 's' : ''}`
+          title={t('Housekeeping')}
+          subtitle={tab === 'tasks'
+              ? (tasks.length !== 1 ? t('{count} tasks', { count: tasks.length }) : t('{count} task', { count: tasks.length }))
               : tab === 'inventory'
-                ? `${linens.length} linen type${linens.length !== 1 ? 's' : ''} · ${amenities.length} amenit${amenities.length !== 1 ? 'ies' : 'y'}`
-                : `${filteredMovements.length} movement${filteredMovements.length !== 1 ? 's' : ''}`
-          }
+                ? [
+                    linens.length !== 1 ? t('{count} linen types', { count: linens.length }) : t('{count} linen type', { count: linens.length }),
+                    amenities.length !== 1 ? t('{count} amenities', { count: amenities.length }) : t('{count} amenity', { count: amenities.length }),
+                  ].join(' · ')
+                : (filteredMovements.length !== 1 ? t('{count} movements', { count: filteredMovements.length }) : t('{count} movement', { count: filteredMovements.length }))}
           actions={<>
             {tab === 'movements' && canStock && (
               <button onClick={() => setShowMoveForm(true)} className={btnPrimary}>
                 <ArrowsRightLeftIcon className="w-4 h-4" />
-                Log Movement
+                {t('Log Movement')}
               </button>
             )}
             {tab === 'inventory' && inventoryTab === 'linens' && canInventory && (
               choices.linen_types.length > linens.length ? (
                 <button onClick={() => openLinenForm()} className={btnPrimary}>
                   <PlusIcon className="w-4 h-4" />
-                  Add Linen
+                  {t('Add Linen')}
                 </button>
               ) : (
-                <span className="text-xs text-slate-400 italic">All types added — use ✏️ to edit quantities</span>
+                <span className="text-xs text-slate-400 italic">{t('All types added — use ✏️ to edit quantities')}</span>
               )
             )}
             {tab === 'inventory' && inventoryTab === 'amenities' && canInventory && (
               <button onClick={() => openAmenityForm()} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
-                Add Amenity
+                {t('Add Amenity')}
               </button>
             )}
             {tab === 'tasks' && canTasks && (
               <button onClick={() => setShowTaskForm(true)} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
-                New Task
+                {t('New Task')}
               </button>
             )}
           </>}
@@ -774,13 +777,13 @@ export default function HousekeepingPage() {
         {/* Stats */}
         {stats && (
           <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-4">
-            <StatCard label="Pending"      value={stats.pending_tasks}      tone="amber" />
-            <StatCard label="In Progress"  value={stats.in_progress_tasks}  tone="brand" />
-            <StatCard label="Done Today"   value={stats.completed_today}    tone="green" />
-            <StatCard label="Clean"        value={stats.clean_rooms}        tone="green" />
-            <StatCard label="Dirty"        value={stats.dirty_rooms}        tone="amber" />
-            <StatCard label="Inspecting"   value={stats.inspecting_rooms}   tone="violet" />
-            <StatCard label="Out of Order" value={stats.out_of_order_rooms} tone="red" />
+            <StatCard label={t('Pending')}      value={stats.pending_tasks}      tone="amber" />
+            <StatCard label={t('In Progress')}  value={stats.in_progress_tasks}  tone="brand" />
+            <StatCard label={t('Done Today')}   value={stats.completed_today}    tone="green" />
+            <StatCard label={t('Clean')}        value={stats.clean_rooms}        tone="green" />
+            <StatCard label={t('Dirty')}        value={stats.dirty_rooms}        tone="amber" />
+            <StatCard label={t('Inspecting')}   value={stats.inspecting_rooms}   tone="violet" />
+            <StatCard label={t('Out of Order')} value={stats.out_of_order_rooms} tone="red" />
           </div>
         )}
 
@@ -789,9 +792,9 @@ export default function HousekeepingPage() {
           active={tab}
           onChange={setTab}
           tabs={[
-            { key: 'tasks',     label: 'Tasks',           icon: ClipboardDocumentListIcon },
-            { key: 'inventory', label: 'Inventory',       icon: ArchiveBoxIcon },
-            { key: 'movements', label: 'Stock Movements', icon: ArrowsRightLeftIcon },
+            { key: 'tasks',     label: t('Tasks'),           icon: ClipboardDocumentListIcon },
+            { key: 'inventory', label: t('Inventory'),       icon: ArchiveBoxIcon },
+            { key: 'movements', label: t('Stock Movements'), icon: ArrowsRightLeftIcon },
           ]}
         />
 
@@ -801,39 +804,39 @@ export default function HousekeepingPage() {
             {/* Filters */}
             <div className="flex items-center gap-2 flex-wrap">
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={selectFilterClass}>
-                <option value="">All Statuses</option>
-                {choices.statuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                <option value="">{t('All Statuses')}</option>
+                {choices.statuses.map((s) => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
               </select>
               <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className={selectFilterClass}>
-                <option value="">All Priorities</option>
-                {choices.priorities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                <option value="">{t('All Priorities')}</option>
+                {choices.priorities.map((p) => <option key={p.value} value={p.value}>{t(p.label)}</option>)}
               </select>
               {(statusFilter || priorityFilter) && (
                 <button onClick={() => { setStatusFilter(''); setPriorityFilter(''); }}
                   className="text-xs text-slate-500 hover:text-slate-700 underline">
-                  Clear
+                  {t('Clear')}
                 </button>
               )}
-              <span className="text-xs text-slate-400 ml-auto">{tasks.length} task{tasks.length !== 1 ? 's' : ''}</span>
+              <span className="text-xs text-slate-400 ml-auto">{(tasks.length !== 1 ? t('{count} tasks', { count: tasks.length }) : t('{count} task', { count: tasks.length }))}</span>
             </div>
 
             {loading ? (
               <LoadingState />
             ) : tasks.length === 0 ? (
-              <EmptyState icon={SparklesIcon} title="No tasks found" />
+              <EmptyState icon={SparklesIcon} title={t('No tasks found')} />
             ) : (
               <>
                 <TableCard>
                   <table className="w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
-                        <th className={thClass}>Room</th>
-                        <th className={clsx(thClass, 'hidden sm:table-cell')}>Type</th>
-                        <th className={thClass}>Priority</th>
-                        <th className={thClass}>Status</th>
-                        <th className={clsx(thClass, 'hidden md:table-cell')}>Assigned To</th>
-                        <th className={clsx(thClass, 'hidden lg:table-cell')}>Scheduled</th>
-                        <th className={clsx(thClass, 'text-right')}>Actions</th>
+                        <th className={thClass}>{t('Room')}</th>
+                        <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Type')}</th>
+                        <th className={thClass}>{t('Priority')}</th>
+                        <th className={thClass}>{t('Status')}</th>
+                        <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Assigned To')}</th>
+                        <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Scheduled')}</th>
+                        <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody className={tbodyClass}>
@@ -845,7 +848,7 @@ export default function HousekeepingPage() {
                                 {task.room_number || `#${task.room}`}
                               </div>
                               <span className="font-semibold text-slate-800 group-hover:text-brand-600 transition-colors">
-                                Room {task.room_number || `#${task.room}`}
+                                {t('Room {room_number}', { room_number: task.room_number || `#${task.room}` })}
                               </span>
                             </button>
                           </td>
@@ -863,19 +866,19 @@ export default function HousekeepingPage() {
                             </span>
                           </td>
                           <td className={clsx(tdClass, 'text-slate-500 text-xs hidden md:table-cell')}>
-                            {task.assigned_to_name || <span className="italic text-slate-400">Unassigned</span>}
+                            {task.assigned_to_name || <span className="italic text-slate-400">{t('Unassigned')}</span>}
                           </td>
                           <td className={clsx(tdClass, 'text-xs text-slate-500 hidden lg:table-cell')}>{formatDate(task.scheduled_date)}</td>
                           <td className={clsx(tdClass, 'text-right')}>
                             <div className="flex items-center justify-end gap-0.5">
                               {canStartTask(task) && task.status === 'PENDING' && (
-                                <button onClick={() => handleStart(task)} title="Start"
+                                <button onClick={() => handleStart(task)} title={t('Start')}
                                   className={clsx(iconBtn, 'text-blue-500 hover:text-blue-700 hover:bg-blue-50')}>
                                   <PlayIcon className="w-4 h-4" />
                                 </button>
                               )}
                               {canCompleteTask(task) && (task.status === 'PENDING' || task.status === 'IN_PROGRESS') && (
-                                <button onClick={() => handleComplete(task)} title="Complete"
+                                <button onClick={() => handleComplete(task)} title={t('Complete')}
                                   className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
                                   <CheckCircleIcon className="w-4 h-4" />
                                 </button>
@@ -901,8 +904,8 @@ export default function HousekeepingPage() {
               active={inventoryTab}
               onChange={setInventoryTab}
               tabs={[
-                { key: 'linens',    label: 'Linens',    icon: Square3Stack3DIcon, count: linens.length },
-                { key: 'amenities', label: 'Amenities', icon: SparklesIcon,       count: amenities.length },
+                { key: 'linens',    label: t('Linens'),    icon: Square3Stack3DIcon, count: linens.length },
+                { key: 'amenities', label: t('Amenities'), icon: SparklesIcon,       count: amenities.length },
               ]}
             />
 
@@ -910,20 +913,20 @@ export default function HousekeepingPage() {
               <LoadingState />
             ) : inventoryTab === 'linens' ? (
               linens.length === 0 ? (
-                <EmptyState icon={Square3Stack3DIcon} title="No linen inventory found" />
+                <EmptyState icon={Square3Stack3DIcon} title={t('No linen inventory found')} />
               ) : (
                 <TableCard>
                   <table className="w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
-                        <th className={thClass}>Linen Type</th>
-                        <th className={clsx(thClass, 'text-right')}>Total</th>
-                        <th className={clsx(thClass, 'text-right hidden sm:table-cell')}>In Use</th>
-                        <th className={clsx(thClass, 'text-right hidden sm:table-cell')}>In Laundry</th>
-                        <th className={clsx(thClass, 'text-right hidden md:table-cell')}>Damaged</th>
-                        <th className={clsx(thClass, 'text-right')}>Reorder At</th>
-                        <th className={thClass}>Stock</th>
-                        {canInventory && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                        <th className={thClass}>{t('Linen Type')}</th>
+                        <th className={clsx(thClass, 'text-right')}>{t('Total')}</th>
+                        <th className={clsx(thClass, 'text-right hidden sm:table-cell')}>{t('In Use')}</th>
+                        <th className={clsx(thClass, 'text-right hidden sm:table-cell')}>{t('In Laundry')}</th>
+                        <th className={clsx(thClass, 'text-right hidden md:table-cell')}>{t('Damaged')}</th>
+                        <th className={clsx(thClass, 'text-right')}>{t('Reorder At')}</th>
+                        <th className={thClass}>{t('Stock')}</th>
+                        {canInventory && <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>}
                       </tr>
                     </thead>
                     <tbody className={tbodyClass}>
@@ -943,17 +946,17 @@ export default function HousekeepingPage() {
                                 'text-xs font-semibold px-2.5 py-0.5 rounded-full',
                                 low ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
                               )}>
-                                {low ? `Low (${avail})` : `OK (${avail})`}
+                                {low ? t('Low ({avail})', { avail }) : t('OK ({avail})', { avail })}
                               </span>
                             </td>
                             {canInventory && (
                               <td className={clsx(tdClass, 'text-right')}>
                                 <div className="flex items-center justify-end gap-0.5">
-                                  <button onClick={() => openLinenForm(l)} title="Edit"
+                                  <button onClick={() => openLinenForm(l)} title={t('Edit')}
                                     className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
                                     <PencilSquareIcon className="w-4 h-4" />
                                   </button>
-                                  <button onClick={() => handleDeleteLinen(l)} title="Delete"
+                                  <button onClick={() => handleDeleteLinen(l)} title={t('Delete')}
                                     className={clsx(iconBtn, 'text-red-500 hover:text-red-700 hover:bg-red-50')}>
                                     <TrashIcon className="w-4 h-4" />
                                   </button>
@@ -968,20 +971,20 @@ export default function HousekeepingPage() {
                 </TableCard>
               )
             ) : amenities.length === 0 ? (
-              <EmptyState icon={SparklesIcon} title="No amenity inventory found" />
+              <EmptyState icon={SparklesIcon} title={t('No amenity inventory found')} />
             ) : (
               <TableCard>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
-                      <th className={thClass}>Name</th>
-                      <th className={clsx(thClass, 'hidden sm:table-cell')}>Code</th>
-                      <th className={clsx(thClass, 'hidden md:table-cell')}>Category</th>
-                      <th className={clsx(thClass, 'text-right')}>Qty</th>
-                      <th className={clsx(thClass, 'text-right')}>Reorder At</th>
-                      <th className={clsx(thClass, 'text-right hidden lg:table-cell')}>Unit Cost</th>
-                      <th className={thClass}>Stock</th>
-                      {canInventory && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                      <th className={thClass}>{t('Name')}</th>
+                      <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Code')}</th>
+                      <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Category')}</th>
+                      <th className={clsx(thClass, 'text-right')}>{t('Qty')}</th>
+                      <th className={clsx(thClass, 'text-right')}>{t('Reorder At')}</th>
+                      <th className={clsx(thClass, 'text-right hidden lg:table-cell')}>{t('Unit Cost')}</th>
+                      <th className={thClass}>{t('Stock')}</th>
+                      {canInventory && <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>}
                     </tr>
                   </thead>
                   <tbody className={tbodyClass}>
@@ -991,7 +994,7 @@ export default function HousekeepingPage() {
                         <tr key={a.id} className={trClass}>
                           <td className={clsx(tdClass, 'font-semibold text-slate-800')}>{a.name}</td>
                           <td className={clsx(tdClass, 'text-slate-500 hidden sm:table-cell font-mono text-xs')}>{a.code}</td>
-                          <td className={clsx(tdClass, 'text-xs text-slate-600 hidden md:table-cell')}>{a.category || '—'}</td>
+                          <td className={clsx(tdClass, 'text-xs text-slate-600 hidden md:table-cell')}>{a.category ? t(a.category) : '—'}</td>
                           <td className={clsx(tdClass, 'text-right font-bold text-slate-700')}>{a.quantity}</td>
                           <td className={clsx(tdClass, 'text-right text-slate-500')}>{a.reorder_level}</td>
                           <td className={clsx(tdClass, 'text-right text-slate-500 hidden lg:table-cell')}>{formatMoney(a.unit_cost)}</td>
@@ -1000,17 +1003,17 @@ export default function HousekeepingPage() {
                               'text-xs font-semibold px-2.5 py-0.5 rounded-full',
                               low ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
                             )}>
-                              {low ? 'Low' : 'OK'}
+                              {low ? t('Low') : t('OK')}
                             </span>
                           </td>
                           {canInventory && (
                             <td className={clsx(tdClass, 'text-right')}>
                               <div className="flex items-center justify-end gap-0.5">
-                                <button onClick={() => openAmenityForm(a)} title="Edit"
+                                <button onClick={() => openAmenityForm(a)} title={t('Edit')}
                                   className={clsx(iconBtn, 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50')}>
                                   <PencilSquareIcon className="w-4 h-4" />
                                 </button>
-                                <button onClick={() => handleDeleteAmenity(a)} title="Delete"
+                                <button onClick={() => handleDeleteAmenity(a)} title={t('Delete')}
                                   className={clsx(iconBtn, 'text-red-500 hover:text-red-700 hover:bg-red-50')}>
                                   <TrashIcon className="w-4 h-4" />
                                 </button>
@@ -1033,12 +1036,12 @@ export default function HousekeepingPage() {
           const movSafePage = Math.min(movPage, movTotalPages);
           const pagedMovements = filteredMovements.slice((movSafePage - 1) * movPerPage, movSafePage * movPerPage);
           const PRESETS = [
-            { key: 'all',   label: 'All' },
-            { key: 'today', label: 'Today' },
-            { key: 'week',  label: 'This Week' },
-            { key: 'month', label: 'This Month' },
-            { key: 'year',  label: 'This Year' },
-            { key: 'custom',label: 'Custom' },
+            { key: 'all',   label: t('All') },
+            { key: 'today', label: t('Today') },
+            { key: 'week',  label: t('This Week') },
+            { key: 'month', label: t('This Month') },
+            { key: 'year',  label: t('This Year') },
+            { key: 'custom',label: t('Custom') },
           ] as const;
           return (
           <>
@@ -1061,13 +1064,13 @@ export default function HousekeepingPage() {
                 {movDatePreset === 'custom' && (
                   <div className="flex items-center gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs text-slate-500">From</span>
+                      <span className="text-xs text-slate-500">{t('From')}</span>
                       <input type="date" value={movDateFrom}
                         onChange={(e) => setMovDateFrom(e.target.value)}
                         className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-brand-300" />
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs text-slate-500">To</span>
+                      <span className="text-xs text-slate-500">{t('To')}</span>
                       <input type="date" value={movDateTo}
                         onChange={(e) => setMovDateTo(e.target.value)}
                         className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-brand-300" />
@@ -1075,7 +1078,7 @@ export default function HousekeepingPage() {
                     {(movDateFrom || movDateTo) && (
                       <button onClick={() => { setMovDateFrom(''); setMovDateTo(''); }}
                         className="text-xs text-slate-400 hover:text-slate-600 underline">
-                        Clear
+                        {t('Clear')}
                       </button>
                     )}
                   </div>
@@ -1083,18 +1086,18 @@ export default function HousekeepingPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">
-                  {filteredMovements.length} movement{filteredMovements.length !== 1 ? 's' : ''}
-                  {movDatePreset !== 'all' && ` (filtered from ${movements.length} total)`}
+                  {filteredMovements.length !== 1 ? t('{count} movements', { count: filteredMovements.length }) : t('{count} movement', { count: filteredMovements.length })}
+                  {movDatePreset !== 'all' && ` ${t('(of {count} in total)', { count: movements.length })}`}
                 </span>
                 <button onClick={exportCSV} disabled={filteredMovements.length === 0}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors">
                   <ArrowDownTrayIcon className="w-3.5 h-3.5" />
-                  CSV
+                  {t('CSV')}
                 </button>
                 <button onClick={exportPDF} disabled={filteredMovements.length === 0}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors">
                   <ArrowDownTrayIcon className="w-3.5 h-3.5" />
-                  PDF
+                  {t('PDF')}
                 </button>
               </div>
             </div>
@@ -1102,13 +1105,13 @@ export default function HousekeepingPage() {
             {movLoading ? (
               <LoadingState />
             ) : movements.length === 0 ? (
-              <EmptyState icon={ArrowsRightLeftIcon} title="No stock movements yet"
-                text={'Use "Log Movement" to record stock changes'} />
+              <EmptyState icon={ArrowsRightLeftIcon} title={t('No stock movements yet')}
+                text={t('Use "Log Movement" to record stock changes')} />
             ) : filteredMovements.length === 0 ? (
-              <EmptyState icon={FunnelIcon} title="No movements in this date range"
+              <EmptyState icon={FunnelIcon} title={t('No movements in this date range')}
                 action={
                   <button onClick={() => setMovDatePreset('all')} className="text-sm text-brand-600 hover:underline">
-                    Clear filter
+                    {t('Clear filter')}
                   </button>
                 } />
             ) : (
@@ -1117,13 +1120,13 @@ export default function HousekeepingPage() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
-                        <th className={thClass}>Type</th>
-                        <th className={clsx(thClass, 'hidden sm:table-cell')}>Item</th>
-                        <th className={clsx(thClass, 'text-right')}>Qty</th>
-                        <th className={clsx(thClass, 'text-right hidden md:table-cell')}>Balance After</th>
-                        <th className={clsx(thClass, 'hidden lg:table-cell')}>Reason</th>
-                        <th className={clsx(thClass, 'hidden md:table-cell')}>By</th>
-                        <th className={clsx(thClass, 'hidden lg:table-cell')}>Date</th>
+                        <th className={thClass}>{t('Type')}</th>
+                        <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Item')}</th>
+                        <th className={clsx(thClass, 'text-right')}>{t('Qty')}</th>
+                        <th className={clsx(thClass, 'text-right hidden md:table-cell')}>{t('Balance After')}</th>
+                        <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Reason')}</th>
+                        <th className={clsx(thClass, 'hidden md:table-cell')}>{t('By')}</th>
+                        <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Date')}</th>
                       </tr>
                     </thead>
                     <tbody className={tbodyClass}>
@@ -1176,58 +1179,58 @@ export default function HousekeepingPage() {
           open={showLinenForm && canInventory}
           onClose={() => setShowLinenForm(false)}
           icon={Square3Stack3DIcon}
-          title={editLinen ? 'Edit Linen' : 'Add Linen'}
-          subtitle="Manage linen inventory"
+          title={editLinen ? t('Edit Linen') : t('Add Linen')}
+          subtitle={t('Manage linen inventory')}
           onSubmit={handleSaveLinen}
-          footer={<SlideOverActions onCancel={() => setShowLinenForm(false)} saving={saving} saveLabel={editLinen ? 'Save Changes' : 'Add Linen'} />}
+          footer={<SlideOverActions onCancel={() => setShowLinenForm(false)} saving={saving} saveLabel={editLinen ? t('Save Changes') : t('Add Linen')} />}
         >
-          <FormSection title="Linen Details">
+          <FormSection title={t('Linen Details')}>
             <div>
-              <label className={labelClass}>Linen Type *</label>
+              <label className={labelClass}>{t('Linen Type *')}</label>
               <select required value={linenForm.linen_type}
                 onChange={(e) => setLinenForm((p) => ({ ...p, linen_type: e.target.value }))}
                 disabled={!!editLinen}
                 className={clsx(inputClass, 'disabled:bg-gray-50 disabled:text-gray-500')}>
                 {editLinen
-                  ? choices.linen_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)
+                  ? choices.linen_types.map((lt) => <option key={lt.value} value={lt.value}>{t(lt.label)}</option>)
                   : choices.linen_types
-                      .filter((t) => !linens.some((ln) => ln.linen_type === t.value))
-                      .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)
+                      .filter((lt) => !linens.some((ln) => ln.linen_type === lt.value))
+                      .map((lt) => <option key={lt.value} value={lt.value}>{t(lt.label)}</option>)
                 }
               </select>
-              {editLinen && <p className="text-xs text-gray-400 mt-1">Linen type cannot be changed after creation</p>}
+              {editLinen && <p className="text-xs text-gray-400 mt-1">{t('Linen type cannot be changed after creation')}</p>}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Total Quantity *</label>
+                <label className={labelClass}>{t('Total Quantity *')}</label>
                 <input type="number" required min="0" value={linenForm.quantity_total}
                   onChange={(e) => setLinenForm((p) => ({ ...p, quantity_total: e.target.value }))}
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Reorder Level *</label>
+                <label className={labelClass}>{t('Reorder Level *')}</label>
                 <input type="number" required min="0" value={linenForm.reorder_level}
                   onChange={(e) => setLinenForm((p) => ({ ...p, reorder_level: e.target.value }))}
                   className={inputClass} />
               </div>
             </div>
           </FormSection>
-          <FormSection title="Stock Breakdown">
+          <FormSection title={t('Stock Breakdown')}>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className={labelClass}>In Use</label>
+                <label className={labelClass}>{t('In Use')}</label>
                 <input type="number" min="0" value={linenForm.quantity_in_use}
                   onChange={(e) => setLinenForm((p) => ({ ...p, quantity_in_use: e.target.value }))}
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>In Laundry</label>
+                <label className={labelClass}>{t('In Laundry')}</label>
                 <input type="number" min="0" value={linenForm.quantity_in_laundry}
                   onChange={(e) => setLinenForm((p) => ({ ...p, quantity_in_laundry: e.target.value }))}
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Damaged</label>
+                <label className={labelClass}>{t('Damaged')}</label>
                 <input type="number" min="0" value={linenForm.quantity_damaged}
                   onChange={(e) => setLinenForm((p) => ({ ...p, quantity_damaged: e.target.value }))}
                   className={inputClass} />
@@ -1241,56 +1244,56 @@ export default function HousekeepingPage() {
           open={showAmenityForm && canInventory}
           onClose={() => setShowAmenityForm(false)}
           icon={SparklesIcon}
-          title={editAmenity ? 'Edit Amenity' : 'Add Amenity'}
-          subtitle="Manage amenity inventory"
+          title={editAmenity ? t('Edit Amenity') : t('Add Amenity')}
+          subtitle={t('Manage amenity inventory')}
           onSubmit={handleSaveAmenity}
-          footer={<SlideOverActions onCancel={() => setShowAmenityForm(false)} saving={saving} saveLabel={editAmenity ? 'Save Changes' : 'Add Amenity'} />}
+          footer={<SlideOverActions onCancel={() => setShowAmenityForm(false)} saving={saving} saveLabel={editAmenity ? t('Save Changes') : t('Add Amenity')} />}
         >
-          <FormSection title="Amenity Details">
+          <FormSection title={t('Amenity Details')}>
             <div>
-              <label className={labelClass}>Name *</label>
+              <label className={labelClass}>{t('Name *')}</label>
               <input type="text" required value={amenityForm.name}
                 onChange={(e) => setAmenityForm((p) => ({ ...p, name: e.target.value }))}
-                placeholder="e.g. Shampoo (30ml)"
+                placeholder={t('e.g. Shampoo (30ml)')}
                 className={inputClass} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Code *</label>
+                <label className={labelClass}>{t('Code *')}</label>
                 <input type="text" required value={amenityForm.code}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))}
-                  placeholder="e.g. SHAM-30"
+                  placeholder={t('e.g. SHAM-30')}
                   className={clsx(inputClass, 'font-mono')} />
               </div>
               <div>
-                <label className={labelClass}>Category</label>
+                <label className={labelClass}>{t('Category')}</label>
                 <select value={amenityForm.category}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, category: e.target.value }))}
                   className={inputClass}>
-                  <option value="">— select —</option>
+                  <option value="">{t('— select —')}</option>
                   {AMENITY_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                    <option key={c} value={c}>{t(c)}</option>
                   ))}
                 </select>
               </div>
             </div>
           </FormSection>
-          <FormSection title="Stock & Cost">
+          <FormSection title={t('Stock & Cost')}>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className={labelClass}>Quantity *</label>
+                <label className={labelClass}>{t('Quantity *')}</label>
                 <input type="number" required min="0" value={amenityForm.quantity}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, quantity: e.target.value }))}
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Reorder At *</label>
+                <label className={labelClass}>{t('Reorder At *')}</label>
                 <input type="number" required min="0" value={amenityForm.reorder_level}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, reorder_level: e.target.value }))}
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Unit Cost</label>
+                <label className={labelClass}>{t('Unit Cost')}</label>
                 <input type="number" min="0" step="0.01" value={amenityForm.unit_cost}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, unit_cost: e.target.value }))}
                   placeholder="0.00"
@@ -1305,69 +1308,68 @@ export default function HousekeepingPage() {
           open={showTaskForm && canTasks}
           onClose={() => setShowTaskForm(false)}
           icon={ClipboardDocumentListIcon}
-          title="New Housekeeping Task"
-          subtitle="Fill in the details below"
+          title={t('New Housekeeping Task')}
+          subtitle={t('Fill in the details below')}
           onSubmit={handleCreateTask}
-          footer={<SlideOverActions onCancel={() => setShowTaskForm(false)} saving={saving} saveLabel="Create Task" savingLabel="Creating…" />}
+          footer={<SlideOverActions onCancel={() => setShowTaskForm(false)} saving={saving} saveLabel={t('Create Task')} savingLabel={t('Creating…')} />}
         >
-          <FormSection title="Task Details">
+          <FormSection title={t('Task Details')}>
             <div>
-              <label className={labelClass}>Room *</label>
+              <label className={labelClass}>{t('Room *')}</label>
               <select required value={taskForm.room} onChange={(e) => setTaskForm((p) => ({ ...p, room: e.target.value }))}
                 className={inputClass}>
-                <option value="">— Select room —</option>
+                <option value="">{t('— Select room —')}</option>
                 {rooms.map((r) => <option key={r.id} value={r.id}>{roomChoiceLabel(r)}</option>)}
               </select>
               {roomsUnavailable && (
                 <p className="mt-1 text-xs text-amber-600">
-                  The room list could not be loaded (it may need the &quot;View rooms&quot; permission).
-                  Ask a supervisor to create the task, or to give you access to the room list.
+                  {t('The room list could not be loaded (it may need the "View rooms" permission). Ask a supervisor to create the task, or to give you access to the room list.')}
                 </p>
               )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={labelClass}>Task Type</label>
+                <label className={labelClass}>{t('Task Type')}</label>
                 <select value={taskForm.task_type} onChange={(e) => setTaskForm((p) => ({ ...p, task_type: e.target.value }))}
                   className={inputClass}>
-                  {choices.task_types.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  {choices.task_types.map((lt) => <option key={lt.value} value={lt.value}>{t(lt.label)}</option>)}
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Priority</label>
+                <label className={labelClass}>{t('Priority')}</label>
                 <select value={taskForm.priority} onChange={(e) => setTaskForm((p) => ({ ...p, priority: e.target.value }))}
                   className={inputClass}>
-                  {choices.priorities.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                  {choices.priorities.map((p) => <option key={p.value} value={p.value}>{t(p.label)}</option>)}
                 </select>
               </div>
             </div>
           </FormSection>
-          <FormSection title="Assignment & Schedule">
+          <FormSection title={t('Assignment & Schedule')}>
             {canAssign && (
               <div>
-                <label className={labelClass}>Assign To</label>
+                <label className={labelClass}>{t('Assign To')}</label>
                 <select value={taskForm.assigned_to} onChange={(e) => setTaskForm((p) => ({ ...p, assigned_to: e.target.value }))}
                   className={inputClass}>
-                  <option value="">— Unassigned —</option>
+                  <option value="">{t('— Unassigned —')}</option>
                   {staff.map((s) => <option key={s.id} value={s.id}>{s.name || s.email}</option>)}
                 </select>
               </div>
             )}
             <div>
-              <label className={labelClass}>Scheduled Date</label>
+              <label className={labelClass}>{t('Scheduled Date')}</label>
               <input type="date" required value={taskForm.scheduled_date}
                 onChange={(e) => setTaskForm((p) => ({ ...p, scheduled_date: e.target.value }))}
                 className={inputClass} />
             </div>
           </FormSection>
-          <FormSection title="Notes">
+          <FormSection title={t('Notes')}>
             <div>
-              <label className={labelClass}>Notes</label>
+              <label className={labelClass}>{t('Notes')}</label>
               <textarea rows={2} value={taskForm.notes} onChange={(e) => setTaskForm((p) => ({ ...p, notes: e.target.value }))}
                 className={clsx(inputClass, 'resize-none')} />
             </div>
             <div>
-              <label className={labelClass}>Special Instructions</label>
+              <label className={labelClass}>{t('Special Instructions')}</label>
               <textarea rows={2} value={taskForm.special_instructions} onChange={(e) => setTaskForm((p) => ({ ...p, special_instructions: e.target.value }))}
                 className={clsx(inputClass, 'resize-none')} />
             </div>
@@ -1379,14 +1381,14 @@ export default function HousekeepingPage() {
           open={showMoveForm && canStock}
           onClose={() => setShowMoveForm(false)}
           icon={ArrowsRightLeftIcon}
-          title="Log Stock Movement"
-          subtitle="Record inventory changes"
+          title={t('Log Stock Movement')}
+          subtitle={t('Record inventory changes')}
           onSubmit={handleLogMovement}
-          footer={<SlideOverActions onCancel={() => setShowMoveForm(false)} saving={saving} saveLabel="Log Movement" savingLabel="Logging…" />}
+          footer={<SlideOverActions onCancel={() => setShowMoveForm(false)} saving={saving} saveLabel={t('Log Movement')} savingLabel={t('Logging…')} />}
         >
-          <FormSection title="Movement">
+          <FormSection title={t('Movement')}>
             <div>
-              <label className={labelClass}>Movement Type *</label>
+              <label className={labelClass}>{t('Movement Type *')}</label>
               <div className="grid grid-cols-3 gap-2">
                 {choices.movement_types.map((mt) => (
                   <button key={mt.value} type="button"
@@ -1397,16 +1399,16 @@ export default function HousekeepingPage() {
                         ? `${mColor(mt.value)} border-current`
                         : 'border-gray-200 text-gray-600 hover:bg-gray-50',
                     )}>
-                    {mt.label}
+                    {t(mt.label)}
                   </button>
                 ))}
               </div>
             </div>
           </FormSection>
 
-          <FormSection title="Item">
+          <FormSection title={t('Item')}>
             <div>
-              <label className={labelClass}>Item Category *</label>
+              <label className={labelClass}>{t('Item Category *')}</label>
               <Tabs
                 active={moveForm.item_type}
                 onChange={(k) => setMoveForm((p) => (
@@ -1415,32 +1417,32 @@ export default function HousekeepingPage() {
                     : { ...p, item_type: 'linen', amenity_inventory: '' }
                 ))}
                 tabs={[
-                  { key: 'amenity', label: 'Amenity', icon: SparklesIcon },
-                  { key: 'linen',   label: 'Linen',   icon: Square3Stack3DIcon },
+                  { key: 'amenity', label: t('Amenity'), icon: SparklesIcon },
+                  { key: 'linen',   label: t('Linen'),   icon: Square3Stack3DIcon },
                 ]}
               />
             </div>
 
             {moveForm.item_type === 'amenity' ? (
               <div>
-                <label className={labelClass}>Amenity *</label>
+                <label className={labelClass}>{t('Amenity *')}</label>
                 <select required value={moveForm.amenity_inventory}
                   onChange={(e) => setMoveForm((p) => ({ ...p, amenity_inventory: e.target.value }))}
                   className={inputClass}>
-                  <option value="">— Select amenity —</option>
-                  {amenities.map((a) => <option key={a.id} value={a.id}>{a.name} (stock: {a.quantity})</option>)}
+                  <option value="">{t('— Select amenity —')}</option>
+                  {amenities.map((a) => <option key={a.id} value={a.id}>{t('{name} (stock: {quantity})', { name: a.name, quantity: a.quantity })}</option>)}
                 </select>
               </div>
             ) : (
               <div>
-                <label className={labelClass}>Linen *</label>
+                <label className={labelClass}>{t('Linen *')}</label>
                 <select required value={moveForm.linen_inventory}
                   onChange={(e) => setMoveForm((p) => ({ ...p, linen_inventory: e.target.value }))}
                   className={inputClass}>
-                  <option value="">— Select linen —</option>
+                  <option value="">{t('— Select linen —')}</option>
                   {linens.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {choiceLabel(choices.linen_types, l.linen_type)} (stock: {l.quantity_total})
+                      {t('{name} (stock: {quantity})', { name: choiceLabel(choices.linen_types, l.linen_type), quantity: l.quantity_total })}
                     </option>
                   ))}
                 </select>
@@ -1448,7 +1450,7 @@ export default function HousekeepingPage() {
             )}
 
             <div>
-              <label className={labelClass}>Quantity *</label>
+              <label className={labelClass}>{t('Quantity *')}</label>
               <input type="number" required min="1" value={moveForm.quantity}
                 onChange={(e) => setMoveForm((p) => ({ ...p, quantity: e.target.value }))}
                 className={inputClass} />
@@ -1457,13 +1459,13 @@ export default function HousekeepingPage() {
             {moveForm.movement_type === 'TRANSFER' && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>From Location *</label>
+                  <label className={labelClass}>{t('From Location *')}</label>
                   <input type="text" value={moveForm.from_location}
                     onChange={(e) => setMoveForm((p) => ({ ...p, from_location: e.target.value }))}
                     className={inputClass} />
                 </div>
                 <div>
-                  <label className={labelClass}>To Location *</label>
+                  <label className={labelClass}>{t('To Location *')}</label>
                   <input type="text" value={moveForm.to_location}
                     onChange={(e) => setMoveForm((p) => ({ ...p, to_location: e.target.value }))}
                     className={inputClass} />
@@ -1472,15 +1474,15 @@ export default function HousekeepingPage() {
             )}
           </FormSection>
 
-          <FormSection title="Details">
+          <FormSection title={t('Details')}>
             <div>
-              <label className={labelClass}>Reason</label>
+              <label className={labelClass}>{t('Reason')}</label>
               <input type="text" value={moveForm.reason}
                 onChange={(e) => setMoveForm((p) => ({ ...p, reason: e.target.value }))}
                 className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Notes</label>
+              <label className={labelClass}>{t('Notes')}</label>
               <textarea rows={2} value={moveForm.notes}
                 onChange={(e) => setMoveForm((p) => ({ ...p, notes: e.target.value }))}
                 className={clsx(inputClass, 'resize-none')} />
@@ -1493,23 +1495,23 @@ export default function HousekeepingPage() {
           open={!!viewTask}
           onClose={() => setViewTask(null)}
           iconContent={viewTask ? (viewTask.room_number || `#${viewTask.room}`) : undefined}
-          title={`Task #${viewTask?.id ?? ''}`}
-          subtitle={viewTask ? (viewTask.room_number ? `Room ${viewTask.room_number}` : `Room #${viewTask.room}`) : ''}
+          title={t('Task #{id}', { id: viewTask?.id ?? '' })}
+          subtitle={viewTask ? (viewTask.room_number ? t('Room {room_number}', { room_number: viewTask.room_number }) : t('Room #{room}', { room: viewTask.room })) : ''}
           footer={viewTask && <>
             {canStartTask(viewTask) && viewTask.status === 'PENDING' && (
               <button onClick={() => handleStart(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-                <PlayIcon className="w-4 h-4" /> Start Task
+                <PlayIcon className="w-4 h-4" />{' '}{t('Start Task')}
               </button>
             )}
             {canCompleteTask(viewTask) && (viewTask.status === 'PENDING' || viewTask.status === 'IN_PROGRESS') && (
               <button onClick={() => handleComplete(viewTask)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors shadow-sm">
-                <CheckCircleIcon className="w-4 h-4" /> Complete
+                <CheckCircleIcon className="w-4 h-4" />{' '}{t('Complete')}
               </button>
             )}
             <button onClick={() => setViewTask(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-              Close
+              {t('Close')}
             </button>
           </>}
         >
@@ -1522,26 +1524,26 @@ export default function HousekeepingPage() {
                 {choiceLabel(choices.priorities, viewTask.priority)}
               </span>
             </div>
-            <DetailSection title="Task Info" rows={[
-              ['Room',      viewTask.room_number || `#${viewTask.room}`],
-              ['Task Type', choiceLabel(choices.task_types, viewTask.task_type)],
-              ['Assigned',  viewTask.assigned_to_name || 'Unassigned'],
-              ['Created By', viewTask.created_by_name || '—'],
+            <DetailSection title={t('Task Info')} rows={[
+              [t('Room'),      viewTask.room_number || `#${viewTask.room}`],
+              [t('Task Type'), choiceLabel(choices.task_types, viewTask.task_type)],
+              [t('Assigned'),  viewTask.assigned_to_name || t('Unassigned')],
+              [t('Created By'), viewTask.created_by_name || '—'],
             ]} />
-            <DetailSection title="Schedule" rows={[
-              ['Scheduled', formatDate(viewTask.scheduled_date)],
-              ['Started',   formatDateTime(viewTask.started_at)],
-              ['Completed', formatDateTime(viewTask.completed_at)],
+            <DetailSection title={t('Schedule')} rows={[
+              [t('Scheduled'), formatDate(viewTask.scheduled_date)],
+              [t('Started'),   formatDateTime(viewTask.started_at)],
+              [t('Completed'), formatDateTime(viewTask.completed_at)],
             ]} />
             {viewTask.notes && (
               <section>
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Notes')}</p>
                 <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{viewTask.notes}</p>
               </section>
             )}
             {viewTask.special_instructions && (
               <section>
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Special Instructions</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Special Instructions')}</p>
                 <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{viewTask.special_instructions}</p>
               </section>
             )}
@@ -1551,17 +1553,15 @@ export default function HousekeepingPage() {
         {/* ── Delete confirmation ────────────────────────────────── */}
         <ConfirmDialog
           open={!!pendingDelete}
-          title={
-            pendingDelete?.kind === 'linen' ? 'Delete Linen'
-              : pendingDelete?.kind === 'amenity' ? 'Delete Amenity'
-                : 'Delete Movement'
-          }
+          title={pendingDelete?.kind === 'linen' ? t('Delete Linen')
+              : pendingDelete?.kind === 'amenity' ? t('Delete Amenity')
+                : t('Delete Movement')}
           message={
             pendingDelete?.kind === 'linen'
-              ? <>Delete <span className="font-semibold text-slate-700">{choiceLabel(choices.linen_types, pendingDelete.item.linen_type)}</span>? This cannot be undone.</>
+              ? tNodes('Delete {name}? This cannot be undone.', { name: <span className="font-semibold text-slate-700">{choiceLabel(choices.linen_types, pendingDelete.item.linen_type)}</span> })
               : pendingDelete?.kind === 'amenity'
-                ? <>Delete <span className="font-semibold text-slate-700">&quot;{pendingDelete.item.name}&quot;</span>? This cannot be undone.</>
-                : 'Delete this movement record? This cannot be undone.'
+                ? tNodes('Delete {name}? This cannot be undone.', { name: <span className="font-semibold text-slate-700">&quot;{pendingDelete.item.name}&quot;</span> })
+                : t('Delete this movement record? This cannot be undone.')
           }
           busy={deleting}
           onConfirm={confirmDelete}

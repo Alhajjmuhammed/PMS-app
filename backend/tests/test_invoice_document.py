@@ -300,6 +300,16 @@ class TestMoneyOnTheDocument:
             assert wanted in text, text
         assert 'Typed twice' not in text and 'Left early' not in text      # for the hotel, not for the guest
 
+    def test_the_new_lines_in_swahili(self, h):
+        paid = self.pay(h, '20')
+        refund_payment(paid, amount=Decimal('10'), method='CASH', reason='Left early', user=h['user'], currency='USD')
+        c = client_for(h['hotel'], 'sw@mod.test')[0]
+        text = pdf_text(c.get(f"/api/v1/billing/folios/{h['folio'].pk}/export/", {'lang': 'sw'}).content)
+        for wanted in ('Jumla kwa USD (1 USD = 2,500 TZS)', 'Imerudishwa USD 10.00', 'Imepokelewa USD 20.00',
+                       'Marejesho · Fedha taslimu', 'Kwa USD'):
+            assert wanted in text, text
+        assert 'Given back' not in text and 'Received' not in text
+
     def test_discount(self, h):
         gone = apply_discount(h['folio'], discount_type='AMOUNT', value=Decimal('1000'), reason='x', user=h['user'])
         cancel_discount(gone, reason='y', user=h['user'])

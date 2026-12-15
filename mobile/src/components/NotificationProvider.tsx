@@ -20,6 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { canAccessScreen, isSystemAdmin } from '../utils/permissions';
 import { tapTarget } from '../utils/notificationLinks';
 import { openScreen } from '../navigation/navigationRef';
+import { t } from '../i18n';
 
 /** Lists that may show something new when a notification arrives. */
 const LISTS = [

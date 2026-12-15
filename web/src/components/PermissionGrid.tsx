@@ -11,8 +11,9 @@ import { LockClosedIcon } from '@heroicons/react/24/outline';
 import {
   Catalogue, EditorContext, lockReason, moduleLevel, setModule, togglePermission, viewCodes,
 } from '@/lib/roleGrid';
+import { msg, t } from '@/lib/i18n';
 
-const LEVEL_LABEL = { none: 'No access', view: 'Read only', some: 'Partial', all: 'Full' } as const;
+const LEVEL_LABEL = { none: msg('No access'), view: msg('Read only'), some: msg('Partial'), all: msg('Full') };
 const LEVEL_CLASS = {
   none: 'bg-slate-100 text-slate-500',
   view: 'bg-sky-100 text-sky-700',
@@ -65,21 +66,21 @@ export function PermissionGrid({
             <div key={mod.code} className={clsx('grid grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[14rem_1fr]', off && 'bg-slate-50 opacity-70')}>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-slate-800">{mod.label}</p>
+                  <p className="text-sm font-semibold text-slate-800">{t(mod.label)}</p>
                   {off
-                    ? <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">Module off</span>
-                    : <span className={clsx('rounded-full px-2 py-0.5 text-[10px] font-bold', LEVEL_CLASS[level])}>{LEVEL_LABEL[level]}</span>}
+                    ? <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">{t('Module off')}</span>
+                    : <span className={clsx('rounded-full px-2 py-0.5 text-[10px] font-bold', LEVEL_CLASS[level])}>{t(LEVEL_LABEL[level])}</span>}
                 </div>
-                <p className="mt-0.5 text-xs text-slate-400">{mod.description}</p>
+                <p className="mt-0.5 text-xs text-slate-400">{t(mod.description)}</p>
                 {!readOnly && !off && (
                   <div className="mt-1.5 flex gap-2 text-[11px] font-semibold">
                     <button type="button" className="text-slate-500 hover:text-slate-800"
-                      onClick={() => onChange(setModule(selected, mod, false, catalogue, ctx))}>None</button>
+                      onClick={() => onChange(setModule(selected, mod, false, catalogue, ctx))}>{t('None')}</button>
                     {viewCodes(mod).length > 0 && (
-                      <button type="button" className="text-sky-600 hover:text-sky-800" onClick={() => readOnlyModule(mod)}>Read only</button>
+                      <button type="button" className="text-sky-600 hover:text-sky-800" onClick={() => readOnlyModule(mod)}>{t('Read only')}</button>
                     )}
                     <button type="button" className="text-emerald-600 hover:text-emerald-800"
-                      onClick={() => onChange(setModule(selected, mod, true, catalogue, ctx))}>All</button>
+                      onClick={() => onChange(setModule(selected, mod, true, catalogue, ctx))}>{t('All')}</button>
                   </div>
                 )}
               </div>
@@ -91,7 +92,7 @@ export function PermissionGrid({
                   return (
                     <label
                       key={code}
-                      title={reason ?? p?.description ?? code}
+                      title={reason ?? t(p?.description ?? code)}
                       className={clsx(
                         'flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs',
                         selected.has(code) ? 'border-brand-200 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-600',
@@ -106,8 +107,8 @@ export function PermissionGrid({
                         onChange={(e) => toggle(code, e.target.checked)}
                         data-code={code}
                       />
-                      <span>{p?.label ?? code}</span>
-                      {reason && !readOnly && <LockClosedIcon className="h-3 w-3 text-slate-400" aria-label="locked" />}
+                      <span>{t(p?.label ?? code)}</span>
+                      {reason && !readOnly && <LockClosedIcon className="h-3 w-3 text-slate-400" aria-label={t('locked')} />}
                     </label>
                   );
                 })}
@@ -122,7 +123,7 @@ export function PermissionGrid({
 
 /** Read-only list of permissions grouped by module, with labels. */
 export function PermissionSummary({
-  catalogue, codes, emptyText = 'No permissions.',
+  catalogue, codes, emptyText = t('No permissions.'),
 }: {
   catalogue: Catalogue | null;
   codes: Iterable<string>;
@@ -141,11 +142,11 @@ export function PermissionSummary({
         if (mine.length === 0) return null;
         return (
           <div key={mod.code}>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{mod.label}</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t(mod.label)}</p>
             <div className="mt-1 flex flex-wrap gap-1.5">
               {mine.map((c) => (
                 <span key={c} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700" title={c}>
-                  {labels.get(c) ?? c}
+                  {t(labels.get(c) ?? c)}
                 </span>
               ))}
             </div>

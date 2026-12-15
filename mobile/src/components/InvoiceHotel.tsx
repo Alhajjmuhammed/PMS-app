@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Card, Text } from 'react-native-paper';
+import { t } from '../i18n';
 
 /** Hotel details, who is billed and the TRA receipt, from the server's invoice document; empty details are left out. */
 export function InvoiceHotel({ doc }: { doc: any }) {
@@ -8,9 +9,9 @@ export function InvoiceHotel({ doc }: { doc: any }) {
   if (!hotel?.name) return null;
   const to = doc.bill_to ?? {};
   const facts: [string, string | undefined][] = [
-    ['Phone', hotel.phone], ['Email', hotel.email], ['TIN', hotel.tin], ['VRN', hotel.vrn],
+    [t('Phone'), hotel.phone], [t('Email'), hotel.email], ['TIN', hotel.tin], ['VRN', hotel.vrn],
   ];
-  const billed = [...(to.address ?? []), to.tin && `TIN: ${to.tin}`, to.guest && `Guest: ${to.guest}`].filter(Boolean);
+  const billed = [...(to.address ?? []), to.tin && `TIN: ${to.tin}`, to.guest && `${t('Guest:')} ${to.guest}`].filter(Boolean);
   return (
     <Card style={styles.card}>
       <Card.Content>
@@ -21,7 +22,7 @@ export function InvoiceHotel({ doc }: { doc: any }) {
         ))}
         {billed.length > 0 && (
           <>
-            <Text variant="bodySmall" style={styles.billTo}>Bill to</Text>
+            <Text variant="bodySmall" style={styles.billTo}>{t('Bill to')}</Text>
             <Text variant="bodyMedium" style={styles.bold}>{to.name}</Text>
             {billed.map((line: string) => <Text key={line} variant="bodySmall">{line}</Text>)}
           </>
@@ -29,10 +30,10 @@ export function InvoiceHotel({ doc }: { doc: any }) {
         {/* Issued on the hotel's EFD / VFD and recorded on the web; this app never issues one */}
         {(doc.fiscal_receipts ?? []).map((r: any) => (
           <Text key={`${r.number}/${r.code}`} variant="bodySmall" style={styles.fiscal}>
-            TRA receipt no.: {r.number} · Verification code: {r.code} · {r.date}
+            {t('TRA receipt no.: {number} · Verification code: {code} · {date}', { number: r.number, code: r.code, date: r.date })}
           </Text>
         ))}
-        {!!doc.not_fiscal && <Text variant="bodySmall" style={styles.fiscal}>{doc.not_fiscal}</Text>}
+        {!!doc.not_fiscal && <Text variant="bodySmall" style={styles.fiscal}>{t(doc.not_fiscal)}</Text>}
       </Card.Content>
     </Card>
   );

@@ -96,6 +96,8 @@ export const guestsApi = {
 export const accountApi = {
   changePassword: (data: { old_password: string; new_password: string; confirm_password: string }) =>
     api.post('/auth/change-password/', data),
+  /** Language of the app, kept on the account: 'en' / 'sw'. */
+  setLanguage: (language: string) => api.patch('/auth/me/', { language }),
 };
 
 // Front Desk API

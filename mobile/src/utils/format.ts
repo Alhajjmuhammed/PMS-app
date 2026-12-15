@@ -4,6 +4,8 @@
  * names live on nested objects, so screens should go through these.
  */
 
+import { t } from '../i18n';
+
 export const toNumber = (value: any): number => {
   const n = typeof value === 'number' ? value : parseFloat(value);
   return Number.isFinite(n) ? n : 0;
@@ -42,11 +44,11 @@ export const money = (value: any, currency?: string | null, digits?: number): st
 
 /** Guest name for a reservation (nested `guest` object) or any record with name fields. */
 export const guestName = (record: any): string => {
-  if (!record) return 'Guest';
+  if (!record) return t('Guest');
   if (typeof record.guest_name === 'string' && record.guest_name) return record.guest_name;
   const g = record.guest && typeof record.guest === 'object' ? record.guest : record;
   const name = [g.first_name, g.last_name].filter(Boolean).join(' ').trim();
-  return name || g.full_name || 'Guest';
+  return name || g.full_name || t('Guest');
 };
 
 /** First room line of a reservation. */

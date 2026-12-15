@@ -13,6 +13,7 @@ import {
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { formatMoney } from '@/lib/format';
+import { t, tCode } from '@/lib/i18n';
 
 interface Row {
   id: number;
@@ -47,7 +48,7 @@ export default function MissingFiscalReceiptsPage() {
       setPage(wanted);
       setError('');
     } catch (err) {
-      setError(apiErrorMessage(err, 'Failed to load the list'));
+      setError(apiErrorMessage(err, t('Failed to load the list')));
     } finally {
       setLoading(false);
     }
@@ -62,39 +63,39 @@ export default function MissingFiscalReceiptsPage() {
       <PageBody>
         <PageHeader
           icon={ReceiptPercentIcon}
-          title="Missing TRA Receipts"
-          subtitle="Fully paid folios with no TRA receipt recorded, by the date of the last payment"
-          crumbs={[{ label: 'Billing', href: '/billing' }]}
-          actions={<Link href="/billing" className={btnSecondary}><ArrowLeftIcon className="h-4 w-4" /> Back</Link>}
+          title={t('Missing TRA Receipts')}
+          subtitle={t('Fully paid folios with no TRA receipt recorded, by the date of the last payment')}
+          crumbs={[{ label: t('Billing'), href: '/billing' }]}
+          actions={<Link href="/billing" className={btnSecondary}><ArrowLeftIcon className="h-4 w-4" />{' '}{t('Back')}</Link>}
         />
 
         <form onSubmit={(e) => { e.preventDefault(); load(dates, 1); }} className="flex flex-wrap items-end gap-3">
           {(['start_date', 'end_date'] as const).map((key) => (
             <div key={key}>
-              <label htmlFor={key} className={labelClass}>{key === 'start_date' ? 'From' : 'To'}</label>
+              <label htmlFor={key} className={labelClass}>{key === 'start_date' ? t('From') : t('To')}</label>
               <input id={key} type="date" required value={dates[key]} className={inputClass}
                 onChange={(e) => setDates((d) => ({ ...d, [key]: e.target.value }))} />
             </div>
           ))}
-          <button type="submit" className={btnSecondary}>Show</button>
+          <button type="submit" className={btnSecondary}>{t('Show')}</button>
         </form>
 
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {loading ? <LoadingState /> : data && !error && (
           <>
             <StatGrid cols={2}>
-              <StatCard label="Folios" value={data.count} tone={data.count ? 'amber' : 'green'} />
-              <StatCard label="Amount paid" value={formatMoney(data.total_paid)} />
+              <StatCard label={t('Folios')} value={data.count} tone={data.count ? 'amber' : 'green'} />
+              <StatCard label={t('Amount paid')} value={formatMoney(data.total_paid)} />
             </StatGrid>
             {data.results.length === 0 ? (
-              <EmptyState icon={CheckCircleIcon} title="Every folio paid in these dates has a TRA receipt recorded." />
+              <EmptyState icon={CheckCircleIcon} title={t('Every folio paid in these dates has a TRA receipt recorded.')} />
             ) : (
               <TableCard>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
-                      {['Paid on', 'Folio #', 'Invoice #', 'Guest', 'Room', 'Status', 'Paid'].map((h) => (
-                        <th key={h} className={clsx(thClass, h === 'Paid' && 'text-right')}>{h}</th>
+                      {[t('Paid on'), t('Folio #'), t('Invoice #'), t('Guest'), t('Room'), t('Status'), t('Paid')].map((h, i, all) => (
+                        <th key={h} className={clsx(thClass, i === all.length - 1 && 'text-right')}>{h}</th>
                       ))}
                     </tr>
                   </thead>
@@ -110,7 +111,7 @@ export default function MissingFiscalReceiptsPage() {
                         <td className={clsx(tdClass, 'text-xs text-slate-500')}>{f.invoice_number || '—'}</td>
                         <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.guest_name}</td>
                         <td className={clsx(tdClass, 'text-slate-500')}>{f.room_number || '—'}</td>
-                        <td className={clsx(tdClass, 'text-xs text-slate-500')}>{f.status}</td>
+                        <td className={clsx(tdClass, 'text-xs text-slate-500')}>{tCode(f.status)}</td>
                         <td className={clsx(tdClass, 'text-right font-semibold text-slate-800')}>{formatMoney(f.total_payments)}</td>
                       </tr>
                     ))}
@@ -120,9 +121,9 @@ export default function MissingFiscalReceiptsPage() {
             )}
             {pages > 1 && (
               <div className="flex items-center justify-end gap-3 text-sm text-slate-500">
-                <button type="button" disabled={page <= 1} onClick={() => load(dates, page - 1)} className={btnSecondary}>Previous</button>
-                Page {page} of {pages}
-                <button type="button" disabled={page >= pages} onClick={() => load(dates, page + 1)} className={btnSecondary}>Next</button>
+                <button type="button" disabled={page <= 1} onClick={() => load(dates, page - 1)} className={btnSecondary}>{t('Previous')}</button>
+                {t('Page {page} of {pages}', { page, pages })}
+                <button type="button" disabled={page >= pages} onClick={() => load(dates, page + 1)} className={btnSecondary}>{t('Next')}</button>
               </div>
             )}
           </>

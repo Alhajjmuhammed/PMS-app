@@ -11,14 +11,15 @@ import {
   PageHeader, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { roomService, roomTypeService, floorService } from '@/lib/services';
+import { t, msg } from '@/lib/i18n';
 
 const STATUS_OPTIONS = [
-  { value: 'VC', label: 'Vacant Clean' },
-  { value: 'VD', label: 'Vacant Dirty' },
-  { value: 'OC', label: 'Occupied Clean' },
-  { value: 'OD', label: 'Occupied Dirty' },
-  { value: 'OOO', label: 'Out of Order' },
-  { value: 'OOS', label: 'Out of Service' },
+  { value: 'VC', label: msg('Vacant Clean') },
+  { value: 'VD', label: msg('Vacant Dirty') },
+  { value: 'OC', label: msg('Occupied Clean') },
+  { value: 'OD', label: msg('Occupied Dirty') },
+  { value: 'OOO', label: msg('Out of Order') },
+  { value: 'OOS', label: msg('Out of Service') },
 ];
 
 export default function CreateRoomPage() {
@@ -70,7 +71,7 @@ export default function CreateRoomPage() {
       await roomService.create(payload);
       router.push('/rooms');
     } catch (error: any) {
-      setError(apiErrorMessage(error, 'Failed to create room'));
+      setError(apiErrorMessage(error, t('Failed to create room')));
     } finally {
       setLoading(false);
     }
@@ -81,10 +82,10 @@ export default function CreateRoomPage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={HomeModernIcon}
-          title="Create New Room"
-          subtitle="Fill in the details below"
-          crumbs={[{ label: 'Rooms', href: '/rooms' }]}
-          actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>Cancel</button>}
+          title={t('Create New Room')}
+          subtitle={t('Fill in the details below')}
+          crumbs={[{ label: t('Rooms'), href: '/rooms' }]}
+          actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>{t('Cancel')}</button>}
         />
 
         {error && (
@@ -93,9 +94,9 @@ export default function CreateRoomPage() {
 
         <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
           <form onSubmit={handleSubmit} className="space-y-5">
-            <FormSection title="Room Details">
+            <FormSection title={t('Room Details')}>
               <div>
-                <label className={labelClass}>Room Number *</label>
+                <label className={labelClass}>{t('Room Number *')}</label>
                 <input
                   value={formData.room_number}
                   onChange={(e) => setFormData({ ...formData, room_number: e.target.value })}
@@ -107,7 +108,7 @@ export default function CreateRoomPage() {
 
               <div>
                 <label className={labelClass}>
-                  Room Type <span className="text-red-500">*</span>
+                  {t('Room Type')}{' '}<span className="text-red-500">*</span>
                 </label>
                 <select
                   value={formData.room_type}
@@ -115,50 +116,50 @@ export default function CreateRoomPage() {
                   className={inputClass}
                   required
                 >
-                  <option value="">Select a room type...</option>
+                  <option value="">{t('Select a room type...')}</option>
                   {roomTypes.map((rt) => (
                     <option key={rt.id} value={rt.id}>
-                      {rt.name} — {formatMoney(rt.base_rate)}/night · {rt.max_occupancy} guests
+                      {t('{name} — {amount}/night · {max_occupancy} guests', { name: rt.name, amount: formatMoney(rt.base_rate), max_occupancy: rt.max_occupancy })}
                     </option>
                   ))}
                 </select>
                 {roomTypes.length === 0 && (
                   <p className="mt-1 text-xs text-amber-600">
-                    No room types found.{' '}
-                    <a href="/rooms/types/new" className="underline">Create a room type first</a>.
+                    {t('No room types found.')}{' '}
+                    <a href="/rooms/types/new" className="underline">{t('Create a room type first')}</a>.
                   </p>
                 )}
               </div>
             </FormSection>
 
-            <FormSection title="Location & Status">
+            <FormSection title={t('Location & Status')}>
               <div>
                 <label className={labelClass}>
-                  Floor <span className="text-gray-400 font-normal">(optional)</span>
+                  {t('Floor')}{' '}<span className="text-gray-400 font-normal">{t('(optional)')}</span>
                 </label>
                 <select
                   value={formData.floor}
                   onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
                   className={inputClass}
                 >
-                  <option value="">— No floor assigned —</option>
+                  <option value="">{t('— No floor assigned —')}</option>
                   {floors.map((f) => (
                     <option key={f.id} value={f.id}>
-                      Floor {f.number}{f.name ? ` — ${f.name}` : ''}
+                      {t('Floor {number}', { number: f.number })}{f.name ? ` — ${f.name}` : ''}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className={labelClass}>Status</label>
+                <label className={labelClass}>{t('Status')}</label>
                 <select
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                   className={inputClass}
                 >
                   {STATUS_OPTIONS.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
+                    <option key={s.value} value={s.value}>{t(s.label)}</option>
                   ))}
                 </select>
               </div>
@@ -166,10 +167,10 @@ export default function CreateRoomPage() {
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <button type="button" onClick={() => router.back()} className={btnSecondary}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" disabled={loading} className={btnPrimary}>
-                {loading ? 'Creating…' : 'Create Room'}
+                {loading ? t('Creating…') : t('Create Room')}
               </button>
             </div>
           </form>

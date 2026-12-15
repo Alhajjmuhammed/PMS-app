@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { ErrorMessage } from '../../components';
+import { t } from '../../i18n';
 
 export default function RoomStatusScreen() {
   const [floor, setFloor] = React.useState('all');
@@ -40,17 +41,17 @@ export default function RoomStatusScreen() {
   const getStatusLabel = (status: string) => {
     switch (status) {
       case 'VC':
-        return 'Vacant Clean';
+        return t('Vacant Clean');
       case 'VD':
-        return 'Vacant Dirty';
+        return t('Vacant Dirty');
       case 'OC':
-        return 'Occupied Clean';
+        return t('Occupied Clean');
       case 'OD':
-        return 'Occupied Dirty';
+        return t('Occupied Dirty');
       case 'OOO':
-        return 'Out of Order';
+        return t('Out of Order');
       case 'OOS':
-        return 'Out of Service';
+        return t('Out of Service');
       default:
         return status;
     }
@@ -62,7 +63,7 @@ export default function RoomStatusScreen() {
     return acc;
   }, {});
 
-  if (error && !data) return <ErrorMessage error={error} message="Failed to load room status" onRetry={refetch} />;
+  if (error && !data) return <ErrorMessage error={error} message={t('Failed to load room status')} onRetry={refetch} />;
 
   return (
     <ScrollView
@@ -73,7 +74,7 @@ export default function RoomStatusScreen() {
     >
       {/* Summary */}
       <View style={styles.summary}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Summary</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Summary')}</Text>
         <View style={styles.summaryChips}>
           {Object.entries(statusSummary).map(([status, count]) => (
             <Chip
@@ -90,7 +91,7 @@ export default function RoomStatusScreen() {
       {/* Legend */}
       <Card style={styles.legend}>
         <Card.Content>
-          <Text variant="titleSmall" style={styles.legendTitle}>Legend</Text>
+          <Text variant="titleSmall" style={styles.legendTitle}>{t('Legend')}</Text>
           <View style={styles.legendItems}>
             {['VC', 'VD', 'OC', 'OD', 'OOO', 'OOS'].map((status) => (
               <View key={status} style={styles.legendItem}>
@@ -124,7 +125,7 @@ export default function RoomStatusScreen() {
             </Text>
             {room.has_pending_task && (
               <Chip icon="broom" compact style={styles.taskChip}>
-                Task
+                {t('Task')}
               </Chip>
             )}
           </View>

@@ -23,6 +23,8 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 interface PropertyOption { id: number; name: string }
 
@@ -33,7 +35,7 @@ const EMPTY_FLOOR = { building: '', number: '', name: '', description: '' };
 function apiError(err: any, fallback: string): string {
   const data = err?.response?.data;
   if (!data) return err?.message || fallback;
-  if (typeof data === 'string') return data.length < 300 ? data : fallback;
+  if (typeof data === 'string') return data.length < 300 ? t(data) : fallback;
   const parts: string[] = [];
   const walk = (v: any, key?: string) => {
     if (v == null) return;
@@ -42,7 +44,7 @@ function apiError(err: any, fallback: string): string {
     const label = key && !['detail', 'non_field_errors', 'error'].includes(key)
       ? `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/_/g, ' ')}: `
       : '';
-    parts.push(`${label}${String(v)}`);
+    parts.push(`${label}${t(String(v))}`);
   };
   walk(data);
   return parts.length ? parts.join(' ') : fallback;
@@ -66,7 +68,7 @@ function ActiveBadge({ active }: { active: boolean }) {
       'text-xs font-semibold px-2.5 py-0.5 rounded-full',
       active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600',
     )}>
-      {active ? 'Active' : 'Inactive'}
+      {active ? t('Active') : t('Inactive')}
     </span>
   );
 }
@@ -117,7 +119,7 @@ export default function BuildingsFloors({
       setFloors(f);
       setSelectedId((cur) => (cur && b.some((x) => x.id === cur) ? cur : b[0]?.id ?? null));
     } catch (err) {
-      showToast(apiError(err, 'Failed to load buildings'), false);
+      showToast(apiError(err, t('Failed to load buildings')), false);
     } finally {
       setLoading(false);
     }
@@ -163,13 +165,13 @@ export default function BuildingsFloors({
     const name = buildingForm.name.trim();
     const code = buildingForm.code.trim().toUpperCase();
     const floorsNum = parseInt(buildingForm.floors, 10);
-    if (name.length < 2) { setFormError('Building name must be at least 2 characters.'); return; }
-    if (!code) { setFormError('Building code is required.'); return; }
+    if (name.length < 2) { setFormError(t('Building name must be at least 2 characters.')); return; }
+    if (!code) { setFormError(t('Building code is required.')); return; }
     if (!Number.isFinite(floorsNum) || floorsNum < 1 || floorsNum > 200) {
-      setFormError('Number of floors must be between 1 and 200.'); return;
+      setFormError(t('Number of floors must be between 1 and 200.')); return;
     }
     const propertyId = assignedPropertyId ?? (buildingForm.property ? Number(buildingForm.property) : undefined);
-    if (buildingEditing === 'new' && !propertyId) { setFormError('Please select a property.'); return; }
+    if (buildingEditing === 'new' && !propertyId) { setFormError(t('Please select a property.')); return; }
 
     const payload: Record<string, unknown> = {
       name, code, floors: floorsNum,
@@ -183,16 +185,16 @@ export default function BuildingsFloors({
     try {
       if (buildingEditing === 'new') {
         const created = await buildingService.create(payload);
-        showToast(`Building ${name} created`);
+        showToast(t('Building {name} created', { name }));
         if (created?.id) setSelectedId(created.id);
       } else {
         await buildingService.update(buildingEditing as number, payload);
-        showToast(`Building ${name} updated`);
+        showToast(t('Building {name} updated', { name }));
       }
       closeBuilding();
       await load();
     } catch (err) {
-      const msg = apiError(err, 'Failed to save building');
+      const msg = apiError(err, t('Failed to save building'));
       setFormError(msg);
       showToast(msg, false);
     } finally {
@@ -224,9 +226,9 @@ export default function BuildingsFloors({
   const saveFloor = async (e: React.FormEvent) => {
     e.preventDefault();
     const number = parseInt(floorForm.number, 10);
-    if (!floorForm.building) { setFormError('Please select a building.'); return; }
+    if (!floorForm.building) { setFormError(t('Please select a building.')); return; }
     if (!Number.isFinite(number) || number < -10 || number > 200) {
-      setFormError('Floor number must be between -10 and 200.'); return;
+      setFormError(t('Floor number must be between -10 and 200.')); return;
     }
     const payload = {
       building: Number(floorForm.building),
@@ -239,16 +241,16 @@ export default function BuildingsFloors({
     try {
       if (floorEditing === 'new') {
         await floorService.create(payload);
-        showToast(`Floor ${number} added`);
+        showToast(t('Floor {number} added', { number }));
       } else {
         await floorService.update(floorEditing as number, payload);
-        showToast(`Floor ${number} updated`);
+        showToast(t('Floor {number} updated', { number }));
       }
       setSelectedId(payload.building);
       closeFloor();
       await load();
     } catch (err) {
-      const msg = apiError(err, 'Failed to save floor');
+      const msg = apiError(err, t('Failed to save floor'));
       setFormError(msg);
       showToast(msg, false);
     } finally {
@@ -262,11 +264,11 @@ export default function BuildingsFloors({
     setDeleting(true);
     try {
       await buildingService.delete(deleteBuilding.id);
-      showToast(`Building ${deleteBuilding.name} deleted`);
+      showToast(t('Building {name} deleted', { name: deleteBuilding.name }));
       setDeleteBuilding(null);
       await load();
     } catch (err) {
-      showToast(apiError(err, 'Failed to delete building'), false);
+      showToast(apiError(err, t('Failed to delete building')), false);
     } finally {
       setDeleting(false);
     }
@@ -277,11 +279,11 @@ export default function BuildingsFloors({
     setDeleting(true);
     try {
       await floorService.delete(deleteFloor.id);
-      showToast(`Floor ${deleteFloor.number} deleted`);
+      showToast(t('Floor {number} deleted', { number: deleteFloor.number }));
       setDeleteFloor(null);
       await load();
     } catch (err) {
-      showToast(apiError(err, 'Failed to delete floor'), false);
+      showToast(apiError(err, t('Failed to delete floor')), false);
     } finally {
       setDeleting(false);
     }
@@ -305,9 +307,9 @@ export default function BuildingsFloors({
       <Toast toast={toast} />
 
       <StatGrid cols={3}>
-        <StatCard label="Buildings" value={buildings.length} />
-        <StatCard label="Active Buildings" value={buildings.filter((b) => b.is_active).length} tone="green" />
-        <StatCard label="Floors Defined" value={floors.length} tone="brand" />
+        <StatCard label={t('Buildings')} value={buildings.length} />
+        <StatCard label={t('Active Buildings')} value={buildings.filter((b) => b.is_active).length} tone="green" />
+        <StatCard label={t('Floors Defined')} value={floors.length} tone="brand" />
       </StatGrid>
 
       {loading ? (
@@ -316,13 +318,13 @@ export default function BuildingsFloors({
         <TableCard>
           <EmptyState
             icon={BuildingOffice2Icon}
-            title="No buildings yet"
+            title={t('No buildings yet')}
             text={canManage
-              ? 'Add a building first, then its floors. Floors are used when assigning rooms.'
-              : 'No buildings have been set up for this property.'}
+              ? t('Add a building first, then its floors. Floors are used when assigning rooms.')
+              : t('No buildings have been set up for this property.')}
             action={canManage && (
               <button onClick={openNewBuilding} className={btnPrimary}>
-                <PlusIcon className="w-4 h-4" /> Add Building
+                <PlusIcon className="w-4 h-4" />{' '}{t('Add Building')}
               </button>
             )}
           />
@@ -333,12 +335,12 @@ export default function BuildingsFloors({
           <div className="xl:col-span-3 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="font-semibold text-slate-800">Buildings</h2>
-                <p className="text-xs text-slate-400">Select a building to manage its floors</p>
+                <h2 className="font-semibold text-slate-800">{t('Buildings')}</h2>
+                <p className="text-xs text-slate-400">{t('Select a building to manage its floors')}</p>
               </div>
               {canManage && (
                 <button onClick={openNewBuilding} className={btnPrimary}>
-                  <PlusIcon className="w-4 h-4" /> Add Building
+                  <PlusIcon className="w-4 h-4" />{' '}{t('Add Building')}
                 </button>
               )}
             </div>
@@ -346,12 +348,12 @@ export default function BuildingsFloors({
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    <th className={thClass}>Building</th>
-                    <th className={thClass}>Code</th>
-                    {showPropertyColumn && <th className={clsx(thClass, 'hidden md:table-cell')}>Property</th>}
-                    <th className={thClass}>Floors</th>
-                    <th className={thClass}>Status</th>
-                    {canManage && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                    <th className={thClass}>{t('Building')}</th>
+                    <th className={thClass}>{t('Code')}</th>
+                    {showPropertyColumn && <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Property')}</th>}
+                    <th className={thClass}>{t('Floors')}</th>
+                    <th className={thClass}>{t('Status')}</th>
+                    {canManage && <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>}
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>
@@ -379,21 +381,21 @@ export default function BuildingsFloors({
                         )}
                         <td className={clsx(tdClass, 'text-xs text-slate-600')}>
                           <span className="font-semibold">{defined}</span>
-                          <span className="text-slate-400"> / {b.floors} planned</span>
+                          <span className="text-slate-400">{t('/ {floors} planned', { floors: b.floors })}</span>
                         </td>
                         <td className={tdClass}><ActiveBadge active={b.is_active} /></td>
                         {canManage && (
                           <td className={clsx(tdClass, 'text-right')}>
                             <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                              <button onClick={() => { setSelectedId(b.id); openNewFloor(b); }} title="Add floor"
+                              <button onClick={() => { setSelectedId(b.id); openNewFloor(b); }} title={t('Add floor')}
                                 className="p-1.5 rounded-lg text-brand-500 hover:text-brand-700 hover:bg-brand-50 transition-colors">
                                 <PlusIcon className="w-4 h-4" />
                               </button>
-                              <button onClick={() => openEditBuilding(b)} title="Edit building"
+                              <button onClick={() => openEditBuilding(b)} title={t('Edit building')}
                                 className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
                                 <PencilSquareIcon className="w-4 h-4" />
                               </button>
-                              <button onClick={() => setDeleteBuilding(b)} title="Delete building"
+                              <button onClick={() => setDeleteBuilding(b)} title={t('Delete building')}
                                 className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
                                 <TrashIcon className="w-4 h-4" />
                               </button>
@@ -413,29 +415,29 @@ export default function BuildingsFloors({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="font-semibold text-slate-800 truncate">
-                  {selected ? `Floors · ${selected.name}` : 'Floors'}
+                  {selected ? t('Floors · {name}', { name: selected.name }) : t('Floors')}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  {selected ? `${selectedFloors.length} of ${selected.floors} planned floor${selected.floors !== 1 ? 's' : ''} defined` : 'Select a building'}
+                  {selected ? (selected.floors !== 1 ? t('{count} of {floors} planned floors defined', { count: selectedFloors.length, floors: selected.floors }) : t('{count} of {floors} planned floor defined', { count: selectedFloors.length, floors: selected.floors })) : t('Select a building')}
                 </p>
               </div>
               {canManage && selected && (
                 <button onClick={() => openNewFloor(selected)} className={btnSecondary}>
-                  <PlusIcon className="w-4 h-4" /> Add Floor
+                  <PlusIcon className="w-4 h-4" />{' '}{t('Add Floor')}
                 </button>
               )}
             </div>
             <TableCard>
               {!selected ? (
-                <EmptyState icon={Square3Stack3DIcon} title="No building selected" text="Pick a building to see its floors." />
+                <EmptyState icon={Square3Stack3DIcon} title={t('No building selected')} text={t('Pick a building to see its floors.')} />
               ) : selectedFloors.length === 0 ? (
                 <EmptyState
                   icon={Square3Stack3DIcon}
-                  title="No floors in this building"
-                  text={canManage ? 'Add floors so rooms can be assigned to them.' : undefined}
+                  title={t('No floors in this building')}
+                  text={canManage ? t('Add floors so rooms can be assigned to them.') : undefined}
                   action={canManage && (
                     <button onClick={() => openNewFloor(selected)} className={btnPrimary}>
-                      <PlusIcon className="w-4 h-4" /> Add Floor
+                      <PlusIcon className="w-4 h-4" />{' '}{t('Add Floor')}
                     </button>
                   )}
                 />
@@ -443,10 +445,10 @@ export default function BuildingsFloors({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
-                      <th className={thClass}>No.</th>
-                      <th className={thClass}>Name</th>
-                      <th className={clsx(thClass, 'hidden sm:table-cell')}>Description</th>
-                      {canManage && <th className={clsx(thClass, 'text-right')}>Actions</th>}
+                      <th className={thClass}>{t('No.')}</th>
+                      <th className={thClass}>{t('Name')}</th>
+                      <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Description')}</th>
+                      {canManage && <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>}
                     </tr>
                   </thead>
                   <tbody className={tbodyClass}>
@@ -457,18 +459,18 @@ export default function BuildingsFloors({
                             {f.number}
                           </div>
                         </td>
-                        <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.name || `Floor ${f.number}`}</td>
+                        <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.name || t('Floor {number}', { number: f.number })}</td>
                         <td className={clsx(tdClass, 'text-xs text-slate-500 hidden sm:table-cell max-w-[220px] truncate')}>
                           {f.description || '—'}
                         </td>
                         {canManage && (
                           <td className={clsx(tdClass, 'text-right')}>
                             <div className="flex items-center justify-end gap-0.5">
-                              <button onClick={() => openEditFloor(f)} title="Edit floor"
+                              <button onClick={() => openEditFloor(f)} title={t('Edit floor')}
                                 className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
                                 <PencilSquareIcon className="w-4 h-4" />
                               </button>
-                              <button onClick={() => setDeleteFloor(f)} title="Delete floor"
+                              <button onClick={() => setDeleteFloor(f)} title={t('Delete floor')}
                                 className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
                                 <TrashIcon className="w-4 h-4" />
                               </button>
@@ -490,41 +492,41 @@ export default function BuildingsFloors({
         open={buildingEditing !== null}
         onClose={closeBuilding}
         icon={BuildingOffice2Icon}
-        title={buildingEditing === 'new' ? 'Add Building' : 'Edit Building'}
-        subtitle={buildingEditing === 'new' ? 'Add a building, then define its floors' : 'Update building details'}
+        title={buildingEditing === 'new' ? t('Add Building') : t('Edit Building')}
+        subtitle={buildingEditing === 'new' ? t('Add a building, then define its floors') : t('Update building details')}
         onSubmit={saveBuilding}
-        footer={<SlideOverActions onCancel={closeBuilding} saving={saving} saveLabel={buildingEditing === 'new' ? 'Create Building' : 'Save Changes'} />}
+        footer={<SlideOverActions onCancel={closeBuilding} saving={saving} saveLabel={buildingEditing === 'new' ? t('Create Building') : t('Save Changes')} />}
       >
         {formError && (
           <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{formError}</div>
         )}
-        <FormSection title="Building Details">
+        <FormSection title={t('Building Details')}>
           {needsPropertySelect && (
             <div>
-              <label className={labelClass}>Property *</label>
+              <label className={labelClass}>{t('Property *')}</label>
               <select {...bf('property')} required={buildingEditing === 'new'} className={inputClass}>
-                <option value="">Select a property…</option>
+                <option value="">{t('Select a property…')}</option>
                 {properties!.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
           )}
           <div>
-            <label className={labelClass}>Building Name *</label>
-            <input {...bf('name')} required minLength={2} placeholder="Main Tower" className={inputClass} />
+            <label className={labelClass}>{t('Building Name *')}</label>
+            <input {...bf('name')} required minLength={2} placeholder={t('Main Tower')} className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Code *</label>
-              <input {...bf('code')} required maxLength={20} placeholder="MT" className={clsx(inputClass, 'uppercase font-mono')} />
+              <label className={labelClass}>{t('Code *')}</label>
+              <input {...bf('code')} required maxLength={20} placeholder={t('MT')} className={clsx(inputClass, 'uppercase font-mono')} />
             </div>
             <div>
-              <label className={labelClass}>Number of Floors *</label>
+              <label className={labelClass}>{t('Number of Floors *')}</label>
               <input {...bf('floors')} required type="number" min={1} max={200} className={inputClass} />
             </div>
           </div>
           <div>
-            <label className={labelClass}>Description</label>
-            <textarea {...bf('description')} rows={3} placeholder="Optional notes…" className={clsx(inputClass, 'resize-none')} />
+            <label className={labelClass}>{t('Description')}</label>
+            <textarea {...bf('description')} rows={3} placeholder={t('Optional notes…')} className={clsx(inputClass, 'resize-none')} />
           </div>
           <div className="flex items-center gap-2 pt-1">
             <input
@@ -534,7 +536,7 @@ export default function BuildingsFloors({
               onChange={(e) => setBuildingForm((prev) => ({ ...prev, is_active: e.target.checked }))}
               className="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-400"
             />
-            <label htmlFor="building_is_active" className="text-sm text-gray-700 font-medium select-none cursor-pointer">Building is active</label>
+            <label htmlFor="building_is_active" className="text-sm text-gray-700 font-medium select-none cursor-pointer">{t('Building is active')}</label>
           </div>
         </FormSection>
       </SlideOver>
@@ -544,53 +546,53 @@ export default function BuildingsFloors({
         open={floorEditing !== null}
         onClose={closeFloor}
         icon={Square3Stack3DIcon}
-        title={floorEditing === 'new' ? 'Add Floor' : 'Edit Floor'}
-        subtitle={buildings.find((b) => String(b.id) === floorForm.building)?.name ?? 'Floor details'}
+        title={floorEditing === 'new' ? t('Add Floor') : t('Edit Floor')}
+        subtitle={buildings.find((b) => String(b.id) === floorForm.building)?.name ?? t('Floor details')}
         onSubmit={saveFloor}
-        footer={<SlideOverActions onCancel={closeFloor} saving={saving} saveLabel={floorEditing === 'new' ? 'Add Floor' : 'Save Changes'} />}
+        footer={<SlideOverActions onCancel={closeFloor} saving={saving} saveLabel={floorEditing === 'new' ? t('Add Floor') : t('Save Changes')} />}
       >
         {formError && (
           <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{formError}</div>
         )}
-        <FormSection title="Floor Details">
+        <FormSection title={t('Floor Details')}>
           <div>
-            <label className={labelClass}>Building *</label>
+            <label className={labelClass}>{t('Building *')}</label>
             <select {...ff('building')} required className={inputClass}>
-              <option value="">Select a building…</option>
+              <option value="">{t('Select a building…')}</option>
               {buildings.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Floor Number *</label>
+              <label className={labelClass}>{t('Floor Number *')}</label>
               <input {...ff('number')} required type="number" min={-10} max={200} className={inputClass} />
-              <p className="mt-1 text-xs text-gray-400">Use 0 for ground, negatives for basements.</p>
+              <p className="mt-1 text-xs text-gray-400">{t('Use 0 for ground, negatives for basements.')}</p>
             </div>
             <div>
-              <label className={labelClass}>Name</label>
-              <input {...ff('name')} maxLength={50} placeholder="e.g. Lobby" className={inputClass} />
+              <label className={labelClass}>{t('Name')}</label>
+              <input {...ff('name')} maxLength={50} placeholder={t('e.g. Lobby')} className={inputClass} />
             </div>
           </div>
           <div>
-            <label className={labelClass}>Description</label>
-            <textarea {...ff('description')} rows={3} placeholder="Optional notes…" className={clsx(inputClass, 'resize-none')} />
+            <label className={labelClass}>{t('Description')}</label>
+            <textarea {...ff('description')} rows={3} placeholder={t('Optional notes…')} className={clsx(inputClass, 'resize-none')} />
           </div>
         </FormSection>
       </SlideOver>
 
       <ConfirmDialog
         open={!!deleteBuilding}
-        title="Delete Building"
+        title={t('Delete Building')}
         busy={deleting}
-        message={<>Delete <span className="font-semibold text-slate-700">{deleteBuilding?.name}</span> and all of its floors? Rooms on those floors will be left without a floor. This cannot be undone.</>}
+        message={tNodes('Delete {name} and all of its floors? Rooms on those floors will be left without a floor. This cannot be undone.', { name: <span className="font-semibold text-slate-700">{deleteBuilding?.name}</span> })}
         onConfirm={confirmDeleteBuilding}
         onCancel={() => setDeleteBuilding(null)}
       />
       <ConfirmDialog
         open={!!deleteFloor}
-        title="Delete Floor"
+        title={t('Delete Floor')}
         busy={deleting}
-        message={<>Delete <span className="font-semibold text-slate-700">Floor {deleteFloor?.number}{deleteFloor?.name ? ` (${deleteFloor.name})` : ''}</span>? Rooms on this floor will be left without a floor.</>}
+        message={tNodes('Delete {name}? Rooms on this floor will be left without a floor.', { name: <span className="font-semibold text-slate-700">{t('Floor {number}', { number: deleteFloor?.number })}{deleteFloor?.name ? ` (${deleteFloor.name})` : ''}</span> })}
         onConfirm={confirmDeleteFloor}
         onCancel={() => setDeleteFloor(null)}
       />

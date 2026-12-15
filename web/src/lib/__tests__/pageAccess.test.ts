@@ -30,8 +30,7 @@ function openPages(perms: Set<PermissionCode>): string[] {
     .sort();
 }
 
-const EVERYBODY = ['/dashboard', '/profile', '/settings', '/settings/notifications', '/settings/password',
-  '/settings/preferences'];
+const EVERYBODY = ['/dashboard', '/profile', '/settings', '/settings/notifications', '/settings/password'];
 
 // Pages beyond EVERYBODY's, per built-in role with the built-in defaults.
 const EXPECTED_EXTRA: Record<string, string[]> = {

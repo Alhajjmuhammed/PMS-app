@@ -9,6 +9,7 @@ import { AuthProvider } from './src/contexts/AuthContext';
 import { ErrorBoundary } from './src/components';
 import { NotificationProvider } from './src/components/NotificationProvider';
 import { shouldRetryQuery } from './src/utils/queryRetry';
+import { useLanguage } from './src/i18n';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,6 +30,16 @@ const theme = {
   },
 };
 
+/** Another language: the screens are drawn again (from the first one), so every t() is re-read. */
+function Navigation() {
+  return (
+    <NavigationContainer key={useLanguage()} ref={navigationRef}>
+      <RootNavigator />
+      <StatusBar style="auto" />
+    </NavigationContainer>
+  );
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -37,10 +48,7 @@ export default function App() {
           <SafeAreaProvider>
             <AuthProvider>
               <NotificationProvider>
-                <NavigationContainer ref={navigationRef}>
-                  <RootNavigator />
-                  <StatusBar style="auto" />
-                </NavigationContainer>
+                <Navigation />
               </NotificationProvider>
             </AuthProvider>
           </SafeAreaProvider>

@@ -9,6 +9,7 @@ import clsx from 'clsx';
 import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { t } from '@/lib/i18n';
 
 interface PropertyOption {
   id: number;
@@ -30,7 +31,7 @@ export function usePropertyOptions(enabled: boolean) {
         const list = Array.isArray(res.data) ? res.data : (res.data?.results ?? []);
         setOptions(list.map((p: any) => ({ id: p.id, name: p.name, code: p.code, is_active: p.is_active })));
       })
-      .catch(() => { if (!cancelled) setError('Could not load the properties.'); });
+      .catch(() => { if (!cancelled) setError(t('Could not load the properties.')); });
     return () => { cancelled = true; };
   }, [enabled]);
   return { options, error };
@@ -42,10 +43,10 @@ export function PropertySwitcher({ className }: { className?: string }) {
   const { options } = usePropertyOptions(isSystemAdmin);
   if (!isSystemAdmin) return null;
   return (
-    <label className={clsx('flex items-center gap-2 text-sm', className)} title="Property you are working on">
+    <label className={clsx('flex items-center gap-2 text-sm', className)} title={t('Property you are working on')}>
       <BuildingOffice2Icon className="h-5 w-5 flex-shrink-0 text-brand-600" />
       <select
-        aria-label="Active property"
+        aria-label={t('Active property')}
         className="max-w-[12rem] rounded-lg border border-slate-200 bg-white py-1.5 pl-2 pr-7 text-sm text-slate-700 focus:border-brand-500 focus:outline-none"
         value={actingProperty?.id ?? ''}
         onChange={(e) => {
@@ -54,13 +55,13 @@ export function PropertySwitcher({ className }: { className?: string }) {
           setActingProperty(p ? { id: p.id, name: p.name } : null);
         }}
       >
-        <option value="">All properties (none chosen)</option>
+        <option value="">{t('All properties (none chosen)')}</option>
         {actingProperty && !options?.some((o) => o.id === actingProperty.id) && (
           <option value={actingProperty.id}>{actingProperty.name}</option>
         )}
         {(options ?? []).map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name}{p.is_active === false ? ' (inactive)' : ''}
+            {p.name}{p.is_active === false ? ` (${t('inactive')})` : ''}
           </option>
         ))}
       </select>
@@ -78,15 +79,14 @@ export function PickPropertyPrompt() {
         <BuildingOffice2Icon className="h-10 w-10 text-brand-500" />
       </div>
       <div className="max-w-md">
-        <h2 className="text-xl font-bold text-slate-800">Choose a property</h2>
+        <h2 className="text-xl font-bold text-slate-800">{t('Choose a property')}</h2>
         <p className="mt-1 text-sm text-slate-500">
-          This page shows the data of one hotel. Choose the property you want to work on; you can change it any
-          time at the top of the page.
+          {t('This page shows the data of one hotel. Choose the property you want to work on; you can change it any time at the top of the page.')}
         </p>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {options === null && !error && <p className="text-sm text-slate-400">Loading properties…</p>}
-      {options && options.length === 0 && <p className="text-sm text-slate-500">There are no properties yet.</p>}
+      {options === null && !error && <p className="text-sm text-slate-400">{t('Loading properties…')}</p>}
+      {options && options.length === 0 && <p className="text-sm text-slate-500">{t('There are no properties yet.')}</p>}
       {options && options.length > 0 && (
         <div className="grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
           {options.map((p) => (
@@ -98,7 +98,7 @@ export function PickPropertyPrompt() {
             >
               <span className="block font-semibold text-slate-800">{p.name}</span>
               <span className="block text-xs text-slate-500">
-                {p.code ?? ''}{p.is_active === false ? ' · inactive' : ''}
+                {p.code ?? ''}{p.is_active === false ? ` · ${t('inactive')}` : ''}
               </span>
             </button>
           ))}

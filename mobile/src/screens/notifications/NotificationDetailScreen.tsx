@@ -7,6 +7,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { notificationTarget } from '../../utils/notificationLinks';
 import { hotelTime } from '../../utils/dates';
+import { dateLocale, t, tCode } from '../../i18n';
 
 export default function NotificationDetailScreen({ route, navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -32,11 +33,11 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
     }
   }, [notification]);
 
-  if (isLoading) return <Loading message="Loading notification..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load notification" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading notification...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load notification')} onRetry={refetch} />;
 
   const notif = notification?.data;
-  if (!notif) return <ErrorMessage message="Notification not found" onRetry={refetch} />;
+  if (!notif) return <ErrorMessage message={t('Notification not found')} onRetry={refetch} />;
   const priority = notif.priority || 'NORMAL';
   // The record the notification is about (`link`), if the app has a screen for it
   // and the user may open it - otherwise no button at all.
@@ -56,7 +57,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
   const formatDate = (timestamp: string) => {
     if (!timestamp) return '';
     const date = hotelTime(timestamp);
-    return date.toLocaleString('en-US', {
+    return date.toLocaleString(dateLocale(), {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -74,17 +75,17 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
               style={{ backgroundColor: getPriorityColor(priority) }}
               textStyle={{ color: 'white' }}
             >
-              {priority} PRIORITY
+              {t('Priority: {priority}', { priority: tCode(priority) })}
             </Chip>
             {!!notif.is_read && (
               <Chip icon="check" style={styles.readChip}>
-                Read
+                {t('Read')}
               </Chip>
             )}
           </View>
 
           <Text variant="headlineSmall" style={styles.title}>
-            {notif.title || 'Notification'}
+            {notif.title || t('Notification')}
           </Text>
 
           {!!notif.notification_type && (
@@ -96,7 +97,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Message" />
+        <Card.Title title={t('Message')} />
         <Card.Content>
           <Text variant="bodyLarge">{notif.message || ''}</Text>
         </Card.Content>
@@ -110,17 +111,17 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
               icon="open-in-new"
               onPress={() => navigation.navigate(target!.tab, { screen: target!.screen, params: target!.params })}
             >
-              Open
+              {t('View')}
             </Button>
           </Card.Content>
         </Card>
       )}
 
       <Card style={styles.card}>
-        <Card.Title title="Details" />
+        <Card.Title title={t('Details')} />
         <Card.Content>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Sent:</Text>
+            <Text variant="bodyMedium">{t('Sent:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>
               {formatDate(notif.created_at)}
             </Text>
@@ -128,7 +129,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
           
           {!!notif.read_at && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Read:</Text>
+              <Text variant="bodyMedium">{t('Read:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>
                 {formatDate(notif.read_at)}
               </Text>
@@ -137,7 +138,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
 
           {!!notif.sender_name && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">From:</Text>
+              <Text variant="bodyMedium">{t('From:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>
                 {notif.sender_name}
               </Text>

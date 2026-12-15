@@ -22,6 +22,8 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { MANAGER_PERMS, moduleOf } from '@/lib/permissions';
 import { CustomRole, RoleSet, RoleSetList, permissionsApi, useCatalogue } from '@/lib/permissionsApi';
 import { EditorContext, diff, sameSet, withImplied } from '@/lib/roleGrid';
+import { t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 type TabKey = 'builtin' | 'custom';
 
@@ -62,7 +64,7 @@ export default function RolesPage() {
       setCustomRoles(cr);
       setSelectedRole((prev) => prev || rl.roles[0]?.role || '');
     } catch (err) {
-      setLoadError(apiErrorMessage(err, 'Could not load the roles.'));
+      setLoadError(apiErrorMessage(err, t('Could not load the roles.')));
     } finally {
       setLoading(false);
     }
@@ -91,11 +93,11 @@ export default function RolesPage() {
     setSaving(true);
     try {
       await permissionsApi.saveRole(current.role, Array.from(roleDraft).sort());
-      showToast(`${current.label}: permissions saved`);
+      showToast(t('{role}: permissions saved', { role: t(current.label) }));
       await load();
       refreshUser();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Could not save the permissions.'), false);
+      showToast(apiErrorMessage(err, t('Could not save the permissions.')), false);
     } finally {
       setSaving(false);
     }
@@ -107,11 +109,11 @@ export default function RolesPage() {
     setSaving(true);
     try {
       await permissionsApi.resetRole(current.role);
-      showToast(`${current.label}: back to the default permissions`);
+      showToast(t('{role}: back to the default permissions', { role: t(current.label) }));
       await load();
       refreshUser();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Could not reset the role.'), false);
+      showToast(apiErrorMessage(err, t('Could not reset the role.')), false);
     } finally {
       setSaving(false);
     }
@@ -119,7 +121,9 @@ export default function RolesPage() {
 
   /* ── custom roles ── */
   const baseRoles = catalogue?.roles ?? roleList?.roles.map((r) => ({ code: r.role, label: r.label })) ?? [];
-  const roleLabel = (code: string) => baseRoles.find((r) => r.code === code)?.label ?? code;
+  const roleLabel = (code: string) => t(baseRoles.find((r) => r.code === code)?.label ?? code);
+
+  const moduleLabel = (code: string) => t(catalogue?.modules.find((m) => m.code === code)?.label ?? code);
 
   const newCustom = () => {
     setDraft({
@@ -150,7 +154,7 @@ export default function RolesPage() {
   const saveCustom = async () => {
     if (!draft) return;
     if (!draft.name.trim()) {
-      showToast('Give the role a name.', false);
+      showToast(t('Give the role a name.'), false);
       return;
     }
     setSaving(true);
@@ -161,12 +165,12 @@ export default function RolesPage() {
     try {
       if (draft.id === null) await permissionsApi.createCustomRole(payload);
       else await permissionsApi.updateCustomRole(draft.id, payload);
-      showToast(`Role "${payload.name}" saved`);
+      showToast(t('Role "{name}" saved', { name: payload.name }));
       setDraft(null);
       await load();
       refreshUser();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Could not save the role.'), false);
+      showToast(apiErrorMessage(err, t('Could not save the role.')), false);
     } finally {
       setSaving(false);
     }
@@ -178,11 +182,11 @@ export default function RolesPage() {
     setSaving(true);
     try {
       await permissionsApi.deleteCustomRole(draft.id);
-      showToast(`Role "${draft.name}" deleted`);
+      showToast(t('Role "{name}" deleted', { name: draft.name }));
       setDraft(null);
       await load();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Could not delete the role.'), false);
+      showToast(apiErrorMessage(err, t('Could not delete the role.')), false);
     } finally {
       setSaving(false);
     }
@@ -195,19 +199,19 @@ export default function RolesPage() {
     || draft.base_role !== draftOriginal.base_role
     || !sameSet(draft.permissions, draftOriginal.permissions));
 
-  const errorText = loadError || (catalogueError ? apiErrorMessage(catalogueError, 'Could not load the permission list.') : '');
+  const errorText = loadError || (catalogueError ? apiErrorMessage(catalogueError, t('Could not load the permission list.')) : '');
 
   return (
-    <Layout title="Roles & Permissions">
+    <Layout title={t('Roles & Permissions')}>
       <PageBody>
         <Toast toast={toast} />
         <PageHeader
           icon={ShieldCheckIcon}
-          title="Roles & Permissions"
-          subtitle={roleList ? <>What each role may do at <strong>{roleList.property.name}</strong></> : 'What each role may do'}
+          title={t('Roles & Permissions')}
+          subtitle={roleList ? tNodes('What each role may do at {name}', { name: <strong>{roleList.property.name}</strong> }) : t('What each role may do')}
           actions={tab === 'custom' && !draft ? (
             <button type="button" className={btnPrimary} onClick={newCustom}>
-              <PlusIcon className="h-4 w-4" /> New custom role
+              <PlusIcon className="h-4 w-4" /> {t('New custom role')}
             </button>
           ) : undefined}
         />
@@ -216,21 +220,20 @@ export default function RolesPage() {
           active={tab}
           onChange={(k) => { setTab(k); setDraft(null); }}
           tabs={[
-            { key: 'builtin', label: 'Built-in roles', icon: ShieldCheckIcon, count: roleList?.roles.length },
-            { key: 'custom', label: 'Custom roles', icon: SparklesIcon, count: customRoles.length },
+            { key: 'builtin', label: t('Built-in roles'), icon: ShieldCheckIcon, count: roleList?.roles.length },
+            { key: 'custom', label: t('Custom roles'), icon: SparklesIcon, count: customRoles.length },
           ]}
         />
 
         {errorText && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{errorText}</p>}
         {!ctx.fullEditor && (
           <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">
-            You can give or take away only the permissions you have yourself, and only the hotel owner can change
-            roles that manage staff. Locked boxes show why when you point at them.
+            {t('You can give or take away only the permissions you have yourself, and only the hotel owner can change roles that manage staff. Locked boxes show why when you point at them.')}
           </p>
         )}
         {roleList && roleList.disabled_modules.length > 0 && (
           <p className="text-xs text-slate-500">
-            Switched off for this property by the system administrator: {roleList.disabled_modules.join(', ')}.
+            {t('Switched off for this property by the system administrator: {modules}.', { modules: roleList.disabled_modules.map(moduleLabel).join(', ') })}
           </p>
         )}
 
@@ -240,9 +243,9 @@ export default function RolesPage() {
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[16rem_1fr]">
             <div className="space-y-2">
               <div className="rounded-2xl border border-slate-100 bg-white p-4">
-                <p className="text-sm font-semibold text-slate-800">Owner (Admin)</p>
+                <p className="text-sm font-semibold text-slate-800">{t('Owner (Admin)')}</p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Always has every permission of the property (except switched-off modules). Cannot be changed.
+                  {t('Always has every permission of the property (except switched-off modules). Cannot be changed.')}
                 </p>
               </div>
               {roleList.roles.map((r) => (
@@ -256,14 +259,14 @@ export default function RolesPage() {
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-800">{r.label}</span>
+                    <span className="text-sm font-semibold text-slate-800">{t(r.label)}</span>
                     <span className={clsx('rounded-full px-2 py-0.5 text-[10px] font-bold',
                       r.is_default ? 'bg-slate-100 text-slate-500' : 'bg-amber-100 text-amber-700')}>
-                      {r.is_default ? 'Default' : 'Changed'}
+                      {r.is_default ? t('Default') : t('Changed')}
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {r.users} user{r.users === 1 ? '' : 's'} · {r.effective_permissions.length} permissions
+                    {t('Users: {users} · permissions: {permissions}', { users: r.users, permissions: r.effective_permissions.length })}
                   </p>
                 </button>
               ))}
@@ -273,27 +276,27 @@ export default function RolesPage() {
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-bold text-slate-900">{current.label}</h2>
+                    <h2 className="text-lg font-bold text-slate-900">{t(current.label)}</h2>
                     <p className="text-xs text-slate-500">
                       {current.editable === false
-                        ? 'You cannot change this role (it is your own, or it manages staff).'
-                        : 'Tick what this role may do. Read only = only the "View" box of a module.'}
+                        ? t('You cannot change this role (it is your own, or it manages staff).')
+                        : t('Tick what this role may do. Read only = only the "View" box of a module.')}
                     </p>
                   </div>
                   {current.editable !== false && (
                     <div className="flex flex-wrap gap-2">
                       {!current.is_default && (
                         <button type="button" className={btnSecondary} disabled={saving}
-                          onClick={() => setConfirm({ kind: 'reset', label: current.label })}>
-                          <ArrowPathIcon className="h-4 w-4" /> Reset to defaults
+                          onClick={() => setConfirm({ kind: 'reset', label: t(current.label) })}>
+                          <ArrowPathIcon className="h-4 w-4" /> {t('Reset to defaults')}
                         </button>
                       )}
                       <button type="button" className={btnSecondary} disabled={!roleDirty || saving}
                         onClick={() => setRoleDraft(new Set(current.permissions))}>
-                        Discard
+                        {t('Discard')}
                       </button>
                       <button type="button" className={btnPrimary} disabled={!roleDirty || saving} onClick={saveRole}>
-                        {saving ? 'Saving…' : `Save${roleDirty ? ` (+${roleChanges.added.length} / -${roleChanges.removed.length})` : ''}`}
+                        {saving ? t('Saving...') : `${t('Save')}${roleDirty ? ` (+${roleChanges.added.length} / -${roleChanges.removed.length})` : ''}`}
                       </button>
                     </div>
                   )}
@@ -314,9 +317,9 @@ export default function RolesPage() {
           customRoles.length === 0 ? (
             <EmptyState
               icon={SparklesIcon}
-              title="No custom roles yet"
-              text="A custom role is a named set of permissions you give to some staff instead of their role's permissions."
-              action={<button type="button" className={btnPrimary} onClick={newCustom}><PlusIcon className="h-4 w-4" /> New custom role</button>}
+              title={t('No custom roles yet')}
+              text={t("A custom role is a named set of permissions you give to some staff instead of their role's permissions.")}
+              action={<button type="button" className={btnPrimary} onClick={newCustom}><PlusIcon className="h-4 w-4" /> {t('New custom role')}</button>}
             />
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -326,13 +329,13 @@ export default function RolesPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-slate-800">{cr.name}</span>
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                      based on {roleLabel(cr.base_role)}
+                      {t('based on {role}', { role: roleLabel(cr.base_role) })}
                     </span>
                   </div>
                   {cr.description && <p className="mt-1 text-xs text-slate-500">{cr.description}</p>}
                   <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
                     <UserGroupIcon className="h-4 w-4" />
-                    {cr.users.length} user{cr.users.length === 1 ? '' : 's'} · {cr.effective_permissions.length} permissions
+                    {t('Users: {users} · permissions: {permissions}', { users: cr.users.length, permissions: cr.effective_permissions.length })}
                   </p>
                 </button>
               ))}
@@ -344,20 +347,20 @@ export default function RolesPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-100 bg-white p-4 md:grid-cols-3">
               <div>
-                <label className={labelClass} htmlFor="cr_name">Name *</label>
+                <label className={labelClass} htmlFor="cr_name">{t('Name *')}</label>
                 <input id="cr_name" className={inputClass} value={draft.name} maxLength={100} disabled={!draft.editable}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Night receptionist" />
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={t('e.g. Night receptionist')} />
               </div>
               <div>
-                <label className={labelClass} htmlFor="cr_base">Based on role</label>
+                <label className={labelClass} htmlFor="cr_base">{t('Based on role')}</label>
                 <select id="cr_base" className={inputClass} value={draft.base_role} disabled={!draft.editable}
                   onChange={(e) => setDraft({ ...draft, base_role: e.target.value })}>
-                  {baseRoles.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+                  {baseRoles.map((r) => <option key={r.code} value={r.code}>{t(r.label)}</option>)}
                 </select>
-                <p className="mt-1 text-[11px] text-slate-400">Decides the dashboard and labels; the permissions are the ones ticked below.</p>
+                <p className="mt-1 text-[11px] text-slate-400">{t('Decides the dashboard and labels; the permissions are the ones ticked below.')}</p>
               </div>
               <div>
-                <label className={labelClass} htmlFor="cr_desc">Description</label>
+                <label className={labelClass} htmlFor="cr_desc">{t('Description')}</label>
                 <input id="cr_desc" className={inputClass} value={draft.description} maxLength={255} disabled={!draft.editable}
                   onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </div>
@@ -365,33 +368,33 @@ export default function RolesPage() {
 
             {draftOriginal && draftOriginal.users.length > 0 && (
               <p className="text-xs text-slate-500">
-                Given to: {draftOriginal.users.map((u) => u.name || u.email).join(', ')} ·{' '}
-                <Link href="/users" className="text-brand-600 hover:underline">change on the Users page</Link>
+                {t('Given to: {names}', { names: draftOriginal.users.map((u) => u.name || u.email).join(', ') })} ·{' '}
+                <Link href="/users" className="text-brand-600 hover:underline">{t('change on the Users page')}</Link>
               </p>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-500">
-                {draft.editable ? 'Tick what people with this role may do.' : 'You cannot change this role.'}
+                {draft.editable ? t('Tick what people with this role may do.') : t('You cannot change this role.')}
               </p>
               <div className="flex flex-wrap gap-2">
                 {draft.editable && (
                   <button type="button" className={btnSecondary} onClick={copyFromBase}>
-                    Copy from {roleLabel(draft.base_role)}
+                    {t('Copy from {role}', { role: roleLabel(draft.base_role) })}
                   </button>
                 )}
                 {draft.editable && draft.id !== null && (
                   <button type="button" className={clsx(btnSecondary, 'text-red-600')} disabled={saving}
                     onClick={() => setConfirm({ kind: 'delete', label: draft.name })}>
-                    <TrashIcon className="h-4 w-4" /> Delete
+                    <TrashIcon className="h-4 w-4" /> {t('Delete')}
                   </button>
                 )}
                 <button type="button" className={btnSecondary} onClick={() => setDraft(null)}>
-                  {draft.editable ? 'Cancel' : 'Back'}
+                  {draft.editable ? t('Cancel') : t('Back')}
                 </button>
                 {draft.editable && (
                   <button type="button" className={btnPrimary} disabled={saving || !draftDirty} onClick={saveCustom}>
-                    {saving ? 'Saving…' : draft.id === null ? 'Create role' : 'Save'}
+                    {saving ? t('Saving...') : draft.id === null ? t('Create role') : t('Save')}
                   </button>
                 )}
               </div>
@@ -406,8 +409,8 @@ export default function RolesPage() {
             />
 
             <div className="rounded-2xl border border-slate-100 bg-white p-4">
-              <p className="mb-2 text-sm font-semibold text-slate-700">Summary</p>
-              <PermissionSummary catalogue={catalogue} codes={draft.permissions} emptyText="Nothing ticked yet." />
+              <p className="mb-2 text-sm font-semibold text-slate-700">{t('Summary')}</p>
+              <PermissionSummary catalogue={catalogue} codes={draft.permissions} emptyText={t('Nothing ticked yet.')} />
             </div>
           </div>
         )}
@@ -415,13 +418,13 @@ export default function RolesPage() {
 
       <ConfirmDialog
         open={!!confirm}
-        title={confirm?.kind === 'reset' ? 'Reset to defaults' : 'Delete custom role'}
-        confirmLabel={confirm?.kind === 'reset' ? 'Reset' : 'Delete'}
+        title={confirm?.kind === 'reset' ? t('Reset to defaults') : t('Delete custom role')}
+        confirmLabel={confirm?.kind === 'reset' ? t('Reset') : t('Delete')}
         danger={confirm?.kind === 'delete'}
         busy={saving}
         message={confirm?.kind === 'reset'
-          ? <>Give <strong>{confirm.label}</strong> the standard permissions again? Your changes to this role are lost.</>
-          : <>Delete <strong>{confirm?.label}</strong>? People who have it go back to the permissions of their role.</>}
+          ? tNodes('Give {name} the standard permissions again? Your changes to this role are lost.', { name: <strong>{confirm.label}</strong> })
+          : tNodes('Delete {name}? People who have it go back to the permissions of their role.', { name: <strong>{confirm?.label}</strong> })}
         onConfirm={confirm?.kind === 'reset' ? resetRole : deleteCustom}
         onCancel={() => setConfirm(null)}
       />

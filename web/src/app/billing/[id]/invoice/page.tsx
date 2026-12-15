@@ -10,11 +10,14 @@ import { LoadingState, Toast, btnPrimary, btnSecondary } from '@/components/ui';
 import { usePermissions } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { LANGUAGES, Language, getLanguage, t, translate } from '@/lib/i18n';
 
 export default function InvoicePage() {
   const { id } = useParams<{ id: string }>();
   const { can } = usePermissions();
   const [doc, setDoc] = useState<BillDocument | null>(null);
+  // The guest's language: starts with the one the user works in.
+  const [lang, setLang] = useState<Language>(getLanguage);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -29,7 +32,7 @@ export default function InvoicePage() {
       setDoc((await api.get<BillDocument>(`/api/v1/billing/folios/${id}/document/`)).data);
       setError('');
     } catch (err) {
-      setError(apiErrorMessage(err, 'Failed to load the bill'));
+      setError(apiErrorMessage(err, t('Failed to load the bill')));
     }
   }, [id]);
 
@@ -39,9 +42,9 @@ export default function InvoicePage() {
   useEffect(() => {
     if (!doc) return undefined;
     const before = document.title;
-    document.title = `${doc.title} ${doc.number || doc.folio_number}`;
+    document.title = `${translate(lang, doc.title)} ${doc.number || doc.folio_number}`;
     return () => { document.title = before; };
-  }, [doc]);
+  }, [doc, lang]);
 
   const createInvoice = async () => {
     if (!doc) return;
@@ -50,7 +53,7 @@ export default function InvoicePage() {
       await api.post('/api/v1/billing/invoices/', { folio: doc.folio_id, bill_to_name: doc.bill_to.name });
       await load();
     } catch (err) {
-      fail(err, 'Failed to create the invoice');
+      fail(err, t('Failed to create the invoice'));
     } finally {
       setBusy(false);
     }
@@ -60,7 +63,7 @@ export default function InvoicePage() {
     if (!doc) return;
     setBusy(true);
     try {
-      const resp = await api.get(`/api/v1/billing/folios/${id}/export/`, { responseType: 'blob' });
+      const resp = await api.get(`/api/v1/billing/folios/${id}/export/`, { params: { lang }, responseType: 'blob' });
       const url = URL.createObjectURL(new Blob([resp.data], { type: 'application/pdf' }));
       const a = document.createElement('a');
       a.href = url;
@@ -68,7 +71,7 @@ export default function InvoicePage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      fail(err, 'Download failed');
+      fail(err, t('Download failed'));
     } finally {
       setBusy(false);
     }
@@ -80,24 +83,31 @@ export default function InvoicePage() {
       <Toast toast={toast} />
       <div className="sticky top-0 z-10 border-b border-slate-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-[210mm] flex-wrap items-center gap-2 px-4 py-3">
-          <Link href={`/billing/${id}`} className={btnSecondary}><ArrowLeftIcon className="h-4 w-4" /> Back to folio</Link>
+          <Link href={`/billing/${id}`} className={btnSecondary}><ArrowLeftIcon className="h-4 w-4" />{' '}{t('Back to folio')}</Link>
           <span className="flex-1" />
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            {t('Invoice language')}
+            <select value={lang} onChange={(e) => setLang(e.target.value as Language)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+          </label>
           {doc && !doc.invoice_id && can('billing.edit') && (
             <button onClick={createInvoice} disabled={busy} className={btnSecondary}>
-              <DocumentTextIcon className="h-4 w-4" /> Create invoice
+              <DocumentTextIcon className="h-4 w-4" />{' '}{t('Create invoice')}
             </button>
           )}
           <button onClick={downloadPdf} disabled={!doc || busy} className={btnSecondary}>
-            <DocumentArrowDownIcon className="h-4 w-4" /> Download PDF
+            <DocumentArrowDownIcon className="h-4 w-4" />{' '}{t('Download PDF')}
           </button>
           <button onClick={() => window.print()} disabled={!doc} className={btnPrimary}>
-            <PrinterIcon className="h-4 w-4" /> Print
+            <PrinterIcon className="h-4 w-4" />{' '}{t('Print')}
           </button>
         </div>
       </div>
-      <div className="py-6 print:py-0">
+      <div className="overflow-x-auto py-6 print:overflow-visible print:py-0">
         {error ? <p className="p-10 text-center text-sm text-red-600">{error}</p>
-          : doc ? <InvoiceDocument doc={doc} /> : <LoadingState />}
+          : doc ? <InvoiceDocument doc={doc} lang={lang} /> : <LoadingState />}
       </div>
     </div>
   );

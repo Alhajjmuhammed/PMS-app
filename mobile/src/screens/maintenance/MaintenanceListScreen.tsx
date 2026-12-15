@@ -7,6 +7,7 @@ import { maintenanceApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
+import { t, tCode } from '../../i18n';
 
 export default function MaintenanceListScreen() {
   const { canAccessScreen } = usePermissions();
@@ -78,7 +79,7 @@ export default function MaintenanceListScreen() {
             textStyle={{ color: '#fff' }}
             compact
           >
-            {item.priority}
+            {tCode(item.priority)}
           </Chip>
         </View>
 
@@ -87,25 +88,25 @@ export default function MaintenanceListScreen() {
         </Text>
 
         <Text variant="bodyMedium" style={styles.location}>
-          {item.room_number ? `Room ${item.room_number}` : item.location || ''}
+          {item.room_number ? t('Room {room_number}', { room_number: item.room_number }) : item.location || ''}
         </Text>
 
         <View style={styles.cardFooter}>
           <Chip icon="tag" compact>
-            {item.request_type || item.category || 'GENERAL'}
+            {tCode(item.request_type || item.category || 'GENERAL')}
           </Chip>
           <Chip
             style={{ backgroundColor: getStatusColor(item.status) }}
             textStyle={{ color: '#fff' }}
             compact
           >
-            {item.status}
+            {tCode(item.status)}
           </Chip>
         </View>
 
         {!!item.assigned_to_name && (
           <Text variant="bodySmall" style={styles.assigned}>
-            Assigned to: {item.assigned_to_name}
+            {t('Assigned to: {assigned_to_name}', { assigned_to_name: item.assigned_to_name })}
           </Text>
         )}
       </Card.Content>
@@ -116,7 +117,7 @@ export default function MaintenanceListScreen() {
     <View style={styles.container}>
       <View style={styles.filters}>
         <Searchbar
-          placeholder="Search requests..."
+          placeholder={t('Search requests...')}
           onChangeText={setSearch}
           value={search}
           style={styles.searchbar}
@@ -125,9 +126,9 @@ export default function MaintenanceListScreen() {
           value={status}
           onValueChange={setStatus}
           buttons={[
-            { value: 'PENDING', label: 'Open' },
-            { value: 'IN_PROGRESS', label: 'Active' },
-            { value: 'COMPLETED', label: 'Done' },
+            { value: 'PENDING', label: t('Open') },
+            { value: 'IN_PROGRESS', label: t('In Progress') },
+            { value: 'COMPLETED', label: t('Done') },
           ]}
           style={styles.segments}
         />
@@ -143,10 +144,10 @@ export default function MaintenanceListScreen() {
         }
         ListEmptyComponent={
           error ? (
-            <ErrorMessage error={error} message="Failed to load requests" onRetry={refetch} />
+            <ErrorMessage error={error} message={t('Failed to load requests')} onRetry={refetch} />
           ) : (
             <View style={styles.empty}>
-              <Text>No requests found</Text>
+              <Text>{t('No requests found')}</Text>
             </View>
           )
         }

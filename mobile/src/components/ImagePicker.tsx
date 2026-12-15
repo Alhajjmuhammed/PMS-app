@@ -3,6 +3,7 @@ import { View, Image, StyleSheet, Alert, ScrollView } from 'react-native';
 import { Button, Card, IconButton, Text } from 'react-native-paper';
 import * as ImagePickerLib from 'expo-image-picker';
 import { Camera, Image as ImageIcon, X } from 'lucide-react-native';
+import { t } from '../i18n';
 
 interface ImagePickerProps {
   onImagesSelected: (images: string[]) => void;
@@ -23,9 +24,9 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
 
     if (cameraStatus !== 'granted' || libraryStatus !== 'granted') {
       Alert.alert(
-        'Permissions Required',
-        'Camera and photo library permissions are required to upload images.',
-        [{ text: 'OK' }]
+        t('Permissions Required'),
+        t('Camera and photo library permissions are required to upload images.'),
+        [{ text: t('OK') }]
       );
       return false;
     }
@@ -37,7 +38,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
     if (!hasPermission) return;
 
     if (selectedImages.length >= maxImages) {
-      Alert.alert('Limit Reached', `You can only upload up to ${maxImages} images.`);
+      Alert.alert(t('Limit Reached'), t('You can only upload up to {maxImages} images.', { maxImages }));
       return;
     }
 
@@ -60,7 +61,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
     if (!hasPermission) return;
 
     if (selectedImages.length >= maxImages) {
-      Alert.alert('Limit Reached', `You can only upload up to ${maxImages} images.`);
+      Alert.alert(t('Limit Reached'), t('You can only upload up to {maxImages} images.', { maxImages }));
       return;
     }
 
@@ -89,7 +90,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
   return (
     <View style={styles.container}>
       <Text variant="titleMedium" style={styles.title}>
-        Photos ({selectedImages.length}/{maxImages})
+        {t('Photos ({count}/{maxImages})', { count: selectedImages.length, maxImages })}
       </Text>
 
       <View style={styles.buttonContainer}>
@@ -100,7 +101,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
           style={styles.button}
           disabled={selectedImages.length >= maxImages}
         >
-          Take Photo
+          {t('Take Photo')}
         </Button>
         <Button
           mode="outlined"
@@ -109,7 +110,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
           style={styles.button}
           disabled={selectedImages.length >= maxImages}
         >
-          Choose from Gallery
+          {t('Choose from Gallery')}
         </Button>
       </View>
 

@@ -1,24 +1,35 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Divider, Avatar, List, Portal, Dialog, TextInput, HelperText } from 'react-native-paper';
+import { Card, Text, Button, Divider, Avatar, List, Portal, Dialog, TextInput, HelperText, SegmentedButtons } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
 import { accountApi } from '../../services/apiServices';
 import { usePermissions } from '../../hooks/usePermissions';
+import { LANGUAGES, getLanguage, msg, t } from '../../i18n';
 
 export default function ProfileScreen() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const { isSystemAdmin, canAccessScreen } = usePermissions();
   // A custom role is shown by its own name (identity only, never for decisions)
   const roleLabel = (u: typeof user) =>
-    u?.custom_role?.name || (u?.is_system_admin ? 'System Admin' : getRoleLabel(u?.role || ''));
+    t(u?.custom_role?.name || (u?.is_system_admin ? msg('System Admin') : getRoleLabel(u?.role || '')));
   const propertyLabel = user?.acting_property?.name || user?.assigned_property?.name
-    || (isSystemAdmin ? 'No property chosen' : 'None');
+    || (isSystemAdmin ? t('No property chosen') : t('None'));
   const navigation = useNavigation<any>();
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState({ old_password: '', new_password: '', confirm_password: '' });
   const [pwError, setPwError] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
+
+  const changeLanguage = async (language: string) => {
+    if (language === getLanguage()) return;
+    try {
+      await accountApi.setLanguage(language);
+      await refreshUser();   // draws the app again in the new language
+    } catch (e: any) {
+      Alert.alert(t('Error'), e?.message || t('Please try again.'));
+    }
+  };
 
   const closePw = () => {
     setPwOpen(false);
@@ -28,15 +39,15 @@ export default function ProfileScreen() {
 
   const changePassword = async () => {
     if (!pw.old_password || !pw.new_password) {
-      setPwError('Fill in all fields.');
+      setPwError(t('Fill in all fields.'));
       return;
     }
     if (pw.new_password.length < 8) {
-      setPwError('The new password must be at least 8 characters.');
+      setPwError(t('The new password must be at least 8 characters.'));
       return;
     }
     if (pw.new_password !== pw.confirm_password) {
-      setPwError('The new passwords do not match.');
+      setPwError(t('The new passwords do not match.'));
       return;
     }
     setPwSaving(true);
@@ -44,32 +55,32 @@ export default function ProfileScreen() {
       await accountApi.changePassword(pw);
       closePw();
       // The server signs this device out after a password change
-      Alert.alert('Password changed', 'Please log in with your new password.');
+      Alert.alert(t('Password changed'), t('Please log in with your new password.'));
       await logout();
     } catch (e: any) {
-      setPwError(e?.message || 'Could not change the password.');
+      setPwError(e?.message || t('Could not change the password.'));
     } finally {
       setPwSaving(false);
     }
   };
 
   const handleLogout = () => {
-    Alert.alert('Logout', 'Are you sure you want to logout?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Logout', style: 'destructive', onPress: logout },
+    Alert.alert(t('Logout'), t('Are you sure you want to logout?'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Logout'), style: 'destructive', onPress: logout },
     ]);
   };
 
   const getRoleLabel = (role: string) => {
     const roles: { [key: string]: string } = {
-      ADMIN: 'Administrator',
-      MANAGER: 'Manager',
-      FRONT_DESK: 'Front Desk',
-      HOUSEKEEPING: 'Housekeeping',
-      MAINTENANCE: 'Maintenance',
-      ACCOUNTANT: 'Accountant',
-      POS_STAFF: 'POS Staff',
-      GUEST: 'Guest',
+      ADMIN: msg('Administrator'),
+      MANAGER: msg('Manager'),
+      FRONT_DESK: msg('Front Desk'),
+      HOUSEKEEPING: msg('Housekeeping'),
+      MAINTENANCE: msg('Maintenance'),
+      ACCOUNTANT: msg('Accountant'),
+      POS_STAFF: msg('POS Staff'),
+      GUEST: msg('Guest'),
     };
     return roles[role] || role;
   };
@@ -107,10 +118,10 @@ export default function ProfileScreen() {
       <Card style={styles.card}>
         <Card.Content>
           <List.Section>
-            <List.Subheader>Account Information</List.Subheader>
+            <List.Subheader>{t('Account Information')}</List.Subheader>
             
             <List.Item
-              title="Email"
+              title={t('Email')}
               description={user?.email}
               left={props => <List.Icon {...props} icon="email" />}
             />
@@ -118,7 +129,7 @@ export default function ProfileScreen() {
             <Divider />
             
             <List.Item
-              title="Role"
+              title={t('Role')}
               description={roleLabel(user)}
               left={props => <List.Icon {...props} icon="badge-account" />}
             />
@@ -126,7 +137,7 @@ export default function ProfileScreen() {
             <Divider />
             
             <List.Item
-              title="Property"
+              title={t('Property')}
               description={propertyLabel}
               left={props => <List.Icon {...props} icon="office-building" />}
               right={isSystemAdmin && canAccessScreen('PropertyList')
@@ -141,11 +152,21 @@ export default function ProfileScreen() {
       <Card style={styles.card}>
         <Card.Content>
           <List.Section>
-            <List.Subheader>Settings</List.Subheader>
-            
+            <List.Subheader>{t('Settings')}</List.Subheader>
+
+            <List.Item title={t('Language')} left={props => <List.Icon {...props} icon="translate" />} />
+            <SegmentedButtons
+              value={getLanguage()}
+              onValueChange={changeLanguage}
+              buttons={LANGUAGES.map(({ code, name }) => ({ value: code, label: name }))}
+              style={styles.language}
+            />
+
+            <Divider />
+
             <List.Item
-              title="Notifications"
-              description="View your notifications"
+              title={t('Notifications')}
+              description={t('View your notifications')}
               left={props => <List.Icon {...props} icon="bell" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => navigation.navigate('Notifications')}
@@ -154,8 +175,8 @@ export default function ProfileScreen() {
             <Divider />
             
             <List.Item
-              title="Change Password"
-              description="Update your password"
+              title={t('Change Password')}
+              description={t('Update your password')}
               left={props => <List.Icon {...props} icon="lock" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => setPwOpen(true)}
@@ -172,7 +193,7 @@ export default function ProfileScreen() {
           style={styles.logoutButton}
           textColor="#d32f2f"
         >
-          Logout
+          {t('Logout')}
         </Button>
       </View>
 
@@ -181,19 +202,19 @@ export default function ProfileScreen() {
       </Text>
       <Portal>
         <Dialog visible={pwOpen} onDismiss={closePw}>
-          <Dialog.Title>Change Password</Dialog.Title>
+          <Dialog.Title>{t('Change Password')}</Dialog.Title>
           <Dialog.Content>
-            <TextInput label="Current password" secureTextEntry mode="outlined" value={pw.old_password}
-              onChangeText={(t) => setPw({ ...pw, old_password: t })} style={styles.pwInput} />
-            <TextInput label="New password" secureTextEntry mode="outlined" value={pw.new_password}
-              onChangeText={(t) => setPw({ ...pw, new_password: t })} style={styles.pwInput} />
-            <TextInput label="Confirm new password" secureTextEntry mode="outlined" value={pw.confirm_password}
-              onChangeText={(t) => setPw({ ...pw, confirm_password: t })} style={styles.pwInput} />
+            <TextInput label={t('Current password')} secureTextEntry mode="outlined" value={pw.old_password}
+              onChangeText={(text) => setPw({ ...pw, old_password: text })} style={styles.pwInput} />
+            <TextInput label={t('New password')} secureTextEntry mode="outlined" value={pw.new_password}
+              onChangeText={(text) => setPw({ ...pw, new_password: text })} style={styles.pwInput} />
+            <TextInput label={t('Confirm new password')} secureTextEntry mode="outlined" value={pw.confirm_password}
+              onChangeText={(text) => setPw({ ...pw, confirm_password: text })} style={styles.pwInput} />
             {!!pwError && <HelperText type="error" visible>{pwError}</HelperText>}
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={closePw} disabled={pwSaving}>Cancel</Button>
-            <Button onPress={changePassword} loading={pwSaving} disabled={pwSaving}>Save</Button>
+            <Button onPress={closePw} disabled={pwSaving}>{t('Cancel')}</Button>
+            <Button onPress={changePassword} loading={pwSaving} disabled={pwSaving}>{t('Save')}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -247,6 +268,10 @@ const styles = StyleSheet.create({
   },
   logoutButton: {
     borderColor: '#d32f2f',
+  },
+  language: {
+    marginHorizontal: 16,
+    marginBottom: 16,
   },
   version: {
     textAlign: 'center',

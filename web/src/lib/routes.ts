@@ -89,6 +89,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/billing/fiscal-receipts': any('billing.view'),
   '/billing/payments': any('billing.payment'),
   '/billing/companies': any('billing.view'),
+  '/cashier': any('cashier.shift'),
   '/billing/reports': any('reports.financial'),
 
   '/reports': any('reports.view'),

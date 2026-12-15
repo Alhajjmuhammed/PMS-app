@@ -187,6 +187,7 @@ VIEW_PERMS = {
     # ---- loyalty -----------------------------------------------------------------
     'guests.guests_views.LoyaltyProgramListCreateView': _crud('loyalty.manage', 'loyalty.manage'),
     'guests.guests_views.LoyaltyProgramDetailView': _crud('loyalty.manage', None, 'loyalty.manage', 'loyalty.manage'),
+    'guests.guests_views.LoyaltyPointValueView': {'GET': 'loyalty.manage', 'PUT': 'loyalty.manage'},
     'guests.guests_views.ActiveLoyaltyProgramsView': {'GET': 'loyalty.view'},
     'guests.guests_views.LoyaltyTierListCreateView': _crud('loyalty.manage', 'loyalty.manage'),
     'guests.guests_views.LoyaltyTierDetailView': _crud('loyalty.manage', None, 'loyalty.manage', 'loyalty.manage'),
@@ -296,7 +297,7 @@ VIEW_PERMS = {
     'billing.views.FolioChargeListView': {'GET': 'billing.view'},
     'billing.cashier_shift_views.CashierShiftListView': {'GET': 'cashier.shift'},
     'billing.cashier_shift_views.CashierShiftDetailView': {'GET': 'cashier.shift'},
-    'billing.cashier_shift_views.OpenCashierShiftView': {'POST': 'cashier.shift'},
+    'billing.cashier_shift_views.OpenCashierShiftView': {'GET': 'cashier.shift', 'POST': 'cashier.shift'},
     'billing.cashier_shift_views.ReconcileCashierShiftView': {'POST': 'cashier.reconcile'},
     'billing.cashier_shift_views.CashierShiftSummaryView': {'GET': 'cashier.reconcile'},
     'billing.cashier_shift_views.CurrentShiftView': {'GET': 'cashier.shift'},

@@ -31,6 +31,7 @@ import {
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
 import ExchangeRate from './ExchangeRate';
+import LoyaltyPointValue from './LoyaltyPointValue';
 import { timeZoneChoices } from '@/lib/dates';
 
 interface Property {
@@ -886,6 +887,7 @@ function SinglePropertySettings() {
             {/* a rate belongs to the hotel's currency: load it again when that changes */}
             <ExchangeRate key={property.currency} propertyId={property.id} canManage={canManage} />
           </div>
+          {can('loyalty.manage') && <div className={cardClass}><LoyaltyPointValue key={property.currency} /></div>}
           </>
         )}
       </div>

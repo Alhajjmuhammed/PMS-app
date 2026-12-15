@@ -7,6 +7,8 @@ transaction as the payment, and given back when the payment is voided or refunde
 """
 from decimal import ROUND_CEILING, Decimal
 
+from django.db import transaction
+
 from apps.guests.models import Guest, LoyaltyProgram, LoyaltyTransaction
 
 from .exchange import folio_due
@@ -19,6 +21,25 @@ def paying_program(prop):
     if prop is None or not module_on(prop, 'loyalty'):
         return None
     return LoyaltyProgram.objects.filter(property=prop, is_active=True, point_value__gt=0).order_by('id').first()
+
+
+@transaction.atomic
+def set_point_value(prop, value):
+    """
+    What one point pays at this hotel (None: points cannot pay a bill). Kept on the
+    loyalty program; a hotel without one gets a program. Returns (before, after).
+    """
+    list(type(prop).objects.select_for_update(no_key=True).filter(pk=prop.pk).values_list('pk', flat=True))
+    active = LoyaltyProgram.objects.filter(property=prop, is_active=True).order_by('id')
+    paying = active.filter(point_value__gt=0).first()
+    before = paying.point_value if paying else None
+    if value is None:
+        active.update(point_value=None)
+        return before, None
+    program = paying or active.first() or LoyaltyProgram(property=prop, name='Loyalty points')
+    program.point_value = value
+    program.save()
+    return before, value
 
 
 def points_info(folio):

@@ -2,6 +2,7 @@ import re
 from decimal import Decimal
 
 from rest_framework import serializers
+from apps.billing.cashier import drawer
 from apps.billing.exchange import current_rate
 from apps.billing.models import CashierShift
 from django.utils import timezone
@@ -26,11 +27,14 @@ class CashierShiftSerializer(serializers.ModelSerializer):
     expected_closing = serializers.SerializerMethodField()
     is_open = serializers.SerializerMethodField()
     total_received = serializers.SerializerMethodField()
+    # Cash per currency; first, because it works out an open shift's totals up to now
+    cash = serializers.SerializerMethodField()
     
     class Meta:
         model = CashierShift
         fields = [
             'id',
+            'cash',
             'user',
             'property',
             'shift_start',
@@ -50,6 +54,9 @@ class CashierShiftSerializer(serializers.ModelSerializer):
         
         read_only_fields = ['id', 'other_currencies']
     
+    def get_cash(self, obj):
+        return drawer(obj)
+
     def get_user_name(self, obj):
         return obj.user.get_full_name()
     

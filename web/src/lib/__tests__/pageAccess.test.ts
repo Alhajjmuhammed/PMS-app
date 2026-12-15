@@ -44,9 +44,9 @@ const EXPECTED_EXTRA: Record<string, string[]> = {
   MAINTENANCE: ['/rooms', '/rooms/[id]', '/rooms/types', '/rooms/types/[id]', '/maintenance',
     '/maintenance/new', '/maintenance/[id]'],
   ACCOUNTANT: ['/reservations', '/reservations/calendar', '/reservations/[id]', '/guests', '/guests/[id]',
-    '/billing', '/billing/new', '/billing/[id]', '/billing/[id]/invoice', '/billing/fiscal-receipts', '/billing/payments', '/billing/companies', '/billing/reports', '/reports',
+    '/billing', '/billing/new', '/billing/[id]', '/billing/[id]/invoice', '/billing/fiscal-receipts', '/billing/payments', '/billing/companies', '/billing/reports', '/cashier', '/reports',
     '/reports/revenue', '/reports/occupancy', '/reports/guests', '/reports/export', '/night-audit'],
-  POS_STAFF: ['/pos'],
+  POS_STAFF: ['/pos', '/cashier'],
   GUEST: [],
 };
 
@@ -86,6 +86,7 @@ const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/billing/payments': ['billing.view', 'billing.payment'],
   '/billing/companies': ['billing.view'],                     // billing/company-accounts/
   '/billing/reports': ['reports.financial'],
+  '/cashier': ['cashier.shift'],                              // billing/cashier-shifts/
   '/reports': ['reports.view'],
   '/reports/revenue': ['reports.financial'],
   '/reports/occupancy': ['reports.view'],

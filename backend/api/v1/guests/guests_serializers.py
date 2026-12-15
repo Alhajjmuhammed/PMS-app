@@ -172,7 +172,8 @@ class LoyaltyProgramSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id']
+        # a program cannot be moved to another hotel
+        read_only_fields = ['id', 'property']
     
     def validate_point_value(self, value):
         """Empty (points cannot pay a bill) or more than zero."""

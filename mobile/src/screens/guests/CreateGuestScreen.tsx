@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, Card, SegmentedButtons } from 'react-native-paper';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -32,6 +32,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     postal_code: '',
   });
 
+  const sending = useRef(false);   // a second tap before the button is disabled
   const createMutation = useMutation({
     mutationFn: (data: any) => {
       const payload: any = {
@@ -60,6 +61,7 @@ export default function CreateGuestScreen({ navigation }: any) {
           : '';
       Alert.alert(t('Error'), fieldErrors || error?.message || t('Failed to create guest'));
     },
+    onSettled: () => { sending.current = false; },
   });
 
   const handleSubmit = () => {
@@ -111,6 +113,8 @@ export default function CreateGuestScreen({ navigation }: any) {
       }
     }
 
+    if (sending.current) return;
+    sending.current = true;
     createMutation.mutate(formData);
   };
 

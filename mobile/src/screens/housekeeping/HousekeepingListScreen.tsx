@@ -19,7 +19,12 @@ export default function HousekeepingListScreen() {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['housekeepingTasks', status],
-    queryFn: () => housekeepingApi.getTasks({ status }),
+    queryFn: async () => {
+      // Done: also the rooms that were inspected afterwards
+      const statuses = status === 'COMPLETED' ? ['COMPLETED', 'INSPECTED'] : [status];
+      const lists = await Promise.all(statuses.map((s) => housekeepingApi.getTasks({ status: s })));
+      return { data: lists.flatMap((l) => l.data) };
+    },
   });
 
   const { refreshing, onRefresh } = useAutoRefresh([refetch]);

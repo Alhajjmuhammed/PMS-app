@@ -14,7 +14,7 @@ import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
-import { hotelTime } from '../../utils/dates';
+import { displayDate, hotelTime } from '../../utils/dates';
 import { t, tCode } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C, TONES, toneOf } from '../../theme';
@@ -76,7 +76,7 @@ export default function TaskListScreen() {
     priority: toPriority(row.priority),
     status: toStatus(row.status),
     notes: row.special_instructions || row.notes || undefined,
-    assignedAt: formatTime(row.started_at) || String(row.scheduled_date ?? ''),
+    assignedAt: formatTime(row.started_at) || displayDate(row.scheduled_date),
     completedAt: formatTime(row.completed_at) || undefined,
   }));
 
@@ -164,6 +164,7 @@ export default function TaskListScreen() {
             <TouchableOpacity
               style={[styles.button, styles.startButton]}
               onPress={() => handleStartTask(item.id)}
+              disabled={startMutation.isPending}
             >
               <Ionicons name="play-circle" size={20} color={C.white} />
               <Text style={styles.buttonText}>{t('Start Task')}</Text>
@@ -174,6 +175,7 @@ export default function TaskListScreen() {
             <TouchableOpacity
               style={[styles.button, styles.completeButton]}
               onPress={() => handleCompleteTask(item.id)}
+              disabled={completeMutation.isPending}
             >
               <Ionicons name="checkmark-circle" size={20} color={C.white} />
               <Text style={styles.buttonText}>{t('Mark Complete')}</Text>

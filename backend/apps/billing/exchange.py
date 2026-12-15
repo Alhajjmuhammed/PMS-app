@@ -19,7 +19,7 @@ from django.db import transaction
 
 from apps.core.money import NO_DECIMALS, property_currency
 
-from .models import ExchangeRate
+from .models import ExchangeRate, Folio
 
 ZERO = Decimal('0')
 CENT = Decimal('0.01')
@@ -61,11 +61,14 @@ def rate_text(rate, unit_currency, other):
     return f'1 {unit_currency} = {number} {other}'
 
 
-def current_rate(prop):
-    """The ExchangeRate in force, or None when the hotel takes only its own currency."""
+def current_rate(prop, at=None):
+    """The ExchangeRate in force (``at``: at that moment), or None when the hotel takes only its own currency."""
     if prop is None:
         return None
-    last = ExchangeRate.objects.filter(property=prop).order_by('-pk').first()
+    rates = ExchangeRate.objects.filter(property=prop)
+    if at is not None:
+        rates = rates.filter(created_at__lte=at)
+    last = rates.order_by('-pk').first()
     # A rate typed for another property currency means nothing any more.
     if last is None or not last.second_currency or last.base_currency != property_currency(prop):
         return None
@@ -107,12 +110,12 @@ def set_rate(prop, *, second_currency='', unit_currency='', rate=None, user=None
         created_by=user), True
 
 
-def second_currency(prop, **amounts):
+def second_currency(prop, at=None, **amounts):
     """
     The second currency for a screen or document, None when the hotel has none:
     ``amounts`` are base amounts, given back converted under the same names.
     """
-    rate = current_rate(prop)
+    rate = current_rate(prop, at)
     if rate is None:
         return None
     return {
@@ -140,16 +143,21 @@ def folio_currencies(folio):
     PDF):
       currency    the property's currency
       amount_due  the balance without a leftover too small to pay
-      second      None, or the second currency with its rate, ``total`` and ``balance``
+      second      None, or the second currency with its rate, ``total`` and ``balance``;
+                  a closed folio keeps the rate of the moment it was closed, so a bill
+                  printed again later shows the same amounts
       payments    {payment id: what was received} of the payments in another currency,
                   each with its own rate; also when the hotel no longer takes it
     """
     prop = folio.hotel
     due = folio_due(folio)
+    closed = folio.status == Folio.Status.CLOSED
     received = {p.pk: payment_received(p) for p in folio.payments.all()}
     return {
         'currency': property_currency(prop),
         'amount_due': f'{due:.2f}',
-        'second': second_currency(prop, total=folio.total_charges + folio.total_taxes, balance=due),
+        'second': None if closed and not folio.closed_at else second_currency(
+            prop, at=folio.closed_at if closed else None,
+            total=folio.total_charges + folio.total_taxes, balance=due),
         'payments': {pk: data for pk, data in received.items() if data},
     }

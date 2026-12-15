@@ -24,12 +24,26 @@ export interface BillDocument {
   bill_to: { name: string; address: string[]; tin?: string; guest?: string };
   stay: { rooms: string[]; check_in: string; check_out: string; confirmation_number: string } | null;
   lines: { date: string; description: string; quantity: string; unit_price: string; amount: string }[];
+  /** Charges before discounts and the discounts (below zero); '' without a discount. */
+  charges_total: string;
+  discount_total: string;
   subtotal: string;
   taxes: { name: string; rate: string | null; taxable: string; amount: string }[];
   tax_total: string;
   total: string;
-  payments: { date: string; method: string; reference: string; amount: string; status: string }[];
+  /** The same amounts in the second currency the hotel takes; null without one. */
+  second: { currency: string; rate_text: string; total: string; balance: string } | null;
+  payments: {
+    date: string; method: string; reference: string; amount: string; status: string;
+    /** Part of what was paid (not a voided payment). */
+    counts: boolean;
+    refund: boolean;
+    /** What was handed over or given back, when that was another currency. */
+    received: { currency: string; amount: string; rate_text: string } | null;
+  }[];
+  /** Received minus given back. */
   paid: string;
+  refunded: string;
   balance: string;
   invoiced_total: string;
   fiscal_receipts: { number: string; code: string; date: string; url: string }[];
@@ -48,14 +62,23 @@ const num = 'text-right whitespace-nowrap tabular-nums';
 export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
   const money = (value: string) => formatMoney(value, doc.currency);
   const { hotel, bill_to: to, stay } = doc;
+  const { second } = doc;
+  const balance = Number(doc.balance);
+  const inSecond = (value: string) => formatMoney(Math.abs(Number(value)), second?.currency);
   const totals: [string, string, boolean][] = [
+    ...(doc.discount_total ? [
+      ['Charges', money(doc.charges_total), false], ['Discount', money(doc.discount_total), false],
+    ] as [string, string, boolean][] : []),
     ['Subtotal', money(doc.subtotal), false],
     ...doc.taxes.map((t): [string, string, boolean] => [
       `${t.name}${t.rate ? ` ${t.rate}%` : ''} on ${money(t.taxable)}`, money(t.amount), false]),
     ...(doc.taxes.length > 1 ? [['Total tax', money(doc.tax_total), false] as [string, string, boolean]] : []),
     ['Total', money(doc.total), true],
-    ['Paid', money(doc.paid), false],
-    ['Balance due', money(doc.balance), true],
+    ...(second ? [[`Total in ${second.currency} (${second.rate_text})`, inSecond(second.total), false] as [string, string, boolean]] : []),
+    ['Paid', money(String(Number(doc.paid) + Number(doc.refunded || 0))), false],
+    ...(doc.refunded ? [['Refunded', money(String(-Number(doc.refunded))), false] as [string, string, boolean]] : []),
+    [balance < 0 ? 'The hotel owes the guest' : 'Balance due', money(String(Math.abs(balance))), true],
+    ...(second && balance !== 0 ? [[`In ${second.currency}`, inSecond(second.balance), false] as [string, string, boolean]] : []),
   ];
 
   return (
@@ -141,9 +164,17 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
               {doc.payments.map((p, i) => (
                 <tr key={i} className="border-b border-slate-200">
                   <td className="whitespace-nowrap py-1 pr-3">{p.date}</td>
-                  <td className="py-1 pr-3">{p.method}{p.status && ` (${p.status})`}</td>
+                  <td className="py-1 pr-3">
+                    {p.refund && 'Refund · '}{p.method}{p.status && ` (${p.status})`}
+                    {p.received && (
+                      <span className="block text-xs text-slate-500">
+                        {p.refund ? 'Given back' : 'Received'}{' '}
+                        {formatMoney(Math.abs(Number(p.received.amount)), p.received.currency)} ({p.received.rate_text})
+                      </span>
+                    )}
+                  </td>
                   <td className="py-1 pr-3">{p.reference}</td>
-                  <td className={`py-1 ${num}`}>{money(p.amount)}</td>
+                  <td className={`py-1 ${num} ${p.counts ? '' : 'text-slate-400 line-through'}`}>{money(p.amount)}</td>
                 </tr>
               ))}
             </tbody>

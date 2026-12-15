@@ -74,10 +74,13 @@ export default function InvoiceDetailScreen() {
   }
 
   const total = toNumber(invoice.total);
-  const paid = toNumber(folio?.total_payments);
+  const paid = toNumber(folio?.total_payments);   // after refunds
+  const refunded = toNumber(doc?.refunded);
   // the folio knows everything that was charged and paid, the invoice only its own total
   const balance = folio ? toNumber(folio.amount_due ?? folio.balance) : total - paid;
   const charges: any[] = Array.isArray(folio?.charges) ? folio.charges : [];
+  // Lines, discounts and the second currency as on the printed invoice, once it is loaded
+  const lines: any[] = doc?.lines ?? charges.map((c) => ({ ...c, description: c.description || c.charge_code_name, amount: c.total ?? c.amount }));
   const payments: any[] = Array.isArray(folio?.payments) ? folio.payments : [];
 
   const getStatusColor = (status: string) => {
@@ -158,16 +161,23 @@ export default function InvoiceDetailScreen() {
               <DataTable.Title numeric>Amount</DataTable.Title>
             </DataTable.Header>
 
-            {charges.map((item: any, index: number) => (
+            {lines.map((item: any, index: number) => (
               <DataTable.Row key={item.id ?? index}>
-                <DataTable.Cell>{item.description || item.charge_code_name || '-'}</DataTable.Cell>
+                <DataTable.Cell>{item.description || '-'}</DataTable.Cell>
                 <DataTable.Cell numeric>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric>{money(item.total ?? item.amount)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(item.amount)}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
 
           <Divider style={styles.divider} />
+
+          {!!doc?.discount_total && (
+            <View style={styles.totalRow}>
+              <Text variant="bodyMedium" style={styles.label}>Discount (included):</Text>
+              <Text variant="bodyMedium">{money(doc.discount_total)}</Text>
+            </View>
+          )}
 
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
@@ -198,14 +208,27 @@ export default function InvoiceDetailScreen() {
             </Text>
           </View>
 
-          {(paid !== 0 || balance < 0) && (
+          {!!doc?.second && !doc.invoiced_total && (
+            <View style={styles.totalRow}>
+              <Text variant="bodyMedium" style={styles.label}>Total in {doc.second.currency} ({doc.second.rate_text}):</Text>
+              <Text variant="bodyMedium">{money(doc.second.total, doc.second.currency)}</Text>
+            </View>
+          )}
+
+          {(paid !== 0 || refunded !== 0 || balance < 0) && (
             <>
               <View style={styles.totalRow}>
                 <Text variant="bodyMedium" style={styles.label}>Paid:</Text>
                 <Text variant="bodyMedium" style={styles.paidAmount}>
-                  {money(paid)}
+                  {money(paid + refunded)}
                 </Text>
               </View>
+              {refunded !== 0 && (
+                <View style={styles.totalRow}>
+                  <Text variant="bodyMedium" style={styles.label}>Refunded:</Text>
+                  <Text variant="bodyMedium">{money(-refunded)}</Text>
+                </View>
+              )}
               <View style={styles.totalRow}>
                 <Text variant="titleMedium" style={styles.label}>
                   {balance < 0 ? 'Hotel owes the guest:' : 'Balance Due:'}

@@ -12,10 +12,10 @@ const DOC: BillDocument = {
   bill_to: { name: 'Acme Ltd', address: ['PO Box 1'], tin: '999', guest: 'Ann Lee' },
   stay: { rooms: ['101', '102'], check_in: '2026-12-13', check_out: '2026-12-15', confirmation_number: 'C1' },
   lines: [{ date: '2026-12-13', description: 'Night 1', quantity: '1', unit_price: '100000.00', amount: '100000.00' }],
-  subtotal: '100000.00',
+  charges_total: '', discount_total: '', subtotal: '100000.00', second: null, refunded: '',
   taxes: [{ name: 'VAT', rate: '18', taxable: '100000.00', amount: '18000.00' }],
   tax_total: '18000.00', total: '118000.00',
-  payments: [{ date: '2026-12-15 10:00', method: 'Cash', reference: 'R1', amount: '18000.00', status: '' }],
+  payments: [{ date: '2026-12-15 10:00', method: 'Cash', reference: 'R1', amount: '18000.00', status: '', counts: true, refund: false, received: null }],
   paid: '18000.00', balance: '100000.00', invoiced_total: '',
   fiscal_receipts: [], not_fiscal: 'This is not a fiscal receipt.',
 };
@@ -29,6 +29,30 @@ describe('InvoiceDocument', () => {
       'TZS 118,000', 'Balance due']) expect(text).toContain(part);
     expect(text).not.toContain('Due date');
     expect(text).not.toContain('Total tax');   // one tax only: no second line saying the same
+  });
+
+  it('shows the second currency, discounts, refunds and voided payments', () => {
+    const pay = { date: '2026-12-15 10:00', method: 'Cash', reference: '', status: '', counts: true, refund: false, received: null };
+    const got = { currency: 'USD', rate_text: '1 USD = 2,500 TZS' };
+    const { container } = render(<InvoiceDocument doc={{
+      ...DOC, charges_total: '120000.00', discount_total: '-20000.00', paid: '25000.00', refunded: '25000.00', balance: '93000.00',
+      second: { ...got, total: '47.20', balance: '37.20' },
+      payments: [
+        { ...pay, amount: '50000.00', received: { ...got, amount: '20.00' } },
+        { ...pay, amount: '-25000.00', refund: true, received: { ...got, amount: '-10.00' } },
+        { ...pay, amount: '7000.00', status: 'Voided', counts: false },
+      ],
+    }} />);
+    const text = (container.textContent || '').replace(/\u00a0/g, ' ');
+    for (const part of ['Charges' + 'TZS 120,000', 'Discount-TZS 20,000', 'Total in USD (1 USD = 2,500 TZS)USD 47.20',
+      'PaidTZS 50,000', 'Refunded-TZS 25,000', 'Balance dueTZS 93,000', 'In USDUSD 37.20',
+      'Received USD 20.00 (1 USD = 2,500 TZS)', 'Refund · CashGiven back USD 10.00', 'Cash (Voided)']) expect(text).toContain(part);
+    expect(screen.getByText(/7,000/).className).toContain('line-through');
+  });
+
+  it('a credit is what the hotel owes', () => {
+    const { container } = render(<InvoiceDocument doc={{ ...DOC, balance: '-5000.00' }} />);
+    expect((container.textContent || '').replace(/\u00a0/g, ' ')).toContain('The hotel owes the guestTZS 5,000');
   });
 
   it('says it is not a fiscal receipt until a TRA receipt is recorded', () => {

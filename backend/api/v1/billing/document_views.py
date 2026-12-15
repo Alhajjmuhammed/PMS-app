@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 
 from api.perms import HasPerm
 from apps.billing.documents import build_document, current_invoice, render_pdf
-from apps.billing.models import Folio, FolioCharge, Invoice
+from apps.billing.models import Folio, FolioCharge, Invoice, Payment
 
 
 def own_folios(request):
@@ -24,8 +24,8 @@ def _loaded(request):
     return own_folios(request).select_related(
         'guest__home_property', 'company', 'reservation__hotel', 'reservation__company',
     ).prefetch_related(
-        Prefetch('charges', FolioCharge.objects.select_related('charge_code')),
-        'payments', 'invoices', 'fiscal_receipts', 'reservation__rooms__room',
+        Prefetch('charges', FolioCharge.objects.select_related('charge_code', 'discount')),
+        Prefetch('payments', Payment.objects.select_related('company_account__company')), 'invoices', 'fiscal_receipts', 'reservation__rooms__room',
     )
 
 

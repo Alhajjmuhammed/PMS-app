@@ -12,7 +12,9 @@ from decimal import Decimal
 from django.utils import timezone
 
 from apps.core.business_date import property_tz
-from apps.core.money import format_money, property_currency
+from apps.core.money import format_money
+
+from .exchange import folio_currencies
 
 CENT = Decimal('0.01')
 NOT_FISCAL = 'This is not a fiscal receipt.'
@@ -101,7 +103,9 @@ def tax_breakdown(charges, taxes):
         is_room = charge.charge_code.category == 'ROOM'
         mine = [t for t in taxes if (t.applies_to_room if is_room else t.applies_to_services)]
         parts = [charge.amount * t.rate / 100 if t.is_percentage else t.rate for t in mine]
-        if not parts or abs(sum(parts) - total) >= CENT:
+        # The tax of a discount is its share of taxes that were each rounded: some cents more or less.
+        slack = 1 if charge.discount_id else CENT
+        if not parts or abs(sum(parts) - total) >= slack:
             add(None, 'Tax', None, charge.amount, total)
             continue
         parts = [p.quantize(CENT) for p in parts]
@@ -122,14 +126,41 @@ def current_invoice(folio):
     return max(live, key=lambda i: i.pk) if live else None
 
 
+def _payments(payments, received, tz):
+    """
+    The payments as printed. Only those with ``counts`` are part of what was paid: a
+    voided one is listed but not counted, a refund counts as less (negative amount).
+    """
+    rows = []
+    for p in payments:
+        got = received.get(p.pk)
+        company = p.company_account.company.name if p.company_account_id else ''
+        rows.append({
+            'date': timezone.localtime(p.payment_date, tz).strftime('%Y-%m-%d %H:%M'),
+            'method': ' · '.join(_clean(p.get_payment_method_display(), company)),
+            'reference': p.reference, 'amount': str(p.amount),
+            'status': '' if p.status == 'COMPLETED' else p.get_status_display(),
+            'counts': p.status == 'COMPLETED', 'refund': p.refund_of_id is not None,
+            # What was handed over (or given back) when it was not the hotel's own currency.
+            'received': got and {'currency': got['currency'], 'amount': got['amount'], 'rate_text': got['rate_text']},
+        })
+    return rows
+
+
 def build_document(folio, invoice=None):
     """Plain data (strings, lists) ready for JSON and for render_pdf()."""
     hotel = folio.hotel
     tz = property_tz(hotel)
+    money = folio_currencies(folio)
+    second = money['second']
     charges = sorted(folio.charges.all(), key=lambda c: (c.charge_date, c.pk))
+    # A discount that was cancelled is two lines that make nothing: not on the guest's bill.
+    charges = [c for c in charges if not (c.discount_id and c.discount.cancelled_at)]
+    discounts = sum((c.amount for c in charges if c.discount_id), Decimal('0'))
     payments = sorted(folio.payments.all(), key=lambda p: (p.payment_date, p.pk))
     taxes = [t for t in hotel.taxes.all() if t.is_active] if hotel else []
     total = folio.total_charges + folio.total_taxes
+    refunded = -sum((p.amount for p in payments if p.status == 'COMPLETED' and p.refund_of_id), Decimal('0'))
     receipts = [r for r in folio.fiscal_receipts.all() if not r.is_removed]
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
     return {
@@ -141,26 +172,29 @@ def build_document(folio, invoice=None):
         'due_date': invoice.due_date.isoformat() if invoice and invoice.due_date else '',
         'folio_id': folio.pk,
         'folio_number': folio.folio_number,
-        'currency': property_currency(hotel),
+        'currency': money['currency'],
         'hotel': hotel_block(hotel),
         'bill_to': _bill_to(folio, invoice),
         'stay': _stay(folio),
         'lines': [{
             'date': c.charge_date.isoformat(), 'description': c.description, 'quantity': _num(c.quantity),
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
+            'discount': c.discount_id is not None,
         } for c in charges],
+        # Charges before discounts, and the discounts (below zero); '' without a discount.
+        'charges_total': str(folio.total_charges - discounts) if discounts else '',
+        'discount_total': str(discounts) if discounts else '',
         'subtotal': str(folio.total_charges),
         'taxes': [{**t, 'taxable': str(t['taxable']), 'amount': str(t['amount'])}
                   for t in tax_breakdown(charges, taxes)],
         'tax_total': str(folio.total_taxes),
         'total': str(total),
-        'payments': [{
-            'date': timezone.localtime(p.payment_date, tz).strftime('%Y-%m-%d %H:%M'),
-            'method': p.get_payment_method_display(), 'reference': p.reference, 'amount': str(p.amount),
-            'status': '' if p.status == 'COMPLETED' else p.get_status_display(),
-        } for p in payments],
-        'paid': str(folio.total_payments),
-        'balance': str(folio.balance),
+        # The same in the second currency the hotel takes, at its rate; None without one.
+        'second': second and {k: second[k] for k in ('currency', 'rate_text', 'total', 'balance')},
+        'payments': _payments(payments, money['payments'], tz),
+        'paid': str(folio.total_payments),           # what was received minus what was given back
+        'refunded': str(refunded) if refunded else '',
+        'balance': money['amount_due'],              # without a leftover too small to pay
         # Receipts staff issued on the hotel's EFD / VFD and recorded; this document is never one.
         'fiscal_receipts': [{
             'number': r.receipt_number, 'code': r.verification_code, 'url': r.verification_url,
@@ -246,25 +280,47 @@ def render_pdf(doc):
                     style=TableStyle([('BACKGROUND', (0, 0), (-1, 0), light), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                       ('LINEBELOW', (0, 0), (-1, -1), .4, grey)])), Spacer(1, 4 * mm)]
 
-    totals = [('Subtotal', cash(doc['subtotal']), False)]
+    totals = []
+    if doc['discount_total']:
+        totals += [('Charges', cash(doc['charges_total']), False), ('Discount', cash(doc['discount_total']), False)]
+    totals.append(('Subtotal', cash(doc['subtotal']), False))
     for tax in doc['taxes']:
         name = tax['name'] + (f" {tax['rate']}%" if tax['rate'] else '')
         totals.append((f"{name} on {cash(tax['taxable'])}", cash(tax['amount']), False))
     if len(doc['taxes']) > 1:
         totals.append(('Total tax', cash(doc['tax_total']), False))
-    totals += [('Total', cash(doc['total']), True), ('Paid', cash(doc['paid']), False),
-               ('Balance due', cash(doc['balance']), True)]
+    totals.append(('Total', cash(doc['total']), True))
+    second, balance = doc['second'], Decimal(doc['balance'])
+    if second:
+        totals.append((f"Total in {second['currency']} ({second['rate_text']})",
+                       format_money(second['total'], second['currency']), False))
+    totals.append(('Paid', cash(Decimal(doc['paid']) + Decimal(doc['refunded'] or 0)), False))
+    if doc['refunded']:
+        totals.append(('Refunded', cash(-Decimal(doc['refunded'])), False))
+    totals.append(('The hotel owes the guest' if balance < 0 else 'Balance due', cash(abs(balance)), True))
+    if second and balance:
+        totals.append((f"In {second['currency']}", format_money(abs(Decimal(second['balance'])), second['currency']),
+                       False))
+    lines_above = [('LINEABOVE', (0, i), (-1, i), .6, grey) for i, row in enumerate(totals) if row[2]]
     story.append(Table([[p(a, right, b), p(v, right, b)] for a, v, b in totals], hAlign='RIGHT',
-                       colWidths=[70 * mm, 38 * mm],
+                       colWidths=[82 * mm, 38 * mm],
                        style=TableStyle([('TOPPADDING', (0, 0), (-1, -1), 2), ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
-                                         ('LINEABOVE', (0, -3), (-1, -3), .6, grey),
-                                         ('LINEABOVE', (0, -1), (-1, -1), .6, grey)])))
+                                         *lines_above])))
 
     if doc['payments']:
         story += [Spacer(1, 4 * mm), p('Payments', bold=True), Spacer(1, 1 * mm)]
-        rows = [[p(x['date']), p(x['method'] + (f" ({x['status']})" if x['status'] else '')), p(x['reference']),
-                 p(cash(x['amount']), right)] for x in doc['payments']]
-        story.append(Table(rows, colWidths=[32 * mm, 45 * mm, width - 109 * mm, 32 * mm],
+        rows = []
+        for x in doc['payments']:
+            what = [p(('Refund · ' if x['refund'] else '') + x['method'] + (f" ({x['status']})" if x['status'] else ''))]
+            got = x['received']
+            if got:
+                amount = format_money(abs(Decimal(got['amount'])), got['currency'])
+                what.append(p(f"{'Given back' if x['refund'] else 'Received'} {amount} ({got['rate_text']})", small))
+            amount = cash(x['amount'])
+            # crossed out: it does not count
+            shown = p(amount, right) if x['counts'] else Paragraph(f'<strike>{escape(amount)}</strike>', right)
+            rows.append([p(x['date']), what, p(x['reference']), shown])
+        story.append(Table(rows, colWidths=[32 * mm, 66 * mm, width - 130 * mm, 32 * mm],
                            style=TableStyle([('LINEBELOW', (0, 0), (-1, -1), .4, grey),
                                              ('VALIGN', (0, 0), (-1, -1), 'TOP')])))
     story.append(Spacer(1, 5 * mm))

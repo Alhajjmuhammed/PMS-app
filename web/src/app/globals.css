@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* EasyFix design system (shared with EasyFix EMS) */
+/* Easyfix design system (shared with Easyfix EMS) */
 @layer base {
   body {
     @apply bg-ink-50 text-ink-900 antialiased;
@@ -14,7 +14,7 @@
 }
 
 @layer components {
-  /* Sidebar (dark EasyFix green) */
+  /* Sidebar (dark Easyfix green) */
   .nav-link {
     @apply relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-white/75
            transition-colors duration-100 hover:bg-white/10 hover:text-white;

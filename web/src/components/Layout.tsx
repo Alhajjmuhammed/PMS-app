@@ -160,10 +160,10 @@ export default function Layout({ children, title }: LayoutProps) {
         collapsed ? 'justify-center px-0' : 'px-5',
       )}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/easyfix-mark.png" alt="EasyFix" className="h-9 w-9 shrink-0" width={85} height={85} />
+        <img src="/easyfix-mark.png" alt="Easyfix" className="h-9 w-9 shrink-0" width={85} height={85} />
         {!collapsed && (
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">EasyFix <span className="text-accent-400">PMS</span></p>
+            <p className="truncate text-sm font-semibold text-white">Easyfix <span className="text-accent-400">PMS</span></p>
             <p className="truncate text-xs text-white/60">
               {isSuperAdmin
                 ? (actingProperty ? actingProperty.name : 'System Administrator · no property')

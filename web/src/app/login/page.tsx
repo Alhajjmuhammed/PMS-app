@@ -56,7 +56,7 @@ export default function LoginPage() {
             <div className="relative flex h-full min-h-[32rem] flex-col justify-between p-8">
               <div className="flex items-center gap-2.5">
                 <img src="/easyfix-mark.png" alt="" className="h-9 w-9" width={85} height={85} />
-                <span className="text-sm font-semibold tracking-tight text-white">EasyFix <span className="text-accent-400">PMS</span></span>
+                <span className="text-sm font-semibold tracking-tight text-white">Easyfix <span className="text-accent-400">PMS</span></span>
               </div>
 
               {/* Illustration: a hotel with a booking card and a room key */}
@@ -98,7 +98,7 @@ export default function LoginPage() {
 
           {/* Form */}
           <div className="flex flex-col justify-center px-6 py-10 sm:px-10">
-            <img src="/easyfix.png" alt="EasyFix" className="h-10 w-auto self-start" width={266} height={85} />
+            <img src="/easyfix.png" alt="Easyfix" className="h-10 w-auto self-start" width={266} height={85} />
             <h1 className="mt-8 text-2xl font-semibold tracking-tight text-ink-900">Welcome back</h1>
             <p className="mt-1 text-sm text-ink-500">Sign in to your hotel account.</p>
 
@@ -160,7 +160,7 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
-      <p className="relative mt-6 text-xs text-ink-400">&copy; {new Date().getFullYear()} EasyFix · Property Management System</p>
+      <p className="relative mt-6 text-xs text-ink-400">&copy; {new Date().getFullYear()} Easyfix · Property Management System</p>
     </div>
   );
 }

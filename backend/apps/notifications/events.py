@@ -46,13 +46,33 @@ KINDS = {
         'Maintenance finished', 'A problem you reported was fixed.',
         ('maintenance.report',), 'A maintenance request was finished'),
 }
+PUSH_MESSAGE = 'New message from your hotel'
 PUSH_BODY = 'Open the app to see it.'
+# The texts on the phone for people who chose Swahili (User.language)
+PUSH_SW = {
+    'New booking': 'Nafasi mpya imewekwa',
+    'A booking was cancelled': 'Nafasi imeghairiwa',
+    'A booking needs attention': 'Nafasi inahitaji kushughulikiwa',
+    'New housekeeping task for you': 'Una kazi mpya ya usafi',
+    'A room is waiting for cleaning': 'Chumba kinasubiri usafi',
+    'New maintenance request': 'Ombi jipya la matengenezo',
+    'New maintenance request for you': 'Una ombi jipya la matengenezo',
+    'A maintenance request was finished': 'Ombi la matengenezo limekamilika',
+    PUSH_MESSAGE: 'Ujumbe mpya kutoka hotelini kwako',
+    PUSH_BODY: 'Fungua programu uone.',
+}
 
 
 def push_text(notification):
-    """(title, body) for the phone. Messages typed by a manager stay in the app too."""
+    """
+    (title, body) for the phone, in the language of the person it goes to. Messages typed
+    by a manager stay in the app too.
+    """
     kind = KINDS.get(notification.kind)
-    return (kind[3] if kind else 'New message from your hotel'), PUSH_BODY
+    texts = (kind[3] if kind else PUSH_MESSAGE), PUSH_BODY
+    if notification.user.language == 'sw':
+        return tuple(PUSH_SW.get(text, text) for text in texts)
+    return texts
 
 
 def recipients(prop, kind, only=None, exclude=()):

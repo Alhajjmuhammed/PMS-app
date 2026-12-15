@@ -26,6 +26,7 @@ urlpatterns = [
     # Financial
     path('billing/', include('api.v1.billing.urls')),
     path('pos/', include('api.v1.pos.urls')),
+    path('payroll/', include('api.v1.payroll.urls')),
     
     # Revenue Management
     path('rates/', include('api.v1.rates.urls')),

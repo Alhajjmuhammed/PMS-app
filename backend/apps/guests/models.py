@@ -83,7 +83,8 @@ class Guest(models.Model):
     loyalty_points = models.PositiveIntegerField(_('loyalty points'), default=0)
     
     # Preferences
-    language = models.CharField(_('preferred language'), max_length=10, default='en')
+    # of the emails about a booking; empty: the language the hotel chose (GuestEmailSettings)
+    language = models.CharField(_('preferred language'), max_length=10, default='', blank=True)
     
     # Photo
     photo = models.ImageField(_('photo'), upload_to='guests/', blank=True, null=True)

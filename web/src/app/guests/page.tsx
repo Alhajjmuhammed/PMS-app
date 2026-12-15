@@ -70,7 +70,7 @@ const EMPTY_FORM = {
   last_name: '',
   email: '',
   phone: '',
-  language: 'en',
+  language: '',
   gender: '',
   date_of_birth: '',
   nationality: '',
@@ -204,7 +204,7 @@ export default function GuestsPage() {
       last_name: g.last_name,
       email: g.email ?? '',
       phone: g.phone,
-      language: g.language || 'en',
+      language: g.language || '',
       gender: g.gender ?? '',
       date_of_birth: g.date_of_birth ?? '',
       nationality: g.nationality ?? '',
@@ -460,6 +460,7 @@ export default function GuestsPage() {
           <div>
             <label className={labelClass} htmlFor="email-language">{t('Language of the emails')}</label>
             <select id="email-language" {...inp('language')} className={inputClass}>
+              <option value="">{t('As set for the hotel')}</option>
               {LANGUAGES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
             </select>
             <p className="mt-1 text-xs text-slate-500">{t('The emails about the booking are written in this language.')}</p>
@@ -554,7 +555,7 @@ export default function GuestsPage() {
           <DetailSection title={t('Contact')} rows={[
             [t('Phone'), viewingGuest.phone],
             [t('Email'), viewingGuest.email ?? '—'],
-            [t('Language of the emails'), LANGUAGES.find((l) => l.code === viewingGuest.language)?.name ?? viewingGuest.language],
+            [t('Language of the emails'), LANGUAGES.find((l) => l.code === viewingGuest.language)?.name ?? t('As set for the hotel')],
           ]} />
           {canSeeId && <DetailSection title={t('Identity')} rows={[
             [t('ID Type'), idTypeLabel(viewingGuest.id_type)],

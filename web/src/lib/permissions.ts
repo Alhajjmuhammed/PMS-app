@@ -62,6 +62,11 @@ export const IMPLIES: Record<string, string[]> = {
   'billing.fiscal_correct': ['billing.view'],
   'cashier.reconcile': ['cashier.shift'],
   'cashier.close_others': ['cashier.shift'],
+  'payroll.employees': ['payroll.view'],
+  'payroll.run': ['payroll.view'],
+  'payroll.approve': ['payroll.view'],
+  'payroll.pay': ['payroll.view'],
+  'payroll.rates': ['payroll.view'],
   'pos.order': ['pos.view'],
   'pos.discount': ['pos.order'],
   'pos.void': ['pos.order'],
@@ -96,6 +101,7 @@ export const ALL_CODES: PermissionCode[] = [
   'billing.void', 'billing.refund', 'billing.discount',
   'billing.fiscal_correct',
   'cashier.shift', 'cashier.reconcile', 'cashier.close_others',
+  'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.approve', 'payroll.pay', 'payroll.rates',
   'pos.view', 'pos.order', 'pos.discount', 'pos.void', 'pos.menu',
   'rates.view', 'rates.manage',
   'channels.updates', 'channels.view', 'channels.manage',
@@ -108,7 +114,10 @@ export const ALL_CODES: PermissionCode[] = [
 export const MANAGER_PERMS: PermissionCode[] = ['users.manage', 'roles.manage'];
 
 /** Only the owner (and whoever he gives them to) has these by default. */
-export const OWNER_ONLY_BY_DEFAULT: PermissionCode[] = ['roles.manage', 'cashier.close_others', 'night_audit.force'];
+export const OWNER_ONLY_BY_DEFAULT: PermissionCode[] = [
+  'roles.manage', 'cashier.close_others', 'night_audit.force',
+  'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.approve', 'payroll.pay', 'payroll.rates',
+];
 
 /** Built-in role defaults (unexpanded), copy of the server's ROLE_DEFAULTS. */
 export const ROLE_DEFAULTS: Record<string, PermissionCode[]> = {
@@ -137,6 +146,7 @@ export const ROLE_DEFAULTS: Record<string, PermissionCode[]> = {
     'reports.view', 'reports.financial', 'reports.export',
     'night_audit.view',
     'guests.view', 'reservations.view',
+    'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.pay',
   ],
   POS_STAFF: ['pos.view', 'pos.order', 'cashier.shift'],
 };

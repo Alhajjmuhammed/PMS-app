@@ -293,6 +293,7 @@ class CheckInDashboardSerializer(serializers.Serializer):
     check_outs_today = serializers.IntegerField()
     total_reservations_today = serializers.IntegerField()
     occupancy_rate = serializers.FloatField()
-    revenue_today = serializers.IntegerField()
+    revenue_today = serializers.FloatField()
+    money_received_today = serializers.FloatField()
     pending_maintenance = serializers.IntegerField()
     housekeeping_pending = serializers.IntegerField()

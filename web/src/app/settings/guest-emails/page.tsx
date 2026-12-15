@@ -11,10 +11,10 @@ import {
   emailStatusClass, GuestEmail, guestEmailService, GuestEmailSettings, GuestEmailSwitch,
 } from '@/lib/guestEmails';
 import {
-  PageHeader, FormSection, TableCard, EmptyState, LoadingState, Toast, btnSecondary,
+  inputClass, labelClass, PageHeader, FormSection, TableCard, EmptyState, LoadingState, Toast, btnSecondary,
   thClass, stackCell, stackHead, stackRow, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
-import { msg, t, tServer } from '@/lib/i18n';
+import { LANGUAGES, msg, t, tServer } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
 const SWITCHES: { key: GuestEmailSwitch; title: string; text: string }[] = [
@@ -30,7 +30,7 @@ export default function GuestEmailsPage() {
   const canEdit = can('property.settings');
   const canSeeLog = can('notifications.logs');
   const [settings, setSettings] = useState<GuestEmailSettings | null>(null);
-  const [saving, setSaving] = useState<GuestEmailSwitch | null>(null);
+  const [saving, setSaving] = useState<GuestEmailSwitch | 'language' | null>(null);
   const [problem, setProblem] = useState('');
   const [log, setLog] = useState<GuestEmail[]>([]);
   const [page, setPage] = useState(1);
@@ -58,7 +58,7 @@ export default function GuestEmailsPage() {
     if (canSeeLog) loadLog(1);
   }, [canSeeLog, loadLog]);
 
-  const change = async (key: GuestEmailSwitch, value: boolean) => {
+  const change = async (key: GuestEmailSwitch | 'language', value: boolean | string) => {
     setSaving(key);
     try {
       setSettings(await guestEmailService.saveSettings({ [key]: value }));
@@ -101,6 +101,14 @@ export default function GuestEmailsPage() {
                 </label>
               ))}
             </FormSection>
+            <div className="mt-5">
+              <label className={labelClass} htmlFor="email-language">{t('Language of the emails')}</label>
+              <select id="email-language" value={settings.language} disabled={!canEdit || saving !== null}
+                onChange={(e) => change('language', e.target.value as GuestEmailSettings['language'])} className={inputClass}>
+                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">{t('For guests without a language of their own in the guest details.')}</p>
+            </div>
             <p className="mt-4 text-xs text-slate-500">
               {settings.reply_to
                 ? tNodes('When a guest answers an email, the answer goes to {address} (the email of the property).', { address: <strong>{settings.reply_to}</strong> })

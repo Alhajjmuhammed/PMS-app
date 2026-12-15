@@ -109,6 +109,10 @@ export default function ReportsScreen() {
             </View>
 
             <View style={styles.row}>
+              <Text variant="bodyMedium">{t('Money received')}</Text>
+              <Text variant="titleMedium">{money(stats.money_received)}</Text>
+            </View>
+            <View style={styles.row}>
               <Text variant="bodyMedium">{t('ADR:')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
                 {money(stats.adr)}
@@ -230,6 +234,11 @@ export default function ReportsScreen() {
                 <DataTable.Cell numeric>
                   <Text style={styles.totalValue}>{money(data.total ?? data.total_revenue)}</Text>
                 </DataTable.Cell>
+              </DataTable.Row>
+
+              <DataTable.Row>
+                <DataTable.Cell>{t('Money received')}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(data.money_received)}</DataTable.Cell>
               </DataTable.Row>
             </DataTable>
           </Card.Content>

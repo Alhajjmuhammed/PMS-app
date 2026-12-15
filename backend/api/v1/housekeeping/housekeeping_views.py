@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
-from django.db.models import Q, Count
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.core.exceptions import ValidationError
 from django.db import transaction, DatabaseError
 import logging
@@ -43,6 +43,22 @@ logger = logging.getLogger(__name__)
 
 # ===== Housekeeping Tasks =====
 
+def by_urgency(tasks):
+    """Work being done, then waiting work with the most urgent first, then what is finished (newest first)."""
+    number = {'output_field': IntegerField()}
+    return tasks.annotate(
+        state_rank=Case(When(status='IN_PROGRESS', then=Value(0)), When(status='PENDING', then=Value(1)),
+                        default=Value(2), **number),
+        priority_rank=Case(
+            When(~Q(status__in=('IN_PROGRESS', 'PENDING')), then=Value(0)),
+            *[When(priority=p, then=Value(i)) for i, p in enumerate(('URGENT', 'HIGH', 'NORMAL', 'LOW'))],
+            default=Value(9), **number),
+    ).order_by(*TASK_ORDER)
+
+
+TASK_ORDER = ('state_rank', 'priority_rank', '-scheduled_date', 'room__room_number', 'pk')
+
+
 class HousekeepingTaskListCreateView(generics.ListCreateAPIView):
     """List all tasks or create new task."""
     permission_classes = [IsAuthenticated, IsHousekeepingStaff]
@@ -52,7 +68,7 @@ class HousekeepingTaskListCreateView(generics.ListCreateAPIView):
     filterset_fields = ['status', 'priority', 'task_type', 'assigned_to', 'room']
     search_fields = ['room__room_number', 'description', 'notes']
     ordering_fields = ['scheduled_date', 'priority', 'created_at']
-    ordering = ['priority', 'scheduled_date']
+    ordering = TASK_ORDER
     
     def get_queryset(self):
         queryset = HousekeepingTask.objects.filter(
@@ -68,7 +84,7 @@ class HousekeepingTaskListCreateView(generics.ListCreateAPIView):
         if end_date:
             queryset = queryset.filter(scheduled_date__lte=end_date)
         
-        return queryset
+        return by_urgency(queryset)
     
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
@@ -105,10 +121,10 @@ class TodayTasksView(generics.ListAPIView):
     
     def get_queryset(self):
         today = timezone.localdate()
-        return HousekeepingTask.objects.filter(
+        return by_urgency(HousekeepingTask.objects.filter(
             room__hotel=self.request.user.assigned_property,
             scheduled_date=today
-        ).select_related('room', 'assigned_to', 'created_by', 'inspected_by').order_by('priority', 'room__room_number')
+        ).select_related('room', 'assigned_to', 'created_by', 'inspected_by'))
 
 
 class MyTasksView(generics.ListAPIView):
@@ -124,7 +140,7 @@ class MyTasksView(generics.ListAPIView):
         # Multi-tenancy: defensive filter by property
         if self.request.user.assigned_property:
             qs = qs.filter(room__hotel=self.request.user.assigned_property)
-        return qs.select_related('room', 'assigned_to', 'created_by', 'inspected_by').order_by('priority', 'scheduled_date')
+        return by_urgency(qs.select_related('room', 'assigned_to', 'created_by', 'inspected_by'))
 
 
 class StartTaskView(APIView):
@@ -618,7 +634,7 @@ class HousekeepingDashboardView(APIView):
             'completed_today': 0,
             'inspections_today': 0,
             'failed_inspections': 0,
-            'clean_rooms': 24,
+            'clean_rooms': 0,
             'dirty_rooms': 0,
             'inspecting_rooms': 0,
             'out_of_order_rooms': 0,
@@ -632,9 +648,10 @@ class HousekeepingDashboardView(APIView):
         try:
             if property_obj:
                 if own_only:
-                    # Only rooms assigned to this user via HousekeepingTask
+                    # Only rooms this user has work in now, or finished today
                     assigned_room_ids = HousekeepingTask.objects.filter(
-                        assigned_to=request.user
+                        Q(status__in=('PENDING', 'IN_PROGRESS')) | Q(completed_at__date=today),
+                        assigned_to=request.user,
                     ).values_list('room_id', flat=True).distinct()
                     room_qs = Room.objects.filter(
                         id__in=assigned_room_ids, hotel=property_obj, is_active=True

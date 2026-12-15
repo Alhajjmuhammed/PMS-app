@@ -109,12 +109,58 @@ def received_by_currency(prop, start, end=None):
                              company_money(prop, start, end or start))
 
 
+NO_REVENUE = {'room': Decimal('0'), 'fb': Decimal('0'), 'other': Decimal('0'), 'total': Decimal('0')}
+_KIND_OF = {'ROOM': 'room', 'FOOD': 'fb'}
+
+
+def charges_by_date(prop, start, end):
+    """{date: {'room', 'fb', 'other', 'total'}}: revenue before tax, from the charge lines."""
+    out = {}
+    rows = FolioCharge.objects.filter(_of_property(prop), charge_date__gte=start, charge_date__lte=end).order_by().values(
+        'charge_date', 'charge_code__category').annotate(total=Sum('amount'))
+    for row in rows:
+        day = out.setdefault(row['charge_date'], dict(NO_REVENUE))
+        amount = row['total'] or Decimal('0')
+        day[_KIND_OF.get(row['charge_code__category'], 'other')] += amount
+        day['total'] += amount
+    return out
+
+
 def day_revenue(prop, day):
     """{'room', 'fb', 'other', 'total'}: revenue before tax charged for one date."""
-    sums = {'ROOM': Decimal('0'), 'FOOD': Decimal('0'), 'OTHER': Decimal('0')}
-    rows = FolioCharge.objects.filter(_of_property(prop), charge_date=day).order_by().values(
-        'charge_code__category').annotate(total=Sum('amount'))
-    for row in rows:
-        category = row['charge_code__category']
-        sums[category if category in sums else 'OTHER'] += row['total'] or Decimal('0')
-    return {'room': sums['ROOM'], 'fb': sums['FOOD'], 'other': sums['OTHER'], 'total': sum(sums.values())}
+    return charges_by_date(prop, day, day).get(day, dict(NO_REVENUE))
+
+
+def revenue_by_date(prop, start, end):
+    """
+    {date: {'room', 'fb', 'other', 'total'}} for the reports and dashboards. "Total" is always
+    the charge lines, never the money received: a day the night audit closed as the audit
+    stored it, any other day from its charge lines, counted the same way.
+    """
+    from apps.reports.models import DailyStatistics
+    if prop is None:   # all hotels: each one has its own closed days
+        from apps.properties.models import Property
+        out = {}
+        for hotel in Property.objects.all():
+            for day, revenue in revenue_by_date(hotel, start, end).items():
+                have = out.setdefault(day, dict(NO_REVENUE))
+                for kind, amount in revenue.items():
+                    have[kind] += amount
+        return out
+    out = charges_by_date(prop, start, end)
+    for stat in DailyStatistics.objects.filter(property=prop, date__gte=start, date__lte=end):
+        out[stat.date] = {'room': stat.room_revenue, 'fb': stat.fb_revenue, 'other': stat.other_revenue,
+                          'total': stat.total_revenue}
+    return out
+
+
+def sum_revenue(by_date):
+    """The same four figures for all the days of revenue_by_date together."""
+    return {kind: sum((day[kind] for day in by_date.values()), Decimal('0')) for kind in NO_REVENUE}
+
+
+def rooms_sold(prop, day):
+    """Stays that occupy a room tonight, guests who should have left by now included."""
+    from apps.reservations.models import Reservation
+    found = Reservation.objects.filter(status='CHECKED_IN', check_in_date__lte=day)
+    return (found if prop is None else found.filter(hotel=prop)).count()

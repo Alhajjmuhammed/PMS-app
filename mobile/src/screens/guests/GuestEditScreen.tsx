@@ -22,7 +22,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
     last_name: '',
     email: '',
     phone: '',
-    language: 'en',
+    language: '',
     address: '',
     city: '',
     state: '',
@@ -48,7 +48,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         last_name: g.last_name || '',
         email: g.email || '',
         phone: g.phone || '',
-        language: g.language || 'en',
+        language: g.language || '',
         address: g.address || '',
         city: g.city || '',
         state: g.state || '',
@@ -129,7 +129,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         <SegmentedButtons
           value={formData.language}
           onValueChange={(language) => setFormData({ ...formData, language })}
-          buttons={[{ value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
+          buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
           style={styles.input}
         />
 

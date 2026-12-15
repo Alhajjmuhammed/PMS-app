@@ -113,12 +113,12 @@ describe('screens', () => {
 
   it.each([
     ['ADMIN', [...TAB_ORDER]],
-    ['MANAGER', [...TAB_ORDER]],
+    ['MANAGER', TAB_ORDER.filter((x) => x !== 'Payslips')],
     ['FRONT_DESK', ['Dashboard', 'Reservations', 'Guests', 'FrontDesk', 'Rooms', 'Maintenance', 'Billing', 'POS',
       'Notifications', 'Profile']],
     ['HOUSEKEEPING', ['Dashboard', 'Rooms', 'Housekeeping', 'Notifications', 'Profile']],
     ['MAINTENANCE', ['Dashboard', 'Rooms', 'Maintenance', 'Notifications', 'Profile']],
-    ['ACCOUNTANT', ['Dashboard', 'Reservations', 'Guests', 'Billing', 'Reports', 'Notifications', 'Profile']],
+    ['ACCOUNTANT', ['Dashboard', 'Reservations', 'Guests', 'Billing', 'Reports', 'Payslips', 'Notifications', 'Profile']],
     ['POS_STAFF', ['Dashboard', 'POS', 'Notifications', 'Profile']],
     ['GUEST', ['Dashboard', 'Notifications', 'Profile']],
   ])('tabs of %s (role defaults)', (r, tabs) => {

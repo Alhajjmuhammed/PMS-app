@@ -70,11 +70,11 @@ TEXTS = {
 }
 
 
-def translator(lang):
+def translator(lang, texts=TEXTS):
     """text, **values -> the text in this language ('sw'; anything else: English)."""
     def tr(text, **values):
         if lang == 'sw':
-            text = TEXTS.get(text, text)
+            text = texts.get(text, text)
         for name, value in values.items():
             text = text.replace('{%s}' % name, str(value))
         return text

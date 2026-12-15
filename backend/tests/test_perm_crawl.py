@@ -47,6 +47,7 @@ from api import perms as P
 from api.scoping import property_path
 from api.v1.reports.financial import FINANCIAL_KEYS, FINANCIAL_PERMISSION
 from apps.accounts.models import CustomRole, User
+from apps.payroll.defaults import MAINLAND
 from apps.properties.models import Property
 from tests.test_perm_defaults import routed_views
 
@@ -122,6 +123,9 @@ PK_MODELS = {
     'billing/fiscal-receipts/': 'billing.FiscalReceipt',
     'billing/cashier-shifts/': 'billing.CashierShift', 'billing/discounts/': 'billing.FolioDiscount',
     'billing/company-accounts/': 'billing.CompanyAccount', 'billing/company-settlements/': 'billing.CompanySettlement',
+    'payroll/rates/': 'payroll.RateSet', 'payroll/employees/': 'payroll.Employee', 'payroll/items/': 'payroll.PayItem',
+    'payroll/advances/': 'payroll.StaffLoan', 'payroll/runs/': 'payroll.PayRun',
+    'payroll/payslips/': 'payroll.Payslip', 'payroll/my-payslips/': 'payroll.Payslip',
     'pos/categories/': 'pos.MenuCategory', 'pos/menu-items/': 'pos.MenuItem', 'pos/orders/': 'pos.POSOrder',
     'pos/outlets/': 'pos.Outlet',
     'rates/plans/': 'rates.RatePlan', 'rates/room-rates/': 'rates.RoomRate', 'rates/date-rates/': 'rates.DateRate',
@@ -151,6 +155,10 @@ PICK = [
     (r'^billing/folios/<int:pk>/', 'folio_inhouse'),
     (r'^billing/cashier-shifts/<int:pk>/reconcile/', 'shift_closed'),
     (r'^billing/cashier-shifts/<int:pk>/', 'shift_open'),
+    (r'^payroll/runs/<int:pk>/(paid|reopen|payments)/', 'payrun_approved'),
+    (r'^payroll/runs/<int:pk>/', 'payrun_calculated'),
+    (r'^payroll/employees/<int:pk>/$', 'payroll_employee'),
+    (r'^payroll/my-payslips/', 'payslip_paid'),
     (r'^pos/orders/<int:pk>/', 'pos_open'),
     (r'^pos/orders/<int:order_id>/', 'pos_open'),
     (r'^maintenance/requests/<int:pk>/(claim|assign)/', 'mr_open'),
@@ -169,6 +177,7 @@ PICK = [
 # Bodies (POST / PUT / PATCH). Values: '@app.Model' -> a row of that model at the
 # target property, '$key' -> a _states row, '%N' -> the date today + N days.
 # A key 'METHOD route' wins over 'route'.
+RATES = MAINLAND
 ACTION_BODIES = {
     'billing/folios/<int:pk>/add-charge/': {'charge_code_id': '@billing.ChargeCode', 'description': 'Minibar',
                                             'unit_price': '12.50', 'quantity': 1},
@@ -189,6 +198,21 @@ ACTION_BODIES = {
                                                  'receipt_date': '%-1', 'receipt_time': '10:00'},
     'billing/fiscal-receipts/<int:pk>/': {'receipt_number': 'C-2', 'reason': 'typed wrong'},
     'billing/fiscal-receipts/<int:pk>/remove/': {'reason': 'wrong folio'},
+    'payroll/rates/': {**RATES, 'valid_from': '2026-01'},
+    'payroll/rates/confirm/': {},
+    'payroll/employees/': {'name': 'Crawl Person', 'start_date': '2026-01-01', 'first_salary': {'basis': 'MONTHLY', 'amount': '500000'}},
+    'payroll/employees/<int:pk>/': {'job_title': 'Cook'},
+    'payroll/employees/<int:pk>/salary/': {'basis': 'MONTHLY', 'amount': '510000', 'valid_from': '%1'},
+    'payroll/items/': {'employee': '$payroll_employee', 'kind': 'EARNING', 'name': 'Housing', 'amount': '50000', 'first_month': '2026-01'},
+    'payroll/items/<int:pk>/': {'amount': '60000'},
+    'payroll/advances/': {'employee': '$payroll_employee', 'amount': '90000', 'instalment': '30000', 'given_on': '2026-01-05', 'first_month': '2026-01'},
+    'payroll/advances/<int:pk>/': {'instalment': '5'},
+    'payroll/advances/<int:pk>/repay/': {'amount': '1', 'note': 'cash'},
+    'payroll/runs/': {'month': '2026-03'},
+    'payroll/runs/<int:pk>/inputs/': {'rows': [{'employee': '$payroll_employee', 'overtime_hours': '2'}]},
+    'payroll/runs/<int:pk>/service-charge/': {'total': '1000'},
+    'payroll/runs/<int:pk>/paid/': {'method': 'Bank', 'reference': 'R1'},
+    'payroll/runs/<int:pk>/reopen/': {'reason': 'wrong hours'},
     'billing/cashier-shifts/open/': {'opening_balance': '100.00'},
     'billing/cashier-shifts/<int:pk>/close/': {'closing_balance': '100.00'},
     'billing/cashier-shifts/<int:pk>/reconcile/': {'actual_cash': '100.00', 'actual_card': '0.00', 'notes': 'ok'},
@@ -413,8 +437,34 @@ def _states(prop):
     st['rate_plan_unmapped'] = RatePlan.objects.create(property=prop, name='Crawl plan', code=f'CP{prop.code}').pk
     st['season_free'] = Season.objects.create(property=prop, name='Crawl season', start_date=today,
                                               end_date=today + timedelta(9)).pk
+    st.update(_payroll_states(prop, fd, mgr))
     for k, v in st.items():
         STATES[(prop.pk, k)] = v
+
+
+def _payroll_states(prop, fd, owner):
+    """A calculated, an approved and a paid month; the front desk person is linked to the employee."""
+    from datetime import date
+    from apps.payroll import services
+    from apps.payroll.models import Employee, RateSet
+    prop.currency = 'TZS'   # payroll works only in shillings
+    prop.disabled_modules = []   # and is off at a new hotel
+    prop.save()
+    Employee.objects.filter(property=prop).update(user=None)   # the row of _fill, started yesterday
+    e = Employee.objects.create(property=prop, user=fd, number='P1', name='Pay Person', start_date=date(2026, 7, 1))
+    services.change_salary(e, basis='MONTHLY', amount=Decimal('600000'), valid_from=e.start_date, user=owner)
+    rates = RateSet.objects.create(property=prop, valid_from=date(2026, 1, 1), **MAINLAND)
+    services.confirm_rates(prop, owner, rates.pk)
+    runs = []
+    for month in (7, 8, 9):
+        run = services.create_run(prop, date(2026, month, 1), owner)
+        services.calculate(prop, run.pk, owner)
+        if month < 9:
+            services.approve(prop, run.pk, owner)
+        runs.append(run)
+    services.mark_paid(prop, runs[0].pk, owner, method='Bank')
+    return {'payroll_employee': e.pk, 'payrun_approved': runs[1].pk, 'payrun_calculated': runs[2].pk,
+            'payslip_paid': runs[0].slips.first().pk}
 
 
 # Refusals of people whose endpoint rule lets them in, explained by an object / field

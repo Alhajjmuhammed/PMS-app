@@ -68,10 +68,10 @@ def test_probe_frontdesk_dashboard_stats_hides_revenue_without_financial(h):
     for user in (clerk, h.fd):   # neither has reports.financial
         r = _client(user).get('/api/v1/frontdesk/dashboard-stats/')
         assert r.status_code == 200
-        assert r.data['revenue_today'] in (None,), (user.email, r.data['revenue_today'])
+        assert r.data['revenue_today'] is None and r.data['money_received_today'] is None, user.email
     # control: the owner sees it
     r = _client(h.owner).get('/api/v1/frontdesk/dashboard-stats/')
-    assert r.data['revenue_today'] == 4321
+    assert r.data['money_received_today'] == 4321
 
 
 # ── 500 on duplicate codes (unique_together with the server-set property) ────

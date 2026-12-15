@@ -19,6 +19,8 @@ import {
   ShoppingCartIcon,
   BanknotesIcon,
   CalculatorIcon,
+  DocumentTextIcon,
+  WalletIcon,
   ChartBarIcon,
   MoonIcon,
   SignalIcon,
@@ -84,6 +86,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { name: msg('Billing'),     href: '/billing',     icon: BanknotesIcon },
       { name: msg('Cashier Shifts'), href: '/cashier', icon: CalculatorIcon },
+      { name: msg('Payroll'), href: '/payroll', icon: WalletIcon },
+      { name: msg('My Payslips'), href: '/my-payslips', icon: DocumentTextIcon },
       { name: msg('Reports'),     href: '/reports',     icon: ChartBarIcon },
       { name: msg('Night Audit'), href: '/night-audit', icon: MoonIcon },
     ],

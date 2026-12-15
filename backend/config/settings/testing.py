@@ -49,6 +49,10 @@ EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 # ── Outside services: never from tests ──────────────────────────────────
 PUSH_NOTIFICATIONS_ENABLED = False
 CHANNEL_PROVIDER = ''
+# Tests switch EASYFIX_LINK_ALLOW_LOCAL on themselves; DEBUG is off while they run.
+EASYFIX_LINK_TESTING = True
+EASYFIX_LINK_ALLOW_LOCAL = False
+EASYFIX_LINK_PUBLIC_URL = ''
 
 # ── Password hashing: fast hasher for tests ─────────────────────────────
 PASSWORD_HASHERS = [

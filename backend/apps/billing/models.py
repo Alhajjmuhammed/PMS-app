@@ -95,6 +95,12 @@ class Folio(models.Model):
             self.save(update_fields=['total_charges', 'total_taxes', 'total_payments', 'updated_at'])
 
 
+# Category of the one charge code for what a connected restaurant charged to a room
+# (apps/poslink). Not a choice in the lists: such a line is the restaurant's sale, so it is
+# no revenue of the hotel, and the hotel's taxes and discounts do not touch it.
+RESTAURANT_CATEGORY = 'RESTAURANT'
+
+
 class ChargeCode(models.Model):
     """Charge codes for billing."""
     

@@ -1,6 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
-from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
+from apps.billing.models import RESTAURANT_CATEGORY, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.exchange import folio_currencies, folio_due, payment_received
 from apps.billing.payments import refundable_amount, refundable_received
 from django.db import transaction
@@ -54,6 +54,15 @@ class FolioChargeSerializer(serializers.ModelSerializer):
     def get_total(self, obj):
         """Calculate total including tax."""
         return obj.amount + obj.tax_amount
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        if obj.charge_code.category == RESTAURANT_CATEGORY:   # charged by a connected restaurant
+            from apps.poslink.services import TAX_NOTE
+            first = getattr(obj, 'pos_charge', None)
+            data['restaurant'] = {'note': TAX_NOTE, 'taken_back': bool(first and first.reversed_at),
+                                  'reason': first.reverse_reason if first else ''}
+        return data
 
 
 def person_name(user):

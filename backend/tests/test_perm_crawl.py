@@ -135,12 +135,14 @@ PK_MODELS = {
     'reports/templates/': 'reports.ReportTemplate', 'reports/night-audits/': 'reports.NightAudit',
     'notifications/guest-emails/reservations/': 'reservations.Reservation',
     'notifications/': 'notifications.Notification', 'notifications/templates/': 'notifications.NotificationTemplate',
+    'restaurant-link/links/': 'poslink.PosLink', 'restaurant-link/stays/': 'reservations.Reservation',
     'notifications/emails/': 'notifications.EmailLog', 'notifications/sms/': 'notifications.SMSLog',
 }
 
 # Which row to pick for a route (state matters for actions): route regex -> state key
 # (rows made by _states for both properties). First match wins.
 PICK = [
+    (r'^restaurant-link/stays/<int:pk>/', 'res_inhouse'),
     (r'^reservations/<int:pk>/(cancel|confirm|no-show)/', 'res_pending'),
     (r'^reservations/<int:pk>/reinstate/', 'res_noshow'),
     (r'^reservations/<int:pk>/checkout/', 'res_inhouse'),
@@ -170,6 +172,10 @@ PICK = [
 # target property, '$key' -> a _states row, '%N' -> the date today + N days.
 # A key 'METHOD route' wins over 'route'.
 ACTION_BODIES = {
+    'restaurant-link/': {'enabled': True, 'stay_limit': '5000.00', 'receipt_by': 'hotel'},
+    'restaurant-link/plan/': {'plan': 'hotel_only', 'confirm': True},
+    'restaurant-link/stays/<int:pk>/': {'no_charges': True, 'limit': '10.00'},
+    'restaurant-link/links/<int:pk>/disconnect/': {'confirm': True},
     'billing/folios/<int:pk>/add-charge/': {'charge_code_id': '@billing.ChargeCode', 'description': 'Minibar',
                                             'unit_price': '12.50', 'quantity': 1},
     'billing/folios/<int:pk>/payments/': {'amount': '5.00', 'payment_method': 'CASH'},
@@ -413,6 +419,10 @@ def _states(prop):
     st['rate_plan_unmapped'] = RatePlan.objects.create(property=prop, name='Crawl plan', code=f'CP{prop.code}').pk
     st['season_free'] = Season.objects.create(property=prop, name='Crawl season', start_date=today,
                                               end_date=today + timedelta(9)).pk
+    # a restaurant is connected (without an address: nothing can be called)
+    Property.objects.filter(pk=prop.pk).update(plan='all_in_one')
+    from apps.poslink.models import PosLink
+    PosLink.objects.filter(property=prop).update(connected_at=timezone.now(), key='crawl-key', base_url='')
     for k, v in st.items():
         STATES[(prop.pk, k)] = v
 

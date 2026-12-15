@@ -18,6 +18,7 @@ from apps.rooms.models import Room
 from apps.billing.models import Folio
 from apps.billing.exchange import amount_due
 from apps.billing.reporting import day_revenue, received_by_currency, received_by_date, received_total
+from apps.poslink.services import report_line
 from apps.core.business_date import property_today
 from apps.core.money import money, property_currency
 from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
@@ -248,7 +249,7 @@ class RevenueReportView(APIView):
                 'start_date': start_date,
                 'end_date': end_date,
                 'data': data,
-                'totals': totals_dict,
+                'totals': {**totals_dict, **report_line(request.user.assigned_property, start_date, end_date)},
             })
 
         totals = stats.aggregate(
@@ -267,6 +268,7 @@ class RevenueReportView(APIView):
                 'fb_revenue': float(totals['fb'] or 0),
                 'other_revenue': float(totals['other'] or 0),
                 'total': float(totals['total'] or 0),
+                **report_line(request.user.assigned_property, start_date, end_date),
             }
         })
 
@@ -492,6 +494,7 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                     'arrivals': daily_stat.arrivals,
                     'departures': daily_stat.departures,
                     'in_house': daily_stat.in_house,
+                    **report_line(daily_stat.property, target_date),
                 })
             
             # No stored stats — compute live from reservations & payments
@@ -528,6 +531,7 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                 'arrivals': arrivals,
                 'departures': departures,
                 'in_house': in_house,
+                **report_line(property_obj, target_date),
             })
         except (ValueError, TypeError, AttributeError) as e:
             logger.error(f"Error retrieving daily statistics: {str(e)}")
@@ -610,6 +614,7 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
                 'other_revenue': float(pt['other'] or 0),
                 'avg_occupancy': round(float(pt['avg_occ'] or 0), 1),
                 'avg_adr': round(float(pt['avg_adr'] or 0), 2),
+                **report_line(prop, start_date, end_date),
             },
         })
 

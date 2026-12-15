@@ -85,6 +85,15 @@ CELERY_BEAT_SCHEDULE = {
         }
     },
     
+    # Tell connected restaurants that a guest has left, when the first try failed
+    'tell-restaurants-stay-closed': {
+        'task': 'apps.poslink.tasks.tell_waiting_stays',
+        'schedule': crontab(minute='*/5'),
+        'options': {
+            'expires': 240,
+        }
+    },
+
     # Disabled: generate_daily_reports_task just re-runs the night audit, and at
     # 1 AM date.today() is already the NEW day, so it marked that day's arrivals
     # as no-shows and posted tonight's charges early. The 23:30 night audit

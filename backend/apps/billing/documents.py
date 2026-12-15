@@ -16,9 +16,15 @@ from apps.core.money import format_money
 
 from .exchange import folio_currencies
 from .invoice_sw import translator
+from .models import RESTAURANT_CATEGORY
 
 CENT = Decimal('0.01')
 NOT_FISCAL = 'This is not a fiscal receipt.'
+# Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
+RESTAURANT_RECEIPT = {
+    'restaurant': 'Restaurant charges: fiscal receipt issued by the restaurant.',
+    'hotel': 'Restaurant charges: fiscal receipt issued by the hotel.',
+}
 
 
 def _clean(*parts):
@@ -169,6 +175,9 @@ def build_document(folio, invoice=None):
     refunded = -sum((p.amount for p in payments if p.status == 'COMPLETED' and p.refund_of_id), Decimal('0'))
     receipts = [r for r in folio.fiscal_receipts.all() if not r.is_removed]
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
+    restaurant = {c.pk for c in charges if c.charge_code.category == RESTAURANT_CATEGORY}
+    if restaurant:
+        from apps.poslink.services import TAX_NOTE, settings_of
     return {
         'title': ('Cancelled invoice' if cancelled else 'Invoice') if invoice else 'Guest bill',
         'number': invoice.invoice_number if invoice else '',
@@ -186,7 +195,9 @@ def build_document(folio, invoice=None):
             'date': c.charge_date.isoformat(), 'description': c.description, 'quantity': _num(c.quantity),
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
             'discount': c.discount_id is not None,
+            **({'note': TAX_NOTE} if c.pk in restaurant else {}),
         } for c in charges],
+        **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),
         # Charges before discounts, and the discounts (below zero); '' without a discount.
         'charges_total': str(folio.total_charges - discounts) if discounts else '',
         'discount_total': str(discounts) if discounts else '',
@@ -280,7 +291,8 @@ def render_pdf(doc, lang='en'):
     rows = [[p(tr('Date'), bold=True), p(tr('Description'), bold=True), p(tr('Qty'), right, True),
              p(tr('Unit price'), right, True), p(tr('Amount'), right, True)]]
     for line in doc['lines']:
-        rows.append([p(line['date']), p(line['description']), p(line['quantity'], right),
+        what = [p(line['description'])] + ([p(tr(line['note']), small)] if line.get('note') else [])
+        rows.append([p(line['date']), what, p(line['quantity'], right),
                      p(cash(line['unit_price']), right), p(cash(line['amount']), right)])
     if not doc['lines']:
         rows.append([p(''), p(tr('No charges')), '', '', ''])
@@ -343,6 +355,8 @@ def render_pdf(doc, lang='en'):
             f" &nbsp; <b>{tr('Date:')}</b> {r['date']}", normal))
         if r['url']:
             story.append(p(r['url'], small))
+    if doc.get('restaurant_receipt'):
+        story.append(p(tr(doc['restaurant_receipt']), small))
     if doc['not_fiscal']:
         story.append(p(tr(doc['not_fiscal']), bold=True))
     if doc['invoiced_total']:

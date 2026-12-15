@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.core.money import format_money, property_currency
 
-from .models import ChargeCode, FolioCharge, FolioDiscount, Invoice
+from .models import RESTAURANT_CATEGORY, ChargeCode, FolioCharge, FolioDiscount, Invoice
 from .payments import PaymentError, _after_change, clean_reason, lock_folio, to_cents, replay_of
 
 # charge category -> the code its discount lines carry. The codes are inactive so
@@ -39,9 +39,13 @@ def _charge_code(group):
 
 
 def net_charges(folio):
-    """{group: [net amount, tax]} of everything on the folio, discounts included."""
+    """
+    {group: [net amount, tax]} of the hotel's own charges on the folio, discounts
+    included. What a connected restaurant charged to the room is not the hotel's to reduce.
+    """
     out = {group: [Decimal('0'), Decimal('0')] for group in GROUPS}
-    rows = FolioCharge.objects.filter(folio_id=folio.pk).values_list('charge_code__category', 'amount', 'tax_amount')
+    rows = FolioCharge.objects.filter(folio_id=folio.pk).exclude(
+        charge_code__category=RESTAURANT_CATEGORY).values_list('charge_code__category', 'amount', 'tax_amount')
     for category, amount, tax in rows:
         group = out[_group(category)]
         group[0] += amount

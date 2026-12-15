@@ -20,6 +20,10 @@ class Property(models.Model):
         APARTMENT = 'APARTMENT', _('Apartment')
         VILLA = 'VILLA', _('Villa')
         GUESTHOUSE = 'GUESTHOUSE', _('Guest House')
+
+    class Plan(models.TextChoices):
+        HOTEL_ONLY = 'hotel_only', _('Hotel only')
+        ALL_IN_ONE = 'all_in_one', _('All in one (hotel and restaurant)')
     
     name = models.CharField(_('property name'), max_length=200)
     code = models.CharField(_('property code'), max_length=20, unique=True, blank=True)
@@ -67,6 +71,9 @@ class Property(models.Model):
     # api/permission_registry.py MODULES). Nobody there has their permissions, the
     # owner included. Changed only through the permissions API (superuser).
     disabled_modules = models.JSONField(_('disabled modules'), default=list, blank=True)
+    # What the hotel uses, chosen by the system admin (apps/poslink). Empty: a hotel from
+    # before the plans, nothing changed for it.
+    plan = models.CharField(_('plan'), max_length=12, choices=Plan.choices, blank=True, default='')
     created_at = models.DateTimeField(_('created at'), auto_now_add=True)
     updated_at = models.DateTimeField(_('updated at'), auto_now=True)
     
@@ -75,6 +82,12 @@ class Property(models.Model):
         verbose_name_plural = _('properties')
         ordering = ['name']
     
+    def start_new(self):
+        """A hotel made now has the plan "hotel only", without the small restaurant module."""
+        self.plan = self.Plan.HOTEL_ONLY
+        self.disabled_modules = sorted({*(self.disabled_modules or []), 'pos'})
+        self.save(update_fields=['plan', 'disabled_modules', 'updated_at'])
+
     def save(self, *args, **kwargs):
         if not self.code:
             import re

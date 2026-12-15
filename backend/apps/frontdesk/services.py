@@ -434,6 +434,8 @@ def check_out_guest(reservation_id, user, *, unpaid_reason=None, **details):
         if bill is not None:
             _finish_bill(bill, check_in, user)
         _ask_for_cleaning(check_in)
+        from apps.poslink.services import stay_ended
+        stay_ended(check_in)
     return check_out, (bill['body'] if bill else None)
 
 

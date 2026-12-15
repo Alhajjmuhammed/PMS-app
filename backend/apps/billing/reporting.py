@@ -17,7 +17,7 @@ from django.db.models.functions import TruncDate
 from apps.core.business_date import property_tz
 from apps.core.money import property_currency
 
-from .models import CompanySettlement, FolioCharge, Payment
+from .models import RESTAURANT_CATEGORY, CompanySettlement, FolioCharge, Payment
 
 
 def _of_property(prop, prefix='folio__'):
@@ -110,9 +110,11 @@ def received_by_currency(prop, start, end=None):
 
 
 def day_revenue(prop, day):
-    """{'room', 'fb', 'other', 'total'}: revenue before tax charged for one date."""
+    """{'room', 'fb', 'other', 'total'}: revenue before tax charged for one date (not what a
+    connected restaurant charged to rooms: that is its own sale)."""
     sums = {'ROOM': Decimal('0'), 'FOOD': Decimal('0'), 'OTHER': Decimal('0')}
-    rows = FolioCharge.objects.filter(_of_property(prop), charge_date=day).order_by().values(
+    rows = FolioCharge.objects.filter(_of_property(prop), charge_date=day).exclude(
+        charge_code__category=RESTAURANT_CATEGORY).order_by().values(
         'charge_code__category').annotate(total=Sum('amount'))
     for row in rows:
         category = row['charge_code__category']

@@ -63,6 +63,11 @@ TEXTS = {
     'HaloPesa': 'HaloPesa',
     'TRA receipt no.:': 'Namba ya risiti ya TRA:',
     'Verification code:': 'Namba ya uthibitisho:',
+    'Tax included, charged by the restaurant.': 'Kodi imejumuishwa, imetozwa na mgahawa.',
+    'Restaurant charges: fiscal receipt issued by the restaurant.':
+        'Gharama za mgahawa: risiti ya EFD inatolewa na mgahawa.',
+    'Restaurant charges: fiscal receipt issued by the hotel.':
+        'Gharama za mgahawa: risiti ya EFD inatolewa na hoteli.',
     'This is not a fiscal receipt.': 'Hii si risiti ya EFD.',
     'This invoice was made for {amount}. The bill has changed since; the amounts above are the current ones.':
         'Ankara hii ilitengenezwa kwa {amount}. Bili imebadilika tangu wakati huo; viwango vilivyo juu ni vya sasa.',

@@ -13,7 +13,7 @@ from django.db.models import Prefetch, Q
 from apps.billing.company_accounts import why_not, with_balances
 from apps.billing.loyalty import points_info
 from apps.billing.exchange import folio_due, payment_received, second_currency
-from apps.billing.models import CompanyAccount, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
+from apps.billing.models import RESTAURANT_CATEGORY, CompanyAccount, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
     InsufficientBalanceError
@@ -167,7 +167,7 @@ class ChargeCodeListCreateView(generics.ListCreateAPIView):
     
     def get_queryset(self):
         # Intentionally global - master billing codes
-        qs = ChargeCode.objects.all()
+        qs = ChargeCode.objects.exclude(category=RESTAURANT_CATEGORY)
         
         # Filter active only by default
         show_all = self.request.query_params.get('show_all')
@@ -190,7 +190,7 @@ class ChargeCodeDetailView(generics.RetrieveUpdateDestroyAPIView):
     """
     permission_classes = [IsAuthenticated, IsAccountantOrAbove, ChargeCodeWritePermission]
     serializer_class = ChargeCodeCreateSerializer
-    queryset = ChargeCode.objects.all()
+    queryset = ChargeCode.objects.exclude(category=RESTAURANT_CATEGORY)
 
 
 class FolioChargesView(generics.ListAPIView):
@@ -234,7 +234,7 @@ class AddChargeView(APIView):
         data = serializer.validated_data
         
         try:
-            charge_code = ChargeCode.objects.get(pk=data['charge_code_id'])
+            charge_code = ChargeCode.objects.exclude(category=RESTAURANT_CATEGORY).get(pk=data['charge_code_id'])
         except ChargeCode.DoesNotExist:
             return Response({'error': 'Charge code not found'}, status=status.HTTP_404_NOT_FOUND)
         if charge_code.code in DISCOUNT_CODES:

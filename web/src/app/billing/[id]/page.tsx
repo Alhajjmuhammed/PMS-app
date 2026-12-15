@@ -37,6 +37,8 @@ interface Charge {
   amount: string;
   charge_date: string;
   discount: number | null;
+  /** Only on charges of a connected restaurant. */
+  restaurant?: { note: string; taken_back: boolean; reason: string };
 }
 interface Folio {
   id: number;
@@ -358,7 +360,8 @@ export default function FolioDetailPage() {
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
                       <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
-                        {c.description}
+                        <span className={c.restaurant?.taken_back ? 'line-through' : undefined}>{c.description}</span>
+                        {c.restaurant && <span className="block text-xs text-slate-500">{c.restaurant.taken_back ? `Taken back${c.restaurant.reason ? `: ${c.restaurant.reason}` : ''}` : c.restaurant.note}</span>}
                         {Number(c.quantity) !== 1 && <span className="sm:hidden"> × {Number(c.quantity)}</span>}
                       </td>
                       <td className={clsx(tdClass, 'text-right text-slate-500 max-sm:hidden')}>{Number(c.quantity)}</td>

@@ -115,6 +115,9 @@ export default function ReportsPage() {
                   <StatCard label="Room Revenue" value={moneyOrDash(period.room_revenue)} tone="brand" />
                   <StatCard label="F&B Revenue" value={moneyOrDash(period.fb_revenue)} tone="amber" />
                   <StatCard label="Other Revenue" value={moneyOrDash(period.other_revenue)} />
+                  {period.restaurant_charged != null && (
+                    <StatCard label="Restaurant, charged to room" value={moneyOrDash(period.restaurant_charged)} hint="Not part of the hotel's revenue" />
+                  )}
                 </>}
                 <StatCard label="Reservations" value={period.total_reservations ?? 0} tone="green" />
                 <StatCard label="Avg Occupancy" value={numberOrDash(period.avg_occupancy, 1, '%')} tone="violet" />

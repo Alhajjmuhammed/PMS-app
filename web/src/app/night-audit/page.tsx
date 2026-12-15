@@ -270,6 +270,12 @@ export default function NightAuditPage() {
                     {moneyOrDash(summary?.total_revenue)}
                   </span>
                 </div>
+                {existingAudit?.restaurant_charged != null && (
+                  <div className="flex items-center justify-between gap-3 py-1">
+                    <span className="text-sm text-slate-500">Restaurant, charged to room (not hotel revenue)</span>
+                    <span className="text-sm font-semibold text-slate-800">{moneyOrDash(existingAudit.restaurant_charged)}</span>
+                  </div>
+                )}
               </div>
             </div>}
 

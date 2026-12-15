@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { usePermissions } from '@/contexts/AuthContext';
+import { useAuth, usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage, isForbiddenError } from '@/lib/apiErrors';
 import {
   canCancelReservation, canCheckInReservation, canCheckOutReservation, canConfirmReservation, canCreateReservation,
@@ -11,6 +11,7 @@ import {
 import Layout from '@/components/Layout';
 import QuoteBox from '@/components/QuoteBox';
 import GuestEmails from '@/components/GuestEmails';
+import StayRoomCharges from '@/components/StayRoomCharges';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
@@ -158,6 +159,7 @@ function StatusBadge({ status }: { status: string }) {
 export default function ReservationsPage() {
   const router = useRouter();
   const { can, permissions } = usePermissions();
+  const { user } = useAuth();
   // What the user may do (each matches the permission of its API call).
   const canCreate   = canCreateReservation(permissions);
   // Lookups the server refused (403): the form says so instead of showing an empty list.
@@ -706,6 +708,10 @@ export default function ReservationsPage() {
               ...(selected.checked_out_by_name ? [['Checked out by', selected.checked_out_by_name] as [string, React.ReactNode]] : []),
               ...(selected.cancelled_by_name ? [['Cancelled by', selected.cancelled_by_name] as [string, React.ReactNode]] : []),
             ]} />
+          )}
+
+          {user?.restaurant_link && selected.status === 'CHECKED_IN' && can('frontdesk.view') && (
+            <StayRoomCharges reservationId={selected.id} />
           )}
 
           <GuestEmails reservationId={selected.id} status={selected.status} canSend={permissions.has('reservations.edit')} />

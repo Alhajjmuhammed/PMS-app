@@ -163,6 +163,40 @@ describe('check-out panel', () => {
     await screen.findByText(/still owes 9.00/);
     expect(button('Check Out')).toBeNull();
   });
+
+  const bistro = (extra = {}) => ({ restaurant: 'Bistro', asked: true, currency: 'USD',
+    orders: [{ number: 'A-7', total: '12.50', status: 'served' }], pending: [{ amount: '3.00' }], ...extra });
+
+  it('a hotel without a restaurant: nothing about it', async () => {
+    await show(bill());
+    expect(screen.queryByText(/restaurant/i)).toBeNull();
+  });
+
+  it('open restaurant orders must be ticked off, in the currency of the restaurant', async () => {
+    const onDone = await show(bill({ restaurants: [bistro()] }));
+    expect(screen.getByText('A-7')).toBeTruthy();
+    expect(screen.getByText(/USD\s12\.50/)).toBeTruthy();
+    expect((button('Check Out') as HTMLButtonElement).disabled).toBe(true);
+    const out = jest.spyOn(reservationService, 'checkOut').mockResolvedValue({ warnings: [] });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button('Check Out')!);
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(out).toHaveBeenCalledWith(3, { restaurant_checked: true });
+  });
+
+  it('says it when the restaurant could not be asked', async () => {
+    await show(bill({ restaurants: [bistro({ asked: false, orders: [], pending: [] })] }));
+    expect(screen.getByText(/Could not check the restaurant/)).toBeTruthy();
+  });
+
+  it('asks again when the restaurant opened an order meanwhile', async () => {
+    await show(bill());
+    jest.spyOn(reservationService, 'checkOut').mockRejectedValue(
+      httpError(409, { error: 'The restaurant has open orders.', code: 'RESTAURANT_OPEN', restaurants: [bistro()] }));
+    fireEvent.click(button('Check Out')!);
+    await screen.findByText('A-7');
+    expect((button('Check Out') as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe('quote', () => {

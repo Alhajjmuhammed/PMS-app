@@ -11,6 +11,8 @@
  *   all: [...]  - signed in and every one of these permissions (pages that need
  *                 several lookups, e.g. a new reservation: guests + rooms)
  *   superuser   - system admin only
+ * restaurant: true - only for hotels connected with a restaurant (restaurant_link of
+ *   /auth/me); nobody else has the page. 'setup': the system admin has it before that too.
  * property: false - a system admin may open the page without choosing a
  *   property first (every other page needs one: the server answers hotel
  *   data only for the property sent in X-Property-Id).
@@ -20,7 +22,7 @@ import { PermissionCode } from './permissions';
 export type RouteRule =
   | { kind: 'public' }
   | { kind: 'auth'; property?: boolean }
-  | { kind: 'any'; perms: PermissionCode[]; property?: boolean }
+  | { kind: 'any'; perms: PermissionCode[]; property?: boolean; restaurant?: boolean | 'setup' }
   | { kind: 'all'; perms: PermissionCode[]; property?: boolean }
   | { kind: 'superuser'; property?: boolean };
 
@@ -105,6 +107,9 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/users': anyNoProperty('users.view'),
   '/roles': any('roles.manage'),
   '/modules': { kind: 'superuser' },
+  '/plan': { kind: 'superuser' },
+  '/restaurant': { kind: 'any', perms: ['property.settings'], restaurant: 'setup' },
+  '/restaurant-charges': { kind: 'any', perms: ['billing.view'], restaurant: true },
   '/property': anyNoProperty('property.view'),
   '/audit-logs': anyNoProperty('audit.view'),
 };
@@ -144,6 +149,7 @@ export function ruleFor(pathname: string): RouteRule | null {
 export interface RouteUser {
   is_superuser?: boolean;
   is_system_admin?: boolean;
+  restaurant_link?: boolean;
 }
 
 export type RouteDecision = 'allow' | 'login' | 'deny' | 'pick-property';
@@ -168,6 +174,7 @@ export function decideRoute(
   else if (rule.kind === 'superuser') allowed = superuser;
   else if (rule.kind === 'all') allowed = rule.perms.every((p) => perms.has(p));
   else allowed = rule.perms.some((p) => perms.has(p));
+  if (rule.kind === 'any' && rule.restaurant && !user.restaurant_link && !(rule.restaurant === 'setup' && superuser)) allowed = false;
   if (!allowed) return 'deny';
   const needsProperty = rule.property !== false;
   if (superuser && needsProperty && !hasProperty) return 'pick-property';

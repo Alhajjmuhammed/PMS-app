@@ -169,6 +169,10 @@ export default function InvoiceDetailScreen() {
               </DataTable.Row>
             ))}
           </DataTable>
+          {[...new Set(lines.map((l: any) => l.note).filter(Boolean))].map((note: any) => (
+            <Text key={note} variant="bodySmall" style={styles.label}>{note}</Text>
+          ))}
+          {!!doc?.restaurant_receipt && <Text variant="bodySmall" style={styles.label}>{doc.restaurant_receipt}</Text>}
 
           <Divider style={styles.divider} />
 

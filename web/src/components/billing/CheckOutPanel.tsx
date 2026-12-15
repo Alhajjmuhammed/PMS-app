@@ -21,6 +21,8 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
   const [bill, setBill] = useState<CheckOutBill | null>(null);
   const [allowing, setAllowing] = useState(false);
   const [reason, setReason] = useState('');
+  // The answer of the restaurants the person has checked; a new answer asks again
+  const [checkedFor, setCheckedFor] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,12 +39,18 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
   const owes = !!bill && Number(bill.amount) > 0;
   const orders = bill?.open_orders ?? [];
   const blocked = owes || orders.length > 0;
+  const restaurants = bill?.restaurants ?? [];
+  const restaurantState = JSON.stringify(restaurants);
+  const unchecked = restaurants.length > 0 && checkedFor !== restaurantState;
 
   const checkOut = async () => {
     setSaving(true);
     setError('');
     try {
-      const r = await reservationService.checkOut(reservationId, allowing ? { allow_unpaid: true, reason } : {});
+      const r = await reservationService.checkOut(reservationId, {
+        ...(allowing ? { allow_unpaid: true, reason } : {}),
+        ...(restaurants.length > 0 ? { restaurant_checked: true } : {}),
+      });
       onDone(r.warnings?.length ? `Guest checked out. ${r.warnings[0].message}` : 'Guest checked out successfully');
     } catch (err: any) {
       setError(apiErrorMessage(err, 'Failed to check out'));
@@ -77,7 +85,7 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
           <button type="button" onClick={() => setAllowing(true)} className={btnSecondary}>Check Out Unpaid</button>
         )}
         {(!blocked || allowing) && (
-          <button type="button" onClick={checkOut} disabled={saving || (allowing && !reason.trim())} className={btnPrimary}>
+          <button type="button" onClick={checkOut} disabled={saving || unchecked || (allowing && !reason.trim())} className={btnPrimary}>
             {saving ? 'Checking out…' : allowing ? 'Allow and Check Out' : 'Check Out'}
           </button>
         )}
@@ -109,6 +117,27 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
               rows={orders.map((o) => [`${o.outlet} · ${o.order_number}`, formatMoney(o.total)] as [string, string])} />
             <p className="text-sm text-amber-700">Post these orders to the room or have them paid before the guest leaves.</p>
           </>
+        )}
+        {restaurants.length > 0 && (
+          <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {restaurants.map((r) => (
+              <div key={r.restaurant}>
+                <p className="font-semibold">{r.restaurant}</p>
+                {!r.asked && <p>Could not check the restaurant. Ask them before the guest leaves.</p>}
+                {r.orders.length > 0 && <p>Open orders that are not paid:</p>}
+                {r.orders.map((o) => (
+                  <p key={o.number} className="flex justify-between gap-3"><span className="break-all">{o.number}</span><span className="whitespace-nowrap">{formatMoney(o.total, r.currency)}</span></p>
+                ))}
+                {r.pending.length > 0 && <p>Charges on their way to this bill:</p>}
+                {r.pending.map((x, i) => <p key={i} className="text-right">{formatMoney(x.amount, r.currency)}</p>)}
+              </div>
+            ))}
+            <label className="flex cursor-pointer items-start gap-2 font-medium">
+              <input type="checkbox" checked={!unchecked} onChange={(e) => setCheckedFor(e.target.checked ? restaurantState : '')}
+                className="mt-0.5 h-4 w-4 rounded border-amber-400 text-brand-600 focus:ring-brand-400" />
+              I checked with the restaurant. The guest may leave.
+            </label>
+          </div>
         )}
         {Number(bill.credit) > 0 && (
           <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">

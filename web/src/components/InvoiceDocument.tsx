@@ -24,7 +24,7 @@ export interface BillDocument {
   };
   bill_to: { name: string; address: string[]; tin?: string; guest?: string };
   stay: { rooms: string[]; check_in: string; check_out: string; confirmation_number: string } | null;
-  lines: { date: string; description: string; quantity: string; unit_price: string; amount: string }[];
+  lines: { date: string; description: string; quantity: string; unit_price: string; amount: string; note?: string }[];
   /** Charges before discounts and the discounts (below zero); '' without a discount. */
   charges_total: string;
   discount_total: string;
@@ -48,6 +48,8 @@ export interface BillDocument {
   balance: string;
   invoiced_total: string;
   fiscal_receipts: { number: string; code: string; date: string; url: string }[];
+  /** Who gives the fiscal receipt of the restaurant's charges; only on a bill that has some. */
+  restaurant_receipt?: string;
   /** "This is not a fiscal receipt." until a TRA receipt is recorded. */
   not_fiscal: string;
 }
@@ -140,7 +142,10 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
           {doc.lines.map((line, i) => (
             <tr key={i} className="border-b border-slate-200 align-top [break-inside:avoid]">
               <td className="whitespace-nowrap py-1.5 pr-3">{line.date}</td>
-              <td className="py-1.5">{line.description}</td>
+              <td className="py-1.5">
+                {line.description}
+                {line.note && <span className="block text-xs text-slate-500">{tr(line.note)}</span>}
+              </td>
               <td className={`py-1.5 px-3 ${num}`}>{line.quantity}</td>
               <td className={`py-1.5 px-3 ${num} ${wide}`}>{money(line.unit_price)}</td>
               <td className={`py-1.5 ${num}`}>{money(line.amount)}</td>
@@ -198,6 +203,7 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
             {r.url && <p className="break-all text-xs text-slate-600">{r.url}</p>}
           </div>
         ))}
+        {doc.restaurant_receipt && <p className="text-xs text-slate-600">{tr(doc.restaurant_receipt)}</p>}
         {doc.not_fiscal && <p className="font-semibold">{tr(doc.not_fiscal)}</p>}
       </section>
 

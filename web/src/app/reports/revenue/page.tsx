@@ -27,6 +27,8 @@ interface RevenueTotals {
   fb_revenue: number;
   other_revenue: number;
   total: number;
+  /** Charged by a connected restaurant; missing when there is nothing. */
+  restaurant_charged?: number | string;
 }
 
 export default function RevenueReportPage() {
@@ -106,6 +108,9 @@ export default function RevenueReportPage() {
             <StatCard label="Room Revenue" value={formatMoney(totals.room_revenue)} tone="brand" />
             <StatCard label="F&B Revenue" value={formatMoney(totals.fb_revenue)} tone="amber" />
             <StatCard label="Other Revenue" value={formatMoney(totals.other_revenue)} />
+            {totals.restaurant_charged != null && (
+              <StatCard label="Restaurant, charged to room" value={formatMoney(totals.restaurant_charged)} hint="Not part of the hotel's revenue" />
+            )}
           </StatGrid>
         )}
 

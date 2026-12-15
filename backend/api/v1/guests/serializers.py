@@ -1,8 +1,10 @@
+from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import serializers
 from datetime import date
 import re
 from api.guest_id import GuestIdFieldsMixin
+from api.perms import has_perm
 from apps.guests.models import Guest, GuestPreference, GuestDocument, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 
 
@@ -63,15 +65,23 @@ class GuestPreferenceCreateSerializer(serializers.ModelSerializer):
         return data
 
 
-# The languages the emails to guests exist in (apps/notifications/guest_email_texts.py)
+# A guest who stayed, or stays now
+STAYED = ('CHECKED_IN', 'CHECKED_OUT')
+
+# The languages the emails to guests exist in (apps/notifications/guest_email_texts.py);
+# empty: the one the hotel chose for its guests
 EMAIL_LANGUAGES = [('en', 'English'), ('sw', 'Kiswahili')]
 
 
 class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     """ID type / number only for people with guests.documents (api/guest_id.py)."""
     preferences = GuestPreferenceSerializer(many=True, read_only=True)
-    language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False)
+    language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False, allow_blank=True)
     full_name = serializers.SerializerMethodField()
+    # Counted from the stays and the bills whenever they are read; the revenue only for
+    # people who may see bills.
+    total_stays = serializers.SerializerMethodField()
+    total_revenue = serializers.SerializerMethodField()
     
     class Meta:
         ref_name = 'GuestSerializer'
@@ -83,16 +93,27 @@ class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
             'vip_level', 'is_blacklisted', 'total_stays', 'total_revenue',
             'notes', 'preferences', 'created_at'
         ]
-        # Stay/revenue history is computed by check-out and billing, not typed in
-        read_only_fields = ['id', 'total_stays', 'total_revenue', 'created_at']
+        read_only_fields = ['id', 'created_at']
     
     def get_full_name(self, obj):
         return f"{obj.first_name} {obj.last_name}"
 
+    def get_total_stays(self, obj):
+        if hasattr(obj, 'stays_count'):   # a list: with_history() in views.py
+            return obj.stays_count
+        return obj.reservations.filter(status__in=STAYED).count()
+
+    def get_total_revenue(self, obj):
+        request = self.context.get('request')
+        if request is None or not has_perm(request.user, 'billing.view'):
+            return None
+        total = obj.charges_total if hasattr(obj, 'charges_total') else obj.folios.aggregate(x=Sum('total_charges'))['x']
+        return f'{total or 0:.2f}'
+
 
 class GuestCreateSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     """The ID may be entered on create; it is echoed only with guests.documents."""
-    language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False)
+    language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False, allow_blank=True)
 
     class Meta:
         model = Guest

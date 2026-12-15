@@ -409,7 +409,7 @@ def test_every_language_has_the_keys_of_english():
 def test_guest_who_chose_swahili_gets_it(hotel, desk, commit):
     booking = make_booking(*hotel)
     url = f'/api/v1/guests/{booking.guest_id}/'
-    assert desk.get(url).data['language'] == 'en'
+    assert desk.get(url).data['language'] == ''   # the hotel's choice counts
     assert desk.patch(url, {'language': 'fr'}, format='json').status_code == 400
     assert desk.patch(url, {'language': 'sw'}, format='json').data['language'] == 'sw'
     confirm(desk, booking, commit)
@@ -433,3 +433,18 @@ def test_swahili_texts_have_the_same_values_to_fill_in():
             return {k: names(v) for k, v in value.items()}
         return sorted(f[1] for f in string.Formatter().parse(value) if f[1]) if isinstance(value, str) else len(value)
     assert names(TEXTS['sw']) == names(TEXTS['en'])
+
+
+def test_hotel_chooses_the_language_for_guests_without_one(hotel, desk, commit):
+    url = '/api/v1/notifications/guest-emails/settings/'
+    manager = client_of(person(hotel[0], 'm2@aaa.test'))
+    assert manager.get(url).data['language'] == 'en'
+    assert manager.patch(url, {'language': 'fr'}, format='json').status_code == 400
+    assert manager.patch(url, {'language': 'sw'}, format='json').data['language'] == 'sw'
+    confirm(desk, make_booking(*hotel), commit)
+    assert mail.outbox[0].subject.startswith('Nafasi imethibitishwa')
+    other = make_booking(*hotel, email='john@x.test')
+    other.guest.language = 'en'
+    other.guest.save()
+    confirm(desk, other, commit)
+    assert mail.outbox[1].subject.startswith('Booking confirmed')   # his own choice wins

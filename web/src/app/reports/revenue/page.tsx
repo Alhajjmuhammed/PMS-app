@@ -22,12 +22,14 @@ interface RevenueRow {
   fb_revenue: number;
   other_revenue: number;
   total: number;
+  money_received: number;
 }
 interface RevenueTotals {
   room_revenue: number;
   fb_revenue: number;
   other_revenue: number;
   total: number;
+  money_received: number;
 }
 
 export default function RevenueReportPage() {
@@ -118,7 +120,7 @@ export default function RevenueReportPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className={theadRowClass}>
-                  {[t('Date'), t('Room Revenue'), t('F&B Revenue'), t('Other'), t('Total')].map(h => (
+                  {[t('Date'), t('Room Revenue'), t('F&B Revenue'), t('Other'), t('Total Revenue'), t('Money received')].map(h => (
                     <th key={h} className={thClass}>{h}</th>
                   ))}
                 </tr>
@@ -131,6 +133,7 @@ export default function RevenueReportPage() {
                     <td className={clsx(tdClass, 'text-amber-600')}>{formatMoney(r.fb_revenue)}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>{formatMoney(r.other_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(r.total)}</td>
+                    <td className={clsx(tdClass, 'text-emerald-700')}>{formatMoney(r.money_received)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -142,6 +145,7 @@ export default function RevenueReportPage() {
                     <td className={clsx(tdClass, 'font-bold text-amber-600')}>{formatMoney(totals.fb_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-slate-700')}>{formatMoney(totals.other_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(totals.total)}</td>
+                    <td className={clsx(tdClass, 'font-bold text-emerald-700')}>{formatMoney(totals.money_received)}</td>
                   </tr>
                 </tfoot>
               )}

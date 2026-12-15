@@ -1,3 +1,5 @@
+import { dateLocale } from './i18n';
+
 /**
  * Business dates (check-in / check-out / audit / scheduled dates) are plain
  * calendar dates "YYYY-MM-DD" in the hotel's local day. `new Date('YYYY-MM-DD')`
@@ -63,3 +65,13 @@ export function timeZoneChoices(current?: string | null): string[] {
   const all = (Intl as any).supportedValuesOf?.('timeZone') as string[] | undefined;
   return [...new Set([...(current ? [current] : []), ...first, ...(all ?? [])])];
 }
+
+/** A date on the hotel's clock (parseLocalDate / hotelTime) as people read it: "15 Dec 2026", in Swahili "15 Des 2026". */
+export function showDate(date: Date, withTime = false): string {
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(dateLocale('en-GB'), { dateStyle: 'medium', ...(withTime && { timeStyle: 'short' }) });
+}
+
+/** "December 2026" / "Desemba 2026" */
+export const monthLabel = (date: Date): string =>
+  date.toLocaleDateString(dateLocale('en-GB'), { month: 'long', year: 'numeric' });

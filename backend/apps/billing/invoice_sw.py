@@ -63,6 +63,10 @@ TEXTS = {
     'HaloPesa': 'HaloPesa',
     'TRA receipt no.:': 'Namba ya risiti ya TRA:',
     'Verification code:': 'Namba ya uthibitisho:',
+    'Restaurant ({name}), order {number}': 'Mgahawa ({name}), oda {number}',
+    'Restaurant, order {number}': 'Mgahawa, oda {number}',
+    'Taken back: Restaurant ({name}), order {number}': 'Imeondolewa: Mgahawa ({name}), oda {number}',
+    'Taken back: Restaurant, order {number}': 'Imeondolewa: Mgahawa, oda {number}',
     'Tax included, charged by the restaurant.': 'Kodi imejumuishwa, imetozwa na mgahawa.',
     'Restaurant charges: fiscal receipt issued by the restaurant.':
         'Gharama za mgahawa: risiti ya EFD inatolewa na mgahawa.',
@@ -72,6 +76,23 @@ TEXTS = {
     'This invoice was made for {amount}. The bill has changed since; the amounts above are the current ones.':
         'Ankara hii ilitengenezwa kwa {amount}. Bili imebadilika tangu wakati huo; viwango vilivyo juu ni vya sasa.',
     'Page {page}': 'Ukurasa {page}',
+    # the file of the restaurant charges (api/v1/poslink/views.StatementView)
+    'Restaurant': 'Mgahawa',
+    'Outlet': 'Sehemu ya mauzo',
+    'Order': 'Oda',
+    'Room': 'Chumba',
+    'Guest': 'Mgeni',
+    'Folio': 'Folio',
+    'Cashier': 'Mtunza fedha',
+    'Currency': 'Sarafu',
+    'Amount on the bill': 'Kiasi kwenye bili',
+    'Hotel currency': 'Sarafu ya hoteli',
+    'Status': 'Hali',
+    'Taken back': 'Imeondolewa',
+    'Reason': 'Sababu',
+    'Key': 'Ufunguo',
+    'On the bill': 'Ipo kwenye bili',
+    'Total on bills': 'Jumla kwenye bili',
 }
 
 

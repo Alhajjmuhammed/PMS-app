@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
-import { Card, Text, Chip, Searchbar, FAB } from 'react-native-paper';
+import { Card, Text, Searchbar, FAB } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { posApi } from '../../services/apiServices';
 import { useNavigation } from '@react-navigation/native';
-import { format } from 'date-fns';
 import { money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
-
-const safeDate = (value: any) => {
-  if (!value) return '-';
-  const d = new Date(value);
-  return isNaN(d.getTime()) ? '-' : format(d, 'MMM dd, yyyy HH:mm');
-};
+import { StatusBadge } from '../../components/StatusBadge';
+import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { FilterChips } from '../../components/FilterChips';
+import { C } from '../../theme';
 
 export default function OrderHistoryScreen() {
   const { canAccessScreen } = usePermissions();
@@ -34,18 +32,6 @@ export default function OrderHistoryScreen() {
 
   const orders: any[] = data || [];
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'OPEN':
-        return '#ff9800';
-      case 'CLOSED':
-        return '#4caf50';
-      case 'VOIDED':
-        return '#f44336';
-      default:
-        return '#9e9e9e';
-    }
-  };
 
   const renderOrder = ({ item }: any) => (
     <Card
@@ -57,20 +43,15 @@ export default function OrderHistoryScreen() {
           <View style={styles.orderInfo}>
             <Text variant="titleMedium">{item.order_number}</Text>
             <Text variant="bodySmall" style={styles.orderDate}>
-              {safeDate(item.created_at)}
+              {displayDate(item.created_at, true)}
             </Text>
           </View>
-          <Chip
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: '#fff' }}
-          >
-            {item.status}
-          </Chip>
+          <StatusBadge code={item.status}>{tCode(item.status)}</StatusBadge>
         </View>
 
         {!!(item.guest_name || item.room_number) && (
           <Text variant="bodyMedium" style={styles.guestName}>
-            {[item.guest_name, item.room_number ? `Room ${item.room_number}` : null]
+            {[item.guest_name, item.room_number ? t('Room {number}', { number: item.room_number }) : null]
               .filter(Boolean)
               .join(' - ')}
           </Text>
@@ -78,7 +59,7 @@ export default function OrderHistoryScreen() {
 
         <View style={styles.orderDetails}>
           <Text variant="bodySmall" style={styles.itemCount}>
-            {`${Number(item.items_count) || 0} items`}
+            {t('{count} items', { count: Number(item.items_count) || 0 })}
           </Text>
           <Text variant="titleMedium" style={styles.totalAmount}>
             {money(item.total)}
@@ -91,7 +72,7 @@ export default function OrderHistoryScreen() {
   if (isLoading) {
     return (
       <View style={styles.loading}>
-        <Text>Loading orders...</Text>
+        <Text>{t('Loading orders...')}</Text>
       </View>
     );
   }
@@ -99,42 +80,22 @@ export default function OrderHistoryScreen() {
   return (
     <View style={styles.container}>
       <Searchbar
-        placeholder="Search orders..."
+        placeholder={t('Search orders...')}
         onChangeText={setSearchQuery}
         value={searchQuery}
         style={styles.searchbar}
       />
 
-      <View style={styles.filters}>
-        <Chip
-          selected={statusFilter === 'all'}
-          onPress={() => setStatusFilter('all')}
-          style={styles.filterChip}
-        >
-          All
-        </Chip>
-        <Chip
-          selected={statusFilter === 'OPEN'}
-          onPress={() => setStatusFilter('OPEN')}
-          style={styles.filterChip}
-        >
-          Open
-        </Chip>
-        <Chip
-          selected={statusFilter === 'CLOSED'}
-          onPress={() => setStatusFilter('CLOSED')}
-          style={styles.filterChip}
-        >
-          Closed
-        </Chip>
-        <Chip
-          selected={statusFilter === 'VOIDED'}
-          onPress={() => setStatusFilter('VOIDED')}
-          style={styles.filterChip}
-        >
-          Voided
-        </Chip>
-      </View>
+      <FilterChips
+        value={statusFilter}
+        onChange={setStatusFilter}
+        options={[
+          { value: 'all', label: t('All') },
+          { value: 'OPEN', label: t('Open') },
+          { value: 'CLOSED', label: t('Closed') },
+          { value: 'VOIDED', label: t('Voided') },
+        ]}
+      />
 
       <FlatList
         data={orders}
@@ -146,7 +107,7 @@ export default function OrderHistoryScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge" style={styles.emptyText}>
-              {error ? (error as any)?.message || 'Failed to load orders' : 'No orders found'}
+              {error ? (error as any)?.message || t('Failed to load orders') : t('No orders found')}
             </Text>
           </View>
         }
@@ -157,7 +118,7 @@ export default function OrderHistoryScreen() {
         style={styles.fab}
         icon="plus"
         onPress={() => navigation.navigate('POSScreen' as never)}
-        label="New Order"
+        label={t('New Order')}
       />
       )}
     </View>
@@ -167,7 +128,7 @@ export default function OrderHistoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   loading: {
     flex: 1,
@@ -177,15 +138,6 @@ const styles = StyleSheet.create({
   searchbar: {
     margin: 16,
     marginBottom: 8,
-  },
-  filters: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  filterChip: {
-    marginRight: 4,
   },
   listContent: {
     padding: 16,
@@ -204,11 +156,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   orderDate: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   guestName: {
-    color: '#2196f3',
+    color: C.sky,
     marginBottom: 8,
   },
   orderDetails: {
@@ -218,10 +170,10 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   itemCount: {
-    color: '#666',
+    color: C.muted,
   },
   totalAmount: {
-    color: '#4caf50',
+    color: C.ok,
     fontWeight: '600',
   },
   emptyContainer: {
@@ -229,7 +181,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    color: '#666',
+    color: C.muted,
   },
   fab: {
     position: 'absolute',

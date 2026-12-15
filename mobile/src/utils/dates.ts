@@ -1,3 +1,5 @@
+import { dateLocale } from '../i18n';
+
 /**
  * Business dates ("YYYY-MM-DD") are calendar days in local time.
  * `new Date().toISOString().split('T')[0]` is the UTC day, which is a day off
@@ -48,4 +50,13 @@ export function hotelTime(value: string | number | Date = new Date()): Date {
   } catch {
     return moment;   // a zone this device does not know
   }
+}
+
+/** A date (or, withTime, a moment on the hotel's clock) as people read it: "15 Dec 2026", "15 Des 2026, 20:40". */
+export function displayDate(value: string | null | undefined, withTime = false): string {
+  const d = value ? parseLocalDate(value) : null;
+  if (!d || Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleString(dateLocale('en-GB'), {
+    day: 'numeric', month: 'short', year: 'numeric', ...(withTime && { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+  });
 }

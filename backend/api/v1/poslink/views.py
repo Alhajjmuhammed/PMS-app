@@ -19,6 +19,7 @@ from api.endpoint_perms import SUPERUSER
 from api.perms import HasPerm, has_perm, is_system_admin
 from api.v1.permissions.views import _property
 from apps.billing.exchange import current_rate
+from apps.billing.invoice_sw import translator
 from apps.core.business_date import property_today
 from apps.core.money import property_currency
 from apps.frontdesk.models import CheckIn
@@ -243,7 +244,7 @@ CSV_COLUMNS = (
     ('Date', 'at'), ('Restaurant', 'restaurant'), ('Outlet', 'outlet'), ('Order', 'order_number'), ('Room', 'room'),
     ('Guest', 'guest'), ('Folio', 'folio_number'), ('Cashier', 'cashier'), ('Amount', 'amount'),
     ('Currency', 'currency'), ('Amount on the bill', 'amount_posted'), ('Hotel currency', 'currency_posted'),
-    ('State', None), ('Taken back', 'reversed_at'), ('Reason', 'reverse_reason'), ('Key', 'key'),
+    ('Status', None), ('Taken back', 'reversed_at'), ('Reason', 'reverse_reason'), ('Key', 'key'),
 )
 
 
@@ -254,7 +255,7 @@ def _cell(value):
 
 
 class StatementView(_StaffView):
-    """Charges from the restaurants between two days, with totals; ?export=csv for a file."""
+    """Charges from the restaurants between two days, with totals; ?export=csv (&lang=sw) for a file."""
     required_perms = {'GET': 'billing.view'}
 
     def get(self, request):
@@ -268,20 +269,20 @@ class StatementView(_StaffView):
             link = get_object_or_404(PosLink, pk=int(params['link'][:18]), property=prop)
         data = services.statement(prop, start, end, link)
         if params.get('export') == 'csv':
-            return self.file(data, start, end)
+            return self.file(data, start, end, translator(params.get('lang')))
         return Response({**data, 'from': start.isoformat(), 'to': end.isoformat(),
                          'links': [{'id': x.pk, 'name': str(x), 'connected': x.is_connected}
                                    for x in prop.pos_links.filter(connected_at__isnull=False)]})
 
-    def file(self, data, start, end):
+    def file(self, data, start, end, tr):
         out = StringIO()
         writer = csv.writer(out)
-        writer.writerow([title for title, _name in CSV_COLUMNS])
+        writer.writerow([tr(title) for title, _name in CSV_COLUMNS])
         for row in data['charges']:
-            writer.writerow([('Taken back' if row['reversed'] else 'On the bill') if name is None else _cell(row[name])
+            writer.writerow([tr('Taken back' if row['reversed'] else 'On the bill') if name is None else _cell(row[name])
                              for _title, name in CSV_COLUMNS])
         for title, name in (('Total', 'total'), ('Taken back', 'taken_back'), ('Total on bills', 'net_total')):
-            writer.writerow([title, *[''] * 9, data[name], data['currency']])
+            writer.writerow([tr(title), *[''] * 9, data[name], data['currency']])
         response = HttpResponse('﻿' + out.getvalue(), content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="restaurant_charges_{start}_{end}.csv"'
         return response

@@ -20,7 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { canAccessScreen, isSystemAdmin } from '../utils/permissions';
 import { tapTarget } from '../utils/notificationLinks';
 import { openScreen } from '../navigation/navigationRef';
-import { t } from '../i18n';
+import { t, tServer } from '../i18n';
 
 /** Lists that may show something new when a notification arrives. */
 const LISTS = [
@@ -100,7 +100,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const received = addNotificationReceivedListener((notification) => {
       LISTS.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
       setArrived({
-        title: String(notification?.request?.content?.title || 'New notification'),
+        title: tServer(String(notification?.request?.content?.title || 'New notification')),
         data: pushData(notification),
       });
     });
@@ -129,16 +129,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       {children}
       <Portal>
         <Dialog visible={explain} onDismiss={() => answer(false)}>
-          <Dialog.Title>Get notifications on this phone?</Dialog.Title>
+          <Dialog.Title>{t('Get notifications on this phone?')}</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">
-              The phone can tell you about new work, for example a room to clean, a repair or a new booking.
-              Names of guests are never shown on the locked screen.
+              {t('The phone can tell you about new work, for example a room to clean, a repair or a new booking. Names of guests are never shown on the locked screen.')}
             </Text>
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => answer(false)}>Not now</Button>
-            <Button onPress={() => answer(true)}>Yes</Button>
+            <Button onPress={() => answer(false)}>{t('Not now')}</Button>
+            <Button onPress={() => answer(true)}>{t('Yes')}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -146,7 +145,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         visible={!!arrived}
         onDismiss={() => setArrived(null)}
         duration={5000}
-        action={{ label: 'Open', onPress: () => { if (arrived) open(arrived.data); } }}
+        action={{ label: t('Open'), onPress: () => { if (arrived) open(arrived.data); } }}
       >
         {arrived?.title ?? ''}
       </Snackbar>

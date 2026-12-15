@@ -20,7 +20,7 @@ import {
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import { hotelTime } from '@/lib/dates';
-import { t, msg } from '@/lib/i18n';
+import { LANGUAGES, t, msg } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
 /* ── Types ── */
@@ -31,6 +31,7 @@ interface Guest {
   full_name?: string;
   email?: string;
   phone: string;
+  language?: string;
   gender?: string;
   date_of_birth?: string;
   nationality?: string;
@@ -69,6 +70,7 @@ const EMPTY_FORM = {
   last_name: '',
   email: '',
   phone: '',
+  language: '',
   gender: '',
   date_of_birth: '',
   nationality: '',
@@ -202,6 +204,7 @@ export default function GuestsPage() {
       last_name: g.last_name,
       email: g.email ?? '',
       phone: g.phone,
+      language: g.language || '',
       gender: g.gender ?? '',
       date_of_birth: g.date_of_birth ?? '',
       nationality: g.nationality ?? '',
@@ -235,6 +238,7 @@ export default function GuestsPage() {
         first_name: form.first_name,
         last_name: form.last_name,
         phone: form.phone,
+        language: form.language,
         gender: form.gender || undefined,
         date_of_birth: form.date_of_birth || undefined,
         nationality: form.nationality || undefined,
@@ -453,6 +457,14 @@ export default function GuestsPage() {
             <label className={labelClass}>{t('Email')}{' '}<span className="text-gray-400 font-normal">{t('(optional)')}</span></label>
             <input {...inp('email')} type="email" placeholder="john@example.com" className={inputClass} />
           </div>
+          <div>
+            <label className={labelClass} htmlFor="email-language">{t('Language of the emails')}</label>
+            <select id="email-language" {...inp('language')} className={inputClass}>
+              <option value="">{t('As set for the hotel')}</option>
+              {LANGUAGES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">{t('The emails about the booking are written in this language.')}</p>
+          </div>
         </FormSection>
 
         {canSeeId && <FormSection title={t('Identity')}>
@@ -543,6 +555,7 @@ export default function GuestsPage() {
           <DetailSection title={t('Contact')} rows={[
             [t('Phone'), viewingGuest.phone],
             [t('Email'), viewingGuest.email ?? '—'],
+            [t('Language of the emails'), LANGUAGES.find((l) => l.code === viewingGuest.language)?.name ?? t('As set for the hotel')],
           ]} />
           {canSeeId && <DetailSection title={t('Identity')} rows={[
             [t('ID Type'), idTypeLabel(viewingGuest.id_type)],

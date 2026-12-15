@@ -3,6 +3,7 @@
  * server says `restaurant_link` in /auth/me have it; the screens show nothing otherwise.
  */
 import api from './api';
+import { getLanguage } from './i18n';
 
 const BASE = '/api/v1/restaurant-link/';
 
@@ -64,7 +65,7 @@ export const restaurantLink = {
   statement: (params: { from: string; to: string; link?: string }) =>
     api.get<Statement>(`${BASE}statement/`, { params }).then((r) => r.data),
   statementFile: (params: { from: string; to: string; link?: string }) =>
-    api.get(`${BASE}statement/`, { params: { ...params, export: 'csv' }, responseType: 'blob' }).then((r) => r.data as Blob),
+    api.get(`${BASE}statement/`, { params: { ...params, export: 'csv', lang: getLanguage() }, responseType: 'blob' }).then((r) => r.data as Blob),
   differences: (linkId: number, from: string, to: string) => api.get<{ differences: Difference[]; matched: number }>(
     `${BASE}links/${linkId}/differences/`, { params: { from, to } }).then((r) => r.data),
 };

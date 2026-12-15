@@ -24,7 +24,9 @@ export interface BillDocument {
   };
   bill_to: { name: string; address: string[]; tin?: string; guest?: string };
   stay: { rooms: string[]; check_in: string; check_out: string; confirmation_number: string } | null;
-  lines: { date: string; description: string; quantity: string; unit_price: string; amount: string; note?: string }[];
+  lines: { date: string; description: string; quantity: string; unit_price: string; amount: string; note?: string;
+    /** the description of a restaurant line as a text with its values, for the language of the bill */
+    words?: { text: string; values: Record<string, string> } }[];
   /** Charges before discounts and the discounts (below zero); '' without a discount. */
   charges_total: string;
   discount_total: string;
@@ -143,7 +145,7 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
             <tr key={i} className="border-b border-slate-200 align-top [break-inside:avoid]">
               <td className="whitespace-nowrap py-1.5 pr-3">{line.date}</td>
               <td className="py-1.5">
-                {line.description}
+                {line.words ? tr(line.words.text, line.words.values) : line.description}
                 {line.note && <span className="block text-xs text-slate-500">{tr(line.note)}</span>}
               </td>
               <td className={`py-1.5 px-3 ${num}`}>{line.quantity}</td>

@@ -9,6 +9,7 @@ import {
 } from '@/lib/payments';
 import { paysOfBill, stepOf } from '@/lib/secondCurrency';
 import { FormSection, inputClass, labelClass } from '@/components/ui';
+import { t } from '@/lib/i18n';
 
 export interface PaymentForm {
   amount: string;
@@ -70,7 +71,7 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
           change({ rate_id: second.rate_id, ...(full ? { amount: second.balance } : {}) });
         }
       })
-      .catch((err) => { if (current.current === folioId) setLoadError(apiErrorMessage(err, 'Failed to load the payment methods')); });
+      .catch((err) => { if (current.current === folioId) setLoadError(apiErrorMessage(err, t('Failed to load the payment methods'))); });
   }, [folioId, reload]);
 
   const methods = (options?.methods ?? []).filter((m) => m.available);
@@ -85,42 +86,42 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
   const step = inSecond ? stepOf(second) : '0.01';
 
   return (
-    <FormSection title="Payment Details">
+    <FormSection title={t('Payment Details')}>
       {loadError && <p className="text-sm text-red-600">{loadError}</p>}
       {second && methods.find((m) => m.value === method)?.second_currency && (
         <div>
-          <label className={labelClass} htmlFor="pay-currency">Currency received</label>
+          <label className={labelClass} htmlFor="pay-currency">{t('Currency received')}</label>
           <select id="pay-currency" value={form.currency} className={inputClass}
             onChange={(e) => onChange({ currency: e.target.value, rate_id: e.target.value ? second.rate_id : null, amount: '' })}>
             <option value="">{options?.currency}</option>
             <option value={second.currency}>{second.currency}</option>
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            Balance: {formatMoney(due, options?.currency)} or {formatMoney(second.balance, second.currency)} ({second.rate_text})
+            {t('Balance: {due} or {second} ({rate})', { due: formatMoney(due, options?.currency), second: formatMoney(second.balance, second.currency), rate: second.rate_text })}
           </p>
         </div>
       )}
       <div>
-        <label className={labelClass} htmlFor="pay-amount">Amount received{inSecond ? ` in ${second.currency}` : ''} *</label>
+        <label className={labelClass} htmlFor="pay-amount">{inSecond ? t('Amount received in {currency} *', { currency: second.currency }) : t('Amount received *')}</label>
         <div className="flex gap-2">
           <input id="pay-amount" type="number" min={step} step={step} required value={form.amount}
             onChange={(e) => onChange({ amount: e.target.value })} placeholder={step === '1' ? '0' : '0.00'} className={inputClass} />
           {options && Number(full) > 0 && (
             <button type="button" onClick={() => onChange({ amount: full })}
               className="shrink-0 px-3 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50">
-              Full balance
+              {t('Full balance')}
             </button>
           )}
         </div>
         {inSecond && Number(form.amount) > 0 && (
           <p className="mt-1 text-xs text-slate-500">
-            Pays {formatMoney(paysOfBill(form.amount, second, due), options?.currency)} of the bill at {second.rate_text}.
+            {t('Pays {amount} of the bill at {rate}.', { amount: formatMoney(paysOfBill(form.amount, second, due), options?.currency), rate: second.rate_text })}
           </p>
         )}
         {errors.amount && <p className="mt-1 text-xs text-red-600">{errors.amount}</p>}
       </div>
       <div>
-        <label className={labelClass} htmlFor="pay-method">Payment Method</label>
+        <label className={labelClass} htmlFor="pay-method">{t('Payment Method')}</label>
         <select id="pay-method" value={method} className={inputClass}
           onChange={(e) => {
             const next = methods.find((m) => m.value === e.target.value);
@@ -129,33 +130,33 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
               ...(form.currency && !next?.second_currency ? { currency: '', rate_id: null, amount: '' } : {}),
             });
           }}>
-          {methods.length === 0 && <option value="CASH">Cash</option>}
-          {methods.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+          {methods.length === 0 && <option value="CASH">{t('Cash')}</option>}
+          {methods.map((m) => <option key={m.value} value={m.value}>{t(m.label)}</option>)}
         </select>
         {MOBILE_MONEY_METHODS.includes(method) && (
           <p className="mt-1 text-xs text-slate-500">
-            Record money you have already received on the hotel&apos;s number. Nothing is sent to the guest&apos;s phone.
+            {t("Record money you have already received on the hotel's number. Nothing is sent to the guest's phone.")}
           </p>
         )}
         {method === 'LOYALTY' && loyalty && (
           <p className="mt-1 text-xs text-slate-500">
-            {loyalty.points.toLocaleString('en-US')} points, worth up to {formatMoney(loyalty.max_amount)} on this bill.
+            {t('{points} points, worth up to {amount} on this bill.', { points: loyalty.points.toLocaleString('en-US'), amount: formatMoney(loyalty.max_amount) })}
           </p>
         )}
       </div>
 
       {method === 'CITY_LEDGER' && (
         <div>
-          <label className={labelClass} htmlFor="pay-company">Company that pays later *</label>
+          <label className={labelClass} htmlFor="pay-company">{t('Company that pays later *')}</label>
           <select id="pay-company" required value={form.company_account} className={inputClass}
             onChange={(e) => onChange({ company_account: e.target.value })}>
-            <option value="">Choose a company</option>
+            <option value="">{t('Choose a company')}</option>
             {options?.company_accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
           {company && (
             <p className="mt-1 text-xs text-slate-500">
-              Owes {formatMoney(company.owed)} now
-              {company.credit_left !== null ? ` · can still take ${formatMoney(company.credit_left)}` : ''}
+              {t('Owes {amount} now', { amount: formatMoney(company.owed) })}
+              {company.credit_left !== null && ` · ${t('can still take {amount}', { amount: formatMoney(company.credit_left) })}`}
             </p>
           )}
         </div>
@@ -163,7 +164,7 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
 
       <div>
         <label className={labelClass} htmlFor="pay-reference">
-          {referenceLabel(method)}{referenceNeeded ? ' *' : <span className="text-gray-400 font-normal"> (optional)</span>}
+          {referenceLabel(method)}{referenceNeeded ? ' *' : <span className="text-gray-400 font-normal"> {t('(optional)')}</span>}
         </label>
         <input id="pay-reference" value={form.reference_number} required={referenceNeeded} maxLength={100}
           onChange={(e) => onChange({ reference_number: e.target.value })} className={inputClass} />
@@ -173,7 +174,7 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
       {CARD_METHODS.includes(method) && (
         <div>
           <label className={labelClass} htmlFor="pay-card">
-            Card Last 4 Digits<span className="text-gray-400 font-normal"> (optional)</span>
+            {t('Card Last 4 Digits')} <span className="text-gray-400 font-normal">{t('(optional)')}</span>
           </label>
           <input id="pay-card" maxLength={4} pattern="\d{4}" inputMode="numeric" value={form.card_last_four}
             onChange={(e) => onChange({ card_last_four: e.target.value })} placeholder="1234" className={inputClass} />

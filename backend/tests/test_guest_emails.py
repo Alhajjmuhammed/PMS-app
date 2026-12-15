@@ -402,5 +402,49 @@ def test_email_written_by_hand_is_really_sent(hotel):
 def test_every_language_has_the_keys_of_english():
     from apps.notifications.guest_email_texts import TEXTS, texts_for
     for language, texts in TEXTS.items():
-        assert set(texts) <= set(TEXTS['en']), language
+        assert set(texts) == set(TEXTS['en']), language
     assert texts_for('sw-TZ')['total'] and texts_for(None)['total'] == 'Total'
+
+
+def test_guest_who_chose_swahili_gets_it(hotel, desk, commit):
+    booking = make_booking(*hotel)
+    url = f'/api/v1/guests/{booking.guest_id}/'
+    assert desk.get(url).data['language'] == ''   # the hotel's choice counts
+    assert desk.patch(url, {'language': 'fr'}, format='json').status_code == 400
+    assert desk.patch(url, {'language': 'sw'}, format='json').data['language'] == 'sw'
+    confirm(desk, booking, commit)
+    [message] = mail.outbox
+    assert message.subject.startswith('Nafasi imethibitishwa: Hotel AAA')
+    html = message.alternatives[0][0]
+    assert 'lang="sw"' in html
+    for text in (message.body, html):
+        for part in ('Nafasi yako imethibitishwa', 'Asha Juma', 'watu wazima 2', 'kuanzia saa 14:00', 'TZS 200,000'):
+            assert part in text, part
+        for part in ('confirmed', 'Arrival', 'Total', 'adults'):
+            assert part not in text, part
+
+
+def test_swahili_texts_have_the_same_values_to_fill_in():
+    import string
+    from apps.notifications.guest_email_texts import TEXTS
+
+    def names(value):
+        if isinstance(value, dict):
+            return {k: names(v) for k, v in value.items()}
+        return sorted(f[1] for f in string.Formatter().parse(value) if f[1]) if isinstance(value, str) else len(value)
+    assert names(TEXTS['sw']) == names(TEXTS['en'])
+
+
+def test_hotel_chooses_the_language_for_guests_without_one(hotel, desk, commit):
+    url = '/api/v1/notifications/guest-emails/settings/'
+    manager = client_of(person(hotel[0], 'm2@aaa.test'))
+    assert manager.get(url).data['language'] == 'en'
+    assert manager.patch(url, {'language': 'fr'}, format='json').status_code == 400
+    assert manager.patch(url, {'language': 'sw'}, format='json').data['language'] == 'sw'
+    confirm(desk, make_booking(*hotel), commit)
+    assert mail.outbox[0].subject.startswith('Nafasi imethibitishwa')
+    other = make_booking(*hotel, email='john@x.test')
+    other.guest.language = 'en'
+    other.guest.save()
+    confirm(desk, other, commit)
+    assert mail.outbox[1].subject.startswith('Booking confirmed')   # his own choice wins

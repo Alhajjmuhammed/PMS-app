@@ -4,6 +4,8 @@ import { TextInput, Button, Text, HelperText } from 'react-native-paper';
 import { useAuth } from '../../contexts/AuthContext';
 import { isValidMfaCode, normalizeMfaCode } from '../../utils/mfaCode';
 import { t } from '../../i18n';
+import { Logo } from '../../components/Logo';
+import { C } from '../../theme';
 
 export default function MFAScreen() {
   const [code, setCode] = useState('');
@@ -50,7 +52,8 @@ export default function MFAScreen() {
       style={styles.container}
     >
       <View style={styles.content}>
-        <Text variant="headlineMedium" style={styles.title}>
+        <Logo width={150} />
+        <Text variant="headlineSmall" style={styles.title}>
           {t('Two-Factor Authentication')}
         </Text>
         <Text variant="bodyMedium" style={styles.subtitle}>
@@ -107,10 +110,10 @@ export default function MFAScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
-  title: { marginBottom: 8, fontWeight: 'bold' },
-  subtitle: { marginBottom: 24, color: '#666' },
+  container: { flex: 1, backgroundColor: C.white },
+  content: { flex: 1, justifyContent: 'center', padding: 24, width: '100%', maxWidth: 440, alignSelf: 'center' },
+  title: { marginTop: 24, marginBottom: 8, fontWeight: 'bold' },
+  subtitle: { marginBottom: 24, color: C.muted },
   input: { marginBottom: 8 },
   button: { marginTop: 8 },
   linkButton: { marginTop: 8 },

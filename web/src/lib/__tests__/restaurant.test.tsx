@@ -56,7 +56,7 @@ describe('plan', () => {
     render(<PlanPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Hotel only/ }));
     await screen.findByText('Close them first.');
-    expect(screen.getByText(/POS-9, room 101/)).toBeTruthy();
+    expect(screen.getByText(/POS-9 · Room 101/)).toBeTruthy();
     expect(button('Change plan')).toBeNull();
   });
 });
@@ -157,7 +157,7 @@ describe('one stay', () => {
   it('a person who may not change it only reads', async () => {
     jest.spyOn(restaurantLink, 'stay').mockResolvedValue(stay({ can_change: false, no_charges: true }));
     render(<StayRoomCharges reservationId={8} />);
-    await screen.findByText('No room charges for this guest.');
+    await screen.findByText('No room charges for this guest');
     expect(button('Save')).toBeNull();
   });
 

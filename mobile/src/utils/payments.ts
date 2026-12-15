@@ -1,4 +1,5 @@
 /** Payments as the server sends them (billing serializers), and what the payment form needs. */
+import { t } from '../i18n';
 import { hasDecimals, money } from './format';
 
 export const MOBILE_MONEY_METHODS = ['M_PESA', 'TIGO_PESA', 'AIRTEL_MONEY', 'HALOPESA'];
@@ -53,20 +54,20 @@ export const needsReference = (method: string): boolean =>
   MOBILE_MONEY_METHODS.includes(method) || method === 'VOUCHER';
 
 export function referenceLabel(method: string): string {
-  if (MOBILE_MONEY_METHODS.includes(method)) return 'Transaction reference (from the SMS) *';
-  if (method === 'VOUCHER') return 'Voucher number *';
-  return 'Reference number (optional)';
+  if (MOBILE_MONEY_METHODS.includes(method)) return t('Transaction reference (from the SMS) *');
+  if (method === 'VOUCHER') return t('Voucher number *');
+  return t('Reference number (optional)');
 }
 
 /** What is wrong with the form, or null. */
 export function paymentFormError(form: PaymentForm): string | null {
-  if (!(parseFloat(form.amount) > 0)) return 'Please enter a valid payment amount';
+  if (!(parseFloat(form.amount) > 0)) return t('Please enter a valid payment amount');
   if (form.currency && !hasDecimals(form.currency) && !Number.isInteger(parseFloat(form.amount))) {
-    return `${form.currency} has no decimals. Enter a whole amount.`;
+    return t('{currency} has no decimals. Enter a whole amount.', { currency: form.currency });
   }
-  if (form.method === 'CITY_LEDGER' && !form.companyAccount) return 'Choose the company that pays later';
+  if (form.method === 'CITY_LEDGER' && !form.companyAccount) return t('Choose the company that pays later');
   if (needsReference(form.method) && !form.reference.trim()) {
-    return form.method === 'VOUCHER' ? 'Enter the voucher number' : 'Enter the transaction reference from the SMS';
+    return form.method === 'VOUCHER' ? t('Enter the voucher number') : t('Enter the transaction reference from the SMS');
   }
   return null;
 }
@@ -92,16 +93,18 @@ export interface PaymentLine {
 
 /** How one payment is shown in a list. */
 export function paymentLine(payment: any): PaymentLine {
-  const label = [payment.method_label || payment.payment_method, payment.company_name].filter(Boolean).join(' · ');
+  const label = [t(payment.method_label || payment.payment_method || ''), payment.company_name].filter(Boolean).join(' · ');
   const refund = payment.refund_of !== null && payment.refund_of !== undefined;
-  const title = refund ? `Refund · ${label}` : label;
+  const title = refund ? `${t('Refund')} · ${label}` : label;
   const got = payment.received;
   const received = got
-    ? `${refund ? 'Given back' : 'Received'} ${money(Math.abs(Number(got.amount)), got.currency)} (${got.rate_text})` : null;
+    ? `${refund ? t('Given back') : t('Received')} ${money(Math.abs(Number(got.amount)), got.currency)} (${got.rate_text})` : null;
   if (payment.status === 'VOIDED') {
-    const by = payment.voided_by_name ? ` by ${payment.voided_by_name}` : '';
-    return { title, kind: 'voided', received, note: `Voided${by}: ${payment.void_reason || ''}` };
+    const reason = payment.void_reason || '';
+    const note = payment.voided_by_name
+      ? t('Voided by {name}: {reason}', { name: payment.voided_by_name, reason }) : t('Voided: {reason}', { reason });
+    return { title, kind: 'voided', received, note };
   }
-  if (refund) return { title, kind: 'back', received, note: payment.refund_reason ? `Reason: ${payment.refund_reason}` : null };
+  if (refund) return { title, kind: 'back', received, note: payment.refund_reason ? t('Reason: {reason}', { reason: payment.refund_reason }) : null };
   return { title, kind: 'counts', received, note: null };
 }

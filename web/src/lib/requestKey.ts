@@ -1,3 +1,5 @@
+import { msg } from './i18n';
+
 /**
  * Keys that stop a payment from being recorded twice.
  *
@@ -60,4 +62,4 @@ export function forgetRecordedKey(scope: string, entries: { idempotency_key?: st
 }
 
 /** Message after a lost answer: pressing again is safe. */
-export const NO_ANSWER_TEXT = 'No answer from the server. Press the button again: the entry will not be recorded twice.';
+export const NO_ANSWER_TEXT = msg('No answer from the server. Press the button again: the entry will not be recorded twice.');

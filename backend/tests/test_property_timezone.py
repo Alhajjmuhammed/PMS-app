@@ -137,7 +137,7 @@ class TestPaymentDays:
         pay(h['folio'], utc(16, 2, 59), '1000')       # 16th 05:59
         with at(utc(16, 9)):
             rows = c.get('/api/v1/reports/revenue/', {'start': '2026-12-14', 'end': '2026-12-16'}).data['data']
-        assert [r['total'] for r in rows] == [0, 11, 1100]
+        assert [r['money_received'] for r in rows] == [0, 11, 1100]
 
     def test_missing_receipts_default_range_at_the_turn_of_the_month(self):
         h = bill('TZI')

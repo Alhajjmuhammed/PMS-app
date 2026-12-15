@@ -7,6 +7,7 @@ import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, withoutGuestIdUnlessAllowed } from '../../utils/guestId';
 import { msg, t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function CreateGuestScreen({ navigation }: any) {
   const queryClient = useQueryClient();
@@ -18,6 +19,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     last_name: '',
     email: '',
     phone: '',
+    language: '',
     date_of_birth: '',
     gender: '',
     nationality: '',
@@ -174,6 +176,13 @@ export default function CreateGuestScreen({ navigation }: any) {
             mode="outlined"
             style={styles.input}
           />
+          <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
+          <SegmentedButtons
+            value={formData.language}
+            onValueChange={(language) => setFormData({ ...formData, language })}
+            buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
+            style={styles.input}
+          />
         </Card.Content>
       </Card>
 
@@ -271,10 +280,14 @@ export default function CreateGuestScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
+    marginBottom: 8,
+  },
+  languageLabel: {
+    color: C.muted,
     marginBottom: 8,
   },
   input: {

@@ -19,6 +19,7 @@ import {
 import {
   PageHeader, StatGrid, StatCard, Tabs, EmptyState, Toast, labelClass, inputClass,
 } from '@/components/ui';
+import { t } from '@/lib/i18n';
 
 interface Outlet { id: number; name: string; outlet_type: string; }
 interface Category { id: number; name: string; outlet: number; }
@@ -75,8 +76,8 @@ export default function POSPage() {
   // Auto-dismiss the toast after 3.5s (restarts for each new message)
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
   }, [toast]);
 
   const loadOutlets = useCallback(async () => {
@@ -85,7 +86,7 @@ export default function POSPage() {
       const list: Outlet[] = r.data.results || r.data;
       setOutlets(list);
       if (list.length > 0 && !selectedOutlet) setSelectedOutlet(list[0].id);
-    } catch (e) { showToast(apiErrorMessage(e, 'Failed to load outlets'), 'error'); }
+    } catch (e) { showToast(apiErrorMessage(e, t('Failed to load outlets')), 'error'); }
   }, []);
 
   const loadCategories = useCallback(async (outletId: number) => {
@@ -94,7 +95,7 @@ export default function POSPage() {
       const list: Category[] = r.data.results || r.data;
       setCategories(list);
       setSelectedCategory(list.length > 0 ? list[0].id : null);
-    } catch (e) { setCategories([]); showToast(apiErrorMessage(e, 'Failed to load the menu categories'), 'error'); }
+    } catch (e) { setCategories([]); showToast(apiErrorMessage(e, t('Failed to load the menu categories')), 'error'); }
   }, []);
 
   const loadMenuItems = useCallback(async (outletId: number, categoryId?: number | null) => {
@@ -103,21 +104,21 @@ export default function POSPage() {
       if (categoryId) params.set('category', String(categoryId));
       const r = await api.get(`/api/v1/pos/menu-items/available/?${params}`);
       setMenuItems(r.data.results || r.data);
-    } catch (e) { setMenuItems([]); showToast(apiErrorMessage(e, 'Failed to load the menu'), 'error'); }
+    } catch (e) { setMenuItems([]); showToast(apiErrorMessage(e, t('Failed to load the menu')), 'error'); }
   }, []);
 
   const loadOpenOrders = useCallback(async () => {
     try {
       const r = await api.get('/api/v1/pos/orders/open/');
       setOpenOrders(r.data.results || r.data);
-    } catch (e) { setOpenOrders([]); showToast(apiErrorMessage(e, 'Failed to load open orders'), 'error'); }
+    } catch (e) { setOpenOrders([]); showToast(apiErrorMessage(e, t('Failed to load open orders')), 'error'); }
   }, []);
 
   const loadStats = useCallback(async () => {
     try {
       const r = await api.get('/api/v1/pos/dashboard/');
       setStats(r.data);
-    } catch (e) { setStats(null); showToast(apiErrorMessage(e, 'Failed to load the POS dashboard'), 'error'); }
+    } catch (e) { setStats(null); showToast(apiErrorMessage(e, t('Failed to load the POS dashboard')), 'error'); }
   }, []);
 
   // Initial load
@@ -161,8 +162,8 @@ export default function POSPage() {
   const getSubtotal = () => cart.reduce((s, i) => s + parseFloat(i.price) * i.quantity, 0);
 
   const handlePlaceOrder = async () => {
-    if (!selectedOutlet) { showToast('Please select an outlet', 'error'); return; }
-    if (cart.length === 0) { showToast('Cart is empty', 'error'); return; }
+    if (!selectedOutlet) { showToast(t('Please select an outlet'), 'error'); return; }
+    if (cart.length === 0) { showToast(t('Cart is empty'), 'error'); return; }
     setSubmitting(true);
     try {
       await api.post('/api/v1/pos/orders/', {
@@ -174,35 +175,35 @@ export default function POSPage() {
         notes,
         items: cart.map(i => ({ menu_item: i.id, quantity: i.quantity })),
       });
-      showToast(`Order placed successfully!`);
+      showToast(t('Order placed successfully!'));
       setCart([]);
       setTableNumber(''); setGuestName(''); setRoomNumber(''); setNotes(''); setCovers(1);
       await loadOpenOrders();
       await loadStats();
     } catch (e: any) {
-      showToast(apiErrorMessage(e, 'Failed to place order'), 'error');
+      showToast(apiErrorMessage(e, t('Failed to place order')), 'error');
     } finally { setSubmitting(false); }
   };
 
   const handleCloseOrder = async (orderId: number) => {
     try {
       await api.post(`/api/v1/pos/orders/${orderId}/close/`);
-      showToast('Order closed');
+      showToast(t('Order closed'));
       setSelectedOrder(null);
       await loadOpenOrders();
       await loadStats();
-    } catch (e: any) { showToast(apiErrorMessage(e, 'Failed to close order'), 'error'); }
+    } catch (e: any) { showToast(apiErrorMessage(e, t('Failed to close order')), 'error'); }
   };
 
   const handlePostToRoom = async (orderId: number) => {
     setPostingRoom(orderId);
     try {
       await api.post(`/api/v1/pos/orders/${orderId}/post-to-room/`);
-      showToast('Posted to room folio');
+      showToast(t('Posted to room folio'));
       setSelectedOrder(null);
       await loadOpenOrders();
       await loadStats();
-    } catch (e: any) { showToast(apiErrorMessage(e, 'Failed to post to room'), 'error'); }
+    } catch (e: any) { showToast(apiErrorMessage(e, t('Failed to post to room')), 'error'); }
     finally { setPostingRoom(null); }
   };
 
@@ -213,8 +214,8 @@ export default function POSPage() {
 
         <PageHeader
           icon={ShoppingCartIcon}
-          title="Point of Sale"
-          subtitle={canOrder ? "Take and manage orders" : "Orders (view only)"}
+          title={t('Point of Sale')}
+          subtitle={canOrder ? t('Take and manage orders') : t('Orders (view only)')}
           actions={<>
             {/* Outlet selector */}
             {outlets.length > 1 && (
@@ -222,7 +223,7 @@ export default function POSPage() {
                 value={selectedOutlet ?? ''}
                 onChange={e => {
                   // Each outlet sells its own menu; the server rejects a mix.
-                  if (cart.length > 0 && !window.confirm('Switching outlet clears the current order. Continue?')) return;
+                  if (cart.length > 0 && !window.confirm(t('Switching outlet clears the current order. Continue?'))) return;
                   setCart([]);
                   setSelectedOutlet(Number(e.target.value));
                 }}
@@ -241,9 +242,9 @@ export default function POSPage() {
           active={activeTab}
           onChange={setActiveTab}
           tabs={[
-            ...(canOrder ? [{ key: 'order' as Tab, label: 'New Order', icon: ShoppingCartIcon }] : []),
-            { key: 'orders', label: 'Open Orders', icon: ClockIcon, count: openOrders.length },
-            { key: 'dashboard', label: 'Dashboard', icon: CurrencyDollarIcon },
+            ...(canOrder ? [{ key: 'order' as Tab, label: t('New Order'), icon: ShoppingCartIcon }] : []),
+            { key: 'orders', label: t('Open Orders'), icon: ClockIcon, count: openOrders.length },
+            { key: 'dashboard', label: t('Dashboard'), icon: CurrencyDollarIcon },
           ]}
         />
 
@@ -259,7 +260,7 @@ export default function POSPage() {
                     onClick={() => setSelectedCategory(null)}
                     className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${selectedCategory === null ? 'bg-brand-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
                   >
-                    All
+                    {t('All')}
                   </button>
                   {categories.map(cat => (
                     <button
@@ -283,8 +284,8 @@ export default function POSPage() {
                   <div className={`col-span-full ${cardClass}`}>
                     <EmptyState
                       icon={ShoppingCartIcon}
-                      title="No items available"
-                      text={!selectedOutlet ? 'Select an outlet to see the menu' : undefined}
+                      title={t('No items available')}
+                      text={!selectedOutlet ? t('Select an outlet to see the menu') : undefined}
                     />
                   </div>
                 ) : (
@@ -307,33 +308,33 @@ export default function POSPage() {
             <div className="space-y-4">
               {/* Order details */}
               <div className={`${cardClass} p-5 space-y-3`}>
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Order Details</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{t('Order Details')}</p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className={labelClass}>Table #</label>
+                    <label className={labelClass}>{t('Table #')}</label>
                     <input value={tableNumber} onChange={e => setTableNumber(e.target.value)}
-                      placeholder="e.g. T1" className={inputClass} />
+                      placeholder={t('e.g. {example}', { example: 'T1' })} className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Covers</label>
+                    <label className={labelClass}>{t('Covers')}</label>
                     <input type="number" min={1} value={covers} onChange={e => setCovers(Number(e.target.value))}
                       className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Guest Name</label>
+                    <label className={labelClass}>{t('Guest Name')}</label>
                     <input value={guestName} onChange={e => setGuestName(e.target.value)}
-                      placeholder="Optional" className={inputClass} />
+                      placeholder={t('Optional')} className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Room #</label>
+                    <label className={labelClass}>{t('Room #')}</label>
                     <input value={roomNumber} onChange={e => setRoomNumber(e.target.value)}
-                      placeholder="For room charge" className={inputClass} />
+                      placeholder={t('For room charge')} className={inputClass} />
                   </div>
                 </div>
                 <div>
-                  <label className={labelClass}>Notes</label>
+                  <label className={labelClass}>{t('Notes')}</label>
                   <input value={notes} onChange={e => setNotes(e.target.value)}
-                    placeholder="Special instructions..." className={inputClass} />
+                    placeholder={t('Special instructions...')} className={inputClass} />
                 </div>
               </div>
 
@@ -342,21 +343,21 @@ export default function POSPage() {
                 <div className="px-4 py-3 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between">
                   <h3 className="font-semibold text-gray-800 text-sm flex items-center gap-2">
                     <ShoppingCartIcon className="h-4 w-4" />
-                    Cart {cart.length > 0 && <span className="bg-brand-600 text-white text-xs rounded-full px-1.5">{cart.reduce((s, i) => s + i.quantity, 0)}</span>}
+                    {t('Cart')} {cart.length > 0 && <span className="bg-brand-600 text-white text-xs rounded-full px-1.5">{cart.reduce((s, i) => s + i.quantity, 0)}</span>}
                   </h3>
                   {cart.length > 0 && (
-                    <button onClick={() => setCart([])} className="text-xs text-red-500 hover:text-red-700">Clear</button>
+                    <button onClick={() => setCart([])} className="text-xs text-red-500 hover:text-red-700">{t('Clear')}</button>
                   )}
                 </div>
 
                 <div className="divide-y divide-gray-50 max-h-64 overflow-y-auto">
                   {cart.length === 0 ? (
-                    <p className="text-center text-gray-400 py-8 text-sm">Add items from the menu</p>
+                    <p className="text-center text-gray-400 py-8 text-sm">{t('Add items from the menu')}</p>
                   ) : cart.map(item => (
                     <div key={item.id} className="flex items-center gap-3 px-4 py-3">
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-gray-900 truncate">{item.name}</div>
-                        <div className="text-xs text-gray-400">{formatMoney(item.price)} each</div>
+                        <div className="text-xs text-gray-400">{t('{amount} each', { amount: formatMoney(item.price) })}</div>
                       </div>
                       <div className="flex items-center gap-1">
                         <button onClick={() => updateQty(item.id, item.quantity - 1)}
@@ -379,11 +380,11 @@ export default function POSPage() {
                 {cart.length > 0 && (
                   <div className="border-t border-gray-100 p-4 space-y-3">
                     <div className="flex justify-between text-sm text-gray-600">
-                      <span>Subtotal</span>
+                      <span>{t('Subtotal')}</span>
                       <span>{formatMoney(getSubtotal())}</span>
                     </div>
                     <div className="flex justify-between font-bold text-gray-900">
-                      <span>Est. Total</span>
+                      <span>{t('Est. Total')}</span>
                       <span className="text-brand-600">{formatMoney(getSubtotal())}</span>
                     </div>
                     <button
@@ -391,7 +392,7 @@ export default function POSPage() {
                       disabled={submitting || !selectedOutlet}
                       className="w-full bg-brand-600 text-white py-2.5 rounded-xl font-semibold text-sm hover:bg-brand-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {submitting ? 'Placing Order…' : 'Place Order'}
+                      {submitting ? t('Placing Order…') : t('Place Order')}
                     </button>
                   </div>
                 )}
@@ -405,7 +406,7 @@ export default function POSPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {openOrders.length === 0 ? (
               <div className={`lg:col-span-2 ${cardClass}`}>
-                <EmptyState icon={ClockIcon} title="No open orders" />
+                <EmptyState icon={ClockIcon} title={t('No open orders')} />
               </div>
             ) : openOrders.map(order => (
               <div
@@ -417,13 +418,13 @@ export default function POSPage() {
                   <div>
                     <div className="font-bold text-gray-900">{order.order_number}</div>
                     <div className="text-sm text-gray-500">{order.outlet_name}</div>
-                    {order.table_number && <div className="text-xs text-gray-400 mt-0.5">Table {order.table_number} · {order.covers} covers</div>}
+                    {order.table_number && <div className="text-xs text-gray-400 mt-0.5">{t('Table {number} · people: {covers}', { number: order.table_number, covers: order.covers })}</div>}
                     {order.guest_name && <div className="text-xs text-gray-400">{order.guest_name}</div>}
-                    {order.room_number && <div className="text-xs text-brand-600">Room {order.room_number}</div>}
+                    {order.room_number && <div className="text-xs text-brand-600">{t('Room {number}', { number: order.room_number })}</div>}
                   </div>
                   <div className="text-right">
                     <div className="text-lg font-bold text-brand-600">{formatMoney(order.total)}</div>
-                    <div className="text-xs text-gray-400">{order.items?.length ?? 0} items</div>
+                    <div className="text-xs text-gray-400">{t('{count} items', { count: order.items?.length ?? 0 })}</div>
                   </div>
                 </div>
 
@@ -440,8 +441,8 @@ export default function POSPage() {
                       ))}
                     </div>
                     <div className="flex items-center justify-between text-xs text-gray-400 pt-1 border-t border-gray-50">
-                      <span>Tax: {formatMoney(order.tax_amount)}</span>
-                      <span>Total: {formatMoney(order.total)}</span>
+                      <span>{t('Tax: {amount}', { amount: formatMoney(order.tax_amount) })}</span>
+                      <span>{t('Total: {amount}', { amount: formatMoney(order.total) })}</span>
                     </div>
                     {canOrder && <div className="flex gap-2 pt-1">
                       {order.room_number && !order.is_posted_to_room && billingOn && (
@@ -451,7 +452,7 @@ export default function POSPage() {
                           className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors disabled:opacity-50"
                         >
                           <HomeModernIcon className="h-4 w-4" />
-                          {postingRoom === order.id ? 'Posting…' : 'Post to Room'}
+                          {postingRoom === order.id ? t('Posting…') : t('Post to Room')}
                         </button>
                       )}
                       <button
@@ -459,7 +460,7 @@ export default function POSPage() {
                         className="flex-1 flex items-center justify-center gap-1.5 bg-gray-700 text-white py-2 rounded-lg text-sm font-medium hover:bg-gray-900 transition-colors"
                       >
                         <CheckCircleIcon className="h-4 w-4" />
-                        Close Order
+                        {t('Close Order')}
                       </button>
                     </div>}
                   </div>
@@ -476,25 +477,25 @@ export default function POSPage() {
               <>
                 {/* Stat cards */}
                 <StatGrid>
-                  <StatCard label="Open Orders" value={stats.open_orders} tone="amber" />
-                  <StatCard label="Orders Today" value={stats.orders_today} tone="brand" />
-                  <StatCard label="Today's Revenue" value={formatMoney(stats.revenue_today)} tone="green" />
-                  <StatCard label="Covers Today" value={stats.covers_today} tone="violet" />
+                  <StatCard label={t('Open Orders')} value={stats.open_orders} tone="amber" />
+                  <StatCard label={t('Orders Today')} value={stats.orders_today} tone="brand" />
+                  <StatCard label={t("Today's Revenue")} value={formatMoney(stats.revenue_today)} tone="green" />
+                  <StatCard label={t('Covers Today')} value={stats.covers_today} tone="violet" />
                 </StatGrid>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                   {/* Avg check */}
                   <div className={`${cardClass} p-5`}>
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Avg Check Size</p>
+                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">{t('Avg Check Size')}</p>
                     <div className="text-4xl font-bold text-brand-600">{formatMoney(stats.avg_check_size)}</div>
-                    <div className="text-sm text-slate-400 mt-1">per order today</div>
+                    <div className="text-sm text-slate-400 mt-1">{t('per order today')}</div>
                   </div>
 
                   {/* Top items */}
                   <div className={`${cardClass} p-5`}>
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Top Selling Today</p>
+                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">{t('Top Selling Today')}</p>
                     {stats.top_selling_items.length === 0 ? (
-                      <p className="text-sm text-gray-400">No sales yet today</p>
+                      <p className="text-sm text-gray-400">{t('No sales yet today')}</p>
                     ) : (
                       <div className="space-y-2">
                         {stats.top_selling_items.map((item, i) => (
@@ -504,7 +505,7 @@ export default function POSPage() {
                               <span className="text-gray-700 font-medium">{item.name}</span>
                             </div>
                             <div className="flex items-center gap-3">
-                              <span className="text-gray-500">{item.quantity} sold</span>
+                              <span className="text-gray-500">{t('{count} sold', { count: item.quantity })}</span>
                               <span className="font-semibold text-emerald-600">{formatMoney(item.amount)}</span>
                             </div>
                           </div>
@@ -516,7 +517,7 @@ export default function POSPage() {
               </>
             ) : (
               <div className={cardClass}>
-                <EmptyState icon={CurrencyDollarIcon} title="Could not load dashboard stats" />
+                <EmptyState icon={CurrencyDollarIcon} title={t('Could not load dashboard stats')} />
               </div>
             )}
           </div>

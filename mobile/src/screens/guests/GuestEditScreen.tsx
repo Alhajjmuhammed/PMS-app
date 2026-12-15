@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, Switch } from 'react-native-paper';
+import { Text, TextInput, Button, SegmentedButtons, Switch } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, guestEditPayload } from '../../utils/guestId';
 import { t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function GuestEditScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -21,6 +22,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
     last_name: '',
     email: '',
     phone: '',
+    language: '',
     address: '',
     city: '',
     state: '',
@@ -46,6 +48,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         last_name: g.last_name || '',
         email: g.email || '',
         phone: g.phone || '',
+        language: g.language || '',
         address: g.address || '',
         city: g.city || '',
         state: g.state || '',
@@ -121,6 +124,13 @@ export default function GuestEditScreen({ route, navigation }: any) {
           style={styles.input}
           mode="outlined"
           keyboardType="phone-pad"
+        />
+        <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
+        <SegmentedButtons
+          value={formData.language}
+          onValueChange={(language) => setFormData({ ...formData, language })}
+          buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
+          style={styles.input}
         />
 
         <TextInput
@@ -246,16 +256,20 @@ export default function GuestEditScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   section: {
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     padding: 16,
     marginBottom: 8,
   },
   sectionTitle: {
     marginBottom: 16,
     fontWeight: 'bold',
+  },
+  languageLabel: {
+    color: C.muted,
+    marginBottom: 8,
   },
   input: {
     marginBottom: 12,
@@ -270,7 +284,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     marginBottom: 16,
   },
   button: {

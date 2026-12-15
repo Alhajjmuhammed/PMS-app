@@ -22,6 +22,7 @@ from apps.properties.models import Property
 from .fake_pos import FakePos
 from .money_helpers import charge, client, make_guest, make_hotel, make_res, pay_url, user_for
 from .poslink_helpers import STAFF, Connected, admin_client, link_on, new_code, system_admin, through_django  # noqa: F401
+from .test_invoice_document import pdf_text
 
 pytestmark = pytest.mark.usefixtures('link_on')
 
@@ -288,15 +289,109 @@ def test_reports_show_it_on_its_own_line_and_never_as_revenue_or_money(c):
     daily = c.desk.get(f'/api/v1/reports/daily/?date={c.today}').json()
     assert daily.pop('restaurant_charged') == 5000 and daily == before[f'/api/v1/reports/daily/?date={c.today}']
     summary = c.desk.get('/api/v1/reports/summary/').json()
+    assert summary['today'].pop('restaurant_charged') == 5000
     assert summary['period'].pop('restaurant_charged') == 5000 and summary == before['/api/v1/reports/summary/']
     revenue = c.desk.get(f'/api/v1/reports/revenue/?start={c.today}&end={c.today}').json()
     assert revenue['totals']['restaurant_charged'] == 5000
     # the guest pays: now it is money received, once
     c.desk.post(pay_url(c.folio), {'amount': '6000', 'payment_method': 'CASH'}, format='json')
     daily = c.desk.get(f'/api/v1/reports/daily/?date={c.today}').json()
-    assert (daily['total_revenue'], daily['room_revenue'], daily['fb_revenue'], daily['other_revenue']) == (6000, 0, 0, 1000)
+    assert (daily['total_revenue'], daily['room_revenue'], daily['fb_revenue'], daily['other_revenue']) == (1000, 0, 0, 1000)
+    assert (daily['money_received'], daily['received_with_restaurant']) == (6000, True)
     viewer = client(user_for(c.hotel, 'FRONT_DESK', ['reports.view']))
     assert viewer.get(f'/api/v1/reports/daily/?date={c.today}').json()['restaurant_charged'] is None
+
+
+def test_every_report_adds_up_with_room_charges(c):
+    """
+    Three stays: a room charge that is paid, one that is partly paid, one that is taken back.
+    In every report: bills = hotel revenue + tax + restaurant, and owed = bills - money received.
+    """
+    from django.db.models import Sum
+    from apps.billing.models import Folio, FolioCharge
+    from apps.core.tasks import _audit_property_date
+    from apps.reports.models import DailyStatistics, NightAudit
+    (_r, _c, partly), (_r, _c, back) = c.guest_in(1), c.guest_in(2)
+    for folio, own in ((c.folio, 20000), (partly, 30000), (back, 40000)):
+        charge(folio, own)
+    c.pos.charge(c.stay(), '5000.00')
+    c.pos.charge(c.stay(partly.reservation.check_in.room.room_number), '7000.00')
+    c.pos.charge(c.stay(back.reservation.check_in.room.room_number), '900.00')
+    c.pos.reverse(c.pos.last_key)
+    pay = lambda folio, amount: c.desk.post(
+        pay_url(folio), {'amount': amount, 'payment_method': 'CASH'}, format='json').status_code in (200, 201)
+    assert pay(back, '10000')   # on a bill whose restaurant charge was taken back: nothing to say
+    day = c.today.isoformat()
+    get = lambda path, **q: c.desk.get(f'/api/v1/{path}', q).json()
+
+    def reports():
+        one = {'start': day, 'end': day}
+        summary, revenue = get('reports/summary/', **one), get('reports/revenue/', **one)
+        return [get('reports/daily/', date=day), get('reports/dashboard/'), summary['today'], summary['period'],
+                {**revenue['totals'], 'total_revenue': revenue['totals']['total']}], get('frontdesk/dashboard-stats/'), revenue
+
+    assert not any('received_with_restaurant' in r for r in reports()[0])
+    assert pay(c.folio, '25000') and pay(partly, '33000')
+
+    def check():
+        folios = Folio.objects.filter(pk__in=[c.folio.pk, partly.pk, back.pk])
+        bills = sum(f.total_charges + f.total_taxes for f in folios)
+        owed, tax = sum(f.balance for f in folios), sum(f.total_taxes for f in folios)
+        assert (bills, owed, tax) == (102000, 34000, 0)
+        shown, desk, revenue = reports()
+        for r in shown:
+            assert (r['total_revenue'], r['restaurant_charged'], r['money_received']) == (90000, 12000, 68000)
+            assert r['room_revenue'] + r['fb_revenue'] + r['other_revenue'] == r['total_revenue']
+            assert r['received_with_restaurant'] is True
+            assert r['total_revenue'] + float(tax) + r['restaurant_charged'] == bills
+            assert bills - D(r['money_received']) == owed
+        assert (desk['revenue_today'], desk['money_received_today'], desk['restaurant_charged'],
+                desk['received_with_restaurant']) == (90000, 68000, 12000, True)
+        assert sum(row['total'] for row in revenue['data']) == 90000
+        assert [x['amount'] for x in revenue['received_by_currency']] == ['68000.00']
+        assert get('reports/advanced-analytics/', metric='revenue', start_date=day, end_date=day)['summary']['total'] == 90000
+        lines = FolioCharge.objects.filter(charge_code__category='RESTAURANT')
+        assert lines.aggregate(a=Sum('amount'), t=Sum('tax_amount')) == {'a': 12000, 't': 0}
+
+    check()
+    assert _audit_property_date(c.hotel, c.today)['status'] == 'success'
+    check()   # the night audit changes nothing
+    audit, stats = NightAudit.objects.get(property=c.hotel), DailyStatistics.objects.get(property=c.hotel)
+    assert (audit.total_revenue, audit.payments_collected, stats.total_revenue) == (90000, 68000, 90000)
+    row = get(f'reports/night-audits/{audit.pk}/')
+    assert (row['restaurant_charged'], row['received_with_restaurant']) == (12000, True)
+
+
+def test_payment_of_an_earlier_restaurant_charge_is_named_too(c):
+    c.pos.charge(c.stay(), '5000.00')
+    yesterday = c.today - timedelta(days=1)
+    c.folio.charges.update(charge_date=yesterday)
+    c.desk.post(pay_url(c.folio), {'amount': '5000', 'payment_method': 'CASH'}, format='json')
+    daily = c.desk.get(f'/api/v1/reports/daily/?date={c.today}').json()
+    assert 'restaurant_charged' not in daily
+    assert (daily['total_revenue'], daily['money_received'], daily['received_with_restaurant']) == (0, 5000, True)
+
+
+def test_bill_and_file_in_swahili(c):
+    c.pos.charge(c.stay(), '5000.00', order='A-1')
+    c.pos.charge(c.stay(), '700.00', order='A-2')
+    c.pos.reverse(c.pos.last_key)
+    words = [line['words'] for line in c.desk.get(f'/api/v1/billing/folios/{c.folio.pk}/document/').json()['lines'] if 'note' in line]
+    place = {'name': 'The Grill'}
+    assert words == [
+        {'text': 'Restaurant ({name}), order {number}', 'values': {**place, 'number': 'A-1'}},
+        {'text': 'Restaurant ({name}), order {number}', 'values': {**place, 'number': 'A-2'}},
+        {'text': 'Taken back: Restaurant ({name}), order {number}', 'values': {**place, 'number': 'A-2'}}]
+    url = f'/api/v1/billing/folios/{c.folio.pk}/export/'
+    pdf = ' '.join(pdf_text(c.desk.get(url, {'lang': 'sw'}).content).split())
+    for text in ('Mgahawa (The Grill), oda A-1', 'Imeondolewa: Mgahawa (The Grill), oda A-2', 'Kodi imejumuishwa',
+                 'risiti ya EFD inatolewa na mgahawa'):
+        assert text in pdf, text
+    assert 'Restaurant (The Grill), order A-1' in ' '.join(pdf_text(c.desk.get(url).content).split())
+    english = c.desk.get(f'{STAFF}statement/', {'export': 'csv'}).content.decode()
+    swahili = c.desk.get(f'{STAFF}statement/', {'export': 'csv', 'lang': 'sw'}).content.decode()
+    assert 'On the bill' in english and 'Amount on the bill' in english
+    assert 'Ipo kwenye bili' in swahili and 'Kiasi kwenye bili' in swahili and 'On the bill' not in swahili
 
 
 def test_night_audit(c):

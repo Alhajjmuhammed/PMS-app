@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { format } from 'date-fns';
 import clsx from 'clsx';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { hotelTime } from '@/lib/dates';
+import { hotelTime, showDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { MONEY_METHODS, MOBILE_MONEY_METHODS, needsReference, referenceLabel } from '@/lib/payments';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
@@ -17,6 +16,7 @@ import {
   DetailSection, EmptyState, FormSection, LoadingState, PageHeader, SlideOver, SlideOverActions, StatCard, StatGrid,
   TableCard, Toast, btnPrimary, btnSecondary, inputClass, labelClass, tbodyClass, tdClass, thClass, theadRowClass, trClass,
 } from '@/components/ui';
+import { t, tServer } from '@/lib/i18n';
 
 interface Account {
   id: number;
@@ -50,7 +50,7 @@ interface AccountDetail extends Account { bills: Bill[]; settlements: Settlement
 const EMPTY_NEW = { name: '', contact_person: '', phone: '', email: '', credit_limit: '', notes: '' };
 const EMPTY_PAY = { amount: '', payment_method: 'CASH', reference_number: '' };
 
-const limitText = (limit: string | null) => (limit === null ? 'No limit' : formatMoney(limit));
+const limitText = (limit: string | null) => (limit === null ? t('No limit') : formatMoney(limit));
 
 export default function CompanyAccountsPage() {
   const { can } = usePermissions();
@@ -80,7 +80,7 @@ export default function CompanyAccountsPage() {
       setAccounts((await api.get('/api/v1/billing/company-accounts/')).data);
     } catch (err) {
       setAccounts([]);
-      showToast(apiErrorMessage(err, 'Failed to load the company accounts'), false);
+      showToast(apiErrorMessage(err, t('Failed to load the company accounts')), false);
     }
   }, []);
 
@@ -95,7 +95,7 @@ export default function CompanyAccountsPage() {
     try {
       showDetail((await api.get(`/api/v1/billing/company-accounts/${id}/`)).data);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load the account'), false);
+      showToast(apiErrorMessage(err, t('Failed to load the account')), false);
     }
   };
 
@@ -116,7 +116,7 @@ export default function CompanyAccountsPage() {
       showToast(message(data));
       load();
     } catch (err) {
-      setError(isDefiniteAnswer(err) ? apiErrorMessage(err) : panel === 'pay' ? NO_ANSWER_TEXT : apiErrorMessage(err));
+      setError(isDefiniteAnswer(err) ? apiErrorMessage(err) : panel === 'pay' ? t(NO_ANSWER_TEXT) : apiErrorMessage(err));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -127,19 +127,19 @@ export default function CompanyAccountsPage() {
 
   const create = submit(
     () => api.post('/api/v1/billing/company-accounts/', { ...form, credit_limit: limitOf(form.credit_limit) }),
-    () => 'Account opened');
+    () => t('Account opened'));
   const update = submit(
     () => api.patch(`/api/v1/billing/company-accounts/${detail!.id}/`, {
       credit_limit: limitOf(form.credit_limit), notes: form.notes, is_active: active,
     }),
-    () => 'Account changed');
+    () => t('Account changed'));
   const settle = submit(
     () => sendOnce(`settle:${detail!.id}`, (key) =>
       api.post(`/api/v1/billing/company-accounts/${detail!.id}/settle/`, { ...pay, idempotency_key: key })),
-    (data) => (data.replayed ? 'This payment was already recorded' : 'Payment recorded'));
+    (data) => (data.replayed ? t('This payment was already recorded') : t('Payment recorded')));
   const voidSettlement = submit(
     () => api.post(`/api/v1/billing/company-settlements/${voiding!.id}/void/`, { reason }),
-    () => 'Payment voided');
+    () => t('Payment voided'));
 
   const set = (patch: Partial<typeof EMPTY_NEW>) => setForm((f) => ({ ...f, ...patch }));
   const errorBox = error && (
@@ -148,15 +148,15 @@ export default function CompanyAccountsPage() {
 
   const limitField = (
     <div>
-      <label className={labelClass} htmlFor="acc-limit">Credit limit</label>
-      <input id="acc-limit" type="number" min="0" step="0.01" value={form.credit_limit} placeholder="No limit"
+      <label className={labelClass} htmlFor="acc-limit">{t('Credit limit')}</label>
+      <input id="acc-limit" type="number" min="0" step="0.01" value={form.credit_limit} placeholder={t('No limit')}
         onChange={(e) => set({ credit_limit: e.target.value })} className={inputClass} />
-      <p className="mt-1 text-xs text-slate-500">The most the company may owe at one time. Leave empty for no limit.</p>
+      <p className="mt-1 text-xs text-slate-500">{t('The most the company may owe at one time. Leave empty for no limit.')}</p>
     </div>
   );
   const notesField = (
     <div>
-      <label className={labelClass} htmlFor="acc-notes">Notes</label>
+      <label className={labelClass} htmlFor="acc-notes">{t('Notes')}</label>
       <textarea id="acc-notes" rows={3} value={form.notes} maxLength={1000}
         onChange={(e) => set({ notes: e.target.value })} className={inputClass} />
     </div>
@@ -168,14 +168,14 @@ export default function CompanyAccountsPage() {
         <Toast toast={toast} />
         <PageHeader
           icon={BuildingOffice2Icon}
-          title="Company Accounts"
-          crumbs={[{ label: 'Billing', href: '/billing' }]}
-          subtitle="Companies that pay for their guests later"
+          title={t('Company Accounts')}
+          crumbs={[{ label: t('Billing'), href: '/billing' }]}
+          subtitle={t('Companies that pay for their guests later')}
           actions={<>
-            <Link href="/billing" className={btnSecondary}><ArrowLeftIcon className="w-4 h-4" /> Back</Link>
+            <Link href="/billing" className={btnSecondary}><ArrowLeftIcon className="w-4 h-4" /> {t('Back')}</Link>
             {canEdit && (
               <button onClick={() => { setForm(EMPTY_NEW); openPanel('new'); }} className={btnPrimary}>
-                <PlusIcon className="w-4 h-4" /> New Account
+                <PlusIcon className="w-4 h-4" /> {t('New Account')}
               </button>
             )}
           </>}
@@ -184,25 +184,25 @@ export default function CompanyAccountsPage() {
         {accounts === null ? <LoadingState /> : (
           <>
             <StatGrid cols={3}>
-              <StatCard label="Companies" value={accounts.length} />
-              <StatCard label="Owed to the hotel" tone="red"
+              <StatCard label={t('Companies')} value={accounts.length} />
+              <StatCard label={t('Owed to the hotel')} tone="red"
                 value={formatMoney(accounts.reduce((sum, a) => sum + Number(a.owed), 0))} />
-              <StatCard label="Paid so far" tone="green"
+              <StatCard label={t('Paid so far')} tone="green"
                 value={formatMoney(accounts.reduce((sum, a) => sum + Number(a.paid), 0))} />
             </StatGrid>
             <TableCard>
               {accounts.length === 0 ? (
-                <EmptyState icon={BuildingOffice2Icon} title="No company accounts yet."
-                  text="Open an account for a company before its guests can leave a bill to it." />
+                <EmptyState icon={BuildingOffice2Icon} title={t('No company accounts yet.')}
+                  text={t('Open an account for a company before its guests can leave a bill to it.')} />
               ) : (
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
-                      <th className={thClass}>Company</th>
-                      <th className={thClass}>Contact</th>
-                      <th className={clsx(thClass, 'text-right')}>Credit limit</th>
-                      <th className={clsx(thClass, 'text-right')}>Owes</th>
-                      <th className={thClass}>Status</th>
+                      <th className={thClass}>{t('Company')}</th>
+                      <th className={thClass}>{t('Contact')}</th>
+                      <th className={clsx(thClass, 'text-right')}>{t('Credit limit')}</th>
+                      <th className={clsx(thClass, 'text-right')}>{t('Owes')}</th>
+                      <th className={thClass}>{t('Status')}</th>
                     </tr>
                   </thead>
                   <tbody className={tbodyClass}>
@@ -217,7 +217,7 @@ export default function CompanyAccountsPage() {
                         <td className={clsx(tdClass, 'text-right text-slate-500')}>{limitText(a.credit_limit)}</td>
                         <td className={clsx(tdClass, 'text-right font-semibold', Number(a.owed) > 0 ? 'text-red-600' : 'text-slate-700')}>{formatMoney(a.owed)}</td>
                         <td className={clsx(tdClass, 'text-xs', a.can_take_bills ? 'text-emerald-600' : 'text-amber-700')}>
-                          {a.can_take_bills ? 'Can take bills' : a.reason}
+                          {a.can_take_bills ? t('Can take bills') : tServer(a.reason)}
                         </td>
                       </tr>
                     ))}
@@ -231,35 +231,35 @@ export default function CompanyAccountsPage() {
 
       {/* ── One account ── */}
       <SlideOver open={!!detail && panel === 'none'} onClose={() => setDetail(null)} icon={BuildingOffice2Icon} wide
-        title={detail?.company_name} subtitle={detail?.can_take_bills ? 'Can take bills' : detail?.reason}
+        title={detail?.company_name} subtitle={detail?.can_take_bills ? t('Can take bills') : tServer(detail?.reason ?? '')}
         footer={detail && <>
           {canEdit && (
             <button className={btnSecondary} onClick={() => {
               setForm({ ...EMPTY_NEW, credit_limit: detail.credit_limit ?? '', notes: detail.notes });
               setActive(detail.is_active);
               openPanel('edit');
-            }}>Edit</button>
+            }}>{t('Edit')}</button>
           )}
           {canPay && Number(detail.owed) > 0 && (
-            <button className={btnPrimary} onClick={() => { setPay(EMPTY_PAY); openPanel('pay'); }}>Record Payment</button>
+            <button className={btnPrimary} onClick={() => { setPay(EMPTY_PAY); openPanel('pay'); }}>{t('Record Payment')}</button>
           )}
         </>}>
         {detail && <>
-          <DetailSection title="Account" rows={[
-            ['Owes now', formatMoney(detail.owed)],
-            ['Credit limit', limitText(detail.credit_limit)],
-            ...(detail.credit_left !== null ? [['Can still take', formatMoney(detail.credit_left)] as [string, string]] : []),
-            ['Contact', detail.contact_person], ['Phone', detail.phone], ['Email', detail.email], ['Notes', detail.notes],
+          <DetailSection title={t('Account')} rows={[
+            [t('Owes now'), formatMoney(detail.owed)],
+            [t('Credit limit'), limitText(detail.credit_limit)],
+            ...(detail.credit_left !== null ? [[t('Can still take'), formatMoney(detail.credit_left)] as [string, string]] : []),
+            [t('Contact'), detail.contact_person], [t('Phone'), detail.phone], [t('Email'), detail.email], [t('Notes'), detail.notes],
           ]} />
           <section>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Bills left to the company</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Bills left to the company')}</p>
             <ul className="bg-slate-50 rounded-xl divide-y divide-slate-100">
-              {detail.bills.length === 0 && <li className="px-4 py-2.5 text-xs text-slate-500">None</li>}
+              {detail.bills.length === 0 && <li className="px-4 py-2.5 text-xs text-slate-500">{t('None')}</li>}
               {detail.bills.map((b) => (
                 <li key={b.id} className={clsx('flex justify-between gap-4 px-4 py-2.5 text-xs', b.status === 'VOIDED' && 'line-through text-slate-400')}>
                   <span>
                     <Link href={`/billing/${b.folio}`} className="font-semibold text-brand-600">{b.folio_number}</Link>
-                    {' · '}{b.guest_name} · {format(hotelTime(b.payment_date), 'MMM d, yyyy')}{b.refund_of ? ' · taken back' : ''}
+                    {' · '}{b.guest_name} · {showDate(hotelTime(b.payment_date))}{b.refund_of ? ` · ${t('taken back')}` : ''}
                   </span>
                   <span className="font-semibold">{formatMoney(b.amount)}</span>
                 </li>
@@ -267,22 +267,22 @@ export default function CompanyAccountsPage() {
             </ul>
           </section>
           <section>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Payments by the company</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Payments by the company')}</p>
             <ul className="bg-slate-50 rounded-xl divide-y divide-slate-100">
-              {detail.settlements.length === 0 && <li className="px-4 py-2.5 text-xs text-slate-500">None</li>}
+              {detail.settlements.length === 0 && <li className="px-4 py-2.5 text-xs text-slate-500">{t('None')}</li>}
               {detail.settlements.map((s) => (
                 <li key={s.id} className="flex justify-between gap-4 px-4 py-2.5 text-xs">
                   <span className={clsx(s.status === 'VOIDED' && 'text-slate-400')}>
                     <span className={clsx(s.status === 'VOIDED' && 'line-through')}>
-                      {format(hotelTime(s.payment_date), 'MMM d, yyyy')} · {s.method_label}{s.reference ? ` · Ref: ${s.reference}` : ''}
+                      {showDate(hotelTime(s.payment_date))} · {t(s.method_label)}{s.reference ? ` · ${t('Ref: {reference}', { reference: s.reference })}` : ''}
                     </span>
-                    {s.status === 'VOIDED' && <span className="block text-red-600">Voided by {s.voided_by_name}: {s.void_reason}</span>}
+                    {s.status === 'VOIDED' && <span className="block text-red-600">{t('Voided by {name}: {reason}', { name: s.voided_by_name, reason: s.void_reason })}</span>}
                   </span>
                   <span className="text-right">
                     <span className={clsx('font-semibold', s.status === 'VOIDED' ? 'line-through text-slate-400' : 'text-emerald-600')}>{formatMoney(s.amount)}</span>
                     {canVoid && s.status === 'COMPLETED' && (
                       <button onClick={() => { setVoiding(s); setReason(''); openPanel('void'); }}
-                        className="block ml-auto mt-1 font-semibold text-red-600 hover:text-red-700">Void</button>
+                        className="block ml-auto mt-1 font-semibold text-red-600 hover:text-red-700">{t('Void')}</button>
                     )}
                   </span>
                 </li>
@@ -293,69 +293,69 @@ export default function CompanyAccountsPage() {
       </SlideOver>
 
       {/* ── New account ── */}
-      <SlideOver open={panel === 'new'} onClose={closePanel} icon={BuildingOffice2Icon} title="New Company Account"
-        onSubmit={create} footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Open Account" />}>
+      <SlideOver open={panel === 'new'} onClose={closePanel} icon={BuildingOffice2Icon} title={t('New Company Account')}
+        onSubmit={create} footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={t('Open Account')} />}>
         {errorBox}
-        <FormSection title="Company">
+        <FormSection title={t('Company')}>
           <div>
-            <label className={labelClass} htmlFor="acc-name">Company name *</label>
+            <label className={labelClass} htmlFor="acc-name">{t('Company name *')}</label>
             <input id="acc-name" required maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass} htmlFor="acc-contact">Contact person</label>
+            <label className={labelClass} htmlFor="acc-contact">{t('Contact person')}</label>
             <input id="acc-contact" maxLength={100} value={form.contact_person} onChange={(e) => set({ contact_person: e.target.value })} className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass} htmlFor="acc-phone">Phone</label>
+              <label className={labelClass} htmlFor="acc-phone">{t('Phone')}</label>
               <input id="acc-phone" maxLength={20} value={form.phone} onChange={(e) => set({ phone: e.target.value })} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass} htmlFor="acc-email">Email</label>
+              <label className={labelClass} htmlFor="acc-email">{t('Email')}</label>
               <input id="acc-email" type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} className={inputClass} />
             </div>
           </div>
         </FormSection>
-        <FormSection title="Account">{limitField}{notesField}</FormSection>
+        <FormSection title={t('Account')}>{limitField}{notesField}</FormSection>
       </SlideOver>
 
       {/* ── Edit ── */}
       <SlideOver open={panel === 'edit' && !!detail} onClose={closePanel} icon={BuildingOffice2Icon} title={detail?.company_name}
         onSubmit={update} footer={<SlideOverActions onCancel={closePanel} saving={saving} />}>
         {errorBox}
-        <FormSection title="Account">
+        <FormSection title={t('Account')}>
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-            Guests may leave bills to this company
+            {t('Guests may leave bills to this company')}
           </label>
           {limitField}{notesField}
         </FormSection>
       </SlideOver>
 
       {/* ── The company pays ── */}
-      <SlideOver open={panel === 'pay' && !!detail} onClose={closePanel} icon={BuildingOffice2Icon} title="Record Payment"
-        subtitle={detail ? `${detail.company_name} owes ${formatMoney(detail.owed)}` : undefined}
-        onSubmit={settle} footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Record Payment" />}>
+      <SlideOver open={panel === 'pay' && !!detail} onClose={closePanel} icon={BuildingOffice2Icon} title={t('Record Payment')}
+        subtitle={detail ? t('{company} owes {amount}', { company: detail.company_name, amount: formatMoney(detail.owed) }) : undefined}
+        onSubmit={settle} footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={t('Record Payment')} />}>
         {errorBox}
-        <FormSection title="Payment Details">
+        <FormSection title={t('Payment Details')}>
           <div>
-            <label className={labelClass} htmlFor="set-amount">Amount received *</label>
+            <label className={labelClass} htmlFor="set-amount">{t('Amount received *')}</label>
             <input id="set-amount" type="number" min="0.01" step="0.01" max={detail?.owed} required value={pay.amount}
               onChange={(e) => setPay((p) => ({ ...p, amount: e.target.value }))} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass} htmlFor="set-method">Payment Method</label>
+            <label className={labelClass} htmlFor="set-method">{t('Payment Method')}</label>
             <select id="set-method" value={pay.payment_method} className={inputClass}
               onChange={(e) => setPay((p) => ({ ...p, payment_method: e.target.value }))}>
-              {MONEY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              {MONEY_METHODS.map((m) => <option key={m.value} value={m.value}>{t(m.label)}</option>)}
             </select>
             {MOBILE_MONEY_METHODS.includes(pay.payment_method) && (
-              <p className="mt-1 text-xs text-slate-500">Record money you have already received on the hotel&apos;s number.</p>
+              <p className="mt-1 text-xs text-slate-500">{t("Record money you have already received on the hotel's number.")}</p>
             )}
           </div>
           <div>
             <label className={labelClass} htmlFor="set-reference">
-              {referenceLabel(pay.payment_method)}{needsReference(pay.payment_method) ? ' *' : ' (optional)'}
+              {referenceLabel(pay.payment_method)}{needsReference(pay.payment_method) ? ' *' : ` ${t('(optional)')}`}
             </label>
             <input id="set-reference" maxLength={100} required={needsReference(pay.payment_method)} value={pay.reference_number}
               onChange={(e) => setPay((p) => ({ ...p, reference_number: e.target.value }))} className={inputClass} />
@@ -364,14 +364,14 @@ export default function CompanyAccountsPage() {
       </SlideOver>
 
       {/* ── Void a payment of the company ── */}
-      <SlideOver open={panel === 'void' && !!voiding} onClose={closePanel} icon={BuildingOffice2Icon} title="Void Payment"
-        subtitle={voiding ? `${voiding.method_label} · ${formatMoney(voiding.amount)}` : undefined}
-        onSubmit={voidSettlement} footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Void Payment" />}>
+      <SlideOver open={panel === 'void' && !!voiding} onClose={closePanel} icon={BuildingOffice2Icon} title={t('Void Payment')}
+        subtitle={voiding ? `${t(voiding.method_label)} · ${formatMoney(voiding.amount)}` : undefined}
+        onSubmit={voidSettlement} footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={t('Void Payment')} />}>
         {errorBox}
-        <p className="text-sm text-slate-600">Use this for a payment that was recorded by mistake. The company then owes the amount again.</p>
-        <FormSection title="Details">
+        <p className="text-sm text-slate-600">{t('Use this for a payment that was recorded by mistake. The company then owes the amount again.')}</p>
+        <FormSection title={t('Details')}>
           <div>
-            <label className={labelClass} htmlFor="set-reason">Reason *</label>
+            <label className={labelClass} htmlFor="set-reason">{t('Reason *')}</label>
             <textarea id="set-reason" required rows={3} maxLength={255} value={reason}
               onChange={(e) => setReason(e.target.value)} className={inputClass} />
           </div>

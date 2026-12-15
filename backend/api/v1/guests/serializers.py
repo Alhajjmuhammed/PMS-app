@@ -63,16 +63,22 @@ class GuestPreferenceCreateSerializer(serializers.ModelSerializer):
         return data
 
 
+# The languages the emails to guests exist in (apps/notifications/guest_email_texts.py);
+# empty: the one the hotel chose for its guests
+EMAIL_LANGUAGES = [('en', 'English'), ('sw', 'Kiswahili')]
+
+
 class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     """ID type / number only for people with guests.documents (api/guest_id.py)."""
     preferences = GuestPreferenceSerializer(many=True, read_only=True)
+    language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False, allow_blank=True)
     full_name = serializers.SerializerMethodField()
     
     class Meta:
         ref_name = 'GuestSerializer'
         model = Guest
         fields = [
-            'id', 'first_name', 'last_name', 'full_name', 'email', 'phone',
+            'id', 'first_name', 'last_name', 'full_name', 'email', 'phone', 'language',
             'date_of_birth', 'gender', 'nationality', 'id_type', 'id_number',
             'address', 'city', 'state', 'country', 'postal_code',
             'vip_level', 'is_blacklisted', 'total_stays', 'total_revenue',
@@ -87,10 +93,12 @@ class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
 
 class GuestCreateSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     """The ID may be entered on create; it is echoed only with guests.documents."""
+    language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False, allow_blank=True)
+
     class Meta:
         model = Guest
         fields = [
-            'id', 'first_name', 'last_name', 'email', 'phone',
+            'id', 'first_name', 'last_name', 'email', 'phone', 'language',
             'date_of_birth', 'gender', 'nationality',
             'id_type', 'id_number',
             'address', 'city', 'state', 'country', 'postal_code'

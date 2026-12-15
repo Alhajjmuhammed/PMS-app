@@ -1,12 +1,14 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, Alert } from 'react-native';
-import { Text, Card, Chip, Button } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { t } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 // Properties are created / changed on the web; the mobile app lists them and
 // lets a system admin choose the property he works on (X-Property-Id).
@@ -41,14 +43,10 @@ export default function PropertyListScreen({ navigation }: any) {
     <Card style={styles.card} onPress={() => navigation.navigate('PropertyDetail', { id: item.id })}>
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleLarge">{item.name}</Text>
-          <Chip 
-            icon={item.is_active ? 'check-circle' : 'circle-outline'}
-            style={{ backgroundColor: item.is_active ? '#4caf50' : '#9e9e9e' }}
-            textStyle={{ color: 'white' }}
-          >
+          <Text variant="titleLarge" style={styles.name}>{item.name}</Text>
+          <StatusBadge tone={item.is_active ? 'ok' : 'neutral'}>
             {item.is_active ? t('Active') : t('Inactive')}
-          </Chip>
+          </StatusBadge>
         </View>
         
         {!!item.code && (
@@ -76,7 +74,7 @@ export default function PropertyListScreen({ navigation }: any) {
         </View>
         {isSystemAdmin && (
           actingId === item.id ? (
-            <Chip icon="check" style={styles.acting}>{t('Working on this property')}</Chip>
+            <StatusBadge tone="brand" icon="check" style={styles.acting}>{t('Working on this property')}</StatusBadge>
           ) : (
             <Button
               mode="outlined"
@@ -97,8 +95,8 @@ export default function PropertyListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Card style={styles.summaryCard}>
-        <Card.Content>
-          <Text variant="headlineSmall">{t('Properties')}</Text>
+        <Card.Content style={styles.summary}>
+          <Text variant="headlineSmall" style={styles.countSub}>{t('Properties')}</Text>
           <Text variant="titleLarge" style={styles.count}>{propertiesList.length}</Text>
           {isSystemAdmin && (
             <Text variant="bodyMedium" style={styles.countSub}>
@@ -108,7 +106,7 @@ export default function PropertyListScreen({ navigation }: any) {
         </Card.Content>
         {isSystemAdmin && !!actingId && (
           <Card.Actions>
-            <Button textColor="white" disabled={switching !== null} onPress={() => choose(null)}>
+            <Button textColor={C.white} disabled={switching !== null} onPress={() => choose(null)}>
               {t('Stop working on a property')}
             </Button>
           </Card.Actions>
@@ -132,19 +130,22 @@ export default function PropertyListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   summaryCard: {
     margin: 16,
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
+  },
+  summary: {
+    paddingBottom: 16,
   },
   count: {
-    color: 'white',
+    color: C.white,
     fontWeight: 'bold',
     marginTop: 8,
   },
   countSub: {
-    color: 'white',
+    color: C.white,
     marginTop: 4,
   },
   acting: {
@@ -157,16 +158,20 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
+  name: {
+    flexShrink: 1,
+  },
   code: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 4,
   },
   address: {
-    color: '#999',
+    color: C.muted,
     marginBottom: 12,
   },
   statsRow: {
@@ -182,12 +187,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 32,
-  },
-  fab: {
-    position: 'absolute',
-    margin: 16,
-    right: 0,
-    bottom: 0,
-    backgroundColor: '#1a73e8',
   },
 });

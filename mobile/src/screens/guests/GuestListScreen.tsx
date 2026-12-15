@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Searchbar, FAB, Chip } from 'react-native-paper';
+import { Text, Card, Searchbar, FAB } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { money } from '../../utils/format';
 import { t } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function GuestListScreen({ navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -45,7 +47,7 @@ export default function GuestListScreen({ navigation }: any) {
         <View style={styles.cardHeader}>
           <Text variant="titleMedium">{item.full_name || `${item.first_name || ''} ${item.last_name || ''}`}</Text>
           {Number(item.vip_level) > 0 && (
-            <Chip icon="star" style={styles.vipChip}>{t('VIP')}</Chip>
+            <StatusBadge tone="warn" icon="star">{t('VIP')}</StatusBadge>
           )}
         </View>
         
@@ -105,7 +107,7 @@ export default function GuestListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   searchbar: {
     margin: 16,
@@ -120,15 +122,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  vipChip: {
-    backgroundColor: '#ffd700',
-  },
   email: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 4,
   },
   phone: {
-    color: '#999',
+    color: C.muted,
     marginBottom: 12,
   },
   statsRow: {
@@ -139,7 +138,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   revenue: {
-    color: '#4caf50',
+    color: C.ok,
   },
   emptyContainer: {
     flex: 1,
@@ -152,6 +151,5 @@ const styles = StyleSheet.create({
     margin: 16,
     right: 0,
     bottom: 0,
-    backgroundColor: '#1a73e8',
   },
 });

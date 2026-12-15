@@ -2,6 +2,7 @@
 Language of the apps: the user's own choice on /auth/me, the Swahili bill, and the labels
 the server sends (choices, role names) are in the apps' Swahili dictionaries.
 """
+import ast
 import json
 import re
 from pathlib import Path
@@ -10,12 +11,16 @@ import pytest
 
 from apps.accounts.models import User
 from apps.billing.invoice_sw import TEXTS
-from apps.billing.models import Folio, Payment
+from apps.billing.models import ChargeCode, Folio, FolioDiscount, Invoice, Payment
 from apps.guests.models import Guest, GuestPreference
 from apps.housekeeping.models import HousekeepingTask, LinenInventory, StockMovement
 from apps.maintenance.models import MaintenanceRequest
 from apps.notifications.models import Notification
+from apps.pos.models import Outlet, POSOrder
 from apps.properties.models import Property
+from apps.rates.models import RatePlan
+from apps.reports.models import NightAudit
+from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from tests.test_fixes_billing_frontdesk_pos import client_for
 from tests.test_invoice_document import make_bill, pdf_text
@@ -92,7 +97,9 @@ def code_text(code):
     HousekeepingTask.TaskType, HousekeepingTask.Priority, HousekeepingTask.Status, LinenInventory.LinenType,
     StockMovement.MovementType, MaintenanceRequest.RequestType, MaintenanceRequest.Priority, MaintenanceRequest.Status,
     Guest.Gender, GuestPreference.PreferenceCategory, Room.RoomStatus, Room.FrontOfficeStatus, User.Role,
-    Property.PropertyType, Notification.Priority, Folio.Status,
+    Property.PropertyType, Notification.Priority, Folio.Status, ChargeCode.ChargeCategory, FolioDiscount.DiscountType,
+    Payment.PaymentMethod, Payment.Status, Invoice.Status, Reservation.Status, Reservation.Source, Outlet.OutletType,
+    POSOrder.Status, RatePlan.RateType, NightAudit.Status,
 ], ids=lambda c: c.__qualname__)
 def test_labels_of_the_server_have_a_swahili_text(choices):
     for name, dictionary in (('web', WEB), ('mobile', MOBILE)):
@@ -107,3 +114,94 @@ def test_permission_catalogue_and_log_actions_have_a_swahili_text():
     texts = [x for pair in MODULES.values() for x in pair] + [x for _, *pair in PERMISSIONS for x in pair]
     texts += [str(label) for _, label in ActivityLog._meta.get_field('action').choices]
     assert [x for x in texts if x not in WEB] == []
+
+
+def english(node):
+    """The text of a literal, {} for each value put into an f-string; None for anything else."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return ''.join(v.value if isinstance(v, ast.Constant) else '{}' for v in node.values)
+    return None
+
+
+@pytest.mark.parametrize('path', [
+    'apps/billing/payments.py', 'apps/billing/adjustments.py', 'apps/billing/company_accounts.py',
+    'apps/billing/loyalty.py', 'apps/billing/services.py', 'apps/frontdesk/services.py', 'api/v1/frontdesk/checkout.py',
+    'api/v1/billing/cashier_shift_views.py', 'api/v1/billing/company_views.py', 'api/v1/billing/exchange_views.py',
+    'api/v1/pos/pos_views.py', 'apps/notifications/guest_email.py',
+])
+def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
+    """What staff read when a payment, a check-in or an order is refused."""
+    tree = ast.parse((REPO / 'backend' / path).read_text(encoding='utf-8'))
+    texts = set()
+    for node in ast.walk(tree):
+        found = []
+        if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+            found = [x for x in node.exc.args[:2] if ' ' in (english(x) or '')][:1]   # (the code may come first)
+        elif isinstance(node, ast.Dict):
+            found = [v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and k.value == 'error']
+        texts |= {english(x) for x in found} - {None}
+    texts = {x for x in texts if ' ' in x and not x.startswith('{} can only pay')}   # that one: next test
+    assert texts
+    for name, dictionary in (('web', WEB), ('mobile', MOBILE)):
+        known = {re.sub(r'\{\w+\}', '{}', k) for k in dictionary}
+        assert sorted(texts - known) == [], name
+
+
+def test_limits_of_company_and_points_have_a_swahili_text():
+    for what in ('A company account', 'Loyalty points'):
+        text = f'{what} can only pay what is owed on the folio ({{amount}}).'
+        assert text in WEB and text in MOBILE
+
+
+def test_staff_notifications_have_a_swahili_text():
+    from apps.channels.models import SyncLog
+    from apps.notifications import mailer
+    from apps.notifications.events import KINDS
+    from apps.notifications.models import EmailLog
+    texts = [x for name, why, _, phone in KINDS.values() for x in (name, why)] + [mailer.NOT_SET_UP_TEXT]
+    labels = [str(x) for c in (EmailLog.Kind, EmailLog.Status, SyncLog.Status, SyncLog.SyncType) for x in c.labels]
+    assert [x for x in texts + labels if x not in WEB] == []
+    assert [x for x in texts if x not in MOBILE] == []
+
+
+def _texts_of(path, calls):
+    """Every sentence a module gives to one of these calls, or puts under 'message' / 'reason' / 'text' / 'error'."""
+    texts = set()
+    for node in ast.walk(ast.parse((REPO / 'backend' / path).read_text(encoding='utf-8'))):
+        found = []
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, 'id', getattr(node.func, 'attr', ''))
+            if name in calls:
+                found = node.args[calls[name]:calls[name] + 1]
+        elif isinstance(node, ast.Assign) and any(getattr(x, 'id', '').isupper() or getattr(x, 'id', '') == 'message'
+                                                  for x in node.targets):
+            found = [node.value]
+        elif isinstance(node, ast.Dict):
+            found = [v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and k.value == 'message']
+        for x in found:
+            for part in ((x.body, x.orelse) if isinstance(x, ast.IfExp) else (x,)):
+                texts.add(english(part))
+    return {x for x in texts if x and ' ' in x}
+
+
+# What only the restaurant system reads: the answers to its signed calls (it translates them itself).
+TO_THE_RESTAURANT = re.compile(
+    r'^"(?!from)|^The charge must|must be a JSON|^This charge was cancelled|^This key|^The Idempotency-Key|^The hotel '
+    r'(does not|never)|^This guest is not|^The guest has|^This amount|^This is more than|^The guest\'s hotel bill|^The restaurant uses')
+
+
+def test_restaurant_connection_has_a_swahili_text():
+    texts = _texts_of('apps/poslink/services.py', {'LinkRefused': 0, 'LinkError': 0, '_bad': 0, 'add': 1, 'append': 0})
+    texts |= _texts_of('apps/poslink/client.py', {'LinkError': 0})
+    texts |= _texts_of('api/v1/poslink/views.py', {'LinkRefused': 0})
+    texts = {x for x in texts if not TO_THE_RESTAURANT.search(x)}
+    assert len(texts) > 25
+    known = {re.sub(r'\{\w+\}', '{}', k) for k in WEB}
+    assert sorted(texts - known) == []
+    assert [str(x) for x in Property.Plan.labels if str(x) not in WEB] == []
+    from apps.billing.documents import RESTAURANT_RECEIPT
+    from apps.poslink.services import NO_ANSWER, TAX_NOTE
+    for text in (NO_ANSWER, TAX_NOTE, *RESTAURANT_RECEIPT.values()):   # check-out and the bill: the app too
+        assert text in WEB and text in MOBILE

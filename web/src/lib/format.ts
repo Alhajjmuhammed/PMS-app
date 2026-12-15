@@ -1,3 +1,5 @@
+import { t, tServer } from './i18n';
+
 /** Currencies a property can choose from (any other ISO code it already has is kept). */
 export const CURRENCIES = [
   'TZS', 'KES', 'UGX', 'RWF', 'BIF', 'ZAR', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'SGD', 'AED', 'SAR', 'MYR',
@@ -57,13 +59,13 @@ export function formatMoney(amount: number | string | null | undefined, currency
  */
 export function apiErrorMessage(data: any, fallback: string): string {
   if (!data) return fallback;
-  if (typeof data === 'string') return data.length < 300 ? data : fallback;
-  if (typeof data.error === 'string' && data.error) return data.error;
-  if (typeof data.detail === 'string' && data.detail) return data.detail;
+  if (typeof data === 'string') return data.length < 300 ? tServer(data) : fallback;
+  if (typeof data.error === 'string' && data.error) return tServer(data.error);
+  if (typeof data.detail === 'string' && data.detail) return tServer(data.detail);
   if (typeof data === 'object') {
     const fe = fieldErrors(data);
     const parts = Object.entries(fe).map(([field, msg]) =>
-      field === 'non_field_errors' ? msg : `${field.replace(/_/g, ' ')}: ${msg}`,
+      field === 'non_field_errors' ? msg : `${t(field.replace(/_/g, ' '))}: ${msg}`,
     );
     if (parts.length) return parts.join(' · ');
   }
@@ -76,8 +78,8 @@ export function fieldErrors(data: any): Record<string, string> {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
   for (const [key, val] of Object.entries(data)) {
     if (key === 'error' || key === 'detail') continue;
-    if (Array.isArray(val) && val.length) out[key] = val.map(String).join(' ');
-    else if (typeof val === 'string' && val) out[key] = val;
+    if (Array.isArray(val) && val.length) out[key] = val.map((v) => tServer(String(v))).join(' ');
+    else if (typeof val === 'string' && val) out[key] = tServer(val);
   }
   return out;
 }

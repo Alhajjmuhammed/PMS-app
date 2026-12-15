@@ -1,4 +1,5 @@
-import { hotelTime, parseLocalDate, setPropertyTimeZone, timeZoneChoices, stayOverlaps, toLocalDateString } from '../dates';
+import { setLanguage } from '../i18n';
+import { hotelTime, monthLabel, parseLocalDate, showDate, setPropertyTimeZone, timeZoneChoices, stayOverlaps, toLocalDateString } from '../dates';
 
 describe('parseLocalDate', () => {
   it('parses YYYY-MM-DD as local midnight (new Date() would use UTC midnight)', () => {
@@ -76,4 +77,16 @@ it('time zone choices keep the present one and start with Tanzania', () => {
   expect(timeZoneChoices('Mars/Base')[0]).toBe('Mars/Base');
   const all = timeZoneChoices('UTC');
   expect(new Set(all).size).toBe(all.length);
+});
+
+describe('dates on the screen', () => {
+  afterEach(() => setLanguage('en'));
+
+  it('name the month, in the language of the user', () => {
+    expect(showDate(parseLocalDate('2026-12-15'))).toBe('15 Dec 2026');
+    expect(showDate(new Date('nothing'))).toBe('—');
+    setLanguage('sw');
+    expect(showDate(parseLocalDate('2026-12-15'))).toBe('15 Des 2026');
+    expect(monthLabel(parseLocalDate('2026-12-15'))).toBe('Desemba 2026');
+  });
 });

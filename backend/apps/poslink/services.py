@@ -679,12 +679,48 @@ def tell_waiting():
     return sum(tell_stay_closed(pk) for pk in list(due.order_by('next_try_at').values_list('pk', flat=True)[:50]))
 
 
+# ── the line on the bill ─────────────────────────────────────────────────────
+
+_LINE = re.compile(r'(Taken back: )?Restaurant(?: \((.+)\))?, order (.+)', re.S)
+
+
+def line_words(description):
+    """
+    The description of a restaurant line as {'text', 'values'}, for a bill in the guest's
+    language; None when it is not one of ours.
+    """
+    found = _LINE.fullmatch(description)
+    if not found:
+        return None
+    back, name, number = found.groups()
+    return {'text': f"{back or ''}Restaurant{' ({name})' if name else ''}, order {{number}}",
+            'values': {**({'name': name} if name else {}), 'number': number}}
+
+
 # ── reports ──────────────────────────────────────────────────────────────────
 
 def report_line(prop, start, end=None):
-    """The same as a part of a report's answer: {} without such charges."""
+    """
+    The same as a part of a report's answer: {} without such charges. Next to the money
+    received: ``received_with_restaurant`` when a payment of these days is on a bill with
+    restaurant charges (they may be of earlier days), so it is more than the hotel's own sale.
+    """
+    out = {}
     total = restaurant_charged(prop, start, end)
-    return {} if total is None else {'restaurant_charged': float(total)}
+    if total is not None:
+        out['restaurant_charged'] = float(total)
+    if _received_with_restaurant(prop, start, end or start):
+        out['received_with_restaurant'] = True
+    return out
+
+
+def _received_with_restaurant(prop, start, end):
+    from apps.billing.reporting import money_payments
+    if prop is not None and not prop.plan:
+        return False
+    return FolioCharge.objects.filter(
+        charge_code__category=RESTAURANT_CATEGORY, folio__in=money_payments(prop, start, end).values('folio'),
+    ).order_by().values('folio').annotate(total=Sum('amount')).filter(total__gt=0).exists()
 
 
 def restaurant_charged(prop, start, end=None):
@@ -693,7 +729,7 @@ def restaurant_charged(prop, start, end=None):
     days; None when there was nothing (the report then has no such line). Not revenue.
     """
     from apps.billing.reporting import _of_property
-    if prop is None or not prop.plan:
+    if prop is not None and not prop.plan:
         return None
     rows = FolioCharge.objects.filter(
         _of_property(prop), charge_code__category=RESTAURANT_CATEGORY, charge_date__gte=start,
@@ -847,7 +883,7 @@ def set_plan(prop, plan, *, confirm=False):
         if plan != Property.Plan.ALL_IN_ONE and connected:
             why.append('A restaurant is connected. It can no longer charge to rooms; charges on bills stay.')
         if why and not confirm:
-            raise LinkRefused(' '.join(why), 'CONFIRM')
+            raise LinkRefused(' '.join(why), 'CONFIRM', reasons=why)
         prop.plan = plan
         prop.disabled_modules = sorted({*(prop.disabled_modules or []), 'pos'})
         prop.save(update_fields=['plan', 'disabled_modules', 'updated_at'])

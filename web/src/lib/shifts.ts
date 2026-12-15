@@ -1,4 +1,5 @@
 import { formatMoney } from './format';
+import { t } from './i18n';
 
 /** Cash of one currency in a cashier's drawer; counted and difference only after closing. */
 export interface Drawer {
@@ -29,6 +30,7 @@ export const toCents = (value: number): number => Math.round(value * 100) / 100;
 /** "TZS 1,000 short", "TZS 500 too much", "OK". */
 export function differenceText(value: number, currency: string): string {
   const difference = toCents(value);
-  if (difference === 0) return 'OK';
-  return `${formatMoney(Math.abs(difference), currency)} ${difference < 0 ? 'short' : 'too much'}`;
+  if (difference === 0) return t('OK');
+  const amount = formatMoney(Math.abs(difference), currency);
+  return difference < 0 ? t('{amount} short', { amount }) : t('{amount} too much', { amount });
 }

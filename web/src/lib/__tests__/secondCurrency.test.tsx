@@ -97,11 +97,14 @@ it('refunds in the currency that was received', async () => {
   expect(post.mock.calls[0][1]).toMatchObject({ amount: '150000.00', currency: 'TZS', reason: 'left early' });
 });
 
-it('shows money per currency only when there are two', () => {
+it('shows the money received by method, and what another currency is worth', () => {
   const row = (currency: string, amount: string, base: string) => (
     { currency, cash: amount, card: '0', bank: '0', mobile: '0', amount, base_amount: base });
-  const { container, rerender } = render(<ReceivedByCurrency rows={[row('USD', '100', '100')]} />);
+  const { container, rerender } = render(<ReceivedByCurrency rows={[row('USD', '0.00', '0.00')]} />);
   expect(container.innerHTML).toBe('');
+  rerender(<ReceivedByCurrency rows={[row('USD', '100', '100')]} />);
+  expect(screen.getByText('Money received')).toBeTruthy();
+  expect(screen.queryByText('Worth in USD')).toBeNull();
   rerender(<ReceivedByCurrency rows={[row('USD', '100', '100'), row('TZS', '250000', '100')]} />);
   expect(screen.getByText('Worth in USD')).toBeTruthy();
   expect(screen.getByText(/200\.00/)).toBeTruthy();

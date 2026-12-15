@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Chip, Divider, TextInput } from 'react-native-paper';
+import { Card, Text, Button, Divider, TextInput } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -8,6 +8,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import { canEditHousekeepingTask, canWorkOnHousekeepingTask } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function HousekeepingTaskScreen() {
   const navigation = useNavigation();
@@ -66,31 +69,15 @@ export default function HousekeepingTaskScreen() {
     );
   }
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'PENDING':
-        return '#ff9800';
-      case 'IN_PROGRESS':
-        return '#2196f3';
-      case 'COMPLETED':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
-
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
             <Text variant="headlineMedium">{t('Room {room_number}', { room_number: task.room_number })}</Text>
-            <Chip
-              style={{ backgroundColor: getStatusColor(task.status) }}
-              textStyle={{ color: '#fff' }}
-            >
+            <StatusBadge code={task.status}>
               {tCode(task.status)}
-            </Chip>
+            </StatusBadge>
           </View>
 
           <Text variant="bodyLarge" style={styles.roomType}>
@@ -106,7 +93,7 @@ export default function HousekeepingTaskScreen() {
 
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>{t('Priority:')}</Text>
-            <Chip compact>{tCode(task.priority)}</Chip>
+            <StatusBadge code={task.priority}>{tCode(task.priority)}</StatusBadge>
           </View>
 
           <View style={styles.detailRow}>
@@ -117,7 +104,7 @@ export default function HousekeepingTaskScreen() {
           {!!task.scheduled_date && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>{t('Scheduled:')}</Text>
-              <Text variant="bodyMedium">{task.scheduled_date}</Text>
+              <Text variant="bodyMedium">{displayDate(task.scheduled_date)}</Text>
             </View>
           )}
 
@@ -185,7 +172,7 @@ export default function HousekeepingTaskScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   loading: {
     flex: 1,
@@ -202,7 +189,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   roomType: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   divider: {
@@ -215,17 +202,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   label: {
-    color: '#666',
+    color: C.muted,
   },
   instructions: {
     marginTop: 8,
-    color: '#ff9800',
+    color: C.warn,
   },
   sectionTitle: {
     marginBottom: 12,
   },
   notesInput: {
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   actions: {
     padding: 16,

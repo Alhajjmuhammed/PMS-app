@@ -1,5 +1,6 @@
 /** Emails to guests about their booking (apps/notifications/guest_email.py on the server). */
 import api from './api';
+import type { Language } from './i18n';
 
 const BASE = '/api/v1/notifications/';
 
@@ -9,6 +10,8 @@ export interface GuestEmailSettings {
   on_cancelled: boolean;
   reminder: boolean;
   channel_guests: boolean;
+  /** for guests without a language of their own */
+  language: Language;
   email_ready: boolean;
   email_problem: string;
   reply_to: string;
@@ -39,7 +42,7 @@ export interface ReservationEmails {
 
 export const guestEmailService = {
   settings: async () => (await api.get<GuestEmailSettings>(`${BASE}guest-emails/settings/`)).data,
-  saveSettings: async (data: Partial<Record<GuestEmailSwitch, boolean>>) =>
+  saveSettings: async (data: Partial<Pick<GuestEmailSettings, GuestEmailSwitch | 'language'>>) =>
     (await api.patch<GuestEmailSettings>(`${BASE}guest-emails/settings/`, data)).data,
   forReservation: async (id: number) =>
     (await api.get<ReservationEmails>(`${BASE}guest-emails/reservations/${id}/`, { quiet: true })).data,

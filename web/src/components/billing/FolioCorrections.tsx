@@ -11,6 +11,7 @@ import { stepFor } from '@/lib/secondCurrency';
 import { isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
 import { ArrowUturnLeftIcon, NoSymbolIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { DetailSection, FormSection, SlideOver, SlideOverActions, inputClass, labelClass } from '@/components/ui';
+import { msg, t } from '@/lib/i18n';
 
 export type Correction =
   | { kind: 'void'; payment: FolioPayment }
@@ -19,10 +20,10 @@ export type Correction =
   | { kind: 'cancel-discount'; discount: FolioDiscount };
 
 const TITLES = {
-  void: 'Void Payment', refund: 'Refund Payment', discount: 'Give Discount', 'cancel-discount': 'Cancel Discount',
+  void: msg('Void Payment'), refund: msg('Refund Payment'), discount: msg('Give Discount'), 'cancel-discount': msg('Cancel Discount'),
 };
 const DONE = {
-  void: 'Payment voided', refund: 'Refund recorded', discount: 'Discount given', 'cancel-discount': 'Discount cancelled',
+  void: msg('Payment voided'), refund: msg('Refund recorded'), discount: msg('Discount given'), 'cancel-discount': msg('Discount cancelled'),
 };
 const ICONS = {
   void: NoSymbolIcon, refund: ArrowUturnLeftIcon, discount: ReceiptPercentIcon, 'cancel-discount': NoSymbolIcon,
@@ -79,61 +80,61 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
     setError('');
     try {
       const r = await send();
-      onDone(r.data, DONE[kind]);
+      onDone(r.data, t(DONE[kind]));
     } catch (err) {
-      setError(isDefiniteAnswer(err) ? apiErrorMessage(err, 'Not possible') : NO_ANSWER_TEXT);
+      setError(isDefiniteAnswer(err) ? apiErrorMessage(err, t('Not possible')) : t(NO_ANSWER_TEXT));
     } finally {
       setSaving(false);
     }
   };
 
   const explain = {
-    void: 'Use this for a payment that was recorded by mistake. It stays in the list, marked as voided, and no longer counts.',
-    refund: 'Record money given back to the guest. The first payment stays as it is.',
-    discount: 'The discount is taken off the charges that are on the folio now, before tax. The tax goes down with it.',
-    'cancel-discount': 'The discount is taken back and the charges count in full again.',
+    void: t('Use this for a payment that was recorded by mistake. It stays in the list, marked as voided, and no longer counts.'),
+    refund: t('Record money given back to the guest. The first payment stays as it is.'),
+    discount: t('The discount is taken off the charges that are on the folio now, before tax. The tax goes down with it.'),
+    'cancel-discount': t('The discount is taken back and the charges count in full again.'),
   }[kind];
 
   return (
-    <SlideOver open onClose={onClose} icon={ICONS[kind]} title={TITLES[kind]}
+    <SlideOver open onClose={onClose} icon={ICONS[kind]} title={t(TITLES[kind])}
       subtitle={payment ? payment.payment_number : undefined} onSubmit={submit}
-      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={TITLES[kind]} />}>
+      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={t(TITLES[kind])} />}>
       {error && <p className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{error}</p>}
       <p className="text-sm text-slate-600">{explain}</p>
 
       {payment && (
-        <DetailSection title="Payment" rows={[
-          ['Method', payment.method_label],
-          ['Amount', formatMoney(payment.amount)],
+        <DetailSection title={t('Payment')} rows={[
+          [t('Method'), t(payment.method_label)],
+          [t('Amount'), formatMoney(payment.amount)],
           ...(received ? [
-            ['Received', formatMoney(received.amount, received.currency)], ['Exchange rate', received.rate_text],
+            [t('Received'), formatMoney(received.amount, received.currency)], [t('Exchange rate'), received.rate_text],
           ] as [string, string][] : []),
           ...(kind === 'refund' ? [[
-            'Can be refunded',
+            t('Can be refunded'),
             received ? `${formatMoney(refundable, received.currency)} (${formatMoney(payment.refundable_amount)})`
               : formatMoney(refundable),
           ] as [string, string]] : []),
-          ...(payment.reference ? [['Reference', payment.reference] as [string, string]] : []),
+          ...(payment.reference ? [[t('Reference'), payment.reference] as [string, string]] : []),
         ]} />
       )}
       {correction.kind === 'cancel-discount' && (
-        <DetailSection title="Discount" rows={[
-          ['Amount before tax', formatMoney(correction.discount.amount)], ['Reason', correction.discount.reason],
+        <DetailSection title={t('Discount')} rows={[
+          [t('Amount before tax'), formatMoney(correction.discount.amount)], [t('Reason'), correction.discount.reason],
         ]} />
       )}
 
-      <FormSection title="Details">
+      <FormSection title={t('Details')}>
         {kind === 'discount' && (
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass} htmlFor="disc-type">Type</label>
+              <label className={labelClass} htmlFor="disc-type">{t('Type')}</label>
               <select id="disc-type" value={type} onChange={(e) => setType(e.target.value as 'PERCENT' | 'AMOUNT')} className={inputClass}>
-                <option value="PERCENT">Percent</option>
-                <option value="AMOUNT">Amount</option>
+                <option value="PERCENT">{t('Percent')}</option>
+                <option value="AMOUNT">{t('Amount')}</option>
               </select>
             </div>
             <div>
-              <label className={labelClass} htmlFor="disc-value">{type === 'PERCENT' ? 'Percent *' : 'Amount before tax *'}</label>
+              <label className={labelClass} htmlFor="disc-value">{type === 'PERCENT' ? t('Percent *') : t('Amount before tax *')}</label>
               <input id="disc-value" type="number" min="0.01" step="0.01" max={type === 'PERCENT' ? 100 : undefined} required
                 value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
             </div>
@@ -141,7 +142,7 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
         )}
         {kind === 'refund' && (
           <div>
-            <label className={labelClass} htmlFor="ref-amount">Amount given back{received ? ` in ${received.currency}` : ''} *</label>
+            <label className={labelClass} htmlFor="ref-amount">{received ? t('Amount given back in {currency} *', { currency: received.currency }) : t('Amount given back *')}</label>
             <input id="ref-amount" type="number" min={step} step={step} max={refundable} required
               value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
           </div>
@@ -149,14 +150,14 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
         {kind === 'refund' && !noMoney && (
           <>
             <div>
-              <label className={labelClass} htmlFor="ref-method">Given back by</label>
+              <label className={labelClass} htmlFor="ref-method">{t('Given back by')}</label>
               <select id="ref-method" value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
-                {MONEY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                {MONEY_METHODS.map((m) => <option key={m.value} value={m.value}>{t(m.label)}</option>)}
               </select>
             </div>
             <div>
               <label className={labelClass} htmlFor="ref-reference">
-                {referenceLabel(method)}{needsReference(method) ? ' *' : <span className="text-gray-400 font-normal"> (optional)</span>}
+                {referenceLabel(method)}{needsReference(method) ? ' *' : <span className="text-gray-400 font-normal"> {t('(optional)')}</span>}
               </label>
               <input id="ref-reference" value={reference} required={needsReference(method)} maxLength={100}
                 onChange={(e) => setReference(e.target.value)} className={inputClass} />
@@ -164,7 +165,7 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
           </>
         )}
         <div>
-          <label className={labelClass} htmlFor="corr-reason">Reason *</label>
+          <label className={labelClass} htmlFor="corr-reason">{t('Reason *')}</label>
           <textarea id="corr-reason" required rows={3} maxLength={255} value={reason}
             onChange={(e) => setReason(e.target.value)} className={inputClass} />
         </div>

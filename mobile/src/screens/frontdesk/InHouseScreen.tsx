@@ -1,12 +1,17 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Chip } from 'react-native-paper';
+import { Text, Card } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { guestName, roomTypeName, roomNumber } from '../../utils/format';
+import { StatusBadge } from '../../components/StatusBadge';
+import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { SummaryBand } from '../../components/SummaryBand';
+import { C } from '../../theme';
 
 export default function InHouseScreen({ navigation }: any) {
   // The booking opens only with reservations.view (a custom role may have the front desk lists without it)
@@ -19,8 +24,8 @@ export default function InHouseScreen({ navigation }: any) {
 
   const { refreshing, onRefresh } = useAutoRefresh([refetch]);
 
-  if (isLoading) return <Loading message="Loading in-house guests..." />;
-  if (error && !inHouseGuests) return <ErrorMessage error={error} message="Failed to load in-house guests" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading in-house guests...')} />;
+  if (error && !inHouseGuests) return <ErrorMessage error={error} message={t('Failed to load in-house guests')} onRetry={refetch} />;
 
   const guestsList = inHouseGuests?.data || [];
 
@@ -31,30 +36,24 @@ export default function InHouseScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleMedium">{guestName(item)}</Text>
-          <Chip 
-            icon="bed"
-            style={{ backgroundColor: '#4caf50' }}
-            textStyle={{ color: 'white' }}
-          >
-            IN-HOUSE
-          </Chip>
+          <Text variant="titleMedium" style={styles.name}>{guestName(item)}</Text>
+          <StatusBadge code="CHECKED_IN" icon="bed">{tCode('CHECKED_IN')}</StatusBadge>
         </View>
         
         <View style={styles.row}>
-          <Text variant="bodyMedium">Room: {roomNumber(item) || 'TBA'}</Text>
+          <Text variant="bodyMedium">{t('Room: {room}', { room: roomNumber(item) || t('not assigned yet') })}</Text>
           <Text variant="bodyMedium">#{item.confirmation_number}</Text>
         </View>
         
         <View style={styles.row}>
-          <Text variant="bodySmall">Check-in: {item.check_in_date}</Text>
-          <Text variant="bodySmall">Check-out: {item.check_out_date}</Text>
+          <Text variant="bodySmall">{t('Check-in: {date}', { date: displayDate(item.check_in_date) })}</Text>
+          <Text variant="bodySmall">{t('Check-out: {date}', { date: displayDate(item.check_out_date) })}</Text>
         </View>
         
         <View style={styles.row}>
-          <Text variant="bodySmall">Adults: {item.adults}</Text>
-          {item.children > 0 && <Text variant="bodySmall">Children: {item.children}</Text>}
-          <Text variant="bodySmall">Nights: {item.nights || 0}</Text>
+          <Text variant="bodySmall">{t('Adults: {adults}', { adults: item.adults })}</Text>
+          {item.children > 0 && <Text variant="bodySmall">{t('Children: {children}', { children: item.children })}</Text>}
+          <Text variant="bodySmall">{t('Nights: {nights}', { nights: item.nights || 0 })}</Text>
         </View>
 
         {!!roomTypeName(item) && (
@@ -68,13 +67,7 @@ export default function InHouseScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <Card style={styles.summaryCard}>
-        <Card.Content>
-          <Text variant="headlineSmall">In-House Guests</Text>
-          <Text variant="titleLarge" style={styles.count}>{guestsList.length}</Text>
-          <Text variant="bodyMedium">Currently staying</Text>
-        </Card.Content>
-      </Card>
+      <SummaryBand title={t('In-House Guests')} count={guestsList.length} note={t('Currently staying')} />
 
       <FlatList
         data={guestsList}
@@ -83,7 +76,7 @@ export default function InHouseScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No guests in-house</Text>
+            <Text variant="bodyLarge">{t('No guests in-house')}</Text>
           </View>
         }
       />
@@ -92,18 +85,12 @@ export default function InHouseScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  name: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  summaryCard: {
-    margin: 16,
-    backgroundColor: '#4caf50',
-  },
-  count: {
-    color: 'white',
-    fontWeight: 'bold',
-    marginVertical: 8,
+    backgroundColor: C.page,
   },
   card: {
     marginHorizontal: 16,
@@ -113,6 +100,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 8,
   },
   row: {
@@ -121,7 +109,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   roomType: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   emptyContainer: {

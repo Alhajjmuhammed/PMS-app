@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import { Button, PaperProvider } from 'react-native-paper';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CheckOutScreen from '../frontdesk/CheckOutScreen';
+import { setUserLanguage } from '../../i18n';
 
 const mockBill = jest.fn();
 const mockCheckOut = jest.fn();
@@ -15,7 +16,7 @@ jest.mock('../../services/apiServices', () => ({
   },
   frontdeskApi: { checkOutReservation: (...a: any[]) => mockCheckOut(...a) },
 }));
-jest.mock('@react-navigation/native', () => ({ useFocusEffect: () => undefined }));
+jest.mock('@react-navigation/native', () => ({ DefaultTheme: { colors: {} }, useFocusEffect: () => undefined }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ canAccessScreen: () => true }) }));
 
@@ -82,4 +83,12 @@ it('warns when the restaurant could not be asked, and asks again after a refusal
   await settle();
   expect(text()).toContain('A-7');
   expect(out().props.disabled).toBe(true);
+});
+
+it('in Swahili', async () => {
+  setUserLanguage('sw');
+  mockBill.mockResolvedValue(bill({ restaurants: [{ ...bistro, asked: false }] }));
+  await show();
+  setUserLanguage(null);
+  for (const words of ['Mgahawa haukuweza kuulizwa.', 'Oda zilizo wazi', 'Nimewasiliana na mgahawa.']) expect(text()).toContain(words);
 });

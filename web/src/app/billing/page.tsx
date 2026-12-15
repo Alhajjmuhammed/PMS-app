@@ -8,8 +8,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { formatMoney } from '@/lib/format';
-import { parseLocalDate } from '@/lib/dates';
-import { format } from 'date-fns';
+import { parseLocalDate, showDate } from '@/lib/dates';
 import clsx from 'clsx';
 import {
   BuildingOffice2Icon,
@@ -30,6 +29,7 @@ import {
   PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState, btnSecondary, btnPrimary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { t, tCode } from '@/lib/i18n';
 
 interface Folio {
   id: number;
@@ -55,7 +55,7 @@ const STATUS_COLORS: Record<string, string> = {
 function StatusBadge({ status }: { status: string }) {
   return (
     <span className={clsx('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border', STATUS_COLORS[status] || 'bg-slate-50 text-slate-500 border-slate-200')}>
-      {status}
+      {tCode(status)}
     </span>
   );
 }
@@ -87,7 +87,7 @@ export default function BillingPage() {
       setFolios(resp.data.results ?? resp.data);
       setPage(1);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Failed to load folios.'));
+      setError(apiErrorMessage(err, t('Failed to load folios.')));
     } finally {
       setLoading(false);
     }
@@ -111,24 +111,24 @@ export default function BillingPage() {
 
         <PageHeader
           icon={CreditCardIcon}
-          title="Billing"
-          subtitle={`${folios.length} folio${folios.length !== 1 ? 's' : ''}`}
+          title={t('Billing')}
+          subtitle={folios.length === 1 ? t('1 folio') : t('{count} folios', { count: folios.length })}
           actions={<>
             <Link href="/billing/fiscal-receipts" className={btnSecondary}>
-              <ReceiptPercentIcon className="w-4 h-4" /> Missing TRA receipts
+              <ReceiptPercentIcon className="w-4 h-4" /> {t('Missing TRA receipts')}
             </Link>
             {can('reports.financial') && (
               <Link href="/billing/reports" className={btnSecondary}>
-                <ChartBarIcon className="w-4 h-4" /> Reports
+                <ChartBarIcon className="w-4 h-4" /> {t('Reports')}
               </Link>
             )}
             <Link href="/billing/companies" className={btnSecondary}>
-              <BuildingOffice2Icon className="w-4 h-4" /> Company Accounts
+              <BuildingOffice2Icon className="w-4 h-4" /> {t('Company Accounts')}
             </Link>
             {/* creating a folio needs billing.edit, and picking its guest guests.view */}
             {can('billing.edit') && can('guests.view') && (
               <Link href="/billing/new" className={btnPrimary}>
-                <PlusIcon className="w-4 h-4" /> New Folio
+                <PlusIcon className="w-4 h-4" /> {t('New Folio')}
               </Link>
             )}
           </>}
@@ -138,9 +138,9 @@ export default function BillingPage() {
 
         {/* Quick stats */}
         <StatGrid cols={3}>
-          <StatCard label="Total Outstanding" value={`${formatMoney(totalBalance)}`} tone="violet" />
-          <StatCard label="Open Folios" value={openCount} tone="brand" />
-          <StatCard label="Total Folios" value={folios.length} />
+          <StatCard label={t('Total Outstanding')} value={`${formatMoney(totalBalance)}`} tone="violet" />
+          <StatCard label={t('Open Folios')} value={openCount} tone="brand" />
+          <StatCard label={t('Total Folios')} value={folios.length} />
         </StatGrid>
 
         {/* Status tabs */}
@@ -148,10 +148,10 @@ export default function BillingPage() {
           active={statusFilter}
           onChange={setStatusFilter}
           tabs={[
-            { key: '', label: 'All', icon: Squares2X2Icon },
-            { key: 'OPEN', label: 'Open', icon: FolderOpenIcon },
-            { key: 'CLOSED', label: 'Closed', icon: LockClosedIcon },
-            { key: 'SETTLED', label: 'Settled', icon: CheckCircleIcon },
+            { key: '', label: t('All'), icon: Squares2X2Icon },
+            { key: 'OPEN', label: t('Open'), icon: FolderOpenIcon },
+            { key: 'CLOSED', label: t('Closed'), icon: LockClosedIcon },
+            { key: 'SETTLED', label: t('Settled'), icon: CheckCircleIcon },
           ]}
         />
 
@@ -162,25 +162,25 @@ export default function BillingPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search folio number or guest…"
+              placeholder={t('Search folio number or guest…')}
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-400"
             />
           </div>
-          <button type="submit" className={btnSecondary}>Search</button>
+          <button type="submit" className={btnSecondary}>{t('Search')}</button>
         </form>
 
         {/* Table */}
         {loading ? (
           <LoadingState />
         ) : folios.length === 0 ? (
-          <EmptyState icon={DocumentTextIcon} title="No folios found" />
+          <EmptyState icon={DocumentTextIcon} title={t('No folios found')} />
         ) : (
           <>
             <TableCard>
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    {['Folio #', 'Guest', 'Room', 'Charges', 'Payments', 'Balance', 'Status', 'Opened'].map(h => (
+                    {[t('Folio #'), t('Guest'), t('Room'), t('Charges'), t('Payments'), t('Balance'), t('Status'), t('Opened')].map(h => (
                       <th key={h} className={thClass}>{h}</th>
                     ))}
                   </tr>
@@ -203,7 +203,7 @@ export default function BillingPage() {
                         </span>
                       </td>
                       <td className={tdClass}><StatusBadge status={f.status} /></td>
-                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{format(parseLocalDate(f.open_date), 'MMM d, yyyy')}</td>
+                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{showDate(parseLocalDate(f.open_date))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -214,7 +214,7 @@ export default function BillingPage() {
             {totalPages > 1 && (
               <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
                 <span className="text-sm text-slate-500">
-                  {(safePage - 1) * perPage + 1}–{Math.min(safePage * perPage, folios.length)} of {folios.length}
+                  {t('{start}–{end} of {total}', { start: (safePage - 1) * perPage + 1, end: Math.min(safePage * perPage, folios.length), total: folios.length })}
                 </span>
                 <div className="flex items-center gap-1">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1}

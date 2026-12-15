@@ -31,7 +31,7 @@ jest.mock('../../services/apiServices', () => ({
     savePreferences: (kinds: any) => mockApi.savePreferences(kinds),
   },
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, DefaultTheme: { colors: {} } }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ canAccessScreen: () => true }) }));

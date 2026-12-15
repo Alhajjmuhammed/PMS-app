@@ -177,7 +177,7 @@ def build_document(folio, invoice=None):
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
     restaurant = {c.pk for c in charges if c.charge_code.category == RESTAURANT_CATEGORY}
     if restaurant:
-        from apps.poslink.services import TAX_NOTE, settings_of
+        from apps.poslink.services import TAX_NOTE, line_words, settings_of
     return {
         'title': ('Cancelled invoice' if cancelled else 'Invoice') if invoice else 'Guest bill',
         'number': invoice.invoice_number if invoice else '',
@@ -196,6 +196,7 @@ def build_document(folio, invoice=None):
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
             'discount': c.discount_id is not None,
             **({'note': TAX_NOTE} if c.pk in restaurant else {}),
+            **({'words': words} if c.pk in restaurant and (words := line_words(c.description)) else {}),
         } for c in charges],
         **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),
         # Charges before discounts, and the discounts (below zero); '' without a discount.
@@ -291,7 +292,8 @@ def render_pdf(doc, lang='en'):
     rows = [[p(tr('Date'), bold=True), p(tr('Description'), bold=True), p(tr('Qty'), right, True),
              p(tr('Unit price'), right, True), p(tr('Amount'), right, True)]]
     for line in doc['lines']:
-        what = [p(line['description'])] + ([p(tr(line['note']), small)] if line.get('note') else [])
+        words = line.get('words')
+        what = [p(tr(words['text'], **words['values']) if words else line['description'])] + ([p(tr(line['note']), small)] if line.get('note') else [])
         rows.append([p(line['date']), what, p(line['quantity'], right),
                      p(cash(line['unit_price']), right), p(cash(line['amount']), right)])
     if not doc['lines']:

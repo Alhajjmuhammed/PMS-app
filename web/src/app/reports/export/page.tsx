@@ -14,6 +14,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { PageHeader, Toast, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
 import { hotelTime } from '@/lib/dates';
+import { msg, t, tCode } from '@/lib/i18n';
 
 interface ExportItem {
   id: string;
@@ -28,32 +29,32 @@ interface ExportItem {
 const EXPORTS: ExportItem[] = [
   {
     id: 'revenue',
-    title: 'Revenue Report',
-    description: 'Daily revenue breakdown by category (CSV)',
+    title: msg('Revenue Report'),
+    description: msg('Daily revenue breakdown by category (CSV)'),
     endpoint: '/api/v1/reports/revenue/',
     perm: 'reports.financial',
     params: (start, end) => ({ start, end }),
   },
   {
     id: 'occupancy',
-    title: 'Occupancy Report',
-    description: 'Daily occupancy, ADR and RevPAR (CSV)',
+    title: msg('Occupancy Report'),
+    description: msg('Daily occupancy, ADR and RevPAR (CSV)'),
     endpoint: '/api/v1/reports/occupancy/',
     perm: 'reports.view',
     params: (start, end) => ({ start, end }),
   },
   {
     id: 'guests',
-    title: 'Guest Analytics',
-    description: 'Guest counts and nationality breakdown (CSV)',
+    title: msg('Guest Analytics'),
+    description: msg('Guest counts and nationality breakdown (CSV)'),
     endpoint: '/api/v1/reports/guests/',
     perm: 'reports.view',
     params: (start, end) => ({ start_date: start, end_date: end }),
   },
   {
     id: 'reservations',
-    title: 'Reservations',
-    description: 'All reservations for this property (CSV)',
+    title: msg('Reservations'),
+    description: msg('All reservations for this property (CSV)'),
     endpoint: '/api/v1/reservations/',
     perm: 'reservations.view',
     params: (start, end) => ({ start_date: start, end_date: end }),
@@ -75,13 +76,13 @@ function normaliseForCsv(raw: unknown, itemId: string): unknown[] {
   if (itemId === 'guests' && (raw as any).top_nationalities) {
     const d = raw as any;
     return [
-      { category: 'Summary', label: 'Total Guests',              value: d.total_guests },
-      { category: 'Summary', label: 'New Guests',                value: d.new_guests },
-      { category: 'Summary', label: 'Returning Guests',          value: d.returning_guests },
-      { category: 'Summary', label: 'Total Reservations',        value: d.total_reservations },
-      { category: 'Summary', label: 'Avg Stay Duration (nights)',value: d.avg_stay_duration },
-      ...d.top_nationalities.map((n: any) => ({ category: 'Nationality', label: n.country || 'Unknown', value: n.count })),
-      ...d.by_type.map((t: any) => ({ category: 'Guest Type', label: t.type, value: t.count })),
+      { category: t('Summary'), label: t('Total Guests'),              value: d.total_guests },
+      { category: t('Summary'), label: t('New Guests'),                value: d.new_guests },
+      { category: t('Summary'), label: t('Returning Guests'),          value: d.returning_guests },
+      { category: t('Summary'), label: t('Total Reservations'),        value: d.total_reservations },
+      { category: t('Summary'), label: t('Avg Stay Duration (nights)'),value: d.avg_stay_duration },
+      ...d.top_nationalities.map((n: any) => ({ category: t('Nationality'), label: n.country || t('Unknown'), value: n.count })),
+      ...d.by_type.map((row: any) => ({ category: t('Guest Type'), label: tCode(row.type), value: row.count })),
     ];
   }
   return [raw as Record<string, unknown>];
@@ -127,9 +128,9 @@ export default function ExportCenterPage() {
       a.download = `${item.id}-${dates.start}-${dates.end}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast(`${item.title} exported`, true);
+      showToast(t('{title} exported', { title: t(item.title) }), true);
     } catch (err) {
-      showToast(apiErrorMessage(err, `Failed to export ${item.title}`), false);
+      showToast(apiErrorMessage(err, t('Failed to export {title}', { title: t(item.title) })), false);
     } finally {
       setLoading(null);
     }
@@ -143,12 +144,12 @@ export default function ExportCenterPage() {
 
         <PageHeader
           icon={ArrowDownTrayIcon}
-          title="Export Center"
-          subtitle="Download report data as CSV files"
-          crumbs={[{ label: 'Reports', href: '/reports' }]}
+          title={t('Export Center')}
+          subtitle={t('Download report data as CSV files')}
+          crumbs={[{ label: t('Reports'), href: '/reports' }]}
           actions={
             <button onClick={() => router.push('/reports')} className={btnSecondary}>
-              <ArrowLeftIcon className="w-4 h-4" /> Back
+              <ArrowLeftIcon className="w-4 h-4" /> {t('Back')}
             </button>
           }
         />
@@ -156,13 +157,13 @@ export default function ExportCenterPage() {
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <div className="flex flex-wrap gap-3 items-end">
             <div>
-              <label className={labelClass}>From</label>
+              <label className={labelClass}>{t('From')}</label>
               <input type="date" value={dates.start}
                 onChange={e => setDates(d => ({ ...d, start: e.target.value }))}
                 className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>To</label>
+              <label className={labelClass}>{t('To')}</label>
               <input type="date" value={dates.end}
                 onChange={e => setDates(d => ({ ...d, end: e.target.value }))}
                 className={inputClass} />
@@ -171,22 +172,22 @@ export default function ExportCenterPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {exports.length === 0 && <p className="text-sm text-slate-500">You have no reports to export.</p>}
+          {exports.length === 0 && <p className="text-sm text-slate-500">{t('You have no reports to export.')}</p>}
           {exports.map(item => (
             <div key={item.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-center gap-4">
               <div className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center flex-shrink-0">
                 {ICONS[item.id]}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-slate-800">{item.title}</p>
-                <p className="text-xs text-slate-400 mt-0.5">{item.description}</p>
+                <p className="font-semibold text-slate-800">{t(item.title)}</p>
+                <p className="text-xs text-slate-400 mt-0.5">{t(item.description)}</p>
               </div>
               <button
                 onClick={() => handleExport(item)}
                 disabled={loading === item.id}
                 className={`${btnPrimary} flex-shrink-0`}>
                 <ArrowDownTrayIcon className="w-4 h-4" />
-                {loading === item.id ? 'Exporting…' : 'Export'}
+                {loading === item.id ? t('Exporting…') : t('Export')}
               </button>
             </div>
           ))}

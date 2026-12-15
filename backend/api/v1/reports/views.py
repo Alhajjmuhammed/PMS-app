@@ -17,7 +17,10 @@ from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from apps.billing.models import Folio
 from apps.billing.exchange import amount_due
-from apps.billing.reporting import day_revenue, received_by_currency, received_by_date, received_total
+from apps.billing.reporting import (
+    NO_REVENUE, day_revenue, received_by_currency, received_by_date, received_total, revenue_by_date, rooms_sold,
+    sum_revenue,
+)
 from apps.poslink.services import report_line
 from apps.core.business_date import property_today
 from apps.core.money import money, property_currency
@@ -30,6 +33,24 @@ from .serializers import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def money_of_day(prop, day):
+    """
+    The day's money, the same before and after its night audit: the revenue is the charge
+    lines (revenue_by_date), the money received is a figure of its own.
+    """
+    revenue = revenue_by_date(prop, day, day).get(day, NO_REVENUE)
+    return {
+        'revenue': float(revenue['total']),
+        'room_revenue': float(revenue['room']),
+        'fb_revenue': float(revenue['fb']),
+        'other_revenue': float(revenue['other']),
+        'total_revenue': float(revenue['total']),
+        'money_received': float(received_total(prop, day)),
+        'received_by_currency': received_by_currency(prop, day),
+        **report_line(prop, day),
+    }
 
 
 class DashboardStatsView(FinancialRedactionMixin, APIView):
@@ -60,9 +81,6 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
             
             occupancy = (occupied / total_rooms * 100) if total_rooms else 0
             
-            # Today's revenue
-            revenue = received_total(property_obj, property_today(property_obj))
-            
             return Response({
                 'date': today,
                 'total_rooms': total_rooms,
@@ -70,7 +88,7 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
                 'occupancy_percent': round(occupancy, 1),
                 'arrivals': reservations.filter(check_in_date=today, status='CONFIRMED').count(),
                 'departures': reservations.filter(check_out_date=today, status='CHECKED_IN').count(),
-                'revenue': float(revenue),
+                **money_of_day(property_obj, property_today(property_obj)),
             })
         
         return Response({
@@ -83,9 +101,7 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
             'in_house': stats.in_house,
             'adr': float(stats.adr),
             'revpar': float(stats.revpar),
-            'room_revenue': float(stats.room_revenue),
-            'fb_revenue': float(stats.fb_revenue),
-            'total_revenue': float(stats.total_revenue),
+            **money_of_day(property_obj, today),
         })
 
 
@@ -171,8 +187,7 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
         # Fetch all reservations once, filter in Python per day
         reservations_list = list(res_qs.values('check_in_date', 'check_out_date'))
 
-        # Money received per date (refunds taken off, voided payments left out)
-        payment_by_date = {day: float(total) for day, total in received_by_date(prop, start_date, end_date).items()}
+        revenue = revenue_by_date(prop, start_date, end_date)
 
         data = []
         current = start_date
@@ -185,9 +200,9 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
                 if r['check_in_date'] <= current and r['check_out_date'] > current
             )
             occupancy = round(sold / total_rooms * 100, 1) if total_rooms else 0
-            day_revenue = payment_by_date.get(current, 0.0)
-            adr = round(day_revenue / sold, 2) if sold else 0
-            revpar = round(day_revenue / total_rooms, 2) if total_rooms else 0
+            room_revenue = float(revenue.get(current, NO_REVENUE)['room'])
+            adr = round(room_revenue / sold, 2) if sold else 0
+            revpar = round(room_revenue / total_rooms, 2) if total_rooms else 0
             data.append({
                 'date': current,
                 'occupancy': occupancy,
@@ -224,81 +239,27 @@ class RevenueReportView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        stats = DailyStatistics.objects.filter(
-            date__gte=start_date,
-            date__lte=end_date
-        )
-        
-        if request.user.assigned_property:
-            stats = stats.filter(property=request.user.assigned_property)
-        
-        data = []
-        for stat in stats.order_by('date'):
-            data.append({
-                'date': stat.date,
-                'room_revenue': float(stat.room_revenue),
-                'fb_revenue': float(stat.fb_revenue),
-                'other_revenue': float(stat.other_revenue),
-                'total': float(stat.total_revenue),
-            })
+        prop = request.user.assigned_property
+        revenue = revenue_by_date(prop, start_date, end_date)
+        received = received_by_date(prop, start_date, end_date)
 
-        # Fallback to live payment data when no pre-computed stats exist
-        if not data:
-            data, totals_dict = self._live_revenue(request, start_date, end_date)
-            return Response({
-                'start_date': start_date,
-                'end_date': end_date,
-                'data': data,
-                'totals': {**totals_dict, **report_line(request.user.assigned_property, start_date, end_date)},
-            })
+        def row(figures, money_received):
+            return {
+                'room_revenue': float(figures['room']),
+                'fb_revenue': float(figures['fb']),
+                'other_revenue': float(figures['other']),
+                'total': float(figures['total']),
+                'money_received': float(money_received),
+            }
 
-        totals = stats.aggregate(
-            room=Sum('room_revenue'),
-            fb=Sum('fb_revenue'),
-            other=Sum('other_revenue'),
-            total=Sum('total_revenue')
-        )
-
+        days = [start_date + timedelta(days=i) for i in range((end_date - start_date).days + 1)]
         return Response({
             'start_date': start_date,
             'end_date': end_date,
-            'data': data,
-            'totals': {
-                'room_revenue': float(totals['room'] or 0),
-                'fb_revenue': float(totals['fb'] or 0),
-                'other_revenue': float(totals['other'] or 0),
-                'total': float(totals['total'] or 0),
-                **report_line(request.user.assigned_property, start_date, end_date),
-            }
+            'data': [{'date': day, **row(revenue.get(day, NO_REVENUE), received.get(day, 0))} for day in days],
+            'totals': {**row(sum_revenue(revenue), sum(received.values())), **report_line(prop, start_date, end_date)},
+            'received_by_currency': received_by_currency(prop, start_date, end_date),
         })
-
-    def _live_revenue(self, request, start_date, end_date):
-        """Fallback: compute daily revenue from Payment records."""
-        prop = request.user.assigned_property
-        # Money received per date (refunds taken off, voided payments left out)
-        payment_by_date = {day: float(total) for day, total in received_by_date(prop, start_date, end_date).items()}
-
-        data = []
-        grand_total = 0.0
-        current = start_date
-        while current <= end_date:
-            total = payment_by_date.get(current, 0.0)
-            data.append({
-                'date': current,
-                'room_revenue': total,  # all revenue attributed to rooms in live mode
-                'fb_revenue': 0.0,
-                'other_revenue': 0.0,
-                'total': total,
-            })
-            grand_total += total
-            current += timedelta(days=1)
-        totals = {
-            'room_revenue': grand_total,
-            'fb_revenue': 0.0,
-            'other_revenue': 0.0,
-            'total': grand_total,
-        }
-        return data, totals
 
 
 class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
@@ -368,6 +329,8 @@ class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
                 for row in res_qs.values('created_at__date').annotate(cnt=Count('id'))
             }
 
+        revenue = revenue_by_date(property_obj, start_date, end_date) if metric == 'revenue' else {}
+
         # Aggregate data
         data = []
         current_date = start_date
@@ -375,7 +338,7 @@ class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
             day_stat = stats_by_date.get(current_date)
             
             if metric == 'revenue':
-                value = float(day_stat.total_revenue) if day_stat else 0
+                value = float(revenue.get(current_date, NO_REVENUE)['total'])
             elif metric == 'occupancy':
                 value = float(day_stat.occupancy_percent) if day_stat else 0
             elif metric == 'reservations':
@@ -485,16 +448,12 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                     'total_rooms': daily_stat.total_rooms,
                     'rooms_sold': daily_stat.rooms_sold,
                     'occupancy_percent': float(daily_stat.occupancy_percent),
-                    'room_revenue': float(daily_stat.room_revenue),
-                    'fb_revenue': float(daily_stat.fb_revenue),
-                    'other_revenue': float(daily_stat.other_revenue),
-                    'total_revenue': float(daily_stat.total_revenue),
+                    **money_of_day(property_obj, target_date),
                     'adr': float(daily_stat.adr),
                     'revpar': float(daily_stat.revpar),
                     'arrivals': daily_stat.arrivals,
                     'departures': daily_stat.departures,
                     'in_house': daily_stat.in_house,
-                    **report_line(daily_stat.property, target_date),
                 })
             
             # No stored stats — compute live from reservations & payments
@@ -505,33 +464,24 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                 reservations = reservations.filter(hotel=property_obj)
 
             total_rooms = rooms.count()
-            in_house = reservations.filter(
-                status='CHECKED_IN',
-                check_in_date__lte=target_date,
-                check_out_date__gt=target_date
-            ).count()
+            in_house = rooms_sold(property_obj, target_date)   # as the night audit counts them
             arrivals = reservations.filter(check_in_date=target_date, status='CHECKED_IN').count()
             departures = reservations.filter(check_out_date=target_date, status='CHECKED_OUT').count()
 
-            total_revenue = float(received_total(property_obj, target_date))
-            revenue = day_revenue(property_obj, target_date)
-            room_rev, fb_rev, other_rev = (float(revenue[k]) for k in ('room', 'fb', 'other'))
+            figures = money_of_day(property_obj, target_date)
+            room_rev = figures['room_revenue']
 
             return Response({
                 'date': target_date,
                 'total_rooms': total_rooms,
                 'rooms_sold': in_house,
                 'occupancy_percent': round(in_house / total_rooms * 100, 1) if total_rooms else 0,
-                'room_revenue': room_rev,
-                'fb_revenue': fb_rev,
-                'other_revenue': other_rev,
-                'total_revenue': total_revenue,
+                **figures,
                 'adr': round(room_rev / in_house, 2) if in_house else 0,
                 'revpar': round(room_rev / total_rooms, 2) if total_rooms else 0,
                 'arrivals': arrivals,
                 'departures': departures,
                 'in_house': in_house,
-                **report_line(property_obj, target_date),
             })
         except (ValueError, TypeError, AttributeError) as e:
             logger.error(f"Error retrieving daily statistics: {str(e)}")
@@ -574,9 +524,6 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
         occupied = res_qs.filter(status='CHECKED_IN').count()
         occupancy = round(occupied / total_rooms * 100, 1) if total_rooms else 0
 
-        # Today revenue from payments
-        revenue_today = float(received_total(prop, property_today(prop)))
-
         # Money received per currency (a drawer holds each one separately)
         received = received_by_currency(prop, start_date, end_date)
 
@@ -584,11 +531,8 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
         period_stats = DailyStatistics.objects.filter(date__range=[start_date, end_date])
         if prop:
             period_stats = period_stats.filter(property=prop)
-        pt = period_stats.aggregate(
-            room=Sum('room_revenue'), fb=Sum('fb_revenue'),
-            other=Sum('other_revenue'), total=Sum('total_revenue'),
-            avg_occ=Avg('occupancy_percent'), avg_adr=Avg('adr'),
-        )
+        pt = period_stats.aggregate(avg_occ=Avg('occupancy_percent'), avg_adr=Avg('adr'))
+        revenue = sum_revenue(revenue_by_date(prop, start_date, end_date))
 
         period_res = res_qs.filter(check_in_date__range=[start_date, end_date])
 
@@ -601,17 +545,18 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
                 'occupancy_percent': occupancy,
                 'arrivals': res_qs.filter(check_in_date=today, status='CONFIRMED').count(),
                 'departures': res_qs.filter(check_out_date=today, status='CHECKED_IN').count(),
-                'revenue': revenue_today,
+                **money_of_day(prop, property_today(prop)),
             },
             'period': {
                 'start': start,
                 'end': end,
                 'total_reservations': period_res.count(),
                 'received_by_currency': received,
-                'total_revenue': float(pt['total'] or 0),
-                'room_revenue': float(pt['room'] or 0),
-                'fb_revenue': float(pt['fb'] or 0),
-                'other_revenue': float(pt['other'] or 0),
+                'money_received': float(received_total(prop, start_date, end_date)),
+                'total_revenue': float(revenue['total']),
+                'room_revenue': float(revenue['room']),
+                'fb_revenue': float(revenue['fb']),
+                'other_revenue': float(revenue['other']),
                 'avg_occupancy': round(float(pt['avg_occ'] or 0), 1),
                 'avg_adr': round(float(pt['avg_adr'] or 0), 2),
                 **report_line(prop, start_date, end_date),

@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Card, Text } from 'react-native-paper';
 import { t } from '../i18n';
+import { C } from '../theme';
 
 /** Hotel details, who is billed and the TRA receipt, from the server's invoice document; empty details are left out. */
 export function InvoiceHotel({ doc }: { doc: any }) {
@@ -43,5 +44,5 @@ const styles = StyleSheet.create({
   card: { margin: 16, marginBottom: 0 },
   bold: { fontWeight: '600' },
   fiscal: { marginTop: 12 },
-  billTo: { color: '#666', marginTop: 12 },
+  billTo: { color: C.muted, marginTop: 12 },
 });

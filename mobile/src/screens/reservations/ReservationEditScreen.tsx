@@ -6,6 +6,8 @@ import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { guestName, roomTypeName } from '../../utils/format';
+import { C } from '../../theme';
+import { msg, t, tCode } from '../../i18n';
 
 /**
  * Edits the fields the backend allows on a booking. Status changes go through
@@ -47,22 +49,22 @@ export default function ReservationEditScreen({ route, navigation }: any) {
     mutationFn: (data: any) => reservationsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
-      Alert.alert('Saved', 'Reservation updated.');
+      Alert.alert(t('Saved'), t('Reservation updated.'));
       navigation.goBack();
     },
-    onError: (e: any) => Alert.alert('Could not save', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Could not save'), e?.message || t('Please try again.')),
   });
 
   const handleSubmit = () => {
     for (const check of [
-      validators.dateFormat(formData.check_in_date, 'Check-in date'),
-      validators.dateFormat(formData.check_out_date, 'Check-out date'),
+      validators.dateFormat(formData.check_in_date, msg('Check-in date')),
+      validators.dateFormat(formData.check_out_date, msg('Check-out date')),
       validators.dateRange(formData.check_in_date, formData.check_out_date),
-      validators.range(parseInt(formData.adults, 10), 1, 10, 'Adults'),
-      validators.range(parseInt(formData.children, 10) || 0, 0, 10, 'Children'),
+      validators.range(parseInt(formData.adults, 10), 1, 10, msg('Adults')),
+      validators.range(parseInt(formData.children, 10) || 0, 0, 10, msg('Children')),
     ]) {
       if (!check.isValid) {
-        Alert.alert('Validation Error', check.error);
+        Alert.alert(t('Validation Error'), check.error);
         return;
       }
     }
@@ -77,8 +79,8 @@ export default function ReservationEditScreen({ route, navigation }: any) {
     updateMutation.mutate(data);
   };
 
-  if (isLoading) return <Loading message="Loading reservation..." />;
-  if (error || !res) return <ErrorMessage error={error} message="Failed to load reservation" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading reservation...')} />;
+  if (error || !res) return <ErrorMessage error={error} message={t('Failed to load reservation')} onRetry={refetch} />;
 
   const editable = ['PENDING', 'CONFIRMED'].includes(res.status);
 
@@ -87,19 +89,19 @@ export default function ReservationEditScreen({ route, navigation }: any) {
       <View style={styles.section}>
         <Text variant="titleMedium">{guestName(res)}</Text>
         <Text variant="bodyMedium" style={styles.muted}>
-          #{res.confirmation_number}{roomTypeName(res) ? ` · ${roomTypeName(res)}` : ''} · {res.status}
+          #{res.confirmation_number}{roomTypeName(res) ? ` · ${roomTypeName(res)}` : ''} · {tCode(res.status)}
         </Text>
         {!editable && (
           <HelperText type="error" visible>
-            Only pending or confirmed reservations can be edited.
+            {t('Only pending or confirmed reservations can be edited.')}
           </HelperText>
         )}
       </View>
 
       <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Dates</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Dates')}</Text>
         <TextInput
-          label="Check-in Date (YYYY-MM-DD) *"
+          label={t('Check-in Date (YYYY-MM-DD) *')}
           value={formData.check_in_date}
           onChangeText={(text) => setFormData({ ...formData, check_in_date: text.trim() })}
           style={styles.input}
@@ -107,7 +109,7 @@ export default function ReservationEditScreen({ route, navigation }: any) {
           disabled={!editable}
         />
         <TextInput
-          label="Check-out Date (YYYY-MM-DD) *"
+          label={t('Check-out Date (YYYY-MM-DD) *')}
           value={formData.check_out_date}
           onChangeText={(text) => setFormData({ ...formData, check_out_date: text.trim() })}
           style={[styles.input, styles.marginTop]}
@@ -115,14 +117,14 @@ export default function ReservationEditScreen({ route, navigation }: any) {
           disabled={!editable}
         />
         <HelperText type="info" visible>
-          Changing dates re-checks availability and recalculates the price.
+          {t('Changing dates re-checks availability and recalculates the price.')}
         </HelperText>
       </View>
 
       <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Guests</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Guests')}</Text>
         <TextInput
-          label="Adults *"
+          label={t('Adults *')}
           value={formData.adults}
           onChangeText={(text) => setFormData({ ...formData, adults: text.replace(/[^0-9]/g, '') })}
           keyboardType="numeric"
@@ -131,7 +133,7 @@ export default function ReservationEditScreen({ route, navigation }: any) {
           disabled={!editable}
         />
         <TextInput
-          label="Children"
+          label={t('Children')}
           value={formData.children}
           onChangeText={(text) => setFormData({ ...formData, children: text.replace(/[^0-9]/g, '') })}
           keyboardType="numeric"
@@ -142,9 +144,9 @@ export default function ReservationEditScreen({ route, navigation }: any) {
       </View>
 
       <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Special Requests</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Special Requests')}</Text>
         <TextInput
-          label="Special Requests"
+          label={t('Special Requests')}
           value={formData.special_requests}
           onChangeText={(text) => setFormData({ ...formData, special_requests: text })}
           multiline
@@ -162,10 +164,10 @@ export default function ReservationEditScreen({ route, navigation }: any) {
           loading={updateMutation.isPending}
           disabled={!editable || updateMutation.isPending}
         >
-          Save Changes
+          {t('Save Changes')}
         </Button>
         <Button mode="outlined" onPress={() => navigation.goBack()} style={styles.marginTop}>
-          Cancel
+          {t('Cancel')}
         </Button>
       </View>
     </ScrollView>
@@ -173,11 +175,11 @@ export default function ReservationEditScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
-  section: { backgroundColor: 'white', padding: 16, marginBottom: 8 },
+  container: { flex: 1, backgroundColor: C.page },
+  section: { backgroundColor: C.white, padding: 16, marginBottom: 8 },
   sectionTitle: { marginBottom: 12 },
-  muted: { color: '#666', marginTop: 4 },
-  input: { backgroundColor: 'white' },
+  muted: { color: C.muted, marginTop: 4 },
+  input: { backgroundColor: C.white },
   marginTop: { marginTop: 12 },
   actions: { padding: 16 },
 });

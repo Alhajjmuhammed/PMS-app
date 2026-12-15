@@ -8,7 +8,7 @@ import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { pushPermission, registerForPushNotifications, rememberAsked, type PushPermission } from '../../services/notifications';
 import { useAuth } from '../../contexts/AuthContext';
 import { isSystemAdmin } from '../../utils/permissions';
-import { t, tCode } from '../../i18n';
+import { t, tCode, tServer } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -95,7 +95,7 @@ export default function NotificationListScreen({ navigation }: any) {
           <View style={styles.headerLeft}>
             {!item.is_read && <Badge style={styles.badge} />}
             <Text variant="titleMedium" numberOfLines={1}>
-              {item.title || t('Notification')}
+              {item.title ? tServer(item.title) : t('Notification')}
             </Text>
           </View>
           <StatusBadge code={item.priority || 'NORMAL'}>
@@ -104,7 +104,7 @@ export default function NotificationListScreen({ navigation }: any) {
         </View>
         
         <Text variant="bodyMedium" numberOfLines={2} style={styles.message}>
-          {item.message || ''}
+          {tServer(item.message || '')}
         </Text>
         
         <View style={styles.footer}>
@@ -141,11 +141,11 @@ export default function NotificationListScreen({ navigation }: any) {
         <Card style={styles.permissionCard}>
           <Card.Content>
             <Text variant="bodyMedium">
-              This phone does not show notifications while the app is closed.
+              {t('This phone does not show notifications while the app is closed.')}
             </Text>
           </Card.Content>
           <Card.Actions>
-            <Button onPress={turnOn}>{permission === 'blocked' ? 'Open phone settings' : 'Turn on'}</Button>
+            <Button onPress={turnOn}>{permission === 'blocked' ? t('Open phone settings') : t('Turn on')}</Button>
           </Card.Actions>
         </Card>
       )}

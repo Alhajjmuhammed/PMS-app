@@ -19,6 +19,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     last_name: '',
     email: '',
     phone: '',
+    language: 'en',
     date_of_birth: '',
     gender: '',
     nationality: '',
@@ -175,6 +176,13 @@ export default function CreateGuestScreen({ navigation }: any) {
             mode="outlined"
             style={styles.input}
           />
+          <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
+          <SegmentedButtons
+            value={formData.language}
+            onValueChange={(language) => setFormData({ ...formData, language })}
+            buttons={[{ value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
+            style={styles.input}
+          />
         </Card.Content>
       </Card>
 
@@ -276,6 +284,10 @@ const styles = StyleSheet.create({
   },
   card: {
     margin: 16,
+    marginBottom: 8,
+  },
+  languageLabel: {
+    color: C.muted,
     marginBottom: 8,
   },
   input: {

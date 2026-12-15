@@ -7,7 +7,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { notificationTarget } from '../../utils/notificationLinks';
 import { hotelTime } from '../../utils/dates';
-import { dateLocale, t, tCode } from '../../i18n';
+import { dateLocale, t, tCode, tServer } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -74,7 +74,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
           </View>
 
           <Text variant="headlineSmall" style={styles.title}>
-            {notif.title || t('Notification')}
+            {notif.title ? tServer(notif.title) : t('Notification')}
           </Text>
 
           {!!notif.notification_type && (
@@ -88,7 +88,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
       <Card style={styles.card}>
         <Card.Title title={t('Message')} />
         <Card.Content>
-          <Text variant="bodyLarge">{notif.message || ''}</Text>
+          <Text variant="bodyLarge">{tServer(notif.message || '')}</Text>
         </Card.Content>
       </Card>
 

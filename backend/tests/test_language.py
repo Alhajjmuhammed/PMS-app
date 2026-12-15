@@ -129,7 +129,7 @@ def english(node):
     'apps/billing/payments.py', 'apps/billing/adjustments.py', 'apps/billing/company_accounts.py',
     'apps/billing/loyalty.py', 'apps/billing/services.py', 'apps/frontdesk/services.py', 'api/v1/frontdesk/checkout.py',
     'api/v1/billing/cashier_shift_views.py', 'api/v1/billing/company_views.py', 'api/v1/billing/exchange_views.py',
-    'api/v1/pos/pos_views.py',
+    'api/v1/pos/pos_views.py', 'apps/notifications/guest_email.py',
 ])
 def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
     """What staff read when a payment, a check-in or an order is refused."""
@@ -138,7 +138,7 @@ def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
     for node in ast.walk(tree):
         found = []
         if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
-            found = node.exc.args[:1]
+            found = [x for x in node.exc.args[:2] if ' ' in (english(x) or '')][:1]   # (the code may come first)
         elif isinstance(node, ast.Dict):
             found = [v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and k.value == 'error']
         texts |= {english(x) for x in found} - {None}
@@ -153,3 +153,14 @@ def test_limits_of_company_and_points_have_a_swahili_text():
     for what in ('A company account', 'Loyalty points'):
         text = f'{what} can only pay what is owed on the folio ({{amount}}).'
         assert text in WEB and text in MOBILE
+
+
+def test_staff_notifications_have_a_swahili_text():
+    from apps.channels.models import SyncLog
+    from apps.notifications import mailer
+    from apps.notifications.events import KINDS
+    from apps.notifications.models import EmailLog
+    texts = [x for name, why, _, phone in KINDS.values() for x in (name, why)] + [mailer.NOT_SET_UP_TEXT]
+    labels = [str(x) for c in (EmailLog.Kind, EmailLog.Status, SyncLog.Status, SyncLog.SyncType) for x in c.labels]
+    assert [x for x in texts + labels if x not in WEB] == []
+    assert [x for x in texts if x not in MOBILE] == []

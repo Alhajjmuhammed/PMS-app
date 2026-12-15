@@ -14,8 +14,7 @@ import { validators } from '../validation';
 
 /** Names that stay as they are in every language. */
 const NAMES = /Hotel PMS( Mobile v[\d.]+)?/g;
-const NOT_YET: string[] = ['components/NotificationProvider.tsx', 'screens/notifications/NotificationListScreen.tsx',
-  'screens/profile/ProfileScreen.tsx'];
+const NOT_YET: string[] = [];
 
 const SRC = path.join(__dirname, '../..');
 const swahili: Record<string, string> = sw;

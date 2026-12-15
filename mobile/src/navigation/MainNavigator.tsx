@@ -370,7 +370,7 @@ function NotificationsNavigator() {
       <NotificationsStack.Screen
         name="NotificationPreferences"
         component={G.NotificationPreferences}
-        options={{ title: 'What to tell me' }}
+        options={{ title: t('What to tell me') }}
       />
     </NotificationsStack.Navigator>
   );

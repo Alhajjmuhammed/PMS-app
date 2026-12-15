@@ -15,7 +15,7 @@ import { tNodes } from '../i18nNodes';
 
 /** Names that stay as they are in every language. */
 const NAMES = /Easyfix|PMS|MM|DD|YYYY|ISO|EU|Language \/ Lugha/g;
-const NOT_YET: string[] = ['app/settings/email-templates/page.tsx'];
+const NOT_YET: string[] = [];
 
 const SRC = path.join(__dirname, '../..');
 const swahili: Record<string, string> = sw;

@@ -105,7 +105,7 @@ def run_event(event, *args):
 
 def _stay(reservation):
     rooms = ', '.join(sorted({room.room_type.name for room in reservation.rooms.select_related('room_type')}))
-    dates = f'{reservation.check_in_date:%d %b %Y} to {reservation.check_out_date:%d %b %Y}'
+    dates = f'{reservation.check_in_date:%d %b %Y} - {reservation.check_out_date:%d %b %Y}'
     return f'{dates}, {rooms}' if rooms else dates
 
 

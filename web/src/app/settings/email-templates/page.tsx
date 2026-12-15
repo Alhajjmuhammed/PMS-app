@@ -9,7 +9,7 @@ import { EnvelopeIcon, PlusIcon, PencilSquareIcon, TrashIcon } from '@heroicons/
 import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
   SlideOver, SlideOverActions, FormSection, ConfirmDialog, Toast,
-  btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
+  btnPrimary, thClass, stackCell, stackHead, stackRow, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 import { t, msg } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
@@ -30,9 +30,9 @@ interface EmailTemplate {
 
 /** The emails that are really sent with the hotel's own words (guest_email.py on the server). */
 const TRIGGER_EVENTS = [
-  { value: 'RESERVATION_CONFIRMED', label: 'Booking confirmed' },
-  { value: 'RESERVATION_CANCELLED', label: 'Booking cancelled' },
-  { value: 'PRE_ARRIVAL', label: 'Reminder the day before arrival' },
+  { value: 'RESERVATION_CONFIRMED', label: msg('Booking confirmed') },
+  { value: 'RESERVATION_CANCELLED', label: msg('Booking cancelled') },
+  { value: 'PRE_ARRIVAL', label: msg('Reminder the day before arrival') },
 ];
 const isUsed = (event: string) => TRIGGER_EVENTS.some((e) => e.value === event);
 
@@ -137,9 +137,9 @@ export default function EmailTemplatesPage() {
         <Toast toast={toast} />
         <PageHeader
           icon={EnvelopeIcon}
-          title="Email Templates"
-          subtitle="Your own words for the emails to guests"
-          crumbs={[{ label: 'Settings', href: '/settings' }]}
+          title={t('Email Templates')}
+          subtitle={t('Your own words for the emails to guests')}
+          crumbs={[{ label: t('Settings'), href: '/settings' }]}
           actions={
             <button onClick={handleCreate} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" />{' '}{t('New Template')}
@@ -148,9 +148,9 @@ export default function EmailTemplatesPage() {
         />
 
         <div role="note" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-          Without a template the guest gets our standard text. With an active one, your subject and text are used, and the
-          table with dates, rooms and price is added below. Choose which emails are sent in{' '}
-          <Link href="/settings/guest-emails" className="font-semibold text-brand-600 hover:text-brand-700">Emails to guests</Link>.
+          {tNodes('Without a template the guest gets our standard text. With an active one, your subject and text are used, and the table with dates, rooms and price is added below. Choose which emails are sent in {page}.', {
+            page: <Link href="/settings/guest-emails" className="font-semibold text-brand-600 hover:text-brand-700">{t('Emails to guests')}</Link>,
+          })}
         </div>
 
         <StatGrid cols={3}>
@@ -167,7 +167,7 @@ export default function EmailTemplatesPage() {
         ) : (
           <TableCard>
             <table className="w-full text-sm">
-              <thead>
+              <thead className={stackHead}>
                 <tr className={theadRowClass}>
                   <th className={thClass}>{t('Template Name')}</th>
                   <th className={thClass}>{t('Sent on')}</th>
@@ -178,16 +178,16 @@ export default function EmailTemplatesPage() {
               </thead>
               <tbody className={tbodyClass}>
                 {templates.map((template) => (
-                  <tr key={template.id} className={trClass}>
-                    <td className={`${tdClass} font-semibold text-slate-800`}>{template.name}</td>
-                    <td className={tdClass}>
+                  <tr key={template.id} className={`${trClass} ${stackRow}`}>
+                    <td className={`${tdClass} ${stackCell} font-semibold text-slate-800`}>{template.name}</td>
+                    <td className={`${tdClass} ${stackCell}`}>
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
                         {eventLabel(template)}
                       </span>
-                      {!isUsed(template.trigger_event) && <span className="mt-1 block text-xs text-amber-700">Not used: no such email is sent</span>}
+                      {!isUsed(template.trigger_event) && <span className="mt-1 block text-xs text-amber-700">{t('Not used: no such email is sent')}</span>}
                     </td>
                     <td className={`${tdClass} text-xs text-slate-600 hidden md:table-cell`}>{template.subject}</td>
-                    <td className={tdClass}>
+                    <td className={`${tdClass} ${stackCell}`}>
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                           template.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
@@ -196,7 +196,7 @@ export default function EmailTemplatesPage() {
                         {template.is_active ? t('Active') : t('Inactive')}
                       </span>
                     </td>
-                    <td className={`${tdClass} text-right`}>
+                    <td className={`${tdClass} ${stackCell} text-right`}>
                       <div className="flex items-center justify-end gap-0.5">
                         <button onClick={() => handleEdit(template)} title={t('Edit')}
                           className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
@@ -246,7 +246,7 @@ export default function EmailTemplatesPage() {
               onChange={(e) => setFormData({ ...formData, trigger_event: e.target.value })}
             >
               {!isUsed(formData.trigger_event) && (
-                <option value={formData.trigger_event}>{editingTemplate ? eventLabel(editingTemplate) : ''} (not used)</option>
+                <option value={formData.trigger_event}>{t('{event} (not used)', { event: editingTemplate ? eventLabel(editingTemplate) : '' })}</option>
               )}
               {TRIGGER_EVENTS.map((ev) => (
                 <option key={ev.value} value={ev.value}>

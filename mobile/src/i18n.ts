@@ -89,9 +89,12 @@ export function tCode(code: string | null | undefined): string {
 /** Dictionary texts with values in them, as patterns: "Room {room} is occupied." finds "Room 12 is occupied.". */
 let patterns: { start: string; find: RegExp; names: string[]; text: string }[] | null = null;
 
+/** Title of a notification; the other texts with so few fixed letters would fit too much. */
+const ROOM_WORK = 'Room {number}: {kind}';
+
 function serverPatterns() {
   patterns ??= Object.keys(swahili)
-    .filter((key) => /\{\w+\}/.test(key) && key.replace(/\{\w+\}/g, '').replace(/[^A-Za-z]/g, '').length >= 6)
+    .filter((key) => /\{\w+\}/.test(key) && (key === ROOM_WORK || key.replace(/\{\w+\}/g, '').replace(/[^A-Za-z]/g, '').length >= 6))
     .sort((a, b) => b.replace(/\{\w+\}/g, '').length - a.replace(/\{\w+\}/g, '').length)
     .map((key) => ({
       start: key.slice(0, key.indexOf('{')),
@@ -106,7 +109,7 @@ function serverPatterns() {
 /** A value inside a server text that is itself words: a status, a payment method, a reason. */
 function serverValue(name: string, value: string): string {
   if (name === 'status') return tCode(value.replace(/ /g, '_'));
-  return name === 'method' || name === 'reason' ? tServer(value) : value;
+  return ['method', 'reason', 'kind'].includes(name) ? tServer(value) : value;
 }
 
 /**

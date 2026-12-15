@@ -73,8 +73,12 @@ class TestNotConnected:
         row = site['api'].get(f"{BASE}property-channels/{site['pc'].pk}/").data
         assert row['sending_connected'] is False and row['incoming_ready'] is True
         assert 'webhook_secret' not in row and SECRET not in str(row)
-        PropertyChannel.objects.update(webhook_secret='')
-        assert site['api'].get(f"{BASE}property-channels/{site['pc'].pk}/").data['incoming_ready'] is False
+        PropertyChannel.objects.update(is_active=False)
+        row = site['api'].get(f"{BASE}property-channels/{site['pc'].pk}/").data
+        assert (row['incoming_ready'], row['incoming_key_set']) == (False, True)
+        PropertyChannel.objects.update(is_active=True, webhook_secret='')
+        row = site['api'].get(f"{BASE}property-channels/{site['pc'].pk}/").data
+        assert (row['incoming_ready'], row['incoming_key_set']) == (False, False)
         board = site['api'].get(f'{BASE}dashboard/').data
         assert board['sending_connected'] is False and 'by hand' in board['sending_message']
 
@@ -403,3 +407,80 @@ def test_migration_tells_the_truth_about_old_rows(site):
     assert PropertyChannel.objects.get().last_sync is None
     assert set(SyncLog.objects.values_list('type', 'status', 'property_channel')) == {
         ('rates', 'not_connected', site['pc'].pk), ('reservations', 'success', site['pc'].pk)}
+
+
+# -- setting a site up -------------------------------------------------------
+
+class TestLinks:
+    def test_choices_are_the_own_hotels_names_only(self, site):
+        other, _ = make_hotel('BBB')
+        RatePlan.objects.create(property=site['hotel'], name='Best', code='BAR', rate_type='BAR')
+        RatePlan.objects.create(property=site['hotel'], name='Old', code='OLD', rate_type='BAR', is_active=False)
+        RatePlan.objects.create(property=other, name='Theirs', code='X', rate_type='BAR')
+        data = site['api'].get(f'{BASE}link-choices/').data
+        assert [r['id'] for r in data['room_types']] == [site['rt'].pk]
+        assert [(r['name'], sorted(r)) for r in data['rate_plans']] == [('Best', ['code', 'id', 'name'])]
+
+    def test_one_room_type_per_code(self, site):
+        from apps.rooms.models import RoomType
+        second = RoomType.objects.create(hotel=site['hotel'], name='Suite', code='STE', base_rate=1, max_occupancy=2)
+        body = {'property_channel': site['pc'].pk, 'room_type': second.pk, 'channel_room_code': 'DLX-1',
+                'channel_room_name': 'Suite'}
+        resp = site['api'].post(f'{BASE}room-mappings/', body, format='json')
+        assert resp.status_code == 400 and 'linked already' in str(resp.data)
+        resp = site['api'].post(f'{BASE}room-mappings/', {**body, 'channel_room_code': 'STE-1'}, format='json')
+        assert resp.status_code == 201
+        url = f"{BASE}room-mappings/{resp.data['id']}/"
+        assert site['api'].patch(url, {'channel_room_code': 'DLX-1'}, format='json').status_code == 400
+        assert site['api'].patch(url, {'channel_room_code': 'STE-1'}, format='json').status_code == 200
+
+    def test_one_rate_plan_per_code(self, site):
+        plans = [RatePlan.objects.create(property=site['hotel'], name=c, code=c, rate_type='BAR') for c in 'AB']
+        codes = [site['api'].post(f'{BASE}rate-mappings/', {
+            'property_channel': site['pc'].pk, 'rate_plan': p.pk, 'channel_rate_code': 'STD', 'channel_rate_name': 'S',
+        }, format='json').status_code for p in plans]
+        assert codes == [201, 400]
+
+
+class TestSecret:
+    def renew(self, site, api=None):
+        return (api or site['api']).post(f"{BASE}property-channels/{site['pc'].pk}/webhook-secret/")
+
+    def test_new_key_works_and_the_old_one_stops(self, site):
+        resp = self.renew(site)
+        assert resp.status_code == 201 and resp['Cache-Control'] == 'no-store'
+        assert resp.data['renewed'] is True and resp.data['path'] == f"{BASE}webhook/{site['pc'].pk}/"
+        assert resp.data['signature_header'] == 'X-Hub-Signature-256'
+        assert len(resp.data['secret']) >= 40
+        assert post(site['pc'], message()).status_code == 401
+        assert post(site['pc'], message(), secret=resp.data['secret']).status_code == 201
+
+    def test_it_is_shown_once_and_written_nowhere(self, site, caplog):
+        from apps.accounts.models import ActivityLog
+        PropertyChannel.objects.update(webhook_secret='')
+        with caplog.at_level('DEBUG'):
+            resp = self.renew(site)
+        secret = resp.data['secret']
+        assert resp.data['renewed'] is False and secret not in caplog.text
+        entry = ActivityLog.objects.get(model_name='PropertyChannel')
+        assert 'key for incoming bookings made' in entry.description
+        assert secret not in f'{entry.description}{entry.extra}'
+        for path in ('property-channels/', f"property-channels/{site['pc'].pk}/", 'property-channels/active/',
+                     'sync-logs/', 'dashboard/', ''):
+            assert secret not in site['api'].get(f'{BASE}{path}').content.decode()
+
+    def test_only_managers_of_the_same_hotel(self, site):
+        other, _ = make_hotel('BBB')
+        assert self.renew(site, client_of(person(other, 'boss@bbb.test'))).status_code == 404
+        assert self.renew(site, client_of(person(site['hotel'], 'desk@aaa.test', role='FRONT_DESK'))).status_code == 403
+        assert self.renew(site, APIClient()).status_code in (401, 403)
+        site['pc'].refresh_from_db()
+        assert site['pc'].webhook_secret == SECRET
+
+    @pytest.mark.parametrize('code', ['BOOKING', 'EXPEDIA', 'AIRBNB', 'ANY'])
+    def test_the_named_header_is_the_one_checked(self, code):
+        from types import SimpleNamespace
+        from apps.channels.webhook_utils import WebhookValidator, signature_header
+        good = hmac.new(b'k', b'{}', hashlib.sha256).hexdigest()
+        request = SimpleNamespace(body=b'{}', headers={signature_header(code): good})
+        assert WebhookValidator.validate_by_channel(request, code, 'k')

@@ -16,6 +16,8 @@ urlpatterns = [
     path('property-channels/', channels_views.PropertyChannelListCreateView.as_view(), name='property_channel_list'),
     path('property-channels/<int:pk>/', channels_views.PropertyChannelDetailView.as_view(), name='property_channel_detail'),
     path('property-channels/active/', channels_views.ActivePropertyChannelsView.as_view(), name='active_property_channels'),
+    path('property-channels/<int:pk>/webhook-secret/', channels_views.WebhookSecretView.as_view(), name='webhook_secret'),
+    path('link-choices/', channels_views.LinkChoicesView.as_view(), name='link_choices'),
     path('property-channels/<int:pk>/sync/', channels_views.SyncPropertyChannelView.as_view(), name='sync_property_channel'),
     
     # ===== Room Type Mappings =====

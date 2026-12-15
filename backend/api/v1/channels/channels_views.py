@@ -1,6 +1,8 @@
 """
 Views for Channels Module
 """
+import secrets
+
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -15,6 +17,7 @@ from apps.channels.models import (
     PropertyChannel, RoomTypeMapping, RatePlanMapping,
     AvailabilityUpdate, RateUpdate, ChannelReservation, Channel, SyncLog
 )
+from apps.channels.webhook_utils import signature_header
 from apps.channels.providers import AVAILABILITY, NOT_CONNECTED_TEXT, RATES, get_provider
 from .channels_serializers import (
     PropertyChannelSerializer,
@@ -33,6 +36,7 @@ from .views import _SendToChannelView
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove, IsAdminForWrite
 from apps.rooms.models import RoomType
 from apps.rates.models import RatePlan
+from api.audit import audit
 from api.params import parse_date
 
 # ===== Property Channels =====
@@ -96,6 +100,48 @@ class ActivePropertyChannelsView(generics.ListAPIView):
             property=self.request.user.assigned_property,
             is_active=True
         ).select_related('channel')
+
+
+class LinkChoicesView(APIView):
+    """
+    Names of the room types and rate plans that can be linked to a booking site. Only names
+    and codes, so linking needs no right to the rooms or the prices themselves.
+    """
+    permission_classes = [IsAuthenticated, IsAdminOrManager]
+
+    def get(self, request):
+        prop = request.user.assigned_property
+        rows = {
+            'room_types': RoomType.objects.filter(hotel=prop, is_active=True),
+            'rate_plans': RatePlan.objects.filter(property=prop, is_active=True),
+        }
+        return Response({key: list(found.order_by('name', 'pk').values('id', 'name', 'code'))
+                         for key, found in rows.items()})
+
+
+class WebhookSecretView(APIView):
+    """
+    Make a new key for the bookings a site sends in. The key is in this one answer only: no
+    other answer, log or audit entry holds it. The old key stops working at once.
+    """
+    permission_classes = [IsAuthenticated, IsAdminOrManager]
+
+    def post(self, request, pk):
+        site = generics.get_object_or_404(
+            PropertyChannel.objects.select_related('channel'), pk=pk, property=request.user.assigned_property)
+        renewed = bool(site.webhook_secret)
+        site.webhook_secret = secrets.token_urlsafe(32)
+        site.save(update_fields=['webhook_secret'])
+        audit(request, 'UPDATE', f"{site.channel.name}: key for incoming bookings {'renewed' if renewed else 'made'}",
+              target=site, prop=site.property)
+        response = Response({
+            'secret': site.webhook_secret,
+            'renewed': renewed,
+            'path': f'/api/v1/channels/webhook/{site.pk}/',
+            'signature_header': signature_header(site.channel.code),
+        }, status=status.HTTP_201_CREATED)
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
 class SyncPropertyChannelView(_SendToChannelView):

@@ -21,6 +21,24 @@ class OwnConnection:
         return value
 
 
+class OneLinkPerCode:
+    """
+    A code of the site means one room type (or rate plan) here: with two, a booking would
+    get either of them.
+    """
+    code_field = ''
+
+    def check_code(self, data, property_channel):
+        code = data.get(self.code_field)
+        if not code or property_channel is None:
+            return
+        same = self.Meta.model.objects.filter(property_channel=property_channel, **{self.code_field: code})
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise serializers.ValidationError({self.code_field: f'The code {code} is linked already on this site.'})
+
+
 class NotSentUpdate(OwnConnection):
     """An entry made by hand is a note: nothing is sent to the booking site for it."""
 
@@ -64,6 +82,7 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
     sending_connected = serializers.SerializerMethodField()
     # Can bookings come in? Only signed messages are taken, so a secret must be set.
     incoming_ready = serializers.SerializerMethodField()
+    incoming_key_set = serializers.SerializerMethodField()
     
     class Meta:
         ref_name = 'PropertyChannelSerializerExtended'
@@ -84,6 +103,7 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
             'is_active',
             'channel_name', 'channel_code', 'channel_type', 'rate_plan_name', 'room_mappings_count', 'rate_mappings_count',
             'commission_percent', 'reservations_count', 'sending_connected', 'incoming_ready',
+            'incoming_key_set',
         
         ]
         
@@ -95,6 +115,9 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
     def get_incoming_ready(self, obj):
         return obj.is_active and bool(obj.webhook_secret)
 
+    def get_incoming_key_set(self, obj):
+        return bool(obj.webhook_secret)
+
     def validate_rate_markup(self, value):
         """Validate rate markup percentage."""
         if value < -100 or value > 100:
@@ -104,8 +127,9 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
         return value
 
 
-class RoomTypeMappingSerializer(OwnConnection, serializers.ModelSerializer):
+class RoomTypeMappingSerializer(OwnConnection, OneLinkPerCode, serializers.ModelSerializer):
     """Serializer for room type mappings."""
+    code_field = 'channel_room_code'
     room_type_name = serializers.CharField(source='room_type.name', read_only=True)
     room_type_code = serializers.CharField(source='room_type.code', read_only=True)
     channel_name = serializers.CharField(
@@ -140,11 +164,13 @@ class RoomTypeMappingSerializer(OwnConnection, serializers.ModelSerializer):
                     "Room type must belong to the same property"
                 )
         
+        self.check_code(data, property_channel)
         return data
 
 
-class RatePlanMappingSerializer(OwnConnection, serializers.ModelSerializer):
+class RatePlanMappingSerializer(OwnConnection, OneLinkPerCode, serializers.ModelSerializer):
     """Serializer for rate plan mappings."""
+    code_field = 'channel_rate_code'
     rate_plan_name = serializers.CharField(source='rate_plan.name', read_only=True)
     rate_plan_code = serializers.CharField(source='rate_plan.code', read_only=True)
     channel_name = serializers.CharField(
@@ -179,6 +205,7 @@ class RatePlanMappingSerializer(OwnConnection, serializers.ModelSerializer):
                     "Rate plan must belong to the same property"
                 )
         
+        self.check_code(data, property_channel)
         return data
 
 

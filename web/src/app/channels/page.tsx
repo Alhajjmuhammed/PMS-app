@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
+import BookingSiteSetup from '@/components/BookingSiteSetup';
 import api from '@/lib/api';
 import { hotelTime } from '@/lib/dates';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -36,8 +37,10 @@ interface Connection {
   commission_percent: string;
   reservations_count: number;
   room_mappings_count: number;
+  rate_mappings_count: number;
   sending_connected: boolean;
   incoming_ready: boolean;
+  incoming_key_set: boolean;
 }
 
 interface SyncLog {
@@ -68,6 +71,7 @@ export default function ChannelManagerPage() {
   const [channels, setChannels] = useState<Connection[]>([]);
   const [logs, setLogs] = useState<SyncLog[]>([]);
   const [needsAttention, setNeedsAttention] = useState(0);
+  const [setup, setSetup] = useState<Connection | null>(null);
   const [syncing, setSyncing] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -289,6 +293,7 @@ export default function ChannelManagerPage() {
                     ['Bookings from the site', !channel.is_active ? 'Switched off'
                       : channel.incoming_ready ? 'Can come in' : 'Cannot come in: no key set'],
                     ['Room types linked', channel.room_mappings_count],
+                    ['Rate plans linked', channel.rate_mappings_count],
                     ['Bookings received', channel.reservations_count],
                     ['Commission', `${Number(channel.commission_percent) || 0}%`],
                   ] as [string, React.ReactNode][]).map(([label, value]) => (
@@ -299,7 +304,13 @@ export default function ChannelManagerPage() {
                   ))}
                 </dl>
 
-                {canManage && <div className="flex gap-2">
+                {canManage && <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => setSetup(channel)}
+                    className="flex-1 px-3 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors"
+                  >
+                    Set up
+                  </button>
                   {channel.sending_connected && (
                     <button
                       onClick={() => syncChannel(channel.id)}
@@ -368,6 +379,8 @@ export default function ChannelManagerPage() {
           </div>
         </div>}
       </div>
+
+      {setup && <BookingSiteSetup site={setup} onClose={() => { setSetup(null); loadChannels(); }} />}
 
       <SlideOver
         open={showAddModal}

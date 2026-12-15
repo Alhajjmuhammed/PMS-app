@@ -5,6 +5,7 @@ import api from '../api';
 import GuestEmails from '../../components/GuestEmails';
 import NotificationBell, { POLL_MS } from '../../components/NotificationBell';
 import ChannelManagerPage from '../../app/channels/page';
+import BookingSiteSetup from '../../components/BookingSiteSetup';
 import GuestEmailsPage from '../../app/settings/guest-emails/page';
 import NotificationsSettingsPage from '../../app/settings/notifications/page';
 
@@ -179,5 +180,78 @@ describe('booking sites', () => {
     fireEvent.click(await screen.findByText('Send now'));
     expect(await screen.findByText('Unknown room code')).toBeTruthy();
     expect(screen.queryByText(/NOT sent/)).toBeNull();
+  });
+});
+
+describe('setting up a booking site', () => {
+  const C = '/api/v1/channels/';
+  const site = { id: 5, channel_name: 'Booking.com', incoming_key_set: true, is_active: true };
+  beforeEach(() => {
+    answers[`${C}link-choices/`] = {
+      room_types: [{ id: 1, name: 'Deluxe', code: 'DLX' }, { id: 2, name: 'Suite', code: 'STE' }],
+      rate_plans: [{ id: 9, name: 'Best rate', code: 'BAR' }],
+    };
+    answers[`${C}room-mappings/`] = { results: [{ id: 3, room_type: 1, room_type_name: 'Deluxe', channel_room_code: 'D-1', channel_room_name: 'D-1', is_active: true }] };
+    answers[`${C}rate-mappings/`] = { results: [] };
+  });
+
+  it('links what is not linked yet and shows a refusal', async () => {
+    const post = jest.spyOn(api, 'post').mockRejectedValueOnce(httpError(400, { channel_room_code: ['The code D-1 is linked already on this site.'] }))
+      .mockResolvedValue({ data: {} } as any);
+    render(<BookingSiteSetup site={site} onClose={() => undefined} />);
+    expect(await screen.findByText('Bookings for these cannot come in: Suite')).toBeTruthy();
+    fireEvent.click(screen.getByText('Link a room type'));
+    expect(screen.queryByText('Deluxe (DLX)')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Your room type *'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Its code on the site *'), { target: { value: ' D-1 ' } });
+    fireEvent.click(screen.getByText('Save link'));
+    expect(await screen.findByText(/linked already on this site/)).toBeTruthy();
+    expect(post).toHaveBeenCalledWith(`${C}room-mappings/`, { property_channel: 5, room_type: 2, channel_room_code: 'D-1', channel_room_name: 'D-1' });
+    fireEvent.click(screen.getByText('Save link'));
+    await waitFor(() => expect(screen.queryByText('Save link')).toBeNull());
+  });
+
+  it('changes and removes a link', async () => {
+    const patch = jest.spyOn(api, 'patch').mockResolvedValue({ data: {} } as any);
+    const del = jest.spyOn(api, 'delete').mockResolvedValue({ data: {} } as any);
+    render(<BookingSiteSetup site={site} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByLabelText('Edit the link of Deluxe'));
+    fireEvent.change(screen.getByLabelText('Its code on the site *'), { target: { value: 'D-2' } });
+    fireEvent.click(screen.getByText('Save link'));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith(`${C}room-mappings/3/`, { channel_room_code: 'D-2', channel_room_name: 'D-2' }));
+    fireEvent.click(await screen.findByLabelText('Remove the link of Deluxe'));
+    expect(del).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByText('Remove').pop()!);
+    await waitFor(() => expect(del).toHaveBeenCalledWith(`${C}room-mappings/3/`));
+  });
+
+  it('asks before replacing a key and forgets it when closed', async () => {
+    const post = jest.spyOn(api, 'post').mockResolvedValue({ data: { secret: 'k-123', path: `${C}webhook/5/`, signature_header: 'X-Booking-Signature' } } as any);
+    const { unmount } = render(<BookingSiteSetup site={site} onClose={() => undefined} />);
+    fireEvent.click(screen.getByText('Make a new key'));
+    expect(screen.getByText(/The old key stops working at once/)).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByText('Make a new key').pop()!);
+    expect(await screen.findByDisplayValue('k-123')).toBeTruthy();
+    expect(screen.getByText(/channels\/webhook\/5\//)).toBeTruthy();
+    expect(screen.getByText('X-Booking-Signature')).toBeTruthy();
+    unmount();
+    render(<BookingSiteSetup site={site} onClose={() => undefined} />);
+    await screen.findByText('Deluxe');
+    expect(screen.queryByDisplayValue('k-123')).toBeNull();
+    expect(JSON.stringify({ ...window.localStorage, ...window.sessionStorage })).not.toContain('k-123');
+  });
+
+  it('is offered only to people who may manage the sites', async () => {
+    answers[`${C}property-channels/`] = { results: [{ ...site, channel: 1, channel_type: 'OTA', commission_percent: '0' }] };
+    answers[`${C}sync-logs/`] = { results: [] };
+    answers[`${C}dashboard/`] = {};
+    const { unmount } = render(<ChannelManagerPage />);
+    expect(await screen.findByText('Set up')).toBeTruthy();
+    unmount();
+    mockAuth.can = () => false;
+    render(<ChannelManagerPage />);
+    await screen.findByText('Booking.com');
+    expect(screen.queryByText('Set up')).toBeNull();
   });
 });

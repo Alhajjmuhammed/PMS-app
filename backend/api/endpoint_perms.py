@@ -354,6 +354,8 @@ VIEW_PERMS = {
     'channels.channels_views.PropertyChannelDetailView': _crud('channels.view', None, 'channels.manage',
                                                                'channels.manage'),
     'channels.channels_views.ActivePropertyChannelsView': {'GET': 'channels.view'},
+    'channels.channels_views.LinkChoicesView': {'GET': 'channels.manage'},
+    'channels.channels_views.WebhookSecretView': {'POST': 'channels.manage'},
     'channels.channels_views.SyncPropertyChannelView': {'POST': 'channels.manage'},
     'channels.channels_views.SyncLogListView': {'GET': 'channels.view'},
     'channels.channels_views.RoomTypeMappingListCreateView': _crud('channels.view', 'channels.manage'),

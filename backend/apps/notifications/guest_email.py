@@ -270,7 +270,7 @@ def _fill(text, values):
 def render(reservation, kind):
     """{'subject', 'text', 'html'} of an email about a booking."""
     hotel, guest = reservation.hotel, reservation.guest
-    language = guest.language or 'en'
+    language = guest.language or settings_for(hotel).language
     t = texts_for(language)
     rooms = list(reservation.rooms.select_related('room_type').prefetch_related('rate_details').order_by('pk'))
     names = [room.room_type.name for room in rooms]

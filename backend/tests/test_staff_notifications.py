@@ -359,3 +359,18 @@ def test_preferences_row_survives_unknown_kinds(h, commit):
     with commit():
         make_booking(h['hotel'], h['rt'])
     assert 'owner' in told('NEW_BOOKING')
+
+
+def test_the_phone_text_is_in_the_language_of_the_person(h, expo):
+    from apps.notifications.events import KINDS, PUSH_BODY, PUSH_MESSAGE, PUSH_SW
+    assert set(PUSH_SW) == {kind[3] for kind in KINDS.values()} | {PUSH_MESSAGE, PUSH_BODY}
+    service = expo()
+    register(h['manager'])
+    waiting(h['manager'], h['hotel'])
+    push.send_waiting()
+    h['manager'].language = 'sw'
+    h['manager'].save()
+    waiting(h['manager'], h['hotel'])
+    push.send_waiting()
+    assert [(m['title'], m['body']) for _url, batch in service.sent for m in batch] == [
+        ('New booking', 'Open the app to see it.'), ('Nafasi mpya imewekwa', 'Fungua programu uone.')]

@@ -586,10 +586,9 @@ class PaymentListView(generics.ListAPIView):
         from .serializers import PaymentSerializer
         return PaymentSerializer
     
-    def get(self, request):
-        from .serializers import PaymentSerializer
-        
-        payments = Payment.objects.all().order_by('-payment_date')
+    def get_queryset(self):
+        request = self.request
+        payments = Payment.objects.all().order_by('-payment_date', '-id')
         
         # Filter by assigned property for multi-tenancy (cover both reservation and standalone folios)
         if request.user.assigned_property:
@@ -603,7 +602,7 @@ class PaymentListView(generics.ListAPIView):
         if folio_id:
             payments = payments.filter(folio_id=folio_id)
         
-        return Response(PaymentSerializer(payments, many=True).data)
+        return payments
 
 
 class FolioChargeListView(generics.ListAPIView):

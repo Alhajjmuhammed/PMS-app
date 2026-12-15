@@ -108,7 +108,7 @@ class TodayTasksView(generics.ListAPIView):
         return HousekeepingTask.objects.filter(
             room__hotel=self.request.user.assigned_property,
             scheduled_date=today
-        ).select_related('room', 'assigned_to').order_by('priority', 'room__room_number')
+        ).select_related('room', 'assigned_to', 'created_by', 'inspected_by').order_by('priority', 'room__room_number')
 
 
 class MyTasksView(generics.ListAPIView):
@@ -124,7 +124,7 @@ class MyTasksView(generics.ListAPIView):
         # Multi-tenancy: defensive filter by property
         if self.request.user.assigned_property:
             qs = qs.filter(room__hotel=self.request.user.assigned_property)
-        return qs.select_related('room').order_by('priority', 'scheduled_date')
+        return qs.select_related('room', 'assigned_to', 'created_by', 'inspected_by').order_by('priority', 'scheduled_date')
 
 
 class StartTaskView(APIView):

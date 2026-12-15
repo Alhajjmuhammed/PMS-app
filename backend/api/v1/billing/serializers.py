@@ -62,6 +62,15 @@ class PaymentSerializer(serializers.ModelSerializer):
         ]
 
 
+def first_room_number(folio):
+    """Number of the first room booked; uses the rooms already loaded with a list."""
+    rooms = list(folio.reservation.rooms.all()) if folio.reservation else []
+    if not rooms:
+        return ''
+    first = min(rooms, key=lambda booked: booked.pk)
+    return first.room.room_number if first.room else ''
+
+
 class FolioSerializer(serializers.ModelSerializer):
     charges = FolioChargeSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
@@ -85,10 +94,7 @@ class FolioSerializer(serializers.ModelSerializer):
         ]
     
     def get_room_number(self, obj):
-        if obj.reservation and hasattr(obj.reservation, 'rooms') and obj.reservation.rooms.exists():
-            room_reservation = obj.reservation.rooms.first()
-            return room_reservation.room.room_number if room_reservation.room else ''
-        return ''
+        return first_room_number(obj)
 
 
 class FolioListSerializer(serializers.ModelSerializer):
@@ -106,10 +112,7 @@ class FolioListSerializer(serializers.ModelSerializer):
         ]
     
     def get_room_number(self, obj):
-        if obj.reservation and hasattr(obj.reservation, 'rooms') and obj.reservation.rooms.exists():
-            room_reservation = obj.reservation.rooms.first()
-            return room_reservation.room.room_number if room_reservation.room else ''
-        return ''
+        return first_room_number(obj)
 
 
 class FolioCreateSerializer(serializers.ModelSerializer):

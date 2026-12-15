@@ -24,7 +24,7 @@ from apps.rooms.models import RoomType
 from apps.channels.models import Channel
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from .serializers import (
-    ReservationSerializer, ReservationCreateSerializer,
+    ReservationSerializer, ReservationCreateSerializer, with_reservation_details,
     GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer
 )
 from api.params import parse_date
@@ -101,12 +101,7 @@ class ReservationListView(generics.ListCreateAPIView):
         return ReservationCreateView().post(request)
     
     def get_queryset(self):
-        qs = Reservation.objects.select_related('guest', 'hotel').prefetch_related(
-            'rooms',
-            'check_in__checked_in_by',
-            'check_in__room',
-            'check_in__check_out__checked_out_by',
-        )
+        qs = with_reservation_details(Reservation.objects.all())
 
         # Filter by property to enforce data isolation
         if self.request.user.assigned_property:

@@ -15,6 +15,10 @@ from apps.core.money import money
 from .models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
 
 
+# What the totals of a folio can hold
+MAX_BILL = Decimal('9999999999.99')
+
+
 class BillingServiceError(Exception):
     """Base exception for billing service errors."""
 
@@ -38,7 +42,8 @@ class BillingService:
         unit_price: Decimal,
         quantity: int = 1,
         description: Optional[str] = None,
-        posted_by = None
+        posted_by = None,
+        key: Optional[str] = None
     ) -> FolioCharge:
         """
         Add a charge to a folio.
@@ -50,18 +55,28 @@ class BillingService:
             quantity: Number of units (default: 1)
             description: Optional description (defaults to charge_code name)
             posted_by: User posting the charge
+            key: Idempotency key of the app; a retry returns the first charge
             
         Returns:
             The created FolioCharge instance
             
         Raises:
             FolioClosedError: If the folio is closed
+            PaymentError: The bill would become too large, or the key was used for something else
         """
+        from .payments import PaymentError, lock_folio, replay_of
+        lock_folio(folio)
+        earlier = replay_of(FolioCharge.objects.filter(folio=folio), key, charge_code_id=charge_code.pk,
+                            unit_price=unit_price, quantity=quantity)
+        if earlier:
+            return earlier
         if folio.status == 'CLOSED':
             raise FolioClosedError(f"Cannot add charges to closed folio {folio.folio_number}")
         
         # Calculate amount
         amount = unit_price * quantity
+        if folio.total_charges + folio.total_taxes + amount * 2 > MAX_BILL:
+            raise PaymentError('This amount is too large.', 'INVALID_AMOUNT', field='unit_price')
         
         # Create the charge
         charge = FolioCharge.objects.create(
@@ -71,7 +86,8 @@ class BillingService:
             quantity=quantity,
             unit_price=unit_price,
             amount=amount,
-            posted_by=posted_by
+            posted_by=posted_by,
+            idempotency_key=key or None
         )
         
         # Keep folio totals in sync so callers see correct values
@@ -368,19 +384,57 @@ def room_night_posted(folio, res_room, night, charge_code=None):
 
 
 def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
-    """Post one night for one reservation room. Returns the charge, or None if already posted."""
+    """
+    Post one night for one reservation room. Returns the charge, or None if already posted.
+    The folio is locked first: the night audit and a check-out may want to post the same night.
+    """
     from apps.reservations.pricing import night_rate
 
     charge_code = charge_code or get_room_charge_code()
-    if room_night_posted(folio, res_room, night, charge_code):
-        return None
-    return FolioCharge.objects.create(
-        folio=folio,
-        charge_code=charge_code,
-        description=room_night_description(res_room, night),
-        unit_price=night_rate(res_room, night),
-        quantity=1,
-        charge_date=night,
-        reference=room_night_reference(res_room, night),
-        posted_by=posted_by,
-    )
+    with transaction.atomic():
+        list(Folio.objects.select_for_update(no_key=True).filter(pk=folio.pk).values_list('pk', flat=True))
+        if room_night_posted(folio, res_room, night, charge_code):
+            return None
+        return FolioCharge.objects.create(
+            folio=folio,
+            charge_code=charge_code,
+            description=room_night_description(res_room, night),
+            unit_price=night_rate(res_room, night),
+            quantity=1,
+            charge_date=night,
+            reference=room_night_reference(res_room, night),
+            posted_by=posted_by,
+        )
+
+
+def in_house_on(prop, day):
+    """
+    Bookings whose guest is in the house and was there in the night of ``day``: guests who
+    stay longer than booked too, and somebody who came a day early; not (when the audit of
+    an earlier day is made up) a guest who arrived only later.
+    """
+    from django.db.models import Q
+
+    from apps.reservations.models import Reservation
+    from .reporting import day_bounds
+    return Reservation.objects.filter(
+        Q(check_in__isnull=True, check_in_date__lte=day)
+        | Q(check_in__check_in_time__lt=day_bounds(prop, day, day)[1]),
+        hotel=prop, status=Reservation.Status.CHECKED_IN)
+
+
+def post_audit_night(reservation, night, posted_by=None, charge_code=None):
+    """
+    The night audit's room charges of one booking; returns how many were posted. Looks
+    again behind the folio's lock: the guest may be checking out at this moment. A closed
+    folio is left alone (check-out charges the missing nights and opens it again).
+    """
+    from apps.reservations.models import Reservation
+
+    with transaction.atomic():
+        folio = Folio.objects.select_for_update(no_key=True).filter(reservation_id=reservation.pk).first()
+        if (folio is None or folio.status == Folio.Status.CLOSED
+                or not Reservation.objects.filter(pk=reservation.pk, status='CHECKED_IN').exists()):
+            return 0
+        return sum(post_room_night(folio, line, night, posted_by=posted_by, charge_code=charge_code) is not None
+                   for line in reservation.rooms.all())

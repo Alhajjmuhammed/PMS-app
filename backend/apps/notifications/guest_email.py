@@ -96,7 +96,7 @@ def fingerprint(reservation):
 
 def _locked(reservation_id):
     from apps.reservations.models import Reservation
-    return Reservation.objects.select_for_update(of=('self',)).select_related('hotel', 'guest').filter(
+    return Reservation.objects.select_for_update(of=('self',), no_key=True).select_related('hotel', 'guest').filter(
         pk=reservation_id).first()
 
 

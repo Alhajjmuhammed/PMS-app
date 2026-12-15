@@ -184,7 +184,7 @@ def _audit_property_date(prop, audit_date):
     from apps.rooms.models import Room
     from apps.billing.exchange import folio_due
     from apps.billing.reporting import day_revenue, received_by_currency, received_total
-    from apps.billing.services import get_room_charge_code, post_room_night
+    from apps.billing.services import get_room_charge_code, in_house_on, post_audit_night
 
     audit = None
     try:
@@ -211,6 +211,11 @@ def _audit_property_date(prop, audit_date):
                 audit.started_at = timezone.now()
                 audit.save(update_fields=['status', 'started_at'])
 
+            # One at a time: the manual audit of the same date may be running
+            audit = NightAudit.objects.select_for_update(no_key=True).get(pk=audit.pk)
+            if audit.status == 'COMPLETED':
+                return None
+
             # ----------------------------------------------------------------
             # Room counts
             # ----------------------------------------------------------------
@@ -218,18 +223,14 @@ def _audit_property_date(prop, audit_date):
 
             # Every in-house stay occupies a room tonight - including guests
             # still checked in on/after their check-out date (overstays).
-            occupied_reservations = Reservation.objects.filter(
-                hotel=prop,
-                check_in_date__lte=audit_date,
-                status='CHECKED_IN',
-            ).prefetch_related('rooms__room', 'rooms__room_type')
+            occupied_reservations = in_house_on(prop, audit_date).prefetch_related('rooms__room', 'rooms__room_type')
 
             occupied_rooms = occupied_reservations.count()
 
             arrivals = Reservation.objects.filter(
                 hotel=prop,
                 check_in_date=audit_date,
-                status__in=['CONFIRMED', 'CHECKED_IN'],
+                status__in=['CHECKED_IN', 'CHECKED_OUT'],
             ).count()
 
             departures = Reservation.objects.filter(
@@ -246,20 +247,10 @@ def _audit_property_date(prop, audit_date):
             from api.perms import module_on
             billing_on = module_on(prop, 'billing')   # off: nothing is posted to folios
             for reservation in occupied_reservations:
-                try:
-                    folio = reservation.folio
-                except Exception:
-                    # No folio attached to this reservation — skip
-                    continue
-
-                if folio.status == 'CLOSED' or not billing_on:
-                    continue
-
-                for res_room in reservation.rooms.all():
-                    # Overstays (past check-out date) are charged at the
-                    # room's booked nightly rate, like any other night.
-                    # Idempotent per (folio, night, reservation room)
-                    post_room_night(folio, res_room, audit_date, charge_code=room_charge_code)
+                # Idempotent per (folio, night, reservation room); also for guests who
+                # stay past their check-out date.
+                if billing_on:
+                    post_audit_night(reservation, audit_date, charge_code=room_charge_code)
 
             # What was charged for the date (discounts taken off) and the money received:
             # the same figures as the manual audit.

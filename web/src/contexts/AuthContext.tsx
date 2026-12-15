@@ -5,6 +5,7 @@ import React, {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import { authService, User } from '@/lib/auth';
+import { setPropertyCurrency } from '@/lib/format';
 import { storeMfaToken } from '@/lib/mfaCode';
 import { PermissionCode, permissionsOf } from '@/lib/permissions';
 import {
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         const superuser = !!(userData.is_superuser || userData.is_system_admin);
         if (!superuser && getActingProperty()) storeActingProperty(null);
+        setPropertyCurrency(userData.assigned_property?.currency);
         // Keep the same object when nothing changed (no needless re-renders / refetches).
         const json = JSON.stringify(userData);
         if (json !== userJson.current) {
@@ -146,6 +148,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadUser]);
 
   const setActingProperty = useCallback(async (p: ActingProperty | null) => {
+    // Until /auth/me answers: numbers without a currency, not the previous property's.
+    setPropertyCurrency(null);
     storeActingProperty(p);
     setActing(p);
     await loadUser(true);

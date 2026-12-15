@@ -16,9 +16,11 @@ class MFAVerifySerializer(serializers.Serializer):
 
 
 class AssignedPropertySerializer(serializers.Serializer):
-    """Nested serializer for assigned_property — returns {id, name} instead of bare PK."""
+    """Nested serializer for assigned_property — returns {id, name, currency} instead of bare PK."""
     id = serializers.IntegerField(read_only=True)
     name = serializers.CharField(read_only=True)
+    # ISO code the apps show every amount of this property in
+    currency = serializers.CharField(read_only=True)
 
 
 class UserSerializer(serializers.ModelSerializer):

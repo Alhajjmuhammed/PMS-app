@@ -16,6 +16,7 @@ from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, 
 from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from apps.billing.models import Payment, Folio
+from apps.core.money import money
 from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
 from api.permissions import IsAdminOrManager
 from .serializers import (
@@ -1042,7 +1043,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                     AuditLog.objects.create(
                         night_audit=night_audit,
                         step='DEPARTURES',
-                        message=f'Unsettled folio for departure: {reservation.confirmation_number} - Balance: ${folio.balance}',
+                        message=f'Unsettled folio for departure: {reservation.confirmation_number} - Balance: {money(folio.balance, property_obj)}',
                         is_error=True
                     )
             
@@ -1084,7 +1085,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 AuditLog.objects.create(
                     night_audit=night_audit,
                     step='FOLIOS',
-                    message=f'Warning: {folio_count} folios with outstanding balance: ${total_outstanding}',
+                    message=f'Warning: {folio_count} folios with outstanding balance: {money(total_outstanding, property_obj)}',
                     is_error=False
                 )
             else:
@@ -1141,7 +1142,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             AuditLog.objects.create(
                 night_audit=night_audit,
                 step='COMPLETE',
-                message=f'Night audit completed - Revenue: ${night_audit.total_revenue}, Rooms: {night_audit.rooms_sold}'
+                message=f'Night audit completed - Revenue: {money(night_audit.total_revenue, property_obj)}, Rooms: {night_audit.rooms_sold}'
             )
             
         except (ValidationError, ValueError) as e:

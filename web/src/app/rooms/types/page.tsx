@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { moneyOrDash } from '@/lib/format';
 import { roomTypeService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -266,7 +267,7 @@ export default function RoomTypesPage() {
                       </td>
                       <td className={clsx(tdClass, 'text-xs text-slate-500 hidden sm:table-cell')}>{rt.bed_type || '—'}</td>
                       <td className={tdClass}>
-                        <span className="text-sm font-semibold text-slate-700">${rt.base_rate?.toLocaleString()}</span>
+                        <span className="text-sm font-semibold text-slate-700">{moneyOrDash(rt.base_rate)}</span>
                         <span className="text-xs text-slate-400">/night</span>
                       </td>
                       <td className={clsx(tdClass, 'text-xs text-slate-500 hidden md:table-cell')}>{rt.max_occupancy} guest{rt.max_occupancy !== 1 ? 's' : ''}</td>
@@ -338,7 +339,7 @@ export default function RoomTypesPage() {
         <FormSection title="Pricing & Capacity">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Base Rate ($/night) *</label>
+              <label className={labelClass}>Base Rate per Night *</label>
               <input {...inp('base_rate')} type="number" min="0" step="0.01" required placeholder="150.00" className={inputClass} />
             </div>
             <div>
@@ -383,7 +384,7 @@ export default function RoomTypesPage() {
         {viewingType && <>
           <DetailSection title="Details" rows={[
             ['Code', viewingType.code],
-            ['Base Rate', `$${viewingType.base_rate?.toLocaleString()}/night`],
+            ['Base Rate', `${moneyOrDash(viewingType.base_rate)}/night`],
             ['Max Occupancy', `${viewingType.max_occupancy} guest${viewingType.max_occupancy !== 1 ? 's' : ''}`],
             ['Bed Type', viewingType.bed_type || '—'],
           ]} />

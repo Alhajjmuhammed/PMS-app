@@ -56,7 +56,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
           <Text variant="bodyMedium">
             {res.check_in_date} → {res.check_out_date} · {res.nights || 0} night(s)
           </Text>
-          <Text variant="titleMedium" style={styles.total}>Booking total: ${money(res.total_amount)}</Text>
+          <Text variant="titleMedium" style={styles.total}>Booking total: {money(res.total_amount)}</Text>
         </Card.Content>
       </Card>
 

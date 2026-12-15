@@ -12,6 +12,8 @@ export interface User {
   assigned_property?: {
     id: number;
     name: string;
+    /** ISO code every amount of the property is shown in. */
+    currency?: string;
   } | null;
   mfa_enabled?: boolean;
   mfa_method?: string;

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate } from '@/lib/dates';
@@ -101,10 +102,10 @@ export default function RevenueReportPage() {
 
         {rows.length > 0 && totals && (
           <StatGrid>
-            <StatCard label="Total Revenue" value={`$${Number(totals.total).toLocaleString()}`} tone="violet" />
-            <StatCard label="Room Revenue" value={`$${Number(totals.room_revenue).toLocaleString()}`} tone="brand" />
-            <StatCard label="F&B Revenue" value={`$${Number(totals.fb_revenue).toLocaleString()}`} tone="amber" />
-            <StatCard label="Other Revenue" value={`$${Number(totals.other_revenue).toLocaleString()}`} />
+            <StatCard label="Total Revenue" value={formatMoney(totals.total)} tone="violet" />
+            <StatCard label="Room Revenue" value={formatMoney(totals.room_revenue)} tone="brand" />
+            <StatCard label="F&B Revenue" value={formatMoney(totals.fb_revenue)} tone="amber" />
+            <StatCard label="Other Revenue" value={formatMoney(totals.other_revenue)} />
           </StatGrid>
         )}
 
@@ -125,10 +126,10 @@ export default function RevenueReportPage() {
                 {rows.map((r, i) => (
                   <tr key={i} className={trClass}>
                     <td className={clsx(tdClass, 'font-medium text-slate-700')}>{format(parseLocalDate(r.date), 'MMM d, yyyy')}</td>
-                    <td className={clsx(tdClass, 'text-blue-600')}>${Number(r.room_revenue).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'text-amber-600')}>${Number(r.fb_revenue).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'text-slate-600')}>${Number(r.other_revenue).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'font-bold text-violet-700')}>${Number(r.total).toLocaleString()}</td>
+                    <td className={clsx(tdClass, 'text-blue-600')}>{formatMoney(r.room_revenue)}</td>
+                    <td className={clsx(tdClass, 'text-amber-600')}>{formatMoney(r.fb_revenue)}</td>
+                    <td className={clsx(tdClass, 'text-slate-600')}>{formatMoney(r.other_revenue)}</td>
+                    <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(r.total)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -136,10 +137,10 @@ export default function RevenueReportPage() {
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 bg-slate-50/60">
                     <td className={clsx(tdClass, 'font-bold text-slate-700')}>Totals</td>
-                    <td className={clsx(tdClass, 'font-bold text-blue-600')}>${Number(totals.room_revenue).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'font-bold text-amber-600')}>${Number(totals.fb_revenue).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'font-bold text-slate-700')}>${Number(totals.other_revenue).toLocaleString()}</td>
-                    <td className={clsx(tdClass, 'font-bold text-violet-700')}>${Number(totals.total).toLocaleString()}</td>
+                    <td className={clsx(tdClass, 'font-bold text-blue-600')}>{formatMoney(totals.room_revenue)}</td>
+                    <td className={clsx(tdClass, 'font-bold text-amber-600')}>{formatMoney(totals.fb_revenue)}</td>
+                    <td className={clsx(tdClass, 'font-bold text-slate-700')}>{formatMoney(totals.other_revenue)}</td>
+                    <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(totals.total)}</td>
                   </tr>
                 </tfoot>
               )}

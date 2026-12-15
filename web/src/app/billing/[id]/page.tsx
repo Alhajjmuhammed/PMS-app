@@ -418,7 +418,7 @@ export default function FolioDetailPage() {
         <FormSection title="Payment Details">
           <div>
             <label className={labelClass}>Amount *</label>
-            <input type="number" min="0.01" step="0.01" placeholder={`Amount (balance: $${balance})`}
+            <input type="number" min="0.01" step="0.01" placeholder={`Amount (balance: ${formatMoney(balance)})`}
               value={payForm.amount}
               onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))}
               className={inputClass} required />

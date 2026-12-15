@@ -4,6 +4,7 @@ import { Card, Text, Button, TextInput, RadioButton } from 'react-native-paper';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { propertyCurrency } from '../../utils/format';
 
 export default function PaymentScreen() {
   const navigation = useNavigation();
@@ -70,7 +71,7 @@ export default function PaymentScreen() {
               keyboardType="decimal-pad"
               value={amount}
               onChangeText={setAmount}
-              left={<TextInput.Affix text="$" />}
+              left={<TextInput.Affix text={propertyCurrency()} />}
               style={styles.input}
             />
           </View>

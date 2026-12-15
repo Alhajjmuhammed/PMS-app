@@ -2,6 +2,13 @@ from rest_framework import serializers
 from apps.properties.models import Property, Building, Floor, SystemSetting, Department, PropertyAmenity, TaxConfiguration
 
 
+def clean_currency(value):
+    value = (value or '').strip().upper()
+    if len(value) != 3 or not value.isascii() or not value.isalpha():
+        raise serializers.ValidationError('Enter a 3-letter currency code, for example TZS.')
+    return value
+
+
 def _effective_property(serializer, data):
     """
     The property an object will actually belong to: its current property on
@@ -144,6 +151,9 @@ class PropertySerializer(serializers.ModelSerializer):
             data['code'] = f"{base}{suffix}"[:20]
         return data
 
+    def validate_currency(self, value):
+        return clean_currency(value)
+
     def validate_code(self, value):
         # The explicit field above drops the model's UniqueValidator: without this a
         # taken code ended in an IntegrityError (500).
@@ -169,6 +179,16 @@ class SystemSettingSerializer(serializers.ModelSerializer):
         ]
         # property is always set by SystemSettingView from the caller's property
         read_only_fields = ['id', 'property', 'updated_at']
+
+    def validate_currency(self, value):
+        return clean_currency(value)
+
+    def to_representation(self, instance):
+        # The property's currency, not a second copy that could differ from it.
+        data = super().to_representation(instance)
+        if instance.property_id:
+            data['currency'] = instance.property.currency
+        return data
 
 
 class DepartmentSerializer(serializers.ModelSerializer):

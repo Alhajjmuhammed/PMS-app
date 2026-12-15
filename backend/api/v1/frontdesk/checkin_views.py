@@ -264,7 +264,7 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
                 else:
                     logger.warning(
                         f"Folio {folio.folio_number} not closed at checkout — "
-                        f"outstanding balance ${folio.balance}"
+                        f"outstanding balance {folio.balance}"
                     )
 
             # Auto-create a DRAFT invoice from the folio if none exists

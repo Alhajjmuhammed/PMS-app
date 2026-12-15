@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import { guestService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -553,7 +554,7 @@ export default function GuestsPage() {
           ]} />
           <DetailSection title="Stay History" rows={[
             ['Total Stays', String(viewingGuest.total_stays ?? 0)],
-            ['Total Revenue', viewingGuest.total_revenue != null ? `$${Number(viewingGuest.total_revenue).toFixed(2)}` : '—'],
+            ['Total Revenue', viewingGuest.total_revenue != null ? formatMoney(viewingGuest.total_revenue) : '—'],
             ['VIP Level', String(viewingGuest.vip_level ?? 0)],
           ]} />
         </>}

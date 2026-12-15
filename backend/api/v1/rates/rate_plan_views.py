@@ -12,6 +12,7 @@ from django.db import transaction
 from datetime import timedelta
 from decimal import Decimal
 
+from apps.core.money import property_currency
 from apps.rates.models import RatePlan, RoomRate, DateRate, YieldRule
 from .rate_plan_serializers import (
     RatePlanSerializer,
@@ -348,7 +349,7 @@ class CalculateRateView(APIView):
             'check_in': check_in,
             'check_out': check_out,
             'total': pricing['total_amount'],
-            'currency': getattr(room_type.hotel, 'currency', None) or 'USD',
+            'currency': property_currency(room_type.hotel),
             'rate_plan': rate_plan.name,
         })
 

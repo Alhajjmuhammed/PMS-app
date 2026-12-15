@@ -68,6 +68,13 @@ class Folio(models.Model):
         return f"{self.folio_number} - {self.guest}"
     
     @property
+    def hotel(self):
+        """The hotel this folio belongs to (a folio without a booking: the guest's home property)."""
+        if self.reservation_id:
+            return self.reservation.hotel
+        return self.guest.home_property if self.guest_id else None
+
+    @property
     def balance(self):
         return self.total_charges + self.total_taxes - self.total_payments
     

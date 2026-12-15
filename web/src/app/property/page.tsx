@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
+import { currencyChoices } from '@/lib/format';
 import clsx from 'clsx';
 import {
   BuildingOfficeIcon,
@@ -56,8 +57,10 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   address: '', city: '', state: '', country: '', postal_code: '',
   phone: '', email: '', website: '',
   star_rating: 3, check_in_time: '14:00', check_out_time: '12:00',
-  currency: 'USD', is_active: true,
+  currency: 'TZS', is_active: true,
 };
+
+const CURRENCY_HINT = 'The currency all prices and bills are shown in. Changing it does not convert amounts already entered.';
 
 const TYPE_COLORS: Record<string, string> = {
   HOTEL:      'bg-blue-100 text-blue-700',
@@ -221,7 +224,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
 /* ── Superadmin: full property manager ── */
 /** System admin: every property; create / deactivate / delete are system-admin-only actions. */
 function PropertiesManager() {
-  const { can, actingProperty } = useAuth();
+  const { can, actingProperty, refreshUser } = useAuth();
   const canEditSettings = can('property.settings');
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
@@ -279,6 +282,7 @@ function PropertiesManager() {
       } else {
         await api.patch(`/api/v1/properties/${editingId}/`, form);
         showToast('Property updated successfully');
+        refreshUser();   // the currency may have changed
       }
       await load();
       closePanel();
@@ -565,10 +569,11 @@ function PropertiesManager() {
             <div>
               <label className={labelClass}>Currency</label>
               <select {...f('currency')} className={inputClass}>
-                {['USD','EUR','GBP','JPY','AUD','CAD','SGD','AED','SAR','MYR'].map((c) => (
+                {currencyChoices(form.currency).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
+              <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
             </div>
             <div>
               <label className={labelClass}>Star Rating</label>
@@ -662,7 +667,7 @@ function PropertiesManager() {
 
 /** One property (the user's own, or the one a system admin chose): property.view to see, property.settings to edit. */
 function SinglePropertySettings() {
-  const { can, actingProperty } = useAuth();
+  const { can, actingProperty, refreshUser } = useAuth();
   const propertyId = actingProperty?.id;
   const [saving, setSaving] = useState(false);
   const [property, setProperty] = useState<any>(null);
@@ -695,6 +700,7 @@ function SinglePropertySettings() {
     try {
       await api.patch(`/api/v1/properties/${property.id}/`, form);
       showToast('Settings saved successfully');
+      refreshUser();   // the currency may have changed
     } catch (err) {
       showToast(apiErrorMessage(err, 'Failed to save settings'), false);
     } finally {
@@ -800,10 +806,11 @@ function SinglePropertySettings() {
                   <div>
                     <label className={labelClass}>Currency</label>
                     <select {...f('currency')} className={inputClass}>
-                      {['USD','EUR','GBP','JPY','AUD','CAD','SGD','AED','SAR','MYR'].map((c) => (
+                      {currencyChoices(form.currency).map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
+                    <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
                   </div>
                 </FormSection>
               </div>

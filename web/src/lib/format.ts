@@ -1,28 +1,43 @@
+/** Currencies a property can choose from (any other ISO code it already has is kept). */
+export const CURRENCIES = [
+  'TZS', 'KES', 'UGX', 'RWF', 'BIF', 'ZAR', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'SGD', 'AED', 'SAR', 'MYR',
+];
+
+/** The currency choices for a property, its present currency included. */
+export function currencyChoices(current?: string | null): string[] {
+  return current && !CURRENCIES.includes(current) ? [current, ...CURRENCIES] : CURRENCIES;
+}
+
+/** Currencies shown without decimals (same list as backend/apps/core/money.py). */
+const NO_DECIMALS = new Set(['TZS', 'UGX', 'RWF', 'BIF', 'KMF', 'JPY', 'KRW', 'VND', 'CLP', 'XAF', 'XOF']);
+
 /**
- * Money display. Always two decimals (toLocaleString() alone drops cents:
- * 10.5 -> "10.5", 10 -> "10"). If an ISO currency code is supplied (e.g. the
- * property's `currency`) it is used; otherwise the legacy "$" prefix is kept.
+ * Currency of the property the signed-in user works on. Set by AuthContext from
+ * /auth/me; null while a system admin works on no property in particular.
+ */
+let propertyCurrency: string | null = null;
+
+export function setPropertyCurrency(currency: string | null | undefined): void {
+  propertyCurrency = currency || null;
+}
+
+/**
+ * Money display: "TZS 150,000", "USD 10.50". The currency is the record's own when
+ * given, else the property's; with neither, the plain number (never a guessed "$").
+ * Only the display is rounded.
  */
 export function formatMoney(amount: number | string | null | undefined, currency?: string | null): string {
   const n = typeof amount === 'number' ? amount : parseFloat(String(amount ?? ''));
   const value = Number.isFinite(n) ? n : 0;
-  if (currency) {
-    try {
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency,
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(value);
-    } catch {
-      // unknown currency code - fall through to the default format
-    }
-  }
+  const code = (currency || propertyCurrency || '').toUpperCase();
+  // A remainder below one shilling is written out: "TZS 0.44" still owed is not "TZS 0".
+  const digits = NO_DECIMALS.has(code) && !(value !== 0 && Math.abs(value) < 1) ? 0 : 2;
   const abs = Math.abs(value).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   });
-  return `${value < 0 ? '-' : ''}$${abs}`;
+  const sign = value < 0 && /[1-9]/.test(abs) ? '-' : '';
+  return `${sign}${code ? `${code} ` : ''}${abs}`;
 }
 
 /**
@@ -59,7 +74,7 @@ export function fieldErrors(data: any): Record<string, string> {
 /**
  * A money figure that may be withheld: the server sends null for revenue /
  * ADR / RevPAR / payments to users without reports.financial. null / undefined
- * / non-numeric -> "—" (never "$0.00", which would look like a real figure).
+ * / non-numeric -> "—" (never "0.00", which would look like a real figure).
  */
 export function moneyOrDash(amount: number | string | null | undefined, currency?: string | null): string {
   if (amount === null || amount === undefined || amount === '') return '—';

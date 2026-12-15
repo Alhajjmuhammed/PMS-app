@@ -295,7 +295,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
                   }}
                   style={styles.typeChip}
                 >
-                  {t.name} · ${money(t.base_rate)}
+                  {t.name} · {money(t.base_rate)}
                 </Chip>
               ))}
             </View>
@@ -341,7 +341,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
             <Card style={styles.priceCard}>
               <Card.Content>
                 <Text variant="titleMedium">Estimated Price</Text>
-                <Text variant="headlineMedium" style={styles.price}>${money(price)}</Text>
+                <Text variant="headlineMedium" style={styles.price}>{money(price)}</Text>
                 <Text variant="bodySmall">The final amount is calculated by the hotel system.</Text>
               </Card.Content>
             </Card>

@@ -128,7 +128,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
             <View style={styles.row}>
               <Text variant="titleMedium">Total Amount:</Text>
               <Text variant="titleLarge" style={styles.totalAmount}>
-                ${money(res.total_amount)}
+                {money(res.total_amount)}
               </Text>
             </View>
           </Card.Content>

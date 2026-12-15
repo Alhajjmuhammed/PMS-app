@@ -7,6 +7,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
 from apps.billing.models import Folio, FolioCharge, Payment, ChargeCode
+from apps.core.money import money
 from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
     InsufficientBalanceError
@@ -346,7 +347,7 @@ class FolioExportView(APIView):
                     charge.charge_date.strftime('%Y-%m-%d'),
                     charge.description,
                     str(charge.quantity),
-                    f"${charge.amount:.2f}"
+                    money(charge.amount, folio.hotel)
                 ])
             
             charge_table = Table(charge_data, colWidths=[1*inch, 3*inch, 1*inch, 1.5*inch])
@@ -365,11 +366,11 @@ class FolioExportView(APIView):
             
             # Totals
             totals_data = [
-                ['Subtotal:', f"${folio.total_charges:.2f}"],
-                ['Taxes:', f"${folio.total_taxes:.2f}"],
-                ['Total:', f"${folio.total_charges + folio.total_taxes:.2f}"],
-                ['Paid:', f"${folio.total_payments:.2f}"],
-                ['Balance:', f"${folio.balance:.2f}"]
+                ['Subtotal:', money(folio.total_charges, folio.hotel)],
+                ['Taxes:', money(folio.total_taxes, folio.hotel)],
+                ['Total:', money(folio.total_charges + folio.total_taxes, folio.hotel)],
+                ['Paid:', money(folio.total_payments, folio.hotel)],
+                ['Balance:', money(folio.balance, folio.hotel)]
             ]
             totals_table = Table(totals_data, colWidths=[4.5*inch, 1.5*inch])
             totals_table.setStyle(TableStyle([

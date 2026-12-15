@@ -52,7 +52,7 @@ export default function DeparturesScreen({ navigation }: any) {
         
         {!!item.total_amount && (
           <Text variant="titleSmall" style={styles.amount}>
-            Total: ${money(item.total_amount)}
+            Total: {money(item.total_amount)}
           </Text>
         )}
       </Card.Content>

@@ -52,7 +52,8 @@ class Property(models.Model):
     
     # Taxes and Settings
     tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)
-    currency = models.CharField(_('currency'), max_length=3, default='USD')
+    # The currency of every amount of this property (see apps/core/money.py).
+    currency = models.CharField(_('currency'), max_length=3, default='TZS')
     timezone = models.CharField(_('timezone'), max_length=50, default='UTC')
     
     # Images

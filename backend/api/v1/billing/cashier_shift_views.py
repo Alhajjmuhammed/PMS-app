@@ -162,7 +162,7 @@ class CloseCashierShiftView(APIView):
         shift.total_cash_received, shift.total_card_received = shift_totals(shift)
         expected_closing = shift.opening_balance + shift.total_cash_received
         shift.variance = shift.closing_balance - expected_closing
-        shift.is_balanced = abs(shift.variance) < 1  # Within $1 tolerance
+        shift.is_balanced = abs(shift.variance) < 1  # less than one currency unit off
         
         if serializer.validated_data.get('notes'):
             shift.notes = serializer.validated_data['notes']

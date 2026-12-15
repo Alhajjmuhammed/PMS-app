@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
@@ -993,7 +994,7 @@ export default function HousekeepingPage() {
                           <td className={clsx(tdClass, 'text-xs text-slate-600 hidden md:table-cell')}>{a.category || '—'}</td>
                           <td className={clsx(tdClass, 'text-right font-bold text-slate-700')}>{a.quantity}</td>
                           <td className={clsx(tdClass, 'text-right text-slate-500')}>{a.reorder_level}</td>
-                          <td className={clsx(tdClass, 'text-right text-slate-500 hidden lg:table-cell')}>${Number(a.unit_cost).toFixed(2)}</td>
+                          <td className={clsx(tdClass, 'text-right text-slate-500 hidden lg:table-cell')}>{formatMoney(a.unit_cost)}</td>
                           <td className={tdClass}>
                             <span className={clsx(
                               'text-xs font-semibold px-2.5 py-0.5 rounded-full',
@@ -1289,7 +1290,7 @@ export default function HousekeepingPage() {
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Unit Cost ($)</label>
+                <label className={labelClass}>Unit Cost</label>
                 <input type="number" min="0" step="0.01" value={amenityForm.unit_cost}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, unit_cost: e.target.value }))}
                   placeholder="0.00"

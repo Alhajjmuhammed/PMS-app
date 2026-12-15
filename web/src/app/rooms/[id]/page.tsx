@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import clsx from 'clsx';
 import { HomeModernIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import {
@@ -300,13 +301,13 @@ export default function RoomDetailPage() {
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-4">
               <p className="text-2xl font-bold text-brand-600">
                 {room.room_type_detail?.base_rate != null
-                  ? `$${Number(room.room_type_detail.base_rate).toLocaleString()}`
+                  ? formatMoney(room.room_type_detail.base_rate)
                   : '—'}
                 <span className="text-sm text-slate-500 font-normal"> / night</span>
               </p>
               <DetailSection title="Pricing & Capacity" rows={[
                 ['Base Rate', room.room_type_detail?.base_rate != null
-                  ? `$${Number(room.room_type_detail.base_rate).toLocaleString()} / night`
+                  ? `${formatMoney(room.room_type_detail.base_rate)} / night`
                   : '—'],
                 ['Max Occupancy', room.room_type_detail?.max_occupancy
                   ? `${room.room_type_detail.max_occupancy} guests`
@@ -341,7 +342,7 @@ export default function RoomDetailPage() {
                   <option value="">— No type assigned —</option>
                   {roomTypes.map((rt) => (
                     <option key={rt.id} value={rt.id}>
-                      {rt.name} — ${rt.base_rate}/night · {rt.max_occupancy} guests
+                      {rt.name} — {formatMoney(rt.base_rate)}/night · {rt.max_occupancy} guests
                     </option>
                   ))}
                 </select>

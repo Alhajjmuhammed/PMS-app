@@ -150,7 +150,7 @@ export default function InvoiceDetailScreen() {
               <DataTable.Row key={item.id ?? index}>
                 <DataTable.Cell>{item.description || item.charge_code_name || '-'}</DataTable.Cell>
                 <DataTable.Cell numeric>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric>${money(item.total ?? item.amount)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(item.total ?? item.amount)}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -159,20 +159,20 @@ export default function InvoiceDetailScreen() {
 
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
-            <Text variant="bodyMedium">${money(invoice.subtotal)}</Text>
+            <Text variant="bodyMedium">{money(invoice.subtotal)}</Text>
           </View>
 
           {toNumber(invoice.tax_amount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Tax:</Text>
-              <Text variant="bodyMedium">${money(invoice.tax_amount)}</Text>
+              <Text variant="bodyMedium">{money(invoice.tax_amount)}</Text>
             </View>
           )}
 
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>
             <Text variant="titleLarge" style={styles.totalAmount}>
-              ${money(total)}
+              {money(total)}
             </Text>
           </View>
 
@@ -181,13 +181,13 @@ export default function InvoiceDetailScreen() {
               <View style={styles.totalRow}>
                 <Text variant="bodyMedium" style={styles.label}>Paid:</Text>
                 <Text variant="bodyMedium" style={styles.paidAmount}>
-                  ${money(paid)}
+                  {money(paid)}
                 </Text>
               </View>
               <View style={styles.totalRow}>
                 <Text variant="titleMedium" style={styles.label}>Balance Due:</Text>
                 <Text variant="titleMedium" style={styles.balanceAmount}>
-                  ${money(balance)}
+                  {money(balance)}
                 </Text>
               </View>
             </>
@@ -207,7 +207,7 @@ export default function InvoiceDetailScreen() {
                 <View style={styles.paymentHeader}>
                   <Text variant="bodyMedium">{payment.payment_method}</Text>
                   <Text variant="bodyMedium" style={styles.paymentAmount}>
-                    ${money(payment.amount)}
+                    {money(payment.amount)}
                   </Text>
                 </View>
                 <Text variant="bodySmall" style={styles.paymentDate}>

@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Dict, Any, Optional
 from django.utils import timezone
 from django.db import transaction
+from apps.core.money import money
 from .models import Folio, FolioCharge, Payment, ChargeCode
 
 
@@ -148,7 +149,7 @@ class BillingService:
         # Check if balance is positive (guest still owes money)
         if folio.balance > 0:
             raise InsufficientBalanceError(
-                f"Cannot close folio {folio.folio_number} with outstanding balance ${folio.balance}"
+                f"Cannot close folio {folio.folio_number} with outstanding balance {money(folio.balance, folio.hotel)}"
             )
         
         # Close the folio
@@ -366,7 +367,7 @@ class PDFService:
                 charge.charge_date.strftime('%Y-%m-%d'),
                 charge.description,
                 str(charge.quantity),
-                f"${charge.amount:.2f}"
+                money(charge.amount, folio.hotel)
             ])
         
         charge_table = Table(charge_data, colWidths=[1*inch, 3*inch, 1*inch, 1.5*inch])
@@ -385,11 +386,11 @@ class PDFService:
         
         # Totals
         totals_data = [
-            ['Subtotal:', f"${folio.total_charges:.2f}"],
-            ['Taxes:', f"${folio.total_taxes:.2f}"],
-            ['Total:', f"${folio.total_charges + folio.total_taxes:.2f}"],
-            ['Paid:', f"${folio.total_payments:.2f}"],
-            ['Balance:', f"${folio.balance:.2f}"]
+            ['Subtotal:', money(folio.total_charges, folio.hotel)],
+            ['Taxes:', money(folio.total_taxes, folio.hotel)],
+            ['Total:', money(folio.total_charges + folio.total_taxes, folio.hotel)],
+            ['Paid:', money(folio.total_payments, folio.hotel)],
+            ['Balance:', money(folio.balance, folio.hotel)]
         ]
         totals_table = Table(totals_data, colWidths=[4.5*inch, 1.5*inch])
         totals_table.setStyle(TableStyle([

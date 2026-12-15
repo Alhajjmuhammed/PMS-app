@@ -120,6 +120,6 @@ describe('second currency', () => {
       received: { currency: 'TZS', amount: '250000.00', rate_text: '1 USD = 2,500 TZS' } };
     expect(paymentLine(payment).received).toBe('Received TZS 250,000 (1 USD = 2,500 TZS)');
     expect(paymentLine({ ...payment, refund_of: 1, received: { ...payment.received, amount: '-5000.00' } }).received)
-      .toBe('Given back -TZS 5,000 (1 USD = 2,500 TZS)');
+      .toBe('Given back TZS 5,000 (1 USD = 2,500 TZS)');
   });
 });

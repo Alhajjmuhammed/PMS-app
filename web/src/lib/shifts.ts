@@ -23,8 +23,12 @@ export interface Shift {
   notes: string;
 }
 
+/** 0.30 - 0.10 - 0.20 is nothing, not 0.00000000000000003. */
+export const toCents = (value: number): number => Math.round(value * 100) / 100;
+
 /** "TZS 1,000 short", "TZS 500 too much", "OK". */
-export function differenceText(difference: number, currency: string): string {
+export function differenceText(value: number, currency: string): string {
+  const difference = toCents(value);
   if (difference === 0) return 'OK';
   return `${formatMoney(Math.abs(difference), currency)} ${difference < 0 ? 'short' : 'too much'}`;
 }

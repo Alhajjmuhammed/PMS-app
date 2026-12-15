@@ -58,6 +58,8 @@ function Fact({ label, value }: { label: string; value?: ReactNode }) {
 
 const th = 'py-2 font-semibold';
 const num = 'text-right whitespace-nowrap tabular-nums';
+/** Left out on a phone screen, where the quantity and the amount say enough; the paper has it. */
+const wide = 'max-sm:hidden print:table-cell';
 
 export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
   const money = (value: string) => formatMoney(value, doc.currency);
@@ -82,7 +84,7 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
   ];
 
   return (
-    <article className="mx-auto max-w-[210mm] bg-white p-8 text-[13px] leading-5 text-slate-800 print:max-w-none print:p-0">
+    <article className="mx-auto max-w-[210mm] bg-white p-4 text-[13px] sm:p-8 leading-5 text-slate-800 print:max-w-none print:p-0">
       <header className="flex items-start justify-between gap-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{hotel.name}</h1>
@@ -127,7 +129,7 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
             <th className={`${th} pr-3`}>Date</th>
             <th className={th}>Description</th>
             <th className={`${th} ${num} px-3`}>Qty</th>
-            <th className={`${th} ${num} px-3`}>Unit price</th>
+            <th className={`${th} ${num} ${wide} px-3`}>Unit price</th>
             <th className={`${th} ${num}`}>Amount</th>
           </tr>
         </thead>
@@ -137,7 +139,7 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
               <td className="whitespace-nowrap py-1.5 pr-3">{line.date}</td>
               <td className="py-1.5">{line.description}</td>
               <td className={`py-1.5 px-3 ${num}`}>{line.quantity}</td>
-              <td className={`py-1.5 px-3 ${num}`}>{money(line.unit_price)}</td>
+              <td className={`py-1.5 px-3 ${num} ${wide}`}>{money(line.unit_price)}</td>
               <td className={`py-1.5 ${num}`}>{money(line.amount)}</td>
             </tr>
           ))}
@@ -163,7 +165,7 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
             <tbody>
               {doc.payments.map((p, i) => (
                 <tr key={i} className="border-b border-slate-200">
-                  <td className="whitespace-nowrap py-1 pr-3">{p.date}</td>
+                  <td className="py-1 pr-3 align-top sm:whitespace-nowrap">{p.date}</td>
                   <td className="py-1 pr-3">
                     {p.refund && 'Refund · '}{p.method}{p.status && ` (${p.status})`}
                     {p.received && (
@@ -173,8 +175,8 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
                       </span>
                     )}
                   </td>
-                  <td className="py-1 pr-3">{p.reference}</td>
-                  <td className={`py-1 ${num} ${p.counts ? '' : 'text-slate-400 line-through'}`}>{money(p.amount)}</td>
+                  <td className="py-1 pr-3 align-top [overflow-wrap:anywhere]">{p.reference}</td>
+                  <td className={`py-1 align-top ${num} ${p.counts ? '' : 'text-slate-400 line-through'}`}>{money(p.amount)}</td>
                 </tr>
               ))}
             </tbody>

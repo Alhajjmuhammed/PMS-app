@@ -20,7 +20,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { hotelTime } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { stepFor } from '@/lib/secondCurrency';
-import { Drawer, Shift, differenceText } from '@/lib/shifts';
+import { Drawer, Shift, differenceText, toCents } from '@/lib/shifts';
 
 interface Method { label: string; count: number; amount: number }
 
@@ -28,7 +28,8 @@ const BASE = '/api/v1/billing/cashier-shifts/';
 const PAGE_SIZE = 20;
 const when = (value: string) => format(hotelTime(value), 'MMM d, yyyy HH:mm');
 
-function Difference({ value, currency }: { value: number; currency: string }) {
+function Difference({ value: exact, currency }: { value: number; currency: string }) {
+  const value = toCents(exact);
   return (
     <span className={clsx('font-semibold', value === 0 ? 'text-emerald-600' : value < 0 ? 'text-red-600' : 'text-amber-600')}>
       {differenceText(value, currency)}
@@ -37,9 +38,9 @@ function Difference({ value, currency }: { value: number; currency: string }) {
 }
 
 /** The drawer, one block per currency: readable on a phone and on a wide screen. */
-function DrawerCards({ rows }: { rows: Drawer[] }) {
+function DrawerCards({ rows, stacked }: { rows: Drawer[]; stacked?: boolean }) {
   return (
-    <div className={clsx('grid gap-4', rows.length > 1 && 'sm:grid-cols-2')}>
+    <div className={clsx('grid gap-4', rows.length > 1 && !stacked && 'sm:grid-cols-2')}>
       {rows.map((d) => (
         <div key={d.currency} className="rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Cash in {d.currency}</p>
@@ -327,7 +328,7 @@ export default function CashierPage() {
           <button onClick={() => startClose(viewing.shift.id)} className={btnPrimary}>Count and Close</button>
         )}>
         {viewing && <>
-          <DrawerCards rows={viewing.shift.cash} />
+          <DrawerCards rows={viewing.shift.cash} stacked />
           <DetailSection title="Not in the Drawer" rows={[
             ['Mobile money', formatMoney(viewing.shift.total_mobile_received)],
             ['Cards', formatMoney(viewing.shift.total_card_received)],

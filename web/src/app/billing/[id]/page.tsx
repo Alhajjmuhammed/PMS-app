@@ -349,7 +349,7 @@ export default function FolioDetailPage() {
                   <tr className={theadRowClass}>
                     <th className={thClass}>Date</th>
                     <th className={thClass}>Description</th>
-                    <th className={clsx(thClass, 'text-right')}>Qty</th>
+                    <th className={clsx(thClass, 'text-right max-sm:hidden')}>Qty</th>
                     <th className={clsx(thClass, 'text-right')}>Amount</th>
                   </tr>
                 </thead>
@@ -357,15 +357,19 @@ export default function FolioDetailPage() {
                   {folio.charges.map(c => (
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
-                      <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>{c.description}</td>
-                      <td className={clsx(tdClass, 'text-right text-slate-500')}>{Number(c.quantity)}</td>
-                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800')}>{formatMoney(c.amount)}</td>
+                      <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
+                        {c.description}
+                        {Number(c.quantity) !== 1 && <span className="sm:hidden"> × {Number(c.quantity)}</span>}
+                      </td>
+                      <td className={clsx(tdClass, 'text-right text-slate-500 max-sm:hidden')}>{Number(c.quantity)}</td>
+                      <td className={clsx(tdClass, 'text-right font-medium text-slate-800 whitespace-nowrap')}>{formatMoney(c.amount)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 bg-slate-50/60">
-                    <td colSpan={3} className={clsx(tdClass, 'text-sm font-bold text-slate-700 text-right')}>Total Charges</td>
+                    <td className="max-sm:hidden" />
+                    <td colSpan={2} className={clsx(tdClass, 'text-sm font-bold text-slate-700 text-right')}>Total Charges</td>
                     <td className={clsx(tdClass, 'text-right font-bold text-slate-900')}>{formatMoney(folio.total_charges)}</td>
                   </tr>
                 </tfoot>
@@ -398,7 +402,7 @@ export default function FolioDetailPage() {
                           </p>
                           {p.received && (
                             <p className="text-xs text-slate-500">
-                              {refund ? 'Given back' : 'Received'} {formatMoney(p.received.amount, p.received.currency)} ({p.received.rate_text})
+                              {refund ? 'Given back' : 'Received'} {formatMoney(Math.abs(Number(p.received.amount)), p.received.currency)} ({p.received.rate_text})
                             </p>
                           )}
                           {p.reference && <p className="text-xs text-slate-400 break-all">Ref: {p.reference}</p>}

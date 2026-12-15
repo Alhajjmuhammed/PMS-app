@@ -16,6 +16,7 @@ from apps.billing.exchange import set_rate
 from apps.billing.models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
 from apps.billing.payments import refund_payment, take_payment, void_payment
 from apps.billing.services import BillingService, next_invoice_number
+from apps.core.business_date import property_today
 from apps.guests.models import Company
 from apps.properties.models import Property, TaxConfiguration
 from tests.test_fixes_billing_frontdesk_pos import client_for, make_hotel
@@ -216,6 +217,9 @@ class TestInvoiceNumbers:
         resp = c.post('/api/v1/frontdesk/check-outs/', {'check_in': ci.pk}, format='json')
         assert resp.status_code == 201, resp.data
         assert h['folio'].invoices.get().invoice_number == 'INV-NUE-000001'
+        # booked for two nights, left today: the invoice says so
+        assert h['res'].check_out_date > property_today(h['hotel'])
+        assert doc_of(h, c)['stay']['check_out'] == property_today(h['hotel']).isoformat()
 
 
 class TestAccess:

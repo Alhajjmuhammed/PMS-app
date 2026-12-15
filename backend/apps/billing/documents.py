@@ -68,15 +68,20 @@ def _bill_to(folio, invoice):
     return block
 
 
-def _stay(folio):
+def _stay(folio, tz):
+    from apps.frontdesk.models import CheckOut
     reservation = folio.reservation
     if reservation is None:
         return None
+    # The day the guest really left, when that is known: not always the day that was booked.
+    left = CheckOut.objects.filter(check_in__reservation=reservation).order_by('-pk').values_list(
+        'check_out_time', flat=True).first()
+    check_out = timezone.localdate(left, tz) if left else reservation.check_out_date
     rooms = sorted({r.room.room_number for r in reservation.rooms.all() if r.room})
     return {
         'rooms': rooms,
         'check_in': reservation.check_in_date.isoformat(),
-        'check_out': reservation.check_out_date.isoformat(),
+        'check_out': check_out.isoformat(),
         'confirmation_number': reservation.confirmation_number,
     }
 
@@ -175,7 +180,7 @@ def build_document(folio, invoice=None):
         'currency': money['currency'],
         'hotel': hotel_block(hotel),
         'bill_to': _bill_to(folio, invoice),
-        'stay': _stay(folio),
+        'stay': _stay(folio, tz),
         'lines': [{
             'date': c.charge_date.isoformat(), 'description': c.description, 'quantity': _num(c.quantity),
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),

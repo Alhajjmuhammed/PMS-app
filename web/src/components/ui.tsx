@@ -107,9 +107,12 @@ export function StatCard({
     violet: 'text-violet-600',
   }[tone];
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 sm:px-5 py-4">
       <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
-      <p className={clsx('text-2xl font-bold mt-1', toneClass)}>{value}</p>
+      {/* on a phone a long amount goes under its currency instead of out of the card */}
+      <p className={clsx('text-xl sm:text-2xl font-bold mt-1', toneClass)}>
+        {typeof value === 'string' ? value.replace(/\u00a0/g, ' ') : value}
+      </p>
       {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
   );

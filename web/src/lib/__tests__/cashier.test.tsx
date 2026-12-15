@@ -37,7 +37,7 @@ function serve(current: any, all: any[] = []) {
 beforeEach(() => { jest.clearAllMocks(); mockCodes = ['cashier.shift']; });
 
 it('says how much is missing or too much', () => {
-  expect([differenceText(0, 'TZS'), differenceText(-1000, 'TZS'), differenceText(0.5, 'USD')].map((t) => t.replace(/ /g, ' ')))
+  expect([differenceText(0.1 + 0.2 - 0.3, 'TZS'), differenceText(-1000, 'TZS'), differenceText(0.5, 'USD')].map((t) => t.replace(/ /g, ' ')))
     .toEqual(['OK', 'TZS 1,000 short', 'USD 0.50 too much']);
 });
 

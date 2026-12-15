@@ -97,7 +97,7 @@ export function paymentLine(payment: any): PaymentLine {
   const title = refund ? `Refund · ${label}` : label;
   const got = payment.received;
   const received = got
-    ? `${refund ? 'Given back' : 'Received'} ${money(got.amount, got.currency)} (${got.rate_text})` : null;
+    ? `${refund ? 'Given back' : 'Received'} ${money(Math.abs(Number(got.amount)), got.currency)} (${got.rate_text})` : null;
   if (payment.status === 'VOIDED') {
     const by = payment.voided_by_name ? ` by ${payment.voided_by_name}` : '';
     return { title, kind: 'voided', received, note: `Voided${by}: ${payment.void_reason || ''}` };

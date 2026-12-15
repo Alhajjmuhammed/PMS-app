@@ -11,10 +11,11 @@ import {
 import Layout from '@/components/Layout';
 import QuoteBox from '@/components/QuoteBox';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
+import { formatMoney } from '@/lib/format';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { format, parseISO } from 'date-fns';
-import { toLocalDateString } from '@/lib/dates';
+import { toLocalDateString, hotelTime } from '@/lib/dates';
 import {
   PlusIcon, EyeIcon, PencilSquareIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
@@ -495,7 +496,7 @@ export default function ReservationsPage() {
                       <td className={clsx(tdClass, 'text-slate-600 text-xs')}>{r.nights ?? '—'}</td>
                       <td className={tdClass}><StatusBadge status={r.status} /></td>
                       <td className={clsx(tdClass, 'text-right font-semibold text-slate-900')}>
-                        ${Number(r.total_amount).toLocaleString()}
+                        {formatMoney(r.total_amount)}
                       </td>
                       <td className={clsx(tdClass, 'text-right')}>
                         <div className="flex items-center justify-end gap-0.5" onClick={e => e.stopPropagation()}>
@@ -653,9 +654,9 @@ export default function ReservationsPage() {
                       )}
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-semibold text-slate-800">${Number(room.total_rate).toLocaleString()}</p>
+                      <p className="text-sm font-semibold text-slate-800">{formatMoney(room.total_rate)}</p>
                       <p className="text-xs text-slate-500">
-                        {new Set(room.nightly_rates?.map(n => n.rate)).size > 1 ? 'on average ' : ''}${Number(room.rate_per_night).toLocaleString()}/night
+                        {new Set(room.nightly_rates?.map(n => n.rate)).size > 1 ? 'on average ' : ''}{formatMoney(room.rate_per_night)}/night
                       </p>
                     </div>
                   </div>
@@ -673,7 +674,7 @@ export default function ReservationsPage() {
           {/* Financial */}
           <div className="bg-brand-50 rounded-xl px-4 py-3 flex justify-between items-center">
             <span className="text-sm text-slate-600">Total Amount</span>
-            <span className="text-xl font-bold text-slate-900">${Number(selected.total_amount).toLocaleString()}</span>
+            <span className="text-xl font-bold text-slate-900">{formatMoney(selected.total_amount)}</span>
           </div>
 
           {/* Special requests */}
@@ -707,7 +708,7 @@ export default function ReservationsPage() {
           )}
 
           <DetailSection title="Booking" rows={[
-            ['Booked on', format(parseISO(selected.created_at), 'dd MMM yyyy, HH:mm')],
+            ['Booked on', format(hotelTime(selected.created_at), 'dd MMM yyyy, HH:mm')],
           ]} />
         </>}
       </SlideOver>
@@ -907,7 +908,7 @@ export default function ReservationsPage() {
             ['Guest', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
             ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
             ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
-            ['Total', `$${Number(selected.total_amount).toLocaleString()}`],
+            ['Total', formatMoney(selected.total_amount)],
           ]} />
 
           <FormSection title="Reason">

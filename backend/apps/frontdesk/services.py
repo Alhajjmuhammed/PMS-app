@@ -319,10 +319,11 @@ def _amount(value):
 
 def _bill(reservation, check_in, folio, nights=()):
     """What is open on both sides. ``nights``: [(line, night, rate, tax)] not posted yet."""
-    from apps.billing.exchange import amount_due, currency_of, second_currency
+    from apps.billing.exchange import amount_due, second_currency
+    from apps.core.money import property_currency
     folios = _stay_folios(reservation, check_in, folio)
     unposted = sum((rate + tax for _line, _night, rate, tax in nights), ZERO)
-    currency = currency_of(reservation.hotel)
+    currency = property_currency(reservation.hotel)
     # A leftover smaller than the currency can pay (TZS 0.44) is neither debt nor credit.
     balances = [(f, amount_due(f.balance + (unposted if f is folio else ZERO), currency)) for f in folios]
     if folio is None:   # not made yet: the nights will be its first charges
@@ -438,6 +439,7 @@ def check_out_guest(reservation_id, user, *, unpaid_reason=None, **details):
 
 def _settle_bill(reservation, check_in, folio, unpaid_reason):
     from apps.billing.payments import lock_folio
+    from apps.core.money import money
     for extra in _stay_folios(reservation, check_in, folio):
         lock_folio(extra)
     bill = _bill(reservation, check_in, folio)
@@ -445,10 +447,10 @@ def _settle_bill(reservation, check_in, folio, unpaid_reason):
         return bill
     if bill['due'] > 0:
         number = bill['body']['folio_number']
-        raise FrontDeskError(f"The guest still owes {bill['due']:,.2f} (folio {number}). Take the payment before "
+        raise FrontDeskError(f"The guest still owes {money(bill['due'], reservation.hotel)} (folio {number}). Take the payment before "
                              'checking out.', 'UNPAID_BALANCE', 409, **bill['body'])
     raise FrontDeskError(
-        f"Restaurant orders of {bill['orders_total']:,.2f} are not on the bill yet. Post them to the room or have "
+        f"Restaurant orders of {money(bill['orders_total'], reservation.hotel)} are not on the bill yet. Post them to the room or have "
         'them paid before checking out.', 'OPEN_ORDERS', 409, **bill['body'])
 
 
@@ -457,6 +459,7 @@ def _finish_bill(bill, check_in, user):
     from apps.billing.exchange import folio_due
     from apps.billing.models import Invoice
     from apps.billing.payments import mark_closed, sync_invoices
+    from apps.billing.services import next_invoice_number
 
     for folio in bill['folios']:
         folio.refresh_from_db()
@@ -468,7 +471,7 @@ def _finish_bill(bill, check_in, user):
                   'total': folio.total_charges + folio.total_taxes}
         invoices = list(folio.invoices.exclude(status=Invoice.Status.CANCELLED))
         if not folio.invoices.exists():
-            Invoice.objects.create(invoice_number=f'INV-{uuid.uuid4().hex[:8].upper()}', folio=folio,
+            Invoice.objects.create(invoice_number=next_invoice_number(folio.hotel), folio=folio,
                                    status=Invoice.Status.DRAFT, bill_to_name=check_in.guest.full_name, **totals)
         elif len(invoices) == 1 and invoices[0].status == Invoice.Status.DRAFT:
             Invoice.objects.filter(pk=invoices[0].pk).update(**totals)   # nights were added since

@@ -10,6 +10,7 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.core.money import property_currency
 from apps.channels.models import (
     PropertyChannel, RoomTypeMapping, AvailabilityUpdate, RateUpdate,
     ChannelReservation, SyncLog
@@ -177,7 +178,7 @@ class RateSyncService(BaseChannelService):
                 {
                     'date': rate.date.isoformat(),
                     'rate': float(rate.rate),
-                    'currency': 'USD',
+                    'currency': property_currency(self.property),
                 }
                 for rate in rates
             ]

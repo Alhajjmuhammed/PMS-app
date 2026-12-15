@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
+import { money } from '../../utils/format';
 
 export default function GuestListScreen({ navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -59,7 +60,7 @@ export default function GuestListScreen({ navigation }: any) {
             <View style={styles.stat}>
               <Text variant="labelSmall">Total Revenue</Text>
               <Text variant="titleMedium" style={styles.revenue}>
-                ${Number(item.total_revenue ?? 0).toFixed(2)}
+                {money(item.total_revenue)}
               </Text>
             </View>
           )}

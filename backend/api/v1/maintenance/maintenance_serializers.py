@@ -169,14 +169,14 @@ class AssetSerializer(serializers.ModelSerializer):
         """Check if warranty has expired."""
         if obj.warranty_expiry:
             from datetime import date
-            return date.today() > obj.warranty_expiry
+            return timezone.localdate() > obj.warranty_expiry
         return None
     
     def get_maintenance_due(self, obj):
         """Check if maintenance is due."""
         if obj.next_maintenance:
             from datetime import date
-            return date.today() >= obj.next_maintenance
+            return timezone.localdate() >= obj.next_maintenance
         return False
     
     def get_depreciation_value(self, obj):

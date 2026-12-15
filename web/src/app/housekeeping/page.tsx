@@ -2,12 +2,13 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
 import { canWorkOnHkTask } from '@/lib/objectRules';
 import { RoomChoice, loadRoomChoices, roomChoiceLabel } from '@/lib/roomChoices';
-import { parseLocalDate, toLocalDateString } from '@/lib/dates';
+import { parseLocalDate, toLocalDateString, hotelTime } from '@/lib/dates';
 import clsx from 'clsx';
 import {
   PlusIcon,
@@ -163,7 +164,7 @@ function formatDate(s: string) {
 }
 function formatDateTime(s: string | null) {
   if (!s) return '—';
-  return new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return hotelTime(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 const EMPTY_TASK_FORM = {
@@ -403,7 +404,7 @@ export default function HousekeepingPage() {
   // ── Filtered movements (date range) ───────────────────────────
   const filteredMovements = useMemo(() => {
     if (movDatePreset === 'all') return movements;
-    const now = new Date();
+    const now = hotelTime();
     let from: Date;
     let to: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     if (movDatePreset === 'today') {
@@ -416,9 +417,9 @@ export default function HousekeepingPage() {
       from = new Date(now.getFullYear(), 0, 1);
     } else {
       from = movDateFrom ? new Date(movDateFrom + 'T00:00:00') : new Date(0);
-      to   = movDateTo   ? new Date(movDateTo   + 'T23:59:59') : new Date();
+      to   = movDateTo   ? new Date(movDateTo   + 'T23:59:59') : now;
     }
-    return movements.filter((m) => { const d = new Date(m.created_at); return d >= from && d <= to; });
+    return movements.filter((m) => { const d = hotelTime(m.created_at); return d >= from && d <= to; });
   }, [movements, movDatePreset, movDateFrom, movDateTo]);
 
   useEffect(() => { loadTasks(); }, [loadTasks]);
@@ -629,7 +630,7 @@ export default function HousekeepingPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stock-movements-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `stock-movements-${toLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -658,7 +659,7 @@ export default function HousekeepingPage() {
     const svgLines: string[] = [];
     let y = paddingY;
     svgLines.push(`<text x="${paddingX}" y="${y + 16}" font-family="Arial" font-size="14" font-weight="bold" fill="#1e293b">Stock Movements Export</text>`);
-    svgLines.push(`<text x="${paddingX + totalW - 10}" y="${y + 16}" font-family="Arial" font-size="10" fill="#94a3b8" text-anchor="end">${new Date().toLocaleDateString()}</text>`);
+    svgLines.push(`<text x="${paddingX + totalW - 10}" y="${y + 16}" font-family="Arial" font-size="10" fill="#94a3b8" text-anchor="end">${hotelTime().toLocaleDateString()}</text>`);
     y += titleH;
     svgLines.push(`<rect x="${paddingX}" y="${y}" width="${totalW}" height="${headerH}" fill="#f1f5f9" rx="4"/>`);
     let x = paddingX + 4;
@@ -686,7 +687,7 @@ export default function HousekeepingPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stock-movements-${new Date().toISOString().slice(0, 10)}.svg`;
+    a.download = `stock-movements-${toLocalDateString()}.svg`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -993,7 +994,7 @@ export default function HousekeepingPage() {
                           <td className={clsx(tdClass, 'text-xs text-slate-600 hidden md:table-cell')}>{a.category || '—'}</td>
                           <td className={clsx(tdClass, 'text-right font-bold text-slate-700')}>{a.quantity}</td>
                           <td className={clsx(tdClass, 'text-right text-slate-500')}>{a.reorder_level}</td>
-                          <td className={clsx(tdClass, 'text-right text-slate-500 hidden lg:table-cell')}>${Number(a.unit_cost).toFixed(2)}</td>
+                          <td className={clsx(tdClass, 'text-right text-slate-500 hidden lg:table-cell')}>{formatMoney(a.unit_cost)}</td>
                           <td className={tdClass}>
                             <span className={clsx(
                               'text-xs font-semibold px-2.5 py-0.5 rounded-full',
@@ -1289,7 +1290,7 @@ export default function HousekeepingPage() {
                   className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Unit Cost ($)</label>
+                <label className={labelClass}>Unit Cost</label>
                 <input type="number" min="0" step="0.01" value={amenityForm.unit_cost}
                   onChange={(e) => setAmenityForm((p) => ({ ...p, unit_cost: e.target.value }))}
                   placeholder="0.00"

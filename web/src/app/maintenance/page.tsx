@@ -30,6 +30,7 @@ import {
   SlideOver, SlideOverActions, FormSection, DetailSection, Toast,
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { hotelTime, parseLocalDate } from '@/lib/dates';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface MaintenanceRequest {
@@ -123,11 +124,11 @@ function choiceLabel(arr: { value: string; label: string }[], val: string) {
 }
 function formatDate(s: string | null) {
   if (!s) return '—';
-  return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return parseLocalDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 function formatDateTime(s: string | null) {
   if (!s) return '—';
-  return new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return hotelTime(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 const EMPTY_FORM = {

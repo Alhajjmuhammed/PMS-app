@@ -8,6 +8,8 @@ import { authEvents, throttle } from '../utils/authEvents';
 import { isSessionInvalidError, errorStatus } from '../utils/authEndpoints';
 import { getActingPropertyId, loadActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
 import { isSystemAdmin, type PermUser } from '../utils/permissions';
+import { setPropertyCurrency } from '../utils/format';
+import { setPropertyTimeZone } from '../utils/dates';
 import { createSessionGuard, mayApplyProfile } from '../utils/sessionGuard';
 
 // Last known profile, so a cold start while offline / on a server error keeps
@@ -56,7 +58,8 @@ export interface User extends PermUser {
   first_name: string;
   last_name: string;
   role: string;
-  assigned_property?: { id: number; name: string } | null;
+  /** currency: ISO code every amount of the property is shown in. */
+  assigned_property?: { id: number; name: string; currency?: string; timezone?: string } | null;
   /** Permission codes from the server (implied codes included). */
   permissions?: string[];
   /** Modules switched on for the user's property. */
@@ -97,6 +100,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [mfaPending, setMfaPending] = useState<MFAPending | null>(null);
   const queryClient = useQueryClient();
+  // Before the screens below render: the currency and clock of the property worked on.
+  setPropertyCurrency(user?.assigned_property?.currency);
+  setPropertyTimeZone(user?.assigned_property?.timezone);
   // Every sign-in / sign-out / 401 / property switch is a new session generation:
   // a profile read started in an older one is thrown away (utils/sessionGuard.ts).
   const session = useRef(createSessionGuard()).current;

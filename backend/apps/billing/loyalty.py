@@ -9,7 +9,7 @@ from decimal import ROUND_CEILING, Decimal
 
 from apps.guests.models import Guest, LoyaltyProgram, LoyaltyTransaction
 
-from .exchange import folio_due, folio_property
+from .exchange import folio_due
 from .payments import PaymentError
 
 
@@ -23,7 +23,7 @@ def paying_program(prop):
 
 def points_info(folio):
     """What the payment form needs: {'available', 'reason', 'points', 'point_value', 'max_amount'}."""
-    prop = folio_property(folio)
+    prop = folio.hotel
     program = paying_program(prop)
     points = folio.guest.loyalty_points
     info = {'available': False, 'reason': '', 'points': points, 'point_value': None, 'max_amount': '0.00'}

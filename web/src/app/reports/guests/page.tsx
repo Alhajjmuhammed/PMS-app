@@ -11,6 +11,7 @@ import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState, Toast, btnPrimary, btnSecondary,
   labelClass, inputClass,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 interface GuestData {
   total_guests: number;
@@ -29,8 +30,8 @@ export default function GuestReportsPage() {
   const [data, setData] = useState<GuestData | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
-    start_date: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    end_date: format(new Date(), 'yyyy-MM-dd'),
+    start_date: format(subDays(hotelTime(), 30), 'yyyy-MM-dd'),
+    end_date: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {

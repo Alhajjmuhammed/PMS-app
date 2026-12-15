@@ -1,6 +1,7 @@
 """
 Views for Reports Module
 """
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -199,7 +200,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
             'report_type': report_type,
             'start_date': start_date,
             'end_date': end_date,
-            'generated_at': date.today(),
+            'generated_at': timezone.localdate(),
         }
 
         if report_type in ('DAILY', 'OCCUPANCY', 'REVENUE'):
@@ -504,7 +505,7 @@ class NightAuditDashboardView(FinancialRedactionMixin, APIView):
     
     def get(self, request):
         property_obj = request.user.assigned_property
-        today = date.today()
+        today = timezone.localdate()
         
         # Get last audit
         last_audit = NightAudit.objects.filter(

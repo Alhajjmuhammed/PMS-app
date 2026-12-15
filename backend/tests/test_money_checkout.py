@@ -59,7 +59,7 @@ def test_unpaid_bill_blocks_every_path(h, path):
     assert r.status_code == 409, r.data
     assert r.data['code'] == 'UNPAID_BALANCE' and r.data['amount'] == '250000.00'
     assert r.data['folio_id'] == folio.pk and r.data['can_allow_unpaid'] is False
-    assert '250,000.00' in r.data['error']
+    assert 'TZS 250,000' in r.data['error']
     assert_in_house(h, res)
 
 

@@ -15,8 +15,8 @@ from django.db.models import Q, Sum
 from django.db.models.functions import TruncDate
 
 from apps.core.business_date import property_tz
+from apps.core.money import property_currency
 
-from .exchange import currency_of
 from .models import CompanySettlement, FolioCharge, Payment
 
 
@@ -105,7 +105,7 @@ def received_by_currency(prop, start, end=None):
     """count_by_currency of a hotel between two dates ([] without a hotel: no common currency)."""
     if prop is None:
         return []
-    return count_by_currency(currency_of(prop), money_payments(prop, start, end or start),
+    return count_by_currency(property_currency(prop), money_payments(prop, start, end or start),
                              company_money(prop, start, end or start))
 
 

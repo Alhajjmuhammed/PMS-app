@@ -1,3 +1,5 @@
+import { hasDecimals } from './format';
+
 /**
  * The second currency a hotel takes payments in. Rates, balances and what a payment
  * pays come from the server; here is only what the forms show while somebody types.
@@ -36,8 +38,7 @@ export interface CurrencyRow {
 export const stepOf = (second: SecondCurrency): string => (second.decimals === 0 ? '1' : '0.01');
 
 /** Step for giving back money: whole numbers when the currency of the payment has no decimals. */
-export const stepFor = (currency: string): string => (NO_DECIMALS.includes(currency) ? '1' : '0.01');
-const NO_DECIMALS = ['TZS', 'UGX', 'RWF', 'BIF', 'KMF', 'JPY', 'KRW', 'VND', 'CLP', 'XAF', 'XOF'];
+export const stepFor = (currency: string): string => (hasDecimals(currency) ? '0.01' : '1');
 
 /** About what `amount` pays of the bill in the hotel's currency (the server decides). */
 export function paysOfBill(amount: string, second: SecondCurrency, due: string): number {

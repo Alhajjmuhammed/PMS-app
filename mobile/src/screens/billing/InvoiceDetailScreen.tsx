@@ -6,6 +6,7 @@ import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
+import { InvoiceHotel } from '../../components/InvoiceHotel';
 import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
 import { inSecondCurrency, paymentLine } from '../../utils/payments';
@@ -37,6 +38,13 @@ export default function InvoiceDetailScreen() {
     queryKey: ['folio', folioId],
     queryFn: async () => (await billingApi.folios.get(folioId)).data,
     enabled: !!folioId,
+  });
+
+  // Hotel details (name, address, TIN, VRN) and the tax split, as on the printed invoice
+  const { data: doc } = useQuery({
+    queryKey: ['invoice', invoiceId, 'document'],
+    queryFn: async () => (await billingApi.invoices.document(invoiceId)).data,
+    enabled: !!invoiceId,
   });
 
   // Closing (settling) the folio of the invoice: billing.close
@@ -89,6 +97,8 @@ export default function InvoiceDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
+      <InvoiceHotel doc={doc} />
+
       {/* Invoice Header */}
       <Card style={styles.card}>
         <Card.Content>
@@ -152,7 +162,7 @@ export default function InvoiceDetailScreen() {
               <DataTable.Row key={item.id ?? index}>
                 <DataTable.Cell>{item.description || item.charge_code_name || '-'}</DataTable.Cell>
                 <DataTable.Cell numeric>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric>${money(item.total ?? item.amount)}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(item.total ?? item.amount)}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -161,20 +171,30 @@ export default function InvoiceDetailScreen() {
 
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
-            <Text variant="bodyMedium">${money(invoice.subtotal)}</Text>
+            <Text variant="bodyMedium">{money(invoice.subtotal)}</Text>
           </View>
 
           {toNumber(invoice.tax_amount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Tax:</Text>
-              <Text variant="bodyMedium">${money(invoice.tax_amount)}</Text>
+              <Text variant="bodyMedium">{money(invoice.tax_amount)}</Text>
             </View>
           )}
+
+          {/* the split is of the folio's current charges: only when the invoice still matches them */}
+          {!doc?.invoiced_total && (doc?.taxes ?? []).map((t: any) => (
+            <View key={t.name} style={styles.totalRow}>
+              <Text variant="bodySmall" style={styles.label}>
+                {`   ${t.name}${t.rate ? ` ${t.rate}%` : ''} on ${money(t.taxable, doc.currency)}`}
+              </Text>
+              <Text variant="bodySmall" style={styles.label}>{money(t.amount, doc.currency)}</Text>
+            </View>
+          ))}
 
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>
             <Text variant="titleLarge" style={styles.totalAmount}>
-              ${money(total)}
+              {money(total)}
             </Text>
           </View>
 
@@ -183,7 +203,7 @@ export default function InvoiceDetailScreen() {
               <View style={styles.totalRow}>
                 <Text variant="bodyMedium" style={styles.label}>Paid:</Text>
                 <Text variant="bodyMedium" style={styles.paidAmount}>
-                  ${money(paid)}
+                  {money(paid)}
                 </Text>
               </View>
               <View style={styles.totalRow}>
@@ -191,7 +211,7 @@ export default function InvoiceDetailScreen() {
                   {balance < 0 ? 'Hotel owes the guest:' : 'Balance Due:'}
                 </Text>
                 <Text variant="titleMedium" style={styles.balanceAmount}>
-                  ${money(Math.abs(balance))}
+                  {money(Math.abs(balance))}
                 </Text>
               </View>
             </>
@@ -223,7 +243,7 @@ export default function InvoiceDetailScreen() {
                       variant="bodyMedium"
                       style={[styles.paymentAmount, line.kind === 'back' && styles.refundAmount, voided]}
                     >
-                      {toNumber(payment.amount) < 0 ? '-' : ''}${money(Math.abs(toNumber(payment.amount)))}
+                      {money(payment.amount)}
                     </Text>
                   </View>
                   <Text variant="bodySmall" style={styles.paymentDate}>

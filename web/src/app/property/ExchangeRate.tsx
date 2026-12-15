@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { hotelTime } from '@/lib/dates';
+import { currencyChoices, rateUnit, usualSecondCurrency } from '@/lib/format';
 import { ConfirmDialog, FormSection, btnPrimary, btnSecondary, inputClass, labelClass } from '@/components/ui';
 
 interface Rate {
@@ -20,10 +22,6 @@ interface RatePage {
   current: Rate | null;
   history: (Rate & { before: string })[];
 }
-
-const CHOICES = ['USD', 'TZS', 'EUR', 'GBP', 'KES', 'UGX', 'RWF', 'BIF', 'ZAR', 'AED', 'CNY', 'INR'];
-/** These are the "1" of a rate: "1 USD = 2,500 TZS", not the other way round. */
-const STRONG = ['GBP', 'EUR', 'USD'];
 
 const shown = (text: string) => (text === 'off' ? 'Own currency only' : text);
 
@@ -46,12 +44,9 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
   const own = page?.currency ?? '';
   const current = page?.current ?? null;
 
-  const unitFor = (second: string) => {
-    const strong = STRONG.find((c) => c === own || c === second);
-    return strong ?? own;
-  };
+  const unitFor = (second: string) => rateUnit(own, second);
   const edit = () => {
-    const second = current?.second_currency ?? CHOICES.find((c) => c !== own)!;
+    const second = current?.second_currency ?? usualSecondCurrency(own);
     setForm({ second, unit: current?.unit_currency ?? unitFor(second), rate: current?.rate ? String(Number(current.rate)) : '' });
     setError('');
   };
@@ -102,7 +97,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
               <p className="font-semibold text-slate-800">{current ? current.text : `Off: payments only in ${own}`}</p>
               {current && (
                 <p className="text-xs text-slate-400">
-                  Set {format(new Date(current.set_at), 'MMM d, yyyy HH:mm')}{current.set_by ? ` by ${current.set_by}` : ''}
+                  Set {format(hotelTime(current.set_at), 'MMM d, yyyy HH:mm')}{current.set_by ? ` by ${current.set_by}` : ''}
                 </p>
               )}
             </div>
@@ -121,7 +116,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
                 <label className={labelClass} htmlFor="rate-second">Second currency</label>
                 <select id="rate-second" value={form.second} className={inputClass}
                   onChange={(e) => setForm({ second: e.target.value, unit: unitFor(e.target.value), rate: '' })}>
-                  {Array.from(new Set([...(current ? [current.second_currency] : []), ...CHOICES])).filter((c) => c !== own)
+                  {currencyChoices(current?.second_currency).filter((c) => c !== own)
                     .map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
@@ -156,7 +151,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
                 <li key={h.id} className="py-2 flex items-start justify-between gap-3 flex-wrap">
                   <span className="text-slate-700">{shown(h.before)} → <span className="font-medium">{shown(h.text)}</span></span>
                   <span className="text-xs text-slate-400">
-                    {format(new Date(h.set_at), 'MMM d, yyyy HH:mm')}{h.set_by ? ` · ${h.set_by}` : ''}
+                    {format(hotelTime(h.set_at), 'MMM d, yyyy HH:mm')}{h.set_by ? ` · ${h.set_by}` : ''}
                   </span>
                 </li>
               ))}

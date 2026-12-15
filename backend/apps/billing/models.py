@@ -68,6 +68,13 @@ class Folio(models.Model):
         return f"{self.folio_number} - {self.guest}"
     
     @property
+    def hotel(self):
+        """The hotel this folio belongs to (a folio without a booking: the guest's home property)."""
+        if self.reservation_id:
+            return self.reservation.hotel
+        return self.guest.home_property if self.guest_id else None
+
+    @property
     def balance(self):
         return self.total_charges + self.total_taxes - self.total_payments
     
@@ -457,6 +464,16 @@ class Invoice(models.Model):
         return f"{self.invoice_number}"
 
 
+class InvoiceCounter(models.Model):
+    """The last invoice number given out per property (services.next_invoice_number)."""
+
+    property = models.OneToOneField('properties.Property', on_delete=models.CASCADE, related_name='invoice_counter')
+    last_number = models.PositiveIntegerField(_('last number'), default=0)
+
+    def __str__(self):
+        return f'{self.property}: {self.last_number}'
+
+
 class CashierShift(models.Model):
     """Cashier shift tracking."""
     
@@ -496,3 +513,6 @@ class CashierShift(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.shift_start.date()}"
+
+
+from .fiscal_models import FiscalReceipt, FiscalReceiptChange  # noqa: E402,F401

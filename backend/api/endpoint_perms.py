@@ -285,7 +285,6 @@ VIEW_PERMS = {
     'billing.views.FolioDiscountView': {'POST': 'billing.discount'},
     'billing.views.CancelDiscountView': {'POST': 'billing.discount'},
     'billing.views.CloseFolioView': {'POST': 'billing.close', 'PATCH': 'billing.close'},
-    'billing.views.FolioExportView': {'GET': 'billing.view'},
     # ChargeCode is global master data (no property): changes by the system admin only
     'billing.views.ChargeCodeListCreateView': _crud('billing.view', SUPERUSER),
     'billing.views.ChargeCodeDetailView': _crud('billing.view', None, SUPERUSER, SUPERUSER),

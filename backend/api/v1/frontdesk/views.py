@@ -6,6 +6,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
 from django.db.models import Count
+from django.utils import timezone
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from datetime import date
@@ -32,7 +33,7 @@ class DashboardView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Room statistics
@@ -196,7 +197,7 @@ class ArrivalsView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
-            target_date = date.today()
+            target_date = timezone.localdate()
         
         property_obj = request.user.assigned_property
         reservations = with_reservation_details(Reservation.objects.filter(
@@ -225,7 +226,7 @@ class DeparturesView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
-            target_date = date.today()
+            target_date = timezone.localdate()
         
         property_obj = request.user.assigned_property
         reservations = with_reservation_details(Reservation.objects.filter(

@@ -56,7 +56,7 @@ export default function ReportsScreen() {
 
   if (isLoading) return <Loading message="Loading reports..." />;
 
-  // Revenue / ADR / RevPAR come back null without reports.financial: never "$0.00".
+  // Revenue / ADR / RevPAR come back null without reports.financial: never "0.00".
   const money = moneyOrDash;
 
   const renderDailyStats = () => {

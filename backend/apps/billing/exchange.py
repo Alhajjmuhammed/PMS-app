@@ -17,24 +17,12 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 
+from apps.core.money import NO_DECIMALS, property_currency
+
 from .models import ExchangeRate
 
 ZERO = Decimal('0')
 CENT = Decimal('0.01')
-# Currencies without decimals (the same list as the web and mobile display).
-NO_DECIMALS = frozenset({'TZS', 'UGX', 'RWF', 'BIF', 'KMF', 'JPY', 'KRW', 'VND', 'CLP', 'XAF', 'XOF'})
-
-
-def folio_property(folio):
-    """The hotel a folio belongs to (a folio without a reservation: the guest's hotel)."""
-    if folio.reservation_id:
-        return folio.reservation.hotel
-    return folio.guest.home_property if folio.guest_id else None
-
-
-def currency_of(prop):
-    """The currency of the hotel's charges and balances ('' without a hotel)."""
-    return (getattr(prop, 'currency', '') or '').strip().upper()
 
 
 def unit_of(currency):
@@ -46,11 +34,6 @@ def round_to_unit(amount, currency):
     return Decimal(amount).quantize(unit_of(currency), rounding=ROUND_HALF_UP)
 
 
-def as_text(amount, currency):
-    """'TZS 250,000', 'USD 100.00' for messages."""
-    return f'{currency} {round_to_unit(amount, currency):,}'.strip()
-
-
 def amount_due(balance, currency):
     """What can really be paid (or given back, below zero) of a balance."""
     if abs(balance) < unit_of(currency):
@@ -60,7 +43,7 @@ def amount_due(balance, currency):
 
 def folio_due(folio):
     """The folio's balance without a leftover that is too small to pay."""
-    return amount_due(folio.balance, currency_of(folio_property(folio)))
+    return amount_due(folio.balance, property_currency(folio.hotel))
 
 
 def convert(amount, rate, unit_currency, to):
@@ -84,7 +67,7 @@ def current_rate(prop):
         return None
     last = ExchangeRate.objects.filter(property=prop).order_by('-pk').first()
     # A rate typed for another property currency means nothing any more.
-    if last is None or not last.second_currency or last.base_currency != currency_of(prop):
+    if last is None or not last.second_currency or last.base_currency != property_currency(prop):
         return None
     return last
 
@@ -111,7 +94,7 @@ def set_rate(prop, *, second_currency='', unit_currency='', rate=None, user=None
     Returns (the entry in force, changed); the earlier entries stay as the history.
     """
     list(type(prop).objects.select_for_update(no_key=True).filter(pk=prop.pk).values_list('pk', flat=True))
-    base = currency_of(prop)
+    base = property_currency(prop)
     now = current_rate(prop)
     if not second_currency:
         if now is None:
@@ -161,11 +144,11 @@ def folio_currencies(folio):
       payments    {payment id: what was received} of the payments in another currency,
                   each with its own rate; also when the hotel no longer takes it
     """
-    prop = folio_property(folio)
+    prop = folio.hotel
     due = folio_due(folio)
     received = {p.pk: payment_received(p) for p in folio.payments.all()}
     return {
-        'currency': currency_of(prop),
+        'currency': property_currency(prop),
         'amount_due': f'{due:.2f}',
         'second': second_currency(prop, total=folio.total_charges + folio.total_taxes, balance=due),
         'payments': {pk: data for pk, data in received.items() if data},

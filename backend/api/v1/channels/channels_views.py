@@ -10,7 +10,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
 from django.core.exceptions import ValidationError
-from datetime import date, timedelta
+from datetime import timedelta
 import logging
 
 from apps.channels.models import (
@@ -119,7 +119,7 @@ class SyncPropertyChannelView(APIView):
             property_channel.save()
 
             # Sync rates and availability for the next 30 days
-            sync_start = date.today()
+            sync_start = timezone.localdate()
             sync_end = sync_start + timedelta(days=30)
             results = {}
             try:
@@ -470,7 +470,7 @@ class ChannelDashboardView(APIView):
     
     def get(self, request):
         from django.db import models
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Channel statistics

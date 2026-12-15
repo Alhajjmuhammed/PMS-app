@@ -6,6 +6,7 @@ import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { notificationTarget } from '../../utils/notificationLinks';
+import { hotelTime } from '../../utils/dates';
 
 export default function NotificationDetailScreen({ route, navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -54,7 +55,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
 
   const formatDate = (timestamp: string) => {
     if (!timestamp) return '';
-    const date = new Date(timestamp);
+    const date = hotelTime(timestamp);
     return date.toLocaleString('en-US', {
       year: 'numeric',
       month: 'long',

@@ -3,6 +3,7 @@ from rest_framework import serializers
 from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.exchange import folio_currencies, folio_due, payment_received
 from apps.billing.payments import refundable_amount, refundable_received
+from django.db import transaction
 from django.utils import timezone
 import uuid
 
@@ -238,7 +239,7 @@ class FolioCreateSerializer(serializers.ModelSerializer):
                 break
         
         validated_data['folio_number'] = folio_number
-        validated_data['open_date'] = timezone.now().date()
+        validated_data['open_date'] = timezone.localdate()
         validated_data['status'] = Folio.Status.OPEN
         
         return Folio.objects.create(**validated_data)
@@ -297,16 +298,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
         validated_data['subtotal'] = folio.total_charges
         validated_data['tax_amount'] = folio.total_taxes
         validated_data['total'] = folio.total_charges + folio.total_taxes
-        prefix = 'INV'
-        hotel = folio.reservation.hotel if folio.reservation_id else getattr(folio.guest, 'home_property', None)
-        if hotel is not None and getattr(hotel, 'code', ''):
-            prefix = f'INV-{hotel.code}'
-        while True:
-            number = f"{prefix}-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
-            if not Invoice.objects.filter(invoice_number=number).exists():
-                break
-        validated_data['invoice_number'] = number
-        return super().create(validated_data)
+        from apps.billing.services import next_invoice_number
+        with transaction.atomic():
+            validated_data['invoice_number'] = next_invoice_number(folio.hotel)
+            return super().create(validated_data)
 
 
 class ReasonSerializer(serializers.Serializer):

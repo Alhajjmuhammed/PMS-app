@@ -156,7 +156,7 @@ export default function OrderDetailScreen() {
                   </View>
                 </DataTable.Cell>
                 <DataTable.Cell numeric>{String(item.quantity ?? 0)}</DataTable.Cell>
-                <DataTable.Cell numeric>${money(item.amount ?? toNumber(item.unit_price) * toNumber(item.quantity))}</DataTable.Cell>
+                <DataTable.Cell numeric>{money(item.amount ?? toNumber(item.unit_price) * toNumber(item.quantity))}</DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -165,13 +165,13 @@ export default function OrderDetailScreen() {
 
           <View style={styles.totalRow}>
             <Text variant="bodyMedium" style={styles.label}>Subtotal:</Text>
-            <Text variant="bodyMedium">${money(order.subtotal)}</Text>
+            <Text variant="bodyMedium">{money(order.subtotal)}</Text>
           </View>
 
           {toNumber(order.tax_amount) > 0 && (
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Tax:</Text>
-              <Text variant="bodyMedium">${money(order.tax_amount)}</Text>
+              <Text variant="bodyMedium">{money(order.tax_amount)}</Text>
             </View>
           )}
 
@@ -179,7 +179,7 @@ export default function OrderDetailScreen() {
             <View style={styles.totalRow}>
               <Text variant="bodyMedium" style={styles.label}>Discount:</Text>
               <Text variant="bodyMedium" style={styles.discountAmount}>
-                -${money(order.discount)}
+                -{money(order.discount)}
               </Text>
             </View>
           )}
@@ -187,7 +187,7 @@ export default function OrderDetailScreen() {
           <View style={styles.totalRow}>
             <Text variant="titleLarge" style={styles.totalLabel}>Total:</Text>
             <Text variant="titleLarge" style={styles.totalAmount}>
-              ${money(order.total)}
+              {money(order.total)}
             </Text>
           </View>
         </Card.Content>

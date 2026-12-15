@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { moneyOrDash } from '@/lib/format';
 import { TagIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, LoadingState, FormSection, DetailSection, ConfirmDialog,
@@ -153,7 +154,7 @@ export default function RoomTypeDetailPage() {
                 {roomType?.is_active ? 'ACTIVE' : 'INACTIVE'}
               </span>
               <p className="text-2xl font-bold text-brand-600">
-                ${roomType?.base_rate?.toLocaleString()}
+                {moneyOrDash(roomType?.base_rate)}
                 <span className="text-sm text-slate-500 font-normal"> / night</span>
               </p>
             </div>
@@ -161,7 +162,7 @@ export default function RoomTypeDetailPage() {
             <DetailSection title="Room Type Details" rows={[
               ['Name', roomType?.name],
               ['Code', roomType?.code],
-              ['Base Rate', `$${roomType?.base_rate?.toLocaleString()} / night`],
+              ['Base Rate', `${moneyOrDash(roomType?.base_rate)} / night`],
               ['Max Occupancy', `${roomType?.max_occupancy} guests`],
               ['Bed Type', <span key="bed" className="capitalize">{roomType?.bed_type}</span>],
             ]} />

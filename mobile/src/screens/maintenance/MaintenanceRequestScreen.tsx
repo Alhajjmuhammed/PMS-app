@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
+import { hotelTime } from '../../utils/dates';
 
 export default function MaintenanceRequestScreen() {
   const navigation = useNavigation();
@@ -193,7 +194,7 @@ export default function MaintenanceRequestScreen() {
                     {log.action}
                   </Text>
                   <Text variant="bodySmall" style={styles.logTime}>
-                    {log.timestamp ? new Date(log.timestamp).toLocaleString() : ''}
+                    {log.timestamp ? hotelTime(log.timestamp).toLocaleString() : ''}
                   </Text>
                 </View>
                 {!!log.notes && (

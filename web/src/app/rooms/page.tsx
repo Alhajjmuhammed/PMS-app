@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { formatMoney, moneyOrDash } from '@/lib/format';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { roomService, roomTypeService, floorService, Room } from '@/lib/services';
@@ -303,7 +304,7 @@ export default function RoomsPage() {
                         <td className="px-4 py-3 text-slate-500 text-xs hidden sm:table-cell">{room.floor_name || 'N/A'}</td>
                         <td className="px-4 py-3 text-xs text-slate-600">{room.room_type_name || 'N/A'}</td>
                         <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell">
-                          ${room.room_type_detail?.base_rate ?? 0}/night
+                          {moneyOrDash(room.room_type_detail?.base_rate)}/night
                         </td>
                         <td className="px-4 py-3"><StatusBadge status={room.status} /></td>
                         <td className="px-4 py-3 text-right">
@@ -359,7 +360,7 @@ export default function RoomsPage() {
                       <select {...inp('room_type')} required={editingId === 'new'} disabled={!canEdit} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
                         <option value="">Select a room type…</option>
                         {roomTypes.map((rt) => (
-                          <option key={rt.id} value={rt.id}>{rt.name} — ${rt.base_rate}/night · {rt.max_occupancy} guests</option>
+                          <option key={rt.id} value={rt.id}>{rt.name} — {formatMoney(rt.base_rate)}/night · {rt.max_occupancy} guests</option>
                         ))}
                       </select>
                       {roomTypes.length === 0 && canEdit && (
@@ -433,7 +434,7 @@ export default function RoomsPage() {
               ['Room Type', viewingRoom.room_type_name ?? 'N/A'],
             ]} />
             <DetailSection title="Pricing & Capacity" rows={[
-              ['Base Rate', viewingRoom.room_type_detail?.base_rate != null ? `$${viewingRoom.room_type_detail.base_rate}/night` : '—'],
+              ['Base Rate', viewingRoom.room_type_detail?.base_rate != null ? `${formatMoney(viewingRoom.room_type_detail.base_rate)}/night` : '—'],
               ['Max Occupancy', viewingRoom.room_type_detail?.max_occupancy ? `${viewingRoom.room_type_detail.max_occupancy} guests` : '—'],
               ['Bed Type', viewingRoom.room_type_detail?.bed_type ?? '—'],
             ]} />

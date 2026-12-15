@@ -16,9 +16,10 @@ from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, 
 from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from apps.billing.models import Folio
-from apps.billing.exchange import amount_due, currency_of
+from apps.billing.exchange import amount_due
 from apps.billing.reporting import day_revenue, received_by_currency, received_by_date, received_total
 from apps.core.business_date import property_today
+from apps.core.money import money, property_currency
 from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
 from api.permissions import IsAdminOrManager
 from .serializers import (
@@ -34,7 +35,7 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Get today's stats
@@ -91,8 +92,8 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        start = request.query_params.get('start', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end', date.today().isoformat())
+        start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end', timezone.localdate().isoformat())
         
         try:
             start_date = date.fromisoformat(start)
@@ -210,8 +211,8 @@ class RevenueReportView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        start = request.query_params.get('start', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end', date.today().isoformat())
+        start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end', timezone.localdate().isoformat())
         
         try:
             start_date = date.fromisoformat(start)
@@ -316,7 +317,7 @@ class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
         
         # Default to last 30 days
         if not end_date:
-            end_date = date.today()
+            end_date = timezone.localdate()
         else:
             try:
                 end_date = datetime.strptime(end_date, '%Y-%m-%d').date()
@@ -410,7 +411,7 @@ class RevenueForecastView(APIView):
     
     def get(self, request):
         property_obj = request.user.assigned_property
-        today = date.today()
+        today = timezone.localdate()
         
         # Get last 30 days revenue
         last_30_days = DailyStatistics.objects.filter(
@@ -465,7 +466,7 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
-            target_date = date.today()
+            target_date = timezone.localdate()
         
         property_obj = request.user.assigned_property
         
@@ -544,8 +545,8 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
 
     def get(self, request):
         from django.db.models import Q
-        start = request.query_params.get('start', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end', date.today().isoformat())
+        start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end', timezone.localdate().isoformat())
         try:
             start_date = date.fromisoformat(start)
             end_date = date.fromisoformat(end)
@@ -556,7 +557,7 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
             )
 
         prop = request.user.assigned_property
-        today = date.today()
+        today = timezone.localdate()
 
         # Live room/reservation counts
         rooms_qs = Room.objects.filter(is_active=True)
@@ -621,8 +622,8 @@ class GuestReportView(APIView):
         from apps.guests.models import Guest
         from django.db.models import Count
 
-        start = request.query_params.get('start_date', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end_date', date.today().isoformat())
+        start = request.query_params.get('start_date', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end_date', timezone.localdate().isoformat())
         try:
             start_date = date.fromisoformat(start)
             end_date = date.fromisoformat(end)
@@ -994,7 +995,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                     AuditLog.objects.create(
                         night_audit=night_audit,
                         step='DEPARTURES',
-                        message=f'Unsettled folio for departure: {reservation.confirmation_number} - Balance: ${folio.balance}',
+                        message=f'Unsettled folio for departure: {reservation.confirmation_number} - Balance: {money(folio.balance, property_obj)}',
                         is_error=True
                     )
             
@@ -1025,7 +1026,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             total_outstanding = Decimal('0')
             folio_count = 0
             for folio in active_folios:
-                due = amount_due(folio.balance, currency_of(property_obj))
+                due = amount_due(folio.balance, property_currency(property_obj))
                 if due != 0:
                     folio_count += 1
                     total_outstanding += due
@@ -1037,7 +1038,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 AuditLog.objects.create(
                     night_audit=night_audit,
                     step='FOLIOS',
-                    message=f'Warning: {folio_count} folios with outstanding balance: ${total_outstanding}',
+                    message=f'Warning: {folio_count} folios with outstanding balance: {money(total_outstanding, property_obj)}',
                     is_error=False
                 )
             else:
@@ -1078,7 +1079,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             AuditLog.objects.create(
                 night_audit=night_audit,
                 step='COMPLETE',
-                message=f'Night audit completed - Revenue: ${night_audit.total_revenue}, Rooms: {night_audit.rooms_sold}'
+                message=f'Night audit completed - Revenue: {money(night_audit.total_revenue, property_obj)}, Rooms: {night_audit.rooms_sold}'
             )
             
         except (ValidationError, ValueError) as e:

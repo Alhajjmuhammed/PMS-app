@@ -29,6 +29,7 @@ import {
 import {
   PageHeader, StatGrid, StatCard, LoadingState, EmptyState, btnPrimary,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 interface DashboardStats {
   total_rooms: number;
@@ -44,7 +45,7 @@ interface DashboardStats {
 }
 
 function getGreeting() {
-  const h = new Date().getHours();
+  const h = hotelTime().getHours();
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   if (h < 21) return 'Good evening';
@@ -488,7 +489,7 @@ export default function DashboardPage() {
     Promise.all(calls).finally(() => setLoading(false));
   }, [user, showFrontOffice, showHousekeeping, showFinance]);
 
-  const today = new Date().toLocaleDateString('en-US', {
+  const today = hotelTime().toLocaleDateString('en-US', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   });
 

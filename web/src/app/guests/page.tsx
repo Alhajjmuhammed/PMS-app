@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import { guestService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -18,6 +19,7 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 /* ── Types ── */
 interface Guest {
@@ -79,7 +81,7 @@ const EMPTY_FORM = {
 
 /* ── Auto-generate guest ID ── */
 function generateGuestId(): string {
-  const now = new Date();
+  const now = hotelTime();
   const yr = now.getFullYear();
   const mo = String(now.getMonth() + 1).padStart(2, '0');
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -553,7 +555,7 @@ export default function GuestsPage() {
           ]} />
           <DetailSection title="Stay History" rows={[
             ['Total Stays', String(viewingGuest.total_stays ?? 0)],
-            ['Total Revenue', viewingGuest.total_revenue != null ? `$${Number(viewingGuest.total_revenue).toFixed(2)}` : '—'],
+            ['Total Revenue', viewingGuest.total_revenue != null ? formatMoney(viewingGuest.total_revenue) : '—'],
             ['VIP Level', String(viewingGuest.vip_level ?? 0)],
           ]} />
         </>}

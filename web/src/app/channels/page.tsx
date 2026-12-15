@@ -11,6 +11,7 @@ import {
   PageHeader, StatGrid, StatCard, LoadingState, EmptyState,
   SlideOver, SlideOverActions, FormSection, Toast, btnPrimary, labelClass, inputClass,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 const CHANNEL_TYPES = [
   { value: 'OTA', label: 'Online Travel Agency (OTA)' },
@@ -219,7 +220,7 @@ export default function ChannelManagerPage() {
                   <div className="flex justify-between px-4 py-2.5 text-xs">
                     <dt className="text-slate-500">Last Sync</dt>
                     <dd className="font-semibold text-slate-700">
-                      {channel.last_sync ? new Date(channel.last_sync).toLocaleString() : 'Never'}
+                      {channel.last_sync ? hotelTime(channel.last_sync).toLocaleString() : 'Never'}
                     </dd>
                   </div>
                   <div className="flex justify-between px-4 py-2.5 text-xs">

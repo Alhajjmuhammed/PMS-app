@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { hotelTime } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { MONEY_METHODS, MOBILE_MONEY_METHODS, needsReference, referenceLabel } from '@/lib/payments';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
@@ -258,7 +259,7 @@ export default function CompanyAccountsPage() {
                 <li key={b.id} className={clsx('flex justify-between gap-4 px-4 py-2.5 text-xs', b.status === 'VOIDED' && 'line-through text-slate-400')}>
                   <span>
                     <Link href={`/billing/${b.folio}`} className="font-semibold text-brand-600">{b.folio_number}</Link>
-                    {' · '}{b.guest_name} · {format(new Date(b.payment_date), 'MMM d, yyyy')}{b.refund_of ? ' · taken back' : ''}
+                    {' · '}{b.guest_name} · {format(hotelTime(b.payment_date), 'MMM d, yyyy')}{b.refund_of ? ' · taken back' : ''}
                   </span>
                   <span className="font-semibold">{formatMoney(b.amount)}</span>
                 </li>
@@ -273,7 +274,7 @@ export default function CompanyAccountsPage() {
                 <li key={s.id} className="flex justify-between gap-4 px-4 py-2.5 text-xs">
                   <span className={clsx(s.status === 'VOIDED' && 'text-slate-400')}>
                     <span className={clsx(s.status === 'VOIDED' && 'line-through')}>
-                      {format(new Date(s.payment_date), 'MMM d, yyyy')} · {s.method_label}{s.reference ? ` · Ref: ${s.reference}` : ''}
+                      {format(hotelTime(s.payment_date), 'MMM d, yyyy')} · {s.method_label}{s.reference ? ` · Ref: ${s.reference}` : ''}
                     </span>
                     {s.status === 'VOIDED' && <span className="block text-red-600">Voided by {s.voided_by_name}: {s.void_reason}</span>}
                   </span>

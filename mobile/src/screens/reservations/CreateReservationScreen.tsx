@@ -297,7 +297,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
                   }}
                   style={styles.typeChip}
                 >
-                  {t.name} · ${money(t.base_rate)}
+                  {t.name} · {money(t.base_rate)}
                 </Chip>
               ))}
             </View>
@@ -347,9 +347,9 @@ export default function CreateReservationScreen({ navigation, route }: any) {
                   <HelperText type="error" visible>{price.error}</HelperText>
                 ) : (
                   <>
-                    <Text variant="headlineMedium" style={styles.price}>${money(price.room)}</Text>
+                    <Text variant="headlineMedium" style={styles.price}>{money(price.room)}</Text>
                     {price.tax > 0 && (
-                      <Text variant="bodySmall">${money(price.room + price.tax)} with tax</Text>
+                      <Text variant="bodySmall">{money(price.room + price.tax)} with tax</Text>
                     )}
                   </>
                 )}

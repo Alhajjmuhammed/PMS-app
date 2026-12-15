@@ -12,8 +12,10 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.money import format_money, property_currency
+
 from .models import ChargeCode, FolioCharge, FolioDiscount, Invoice
-from .payments import PaymentError, _after_change, clean_reason, folio_property, lock_folio, money, replay_of
+from .payments import PaymentError, _after_change, clean_reason, lock_folio, to_cents, replay_of
 
 # charge category -> the code its discount lines carry. The codes are inactive so
 # that nobody can pick them when posting a normal charge.
@@ -57,7 +59,7 @@ def _post_line(discount, group, description, amount, tax, user):
 
 def _today(folio):
     from apps.core.business_date import property_today
-    return property_today(folio_property(folio))
+    return property_today(folio.hotel)
 
 
 def _shift_invoice(folio, amount, tax):
@@ -78,7 +80,7 @@ def _shift_invoice(folio, amount, tax):
 @transaction.atomic
 def apply_discount(folio, *, discount_type, value, reason, user=None, key=None):
     """Give a discount on what is on the folio now. Returns the FolioDiscount."""
-    value = money(value)
+    value = to_cents(value)
     lock_folio(folio)
     earlier = replay_of(FolioDiscount.objects.filter(folio=folio), key, discount_type=discount_type, value=value)
     if earlier:
@@ -94,11 +96,11 @@ def apply_discount(folio, *, discount_type, value, reason, user=None, key=None):
     if discount_type == FolioDiscount.DiscountType.PERCENT:
         if value > 100:
             raise PaymentError('A discount cannot be more than 100%.', 'DISCOUNT_TOO_HIGH', field='value')
-        amount = money(total * value / 100)
+        amount = to_cents(total * value / 100)
     else:
         amount = value
     if amount > total:
-        raise PaymentError(f'The discount cannot be more than the charges before tax ({total:,.2f}).',
+        raise PaymentError(f'The discount cannot be more than the charges before tax ({format_money(total, property_currency(folio.hotel))}).',
                            'DISCOUNT_TOO_HIGH', field='value', maximum=str(total))
     if amount <= 0:
         raise PaymentError('The discount is too small.', 'INVALID_AMOUNT', field='value')
@@ -108,11 +110,11 @@ def apply_discount(folio, *, discount_type, value, reason, user=None, key=None):
     names = list(groups)
     for i, group in enumerate(names):
         net, tax = groups[group]
-        part = left if i == len(names) - 1 else min(money(amount * net / total), left)
+        part = left if i == len(names) - 1 else min(to_cents(amount * net / total), left)
         part = min(part, net)
         left -= part
         if part > 0:
-            lines.append([group, part, money(tax * part / net) if tax > 0 else Decimal('0')])
+            lines.append([group, part, to_cents(tax * part / net) if tax > 0 else Decimal('0')])
     if left > 0:   # a cent that did not fit in the last group
         for line in lines:
             room = groups[line[0]][0] - line[1]

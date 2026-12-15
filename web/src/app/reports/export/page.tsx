@@ -13,6 +13,7 @@ import {
   CalendarDaysIcon,
 } from '@heroicons/react/24/outline';
 import { PageHeader, Toast, btnPrimary, btnSecondary, labelClass, inputClass } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 interface ExportItem {
   id: string;
@@ -102,8 +103,8 @@ export default function ExportCenterPage() {
   const [loading, setLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
-    start: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    end: format(new Date(), 'yyyy-MM-dd'),
+    start: format(subDays(hotelTime(), 30), 'yyyy-MM-dd'),
+    end: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {

@@ -8,9 +8,10 @@ from django.utils import timezone
 from django.db.models import Q, Sum
 from decimal import Decimal
 
-from apps.billing.exchange import currency_of, current_rate
+from apps.billing.exchange import current_rate
 from apps.billing.models import CashierShift, CompanySettlement, Payment
-from apps.billing.reporting import count_by_currency
+from apps.billing.reporting import count_by_currency, day_bounds
+from apps.core.money import property_currency
 from .cashier_shift_serializers import (
     CashierShiftSerializer,
     CashierShiftOpenSerializer,
@@ -50,7 +51,7 @@ def shift_settlements(shift, end_time=None):
 
 def shift_by_currency(shift, end_time=None):
     """One row per currency received (apps/billing/reporting.count_by_currency), the hotel's own first."""
-    return count_by_currency(currency_of(shift.property), shift_payments(shift, end_time),
+    return count_by_currency(property_currency(shift.property), shift_payments(shift, end_time),
                              shift_settlements(shift, end_time))
 
 
@@ -109,14 +110,15 @@ class CashierShiftListView(generics.ListAPIView):
             'property'
         ).filter(property=self.request.user.assigned_property)
         
-        # Filter by date range
+        # Filter by date range (the hotel's days, the last one included)
+        prop = self.request.user.assigned_property
         start_date = parse_date(self.request.query_params, 'start_date')
         end_date = parse_date(self.request.query_params, 'end_date')
         
         if start_date:
-            queryset = queryset.filter(shift_start__gte=start_date)
+            queryset = queryset.filter(shift_start__gte=day_bounds(prop, start_date, start_date)[0])
         if end_date:
-            queryset = queryset.filter(shift_start__lte=end_date)
+            queryset = queryset.filter(shift_start__lt=day_bounds(prop, end_date, end_date)[1])
         
         # Filter open/closed
         is_open = self.request.query_params.get('is_open')

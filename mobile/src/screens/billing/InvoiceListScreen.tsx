@@ -80,7 +80,7 @@ export default function InvoiceListScreen() {
             {item.due_date ? `  ·  Due ${safeDate(item.due_date)}` : ''}
           </Text>
           <Text variant="titleMedium" style={styles.totalAmount}>
-            ${money(item.total)}
+            {money(item.total)}
           </Text>
         </View>
       </Card.Content>

@@ -120,8 +120,8 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
         )}
         {restaurants.length > 0 && (
           <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            {restaurants.map((r) => (
-              <div key={r.restaurant}>
+            {restaurants.map((r, n) => (
+              <div key={n}>
                 <p className="font-semibold">{r.restaurant}</p>
                 {!r.asked && <p>Could not check the restaurant. Ask them before the guest leaves.</p>}
                 {r.orders.length > 0 && <p>Open orders that are not paid:</p>}

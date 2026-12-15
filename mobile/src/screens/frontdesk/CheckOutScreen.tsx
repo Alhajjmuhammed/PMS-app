@@ -164,8 +164,8 @@ export default function CheckOutScreen({ route, navigation }: any) {
       {restaurants.length > 0 && (
         <Card style={[styles.card, styles.warning]}>
           <Card.Content>
-            {restaurants.map((r) => (
-              <View key={r.restaurant}>
+            {restaurants.map((r, n) => (
+              <View key={n}>
                 <Text variant="titleMedium">{r.restaurant}</Text>
                 {!r.asked && <Text variant="bodyMedium">Could not check the restaurant. Ask them before the guest leaves.</Text>}
                 {(r.orders || []).length > 0 && <Text variant="bodySmall" style={styles.heading}>Open orders that are not paid</Text>}

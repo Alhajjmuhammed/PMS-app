@@ -102,8 +102,8 @@ export default function RestaurantChargesPage() {
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {!data && !error && <LoadingState />}
 
-        {found?.map((r) => (
-          <section key={r.name} role="status" className={clsx('rounded-2xl border p-4 text-sm',
+        {found?.map((r, n) => (
+          <section key={n} role="status" className={clsx('rounded-2xl border p-4 text-sm',
             r.error || r.differences.length ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>
             <p className="font-semibold">{r.name}</p>
             {r.error ? <p className="mt-1">{r.error}</p> : r.differences.length === 0

@@ -8,13 +8,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
-from django.db.models import Q
-from apps.billing.models import Folio, FolioCharge, Payment, ChargeCode
+from django.db.models import Prefetch, Q
+from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
     InsufficientBalanceError
 )
-from apps.billing.payments import PaymentError, take_payment
+from apps.billing.adjustments import DISCOUNT_CODES, apply_discount, cancel_discount
+from apps.billing.payments import (
+    PaymentError, folio_property, refund_payment, take_payment, void_payment,
+)
+from api.audit import audit
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
 from api.perms import HasPerm
 from api.endpoint_perms import SUPERUSER
@@ -46,8 +50,22 @@ def idempotency_key(request):
 from .serializers import (
     FolioSerializer, FolioListSerializer, FolioCreateSerializer,
     ChargeCodeSerializer, ChargeCodeCreateSerializer,
-    AddChargeSerializer, AddPaymentSerializer, PaymentSerializer
+    AddChargeSerializer, AddPaymentSerializer, PaymentSerializer,
+    DiscountSerializer, FolioDiscountSerializer, ReasonSerializer, RefundSerializer,
 )
+
+
+def payments_with_details():
+    return Payment.objects.select_related('received_by', 'voided_by').prefetch_related('refunds')
+
+
+def of_property(user, prefix=''):
+    """Filter: folios (or rows with a folio, prefix 'folio__') of the user's hotel."""
+    prop = user.assigned_property
+    if not prop:
+        return Q()
+    return (Q(**{f'{prefix}reservation__hotel': prop})
+            | Q(**{f'{prefix}reservation__isnull': True, f'{prefix}guest__home_property': prop}))
 
 
 class FolioListCreateView(generics.ListCreateAPIView):
@@ -103,7 +121,9 @@ class FolioDetailView(generics.RetrieveUpdateAPIView):
     
     def get_queryset(self):
         qs = Folio.objects.select_related('guest', 'reservation', 'company') \
-                          .prefetch_related('charges', 'payments', 'reservation__rooms__room')
+                          .prefetch_related('charges__charge_code', 'reservation__rooms__room',
+                                            Prefetch('payments', payments_with_details()),
+                                            'discounts__created_by', 'discounts__cancelled_by')
         prop = self.request.user.assigned_property
         if prop:
             qs = qs.filter(
@@ -198,6 +218,9 @@ class AddChargeView(APIView):
             charge_code = ChargeCode.objects.get(pk=data['charge_code_id'])
         except ChargeCode.DoesNotExist:
             return Response({'error': 'Charge code not found'}, status=status.HTTP_404_NOT_FOUND)
+        if charge_code.code in DISCOUNT_CODES:
+            return Response({'error': 'Give a discount with the Discount button, not as a charge.'},
+                            status=status.HTTP_400_BAD_REQUEST)
         
         # Use service layer
         try:
@@ -253,6 +276,87 @@ class AddPaymentView(APIView):
         
         return Response({**FolioSerializer(folio).data, 'payment': PaymentSerializer(payment).data,
                          'replayed': getattr(payment, 'replayed', False)})
+
+
+class FolioMoneyView(APIView):
+    """
+    Base of the corrections on a folio (void, refund, discount): finds the record in
+    the user's hotel, does the change, writes the audit log and answers with the folio.
+    """
+    permission_classes = [IsAuthenticated, HasPerm]
+    serializer_class = None
+    model = None
+
+    def change(self, request, obj, data):
+        """Do it; returns (result, audit text, audit details)."""
+        raise NotImplementedError
+
+    def post(self, request, pk):
+        prefix = '' if self.model is Folio else 'folio__'
+        obj = get_object_or_404(self.model.objects.filter(of_property(request.user, prefix)), pk=pk)
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result, text, extra = self.change(request, obj, serializer.validated_data)
+        except PaymentError as e:
+            return Response(e.body(), status=e.status)
+        folio = obj if self.model is Folio else obj.folio
+        replayed = getattr(result, 'replayed', False)
+        if not replayed:
+            audit(request, 'UPDATE', f'Folio {folio.folio_number}: {text}', target=result,
+                  prop=folio_property(folio), extra={'folio': folio.pk, **extra})
+        key = 'discount' if isinstance(result, FolioDiscount) else 'payment'
+        one = FolioDiscountSerializer if key == 'discount' else PaymentSerializer
+        return Response({**FolioSerializer(folio).data, key: one(result).data, 'replayed': replayed})
+
+
+class VoidPaymentView(FolioMoneyView):
+    """Mark a payment that was recorded by mistake as voided (it stays in the list)."""
+    model = Payment
+    serializer_class = ReasonSerializer
+
+    def change(self, request, payment, data):
+        void_payment(payment, reason=data['reason'], user=request.user)
+        return payment, (f'payment {payment.payment_number} of {payment.amount} voided: {payment.void_reason}'), {
+            'amount': payment.amount, 'method': payment.payment_method, 'reason': payment.void_reason}
+
+
+class RefundPaymentView(FolioMoneyView):
+    """Record money given back to the guest for a payment."""
+    model = Payment
+    serializer_class = RefundSerializer
+
+    def change(self, request, payment, data):
+        refund = refund_payment(
+            payment, amount=data['amount'], reason=data['reason'], method=data.get('payment_method'),
+            reference=data.get('reference_number', ''), user=request.user, key=idempotency_key(request))
+        return refund, (f'{-refund.amount} of payment {payment.payment_number} refunded by '
+                        f'{refund.get_payment_method_display()}: {refund.refund_reason}'), {
+            'amount': -refund.amount, 'method': refund.payment_method, 'reason': refund.refund_reason,
+            'refund_of': payment.pk}
+
+
+class FolioDiscountView(FolioMoneyView):
+    """Give a discount (percent or amount, before tax) on the charges of a folio."""
+    model = Folio
+    serializer_class = DiscountSerializer
+
+    def change(self, request, folio, data):
+        discount = apply_discount(
+            folio, discount_type=data['discount_type'], value=data['value'], reason=data['reason'],
+            user=request.user, key=idempotency_key(request))
+        return discount, f'discount of {discount.amount} (tax {discount.tax_amount}): {discount.reason}', {
+            'amount': discount.amount, 'tax': discount.tax_amount, 'reason': discount.reason}
+
+
+class CancelDiscountView(FolioMoneyView):
+    model = FolioDiscount
+    serializer_class = ReasonSerializer
+
+    def change(self, request, discount, data):
+        cancel_discount(discount, reason=data['reason'], user=request.user)
+        return discount, f'discount of {discount.amount} cancelled: {discount.cancel_reason}', {
+            'amount': discount.amount, 'reason': discount.cancel_reason}
 
 
 class CloseFolioView(APIView):
@@ -459,7 +563,6 @@ class InvoicePayView(APIView):
     
     def post(self, request, pk):
         from apps.billing.models import Invoice
-        from decimal import Decimal
         prop = request.user.assigned_property
         invoice_qs = Invoice.objects.all()
         if prop:
@@ -472,7 +575,6 @@ class InvoicePayView(APIView):
         except Invoice.DoesNotExist:
             return Response({'error': 'Invoice not found'}, status=status.HTTP_404_NOT_FOUND)
         
-        from decimal import InvalidOperation
         amount = request.data.get('amount')
         payment_method = request.data.get('payment_method', Payment.PaymentMethod.CASH)
 
@@ -623,7 +725,7 @@ class PaymentListView(generics.ListAPIView):
     
     def get_queryset(self):
         request = self.request
-        payments = Payment.objects.all().order_by('-payment_date', '-id')
+        payments = payments_with_details().order_by('-payment_date', '-id')
         
         # Filter by assigned property for multi-tenancy (cover both reservation and standalone folios)
         if request.user.assigned_property:

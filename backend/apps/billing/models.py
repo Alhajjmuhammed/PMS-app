@@ -135,6 +135,10 @@ class FolioCharge(models.Model):
     is_posted = models.BooleanField(_('posted'), default=True)
     posted_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
     posted_at = models.DateTimeField(auto_now_add=True)
+
+    # Lines of a discount (negative amounts) and of its cancellation.
+    discount = models.ForeignKey('billing.FolioDiscount', on_delete=models.RESTRICT, null=True, blank=True,
+                                 related_name='lines', editable=False)
     
     class Meta:
         verbose_name = _('folio charge')
@@ -185,9 +189,50 @@ class FolioCharge(models.Model):
         self.folio.recalculate_totals()
 
 
+class FolioDiscount(models.Model):
+    """
+    A discount given on a folio: who gave it, when and why. The money is in its
+    charge lines (FolioCharge.discount), so folio totals, invoices and revenue
+    reports count it once, as less revenue. See apps/billing/adjustments.py.
+    """
+
+    class DiscountType(models.TextChoices):
+        PERCENT = 'PERCENT', _('Percent')
+        AMOUNT = 'AMOUNT', _('Amount')
+
+    folio = models.ForeignKey(Folio, on_delete=models.CASCADE, related_name='discounts')
+    discount_type = models.CharField(_('type'), max_length=10, choices=DiscountType.choices)
+    value = models.DecimalField(_('value'), max_digits=12, decimal_places=2)
+    amount = models.DecimalField(_('amount before tax'), max_digits=12, decimal_places=2)
+    tax_amount = models.DecimalField(_('tax taken off'), max_digits=12, decimal_places=2, default=0)
+    reason = models.CharField(_('reason'), max_length=255)
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    cancelled_at = models.DateTimeField(_('cancelled at'), null=True, blank=True)
+    cancelled_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='+')
+    cancel_reason = models.CharField(_('cancel reason'), max_length=255, blank=True)
+    idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = _('folio discount')
+        verbose_name_plural = _('folio discounts')
+        ordering = ['-created_at', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['folio', 'idempotency_key'], name='uniq_discount_idempotency_key'),
+        ]
+
+    def __str__(self):
+        return f"{self.folio_id}: -{self.amount}"
+
+
 class Payment(models.Model):
     """
     Payments on a folio. Take, void and refund them through apps/billing/payments.py.
+
+    A refund is a payment of its own with a negative amount that points to the
+    payment it gives back (refund_of); the first payment stays as it was. Only
+    COMPLETED rows count.
     """
     
     class PaymentMethod(models.TextChoices):
@@ -210,10 +255,13 @@ class Payment(models.Model):
         COMPLETED = 'COMPLETED', _('Completed')
         FAILED = 'FAILED', _('Failed')
         REFUNDED = 'REFUNDED', _('Refunded')
+        VOIDED = 'VOIDED', _('Voided')
     
     MOBILE_MONEY = ('M_PESA', 'TIGO_PESA', 'AIRTEL_MONEY', 'HALOPESA')
     # These must carry the transaction / voucher number.
     REFERENCE_REQUIRED = MOBILE_MONEY + ('VOUCHER',)
+    # These settle the bill without money coming in: not part of cash / money received figures.
+    NOT_MONEY = ('CITY_LEDGER', 'VOUCHER', 'LOYALTY')
 
     payment_number = models.CharField(_('payment number'), max_length=50, unique=True)
     folio = models.ForeignKey(Folio, on_delete=models.CASCADE, related_name='payments')
@@ -236,6 +284,13 @@ class Payment(models.Model):
     # Made by the app for one payment and sent again when it retries after a dropped
     # connection, so that the payment is recorded once. Empty for older apps.
     idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
+
+    refund_of = models.ForeignKey('self', on_delete=models.RESTRICT, null=True, blank=True, related_name='refunds')
+    refund_reason = models.CharField(_('refund reason'), max_length=255, blank=True)
+    voided_at = models.DateTimeField(_('voided at'), null=True, blank=True)
+    voided_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='+')
+    void_reason = models.CharField(_('void reason'), max_length=255, blank=True)
     
     class Meta:
         verbose_name = _('payment')

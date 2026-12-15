@@ -1,6 +1,7 @@
 from decimal import Decimal
 from rest_framework import serializers
-from apps.billing.models import Folio, FolioCharge, Payment, ChargeCode
+from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
+from apps.billing.payments import refundable_amount
 from django.utils import timezone
 import uuid
 
@@ -44,22 +45,64 @@ class FolioChargeSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'charge_code', 'charge_code_name', 'description',
             'quantity', 'unit_price', 'amount', 'tax_amount', 'total',
-            'charge_date', 'is_posted', 'reference'
+            'charge_date', 'is_posted', 'reference', 'discount'
         ]
+        read_only_fields = ['discount']
     
     def get_total(self, obj):
         """Calculate total including tax."""
         return obj.amount + obj.tax_amount
 
 
+def person_name(user):
+    return (user.get_full_name() or user.email) if user else ''
+
+
 class PaymentSerializer(serializers.ModelSerializer):
+    """
+    A payment, or a refund (negative amount, refund_of set). A voided payment stays in
+    the list with status VOIDED and does not count.
+    """
+    method_label = serializers.CharField(source='get_payment_method_display', read_only=True)
+    received_by_name = serializers.SerializerMethodField()
+    voided_by_name = serializers.SerializerMethodField()
+    refundable_amount = serializers.SerializerMethodField()
+
     class Meta:
         model = Payment
         ref_name = 'PaymentDetail'
         fields = [
-            'id', 'payment_method', 'amount', 'reference',
-            'card_last_four', 'payment_date', 'status'
+            'id', 'payment_number', 'folio', 'payment_method', 'method_label', 'amount', 'status', 'reference',
+            'card_last_four', 'payment_date', 'notes', 'received_by_name',
+            'refund_of', 'refund_reason', 'refundable_amount', 'voided_at', 'voided_by_name', 'void_reason',
         ]
+
+    def get_received_by_name(self, obj):
+        return person_name(obj.received_by)
+
+    def get_voided_by_name(self, obj):
+        return person_name(obj.voided_by)
+
+    def get_refundable_amount(self, obj):
+        return str(refundable_amount(obj))
+
+
+class FolioDiscountSerializer(serializers.ModelSerializer):
+    created_by_name = serializers.SerializerMethodField()
+    cancelled_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FolioDiscount
+        fields = [
+            'id', 'discount_type', 'value', 'amount', 'tax_amount', 'reason', 'created_by_name', 'created_at',
+            'cancelled_at', 'cancelled_by_name', 'cancel_reason',
+        ]
+
+    def get_created_by_name(self, obj):
+        return person_name(obj.created_by)
+
+    def get_cancelled_by_name(self, obj):
+        return person_name(obj.cancelled_by)
 
 
 def first_room_number(folio):
@@ -74,6 +117,7 @@ def first_room_number(folio):
 class FolioSerializer(serializers.ModelSerializer):
     charges = FolioChargeSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
+    discounts = FolioDiscountSerializer(many=True, read_only=True)
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
     room_number = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
@@ -83,7 +127,7 @@ class FolioSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'folio_number', 'folio_type', 'status', 'guest', 'guest_name',
             'room_number', 'total_charges', 'total_taxes', 'total_payments',
-            'balance', 'charges', 'payments', 'open_date', 'close_date',
+            'balance', 'charges', 'payments', 'discounts', 'open_date', 'close_date',
             'created_at', 'updated_at'
         ]
         # Totals are computed from charges/payments; status changes only via
@@ -213,14 +257,19 @@ class InvoiceSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
-class PaymentSerializer(serializers.ModelSerializer):
-    """Payment serializer."""
-    
-    class Meta:
-        model = Payment
-        ref_name = 'PaymentList'
-        fields = [
-            'id', 'folio', 'payment_method', 'amount', 'status',
-            'reference', 'card_last_four', 'payment_date',
-            'notes'
-        ]
+class ReasonSerializer(serializers.Serializer):
+    """Voiding a payment or cancelling a discount: why."""
+    reason = serializers.CharField(max_length=255)
+
+
+class RefundSerializer(serializers.Serializer):
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    payment_method = serializers.ChoiceField(choices=Payment.PaymentMethod.choices, required=False)
+    reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    reason = serializers.CharField(max_length=255)
+
+
+class DiscountSerializer(serializers.Serializer):
+    discount_type = serializers.ChoiceField(choices=FolioDiscount.DiscountType.choices)
+    value = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    reason = serializers.CharField(max_length=255)

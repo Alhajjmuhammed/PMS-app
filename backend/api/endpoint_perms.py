@@ -273,6 +273,10 @@ VIEW_PERMS = {
     'billing.views.FolioChargesView': {'GET': 'billing.view'},
     'billing.views.AddChargeView': {'POST': 'billing.charge'},
     'billing.views.AddPaymentView': {'POST': 'billing.payment'},
+    'billing.views.VoidPaymentView': {'POST': 'billing.void'},
+    'billing.views.RefundPaymentView': {'POST': 'billing.refund'},
+    'billing.views.FolioDiscountView': {'POST': 'billing.discount'},
+    'billing.views.CancelDiscountView': {'POST': 'billing.discount'},
     'billing.views.CloseFolioView': {'POST': 'billing.close', 'PATCH': 'billing.close'},
     'billing.views.FolioExportView': {'GET': 'billing.view'},
     # ChargeCode is global master data (no property): changes by the system admin only

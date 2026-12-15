@@ -1,13 +1,19 @@
 """
-Taking money on a folio: the one place where payments are made.
+Taking, voiding and refunding money on a folio: the one place where it happens.
 
 Every path (folio page, invoice, check-out screen, mobile app) goes through
 ``take_payment`` so the same checks apply everywhere. The folio row is locked while
 a payment is checked and saved.
+
+  void    the payment was recorded by mistake: the row stays, marked VOIDED, and no
+          longer counts anywhere (folio, shift, reports of the day it was taken).
+  refund  money was given back: a new payment row with a negative amount, dated now,
+          by the person who paid it out. The first payment stays as it was.
 """
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.utils import timezone
 
 from .models import Folio, Invoice, Payment
 
@@ -96,6 +102,45 @@ def sync_invoices(folio):
             invoice.save(update_fields=['status'])
 
 
+def settle_state(folio, user=None):
+    """
+    Open or closed must match the money: a closed folio with money open on either
+    side is opened again (so it can be paid or refunded); the folio of a guest who
+    has left is closed once nothing is open any more.
+    """
+    if folio.status == Folio.Status.CLOSED and folio.balance != 0:
+        folio.status = Folio.Status.OPEN
+        folio.closed_at = folio.closed_by = folio.close_date = None
+    elif (folio.status == Folio.Status.OPEN and folio.balance == 0 and folio.reservation_id
+            and folio.reservation.status == 'CHECKED_OUT'):
+        mark_closed(folio, user)
+        return
+    else:
+        return
+    folio.save(update_fields=['status', 'closed_at', 'closed_by', 'close_date', 'updated_at'])
+
+
+def mark_closed(folio, user=None):
+    from apps.core.business_date import property_today
+    folio.status = Folio.Status.CLOSED
+    folio.closed_at = timezone.now()
+    folio.closed_by = user
+    folio.close_date = property_today(folio_property(folio))
+    folio.save(update_fields=['status', 'closed_at', 'closed_by', 'close_date', 'updated_at'])
+
+
+def _after_change(folio, user):
+    sync_invoices(folio)
+    settle_state(folio, user)
+
+
+def clean_reason(reason):
+    reason = reason.strip() if isinstance(reason, str) else ''
+    if not reason:
+        raise PaymentError('Enter a reason.', 'REASON_REQUIRED', field='reason')
+    return reason[:255]
+
+
 @transaction.atomic
 def take_payment(folio, *, amount, method, reference='', card_last_four='', notes='', user=None, key=None):
     """
@@ -127,5 +172,86 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
         card_last_four=card_last_four or '', notes=notes or '', received_by=user,
         idempotency_key=key or None,
     )
-    sync_invoices(folio)
+    _after_change(folio, user)
     return payment
+
+
+def _locked_payment(payment):
+    folio = lock_folio(payment.folio)
+    payment.refresh_from_db()
+    payment.folio = folio
+    return folio
+
+
+def refundable_amount(payment):
+    """What is left of a payment that can still be given back."""
+    if payment.status != Payment.Status.COMPLETED or payment.amount <= 0:
+        return Decimal('0')
+    back = sum((r.amount for r in payment.refunds.all() if r.status == Payment.Status.COMPLETED), Decimal('0'))
+    return payment.amount + back
+
+
+@transaction.atomic
+def void_payment(payment, *, reason, user=None):
+    """Take back a payment (or refund) that was recorded by mistake."""
+    reason = clean_reason(reason)
+    folio = _locked_payment(payment)
+    if payment.status == Payment.Status.VOIDED:
+        raise PaymentError('This payment is already voided.', 'ALREADY_VOIDED', 409)
+    if payment.status != Payment.Status.COMPLETED:
+        raise PaymentError('Only a completed payment can be voided.', 'NOT_VOIDABLE')
+    if payment.refunds.filter(status=Payment.Status.COMPLETED).exists():
+        raise PaymentError('Money of this payment was already refunded. Void the refund first.', 'HAS_REFUNDS')
+    payment.status = Payment.Status.VOIDED
+    payment.voided_at = timezone.now()
+    payment.voided_by = user
+    payment.void_reason = reason
+    payment.save()
+    _after_change(folio, user)
+    return payment
+
+
+@transaction.atomic
+def refund_payment(payment, *, amount, reason, method=None, reference='', user=None, key=None):
+    """
+    Give money of a payment back. Returns the refund (a Payment with a negative amount).
+    Never more than what is left of the payment.
+    """
+    folio = _locked_payment(payment)
+    amount = money(amount)
+    method = method or payment.payment_method
+    reference = (reference or '').strip()
+
+    if payment.payment_method in Payment.NOT_MONEY:
+        if method != payment.payment_method:
+            raise PaymentError(f'A {method_label(payment.payment_method)} payment can only be given back the same '
+                               'way: no money was received for it.', 'REFUND_METHOD')
+        reference = reference or payment.reference
+    elif method in Payment.NOT_MONEY:
+        raise PaymentError('Choose how the money is given back (cash, card, bank or mobile money).',
+                           'REFUND_METHOD')
+
+    earlier = replay_of(Payment.objects.filter(folio=folio), key, amount=-amount, payment_method=method,
+                        refund_of_id=payment.pk)
+    if earlier:
+        return earlier
+
+    reason = clean_reason(reason)
+    if payment.refund_of_id:
+        raise PaymentError('This is a refund. Void it if it was a mistake.', 'NOT_REFUNDABLE')
+    if payment.status != Payment.Status.COMPLETED:
+        raise PaymentError('Only a completed payment can be refunded.', 'NOT_REFUNDABLE')
+    if amount <= 0:
+        raise PaymentError('The refund must be greater than zero.', 'INVALID_AMOUNT', field='amount')
+    left = refundable_amount(payment)
+    if amount > left:
+        raise PaymentError(f'At most {left:,.2f} of this payment can still be refunded.', 'REFUND_TOO_HIGH',
+                           field='amount', refundable=str(left))
+    check_reference(method, reference)
+
+    refund = Payment.objects.create(
+        folio=folio, payment_method=method, amount=-amount, reference=reference, refund_of=payment,
+        refund_reason=reason, received_by=user, idempotency_key=key or None,
+    )
+    _after_change(folio, user)
+    return refund

@@ -11,6 +11,8 @@ urlpatterns = [
     path('folios/<int:pk>/charges/', views.FolioChargesView.as_view(), name='folio_charges'),
     path('folios/<int:pk>/add-charge/', views.AddChargeView.as_view(), name='add_charge'),
     path('folios/<int:pk>/payments/', views.AddPaymentView.as_view(), name='add_payment'),
+    path('folios/<int:pk>/discounts/', views.FolioDiscountView.as_view(), name='folio_discount'),
+    path('discounts/<int:pk>/cancel/', views.CancelDiscountView.as_view(), name='discount_cancel'),
     path('folios/<int:pk>/close/', views.CloseFolioView.as_view(), name='close_folio'),
     path('folios/<int:pk>/export/', views.FolioExportView.as_view(), name='export_folio'),
     
@@ -26,6 +28,8 @@ urlpatterns = [
     # Payment endpoints
     path('payments/', views.PaymentListView.as_view(), name='payment_list'),
     path('payments/<int:pk>/', views.PaymentDetailView.as_view(), name='payment_detail'),
+    path('payments/<int:pk>/void/', views.VoidPaymentView.as_view(), name='payment_void'),
+    path('payments/<int:pk>/refund/', views.RefundPaymentView.as_view(), name='payment_refund'),
     
     # Folio Charge endpoints  
     path('folio-charges/', views.FolioChargeListView.as_view(), name='folio_charge_list'),

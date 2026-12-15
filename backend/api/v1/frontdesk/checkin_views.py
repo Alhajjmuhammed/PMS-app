@@ -9,7 +9,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Q, Count, Sum
+from django.db.models import Q, Count
 from django.core.exceptions import ObjectDoesNotExist
 from datetime import date
 import logging
@@ -620,21 +620,11 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
 
         # Revenue today = payments received today (property local date) on
         # this property's folios, net of refunded/failed ones.
-        from apps.billing.models import Payment
-        from apps.core.business_date import property_tz
-        from datetime import datetime, time as _time, timedelta as _td
+        from apps.billing.reporting import received_total
+        from apps.core.business_date import property_today
         revenue_today = Decimal('0')
         if property_obj is not None:
-            tz = property_tz(property_obj)
-            local_today = timezone.localtime(timezone.now(), tz).date()
-            day_start = datetime.combine(local_today, _time.min, tzinfo=tz)
-            revenue_today = Payment.objects.filter(
-                Q(folio__reservation__hotel=property_obj)
-                | Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj),
-                status=Payment.Status.COMPLETED,
-                payment_date__gte=day_start,
-                payment_date__lt=day_start + _td(days=1),
-            ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            revenue_today = received_total(property_obj, property_today(property_obj))
 
         data = {
             'total_check_ins_today': total_check_ins_today,

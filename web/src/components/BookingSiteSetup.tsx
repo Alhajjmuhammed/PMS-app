@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import clsx from 'clsx';
 import { Cog6ToothIcon } from '@heroicons/react/24/outline';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -21,19 +22,21 @@ interface Kind {
   things: string;
   hint: string;
   missing: string;
+  /** Bookings are refused without this link. */
+  needed: boolean;
 }
 
 const ROOMS: Kind = {
   path: 'room-mappings/', own: 'room_type', code: 'channel_room_code', label: 'channel_room_name',
   title: 'Room types', thing: 'room type', things: 'room types',
   hint: 'A booking from the site says only its own room code. The link tells which of your room types that is.',
-  missing: 'Bookings for these cannot come in:',
+  missing: 'Bookings for these cannot come in:', needed: true,
 };
 const RATES: Kind = {
   path: 'rate-mappings/', own: 'rate_plan', code: 'channel_rate_code', label: 'channel_rate_name',
   title: 'Rate plans', thing: 'rate plan', things: 'rate plans',
   hint: 'Used when prices are sent to the site. Bookings come in without it.',
-  missing: 'Not linked:',
+  missing: 'Not linked:', needed: false,
 };
 
 const smallButton = 'rounded-lg px-2 py-1 text-xs font-semibold transition-colors';
@@ -114,7 +117,7 @@ function Links({ siteId, kind, choices }: { siteId: number; kind: Kind; choices:
         </ul>
       )}
       {links && free.length > 0 && (
-        <p className="text-xs text-amber-800">{kind.missing} {free.map((c) => c.name).join(', ')}</p>
+        <p className={clsx('text-xs', kind.needed ? 'text-amber-800' : 'text-slate-500')}>{kind.missing} {free.map((c) => c.name).join(', ')}</p>
       )}
       {links && choices.length === 0 && <p className="text-sm text-slate-500">The hotel has no active {kind.things} yet.</p>}
 
@@ -233,7 +236,7 @@ function IncomingKey({ site }: { site: Site }) {
       </button>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <ConfirmDialog
-        open={asking} title="Make a new key?" confirmLabel="Make a new key" busy={busy}
+        open={asking} danger={false} title="Make a new key?" confirmLabel="Make a new key" busy={busy}
         message="The old key stops working at once. Bookings cannot come in until the site uses the new one."
         onCancel={() => setAsking(false)} onConfirm={make}
       />
@@ -253,7 +256,7 @@ export default function BookingSiteSetup({ site, onClose }: { site: Site; onClos
 
   return (
     <SlideOver open onClose={onClose} icon={Cog6ToothIcon} title={`Set up ${site.channel_name}`}
-      subtitle="Links and the key for incoming bookings"
+      subtitle="Room types, rate plans and key"
       footer={<button type="button" onClick={onClose} className={btnSecondary}>Done</button>}>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       {choices && <Links siteId={site.id} kind={ROOMS} choices={choices.room_types} />}

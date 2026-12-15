@@ -8,11 +8,12 @@ import { hotelTime } from '@/lib/dates';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { useAuth } from '@/contexts/AuthContext';
 import clsx from 'clsx';
+import { format } from 'date-fns';
 import { GlobeAltIcon, PlusIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, LoadingState, EmptyState,
   SlideOver, SlideOverActions, FormSection, Toast, TableCard, btnPrimary, labelClass, inputClass,
-  thClass, theadRowClass, tbodyClass, trClass, tdClass,
+  thClass, stackCell, stackHead, stackRow, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 
 const CHANNEL_TYPES = [
@@ -276,7 +277,7 @@ export default function ChannelManagerPage() {
                       <GlobeAltIcon className="w-5 h-5 text-brand-600" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-slate-800 truncate">{channel.channel_name}</h3>
+                      <h3 className="break-words font-semibold text-slate-800">{channel.channel_name}</h3>
                       <p className="text-xs text-slate-500">{CHANNEL_TYPES.find((t) => t.value === channel.channel_type)?.label ?? channel.channel_type}</p>
                     </div>
                   </div>
@@ -288,7 +289,7 @@ export default function ChannelManagerPage() {
                 <dl className="bg-slate-50 rounded-xl divide-y divide-slate-100">
                   {([
                     ['Rooms and prices', channel.sending_connected
-                      ? (channel.last_sync ? `Last sent ${hotelTime(channel.last_sync).toLocaleString()}` : 'Not sent yet')
+                      ? (channel.last_sync ? `Last sent ${format(hotelTime(channel.last_sync), 'dd MMM yyyy, HH:mm')}` : 'Not sent yet')
                       : 'Not sent: change them by hand'],
                     ['Bookings from the site', !channel.is_active ? 'Switched off'
                       : channel.incoming_ready ? 'Can come in' : 'Cannot come in: no key set'],
@@ -340,7 +341,7 @@ export default function ChannelManagerPage() {
         {logs.length > 0 && (
           <TableCard>
             <table className="w-full text-sm">
-              <thead>
+              <thead className={stackHead}>
                 <tr className={theadRowClass}>
                   <th className={thClass}>Date</th>
                   <th className={thClass}>Booking site</th>
@@ -350,11 +351,11 @@ export default function ChannelManagerPage() {
               </thead>
               <tbody className={tbodyClass}>
                 {logs.map((log) => (
-                  <tr key={log.id} className={trClass}>
-                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{hotelTime(log.created_at).toLocaleString()}</td>
-                    <td className={tdClass}>{log.channel_name}<span className="block text-xs text-slate-400">{log.type_display}</span></td>
-                    <td className={tdClass}>{badge(log.status_display, LOG_COLOURS[log.status] ?? 'bg-slate-100 text-slate-600')}</td>
-                    <td className={`${tdClass} text-xs text-slate-600`}>{log.message}</td>
+                  <tr key={log.id} className={`${trClass} ${stackRow}`}>
+                    <td className={`${tdClass} ${stackCell} whitespace-nowrap text-xs text-slate-600`}>{format(hotelTime(log.created_at), 'dd MMM yyyy, HH:mm')}</td>
+                    <td className={`${tdClass} ${stackCell}`}>{log.channel_name}<span className="block text-xs text-slate-400">{log.type_display}</span></td>
+                    <td className={`${tdClass} ${stackCell}`}>{badge(log.status_display, LOG_COLOURS[log.status] ?? 'bg-slate-100 text-slate-600')}</td>
+                    <td className={`${tdClass} ${stackCell} text-xs text-slate-600`}>{log.message}</td>
                   </tr>
                 ))}
               </tbody>

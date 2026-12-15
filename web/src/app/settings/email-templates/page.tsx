@@ -184,7 +184,7 @@ export default function EmailTemplatesPage() {
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
                         {eventLabel(template)}
                       </span>
-                      {!isUsed(template.trigger_event) && <span className="ml-2 text-xs text-amber-700">Not used: no such email is sent</span>}
+                      {!isUsed(template.trigger_event) && <span className="mt-1 block text-xs text-amber-700">Not used: no such email is sent</span>}
                     </td>
                     <td className={`${tdClass} text-xs text-slate-600 hidden md:table-cell`}>{template.subject}</td>
                     <td className={tdClass}>

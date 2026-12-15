@@ -13,7 +13,7 @@ import {
 } from '@/lib/guestEmails';
 import {
   PageHeader, FormSection, TableCard, EmptyState, LoadingState, Toast, btnSecondary,
-  thClass, theadRowClass, tbodyClass, trClass, tdClass,
+  thClass, stackCell, stackHead, stackRow, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 
 const SWITCHES: { key: GuestEmailSwitch; title: string; text: string }[] = [
@@ -96,7 +96,7 @@ export default function GuestEmailsPage() {
                   </span>
                   <input type="checkbox" checked={settings[key]} disabled={!canEdit || saving !== null}
                     onChange={(e) => change(key, e.target.checked)}
-                    className="h-5 w-5 rounded border-gray-300 text-brand-600 focus:ring-brand-500 disabled:opacity-50" />
+                    className="h-5 w-5 flex-shrink-0 rounded border-gray-300 text-brand-600 focus:ring-brand-500 disabled:opacity-50" />
                 </label>
               ))}
             </FormSection>
@@ -111,7 +111,7 @@ export default function GuestEmailsPage() {
         {canSeeLog && (
           <TableCard>
             <table className="w-full text-sm">
-              <thead>
+              <thead className={stackHead}>
                 <tr className={theadRowClass}>
                   <th className={thClass}>Date</th>
                   <th className={thClass}>Email</th>
@@ -122,17 +122,17 @@ export default function GuestEmailsPage() {
               </thead>
               <tbody className={tbodyClass}>
                 {log.map((e) => (
-                  <tr key={e.id} className={trClass}>
-                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{format(hotelTime(e.sent_at || e.created_at), 'dd MMM yyyy, HH:mm')}</td>
-                    <td className={tdClass}>{e.kind_display || 'Email'}</td>
-                    <td className={`${tdClass} text-xs text-slate-600`}>{e.to_email || '—'}</td>
-                    <td className={tdClass}>
+                  <tr key={e.id} className={`${trClass} ${stackRow}`}>
+                    <td className={`${tdClass} ${stackCell} whitespace-nowrap text-xs text-slate-600`}>{format(hotelTime(e.sent_at || e.created_at), 'dd MMM yyyy, HH:mm')}</td>
+                    <td className={`${tdClass} ${stackCell}`}>{e.kind_display || 'Email'}</td>
+                    <td className={`${tdClass} ${stackCell} break-words text-xs text-slate-600`}>{e.to_email || '—'}</td>
+                    <td className={`${tdClass} ${stackCell}`}>
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${emailStatusClass(e.status)}`}>{e.status_display}</span>
                       {e.error_message && <p className="mt-1 max-w-md text-xs text-slate-500">{e.error_message}</p>}
                     </td>
-                    <td className={`${tdClass} text-right`}>
+                    <td className={`${tdClass} ${stackCell} text-right`}>
                       {e.related_object_id && can('reservations.view') && (
-                        <Link href={`/reservations/${e.related_object_id}`} className="text-xs font-semibold text-brand-600 hover:text-brand-700">Open booking</Link>
+                        <Link href={`/reservations/${e.related_object_id}`} className="whitespace-nowrap text-xs font-semibold text-brand-600 hover:text-brand-700">Open booking</Link>
                       )}
                     </td>
                   </tr>

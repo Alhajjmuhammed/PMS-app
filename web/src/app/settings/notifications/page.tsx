@@ -59,7 +59,7 @@ export default function NotificationsSettingsPage() {
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
         <Toast toast={toast} />
-        <PageHeader icon={BellIcon} title="Notification Settings" subtitle="What you want to be told about"
+        <PageHeader icon={BellIcon} title="Notification Preferences" subtitle="What you want to be told about"
           crumbs={[{ label: 'Settings', href: '/settings' }]} />
 
         {problem && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{problem}</div>}
@@ -75,7 +75,7 @@ export default function NotificationsSettingsPage() {
                     <span className="block text-xs text-slate-500">{k.description}</span>
                   </span>
                   <input type="checkbox" checked={k.on} disabled={saving !== ''} onChange={(e) => change(k.kind, e.target.checked)}
-                    className="rounded border-gray-300 text-brand-600 focus:ring-brand-500 h-5 w-5 disabled:opacity-50" />
+                    className="rounded border-gray-300 text-brand-600 focus:ring-brand-500 h-5 w-5 flex-shrink-0 disabled:opacity-50" />
                 </label>
               ))}
             </FormSection>

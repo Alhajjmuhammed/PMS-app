@@ -530,17 +530,12 @@ class TestLocks:
         res = make_res(h, today, today + timedelta(days=1))
         c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
         from api.v1.frontdesk import checkin_serializers
-        real = checkin_serializers.room_unavailable_reason
-        calls = []
 
-        def stale_then_real(room):
-            calls.append(room.pk)
-            if len(calls) == 1:
-                # validation still sees the room free while another desk fills it
-                Room.objects.filter(pk=room.pk).update(status='OC', fo_status='OCCUPIED')
-                return None
-            return real(room)
-        with mock.patch.object(checkin_serializers, 'room_unavailable_reason', stale_then_real):
+        def stale(room, *args, **kwargs):
+            # validation still sees the room free while another desk fills it
+            Room.objects.filter(pk=room.pk).update(status='OC', fo_status='OCCUPIED')
+            return None
+        with mock.patch.object(checkin_serializers, 'room_blocker', stale):
             resp = c.post('/api/v1/frontdesk/check-ins/', {
                 'reservation': res.id, 'room': h['rooms'][0].id, 'guest': h['guest'].id,
                 'expected_check_out': res.check_out_date.isoformat()}, format='json')

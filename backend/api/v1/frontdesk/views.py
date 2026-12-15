@@ -15,8 +15,9 @@ import logging
 
 from apps.reservations.models import Reservation, ReservationRoom
 from apps.rooms.models import Room
-from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
-from apps.billing.models import Folio, FolioCharge, ChargeCode
+from apps.frontdesk.models import CheckIn, CheckOut, WalkIn
+from apps.frontdesk.services import FrontDeskError, check_in_guest, move_guest
+from apps.billing.models import Folio
 from apps.housekeeping.models import HousekeepingTask
 from apps.guests.models import Guest
 from api.permissions import IsFrontDeskOrAbove
@@ -84,128 +85,25 @@ class CheckInView(APIView):
     def post(self, request):
         return self.perform_check_in(request, request.data)
 
-    @transaction.atomic
     def perform_check_in(self, request, payload):
         serializer = CheckInRequestSerializer(data=payload)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        
+
         prop = request.user.assigned_property
+        mine = {'hotel': prop} if prop else {}
+        if not Reservation.objects.filter(pk=data['reservation_id'], **mine).exists():
+            return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
+        if not Room.objects.filter(pk=data['room_id'], **mine).exists():
+            return Response({'error': 'Room not found'}, status=status.HTTP_404_NOT_FOUND)
         try:
-            # Row locks (inside this transaction) so two concurrent check-ins
-            # can't both see the room / reservation as free.
-            res_qs = Reservation.objects.select_for_update()
-            room_qs = Room.objects.select_for_update()
-            if prop:
-                res_qs = res_qs.filter(hotel=prop)
-                room_qs = room_qs.filter(hotel=prop)
-            reservation = res_qs.get(pk=data['reservation_id'])
-            room = room_qs.get(pk=data['room_id'])
-        except (Reservation.DoesNotExist, Room.DoesNotExist) as e:
-            return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
+            check_in, folio = check_in_guest(data['reservation_id'], data['room_id'], request.user)
+        except FrontDeskError as e:
+            return Response(e.body(), status=e.status)
 
-        # Room and reservation must be in the same property (covers global admins
-        # whose querysets are not property-filtered)
-        if reservation.hotel_id != room.hotel_id:
-            return Response(
-                {'error': 'Room and reservation belong to different properties'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Validate reservation is in a checkable-in state
-        if reservation.status not in ['CONFIRMED', 'PENDING']:
-            return Response(
-                {'error': f'Cannot check in a reservation with status {reservation.status}'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Validate room is available
-        if room.status not in ['VC', 'VD']:
-            return Response(
-                {'error': 'Room is not available for check-in'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Validate reservation hasn't already been checked in
-        if CheckIn.objects.filter(reservation=reservation).exists():
-            return Response(
-                {'error': 'Reservation has already been checked in'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Auto-create folio if it doesn't exist (only with the billing module on: a hotel
-        # that switched billing off checks guests in without folios)
-        from api.perms import module_on
-        billing_on = module_on(reservation.hotel, 'billing')
-        folio = Folio.objects.filter(reservation=reservation, status='OPEN').first() if billing_on else None
-        if not folio and billing_on:
-            import uuid as _uuid
-            folio = Folio.objects.create(
-                folio_number=f"F-{_uuid.uuid4().hex[:8].upper()}",
-                folio_type='GUEST',
-                reservation=reservation,
-                guest=reservation.guest,
-            )
-        
-        # Create check-in
-        import uuid as _uuid2
-        reg_number = f"REG-{_uuid2.uuid4().hex[:10].upper()}"
-        check_in = CheckIn.objects.create(
-            reservation=reservation,
-            room=room,
-            guest=reservation.guest,
-            checked_in_by=request.user,
-            expected_check_out=reservation.check_out_date,
-            registration_number=reg_number,
-        )
-        
-        # Update reservation status
-        reservation.status = 'CHECKED_IN'
-        reservation.save()
-        
-        # Update room status
-        room.status = 'OC'
-        room.fo_status = 'OCCUPIED'
-        room.save()
-
-        # Assign the checked-in room to the ReservationRoom record,
-        # or create one if none exists (international standard: always track the physical room)
-        unassigned_rr = reservation.rooms.filter(room__isnull=True).first()
-        if unassigned_rr:
-            unassigned_rr.room = room
-            unassigned_rr.save(update_fields=['room'])
-        elif not reservation.rooms.exists():
-            room_type = room.room_type
-            rate = room_type.base_rate if room_type else Decimal('0')
-            nights_count = (reservation.check_out_date - reservation.check_in_date).days or 1
-            ReservationRoom.objects.create(
-                reservation=reservation,
-                room=room,
-                room_type=room_type,
-                rate_per_night=rate,
-                total_rate=rate * nights_count,
-                adults=reservation.adults,
-                children=reservation.children,
-            )
-
-        # Post first night's room rate charge immediately (international standard)
-        # - once per booked room per night (shared with the night audit)
-        from apps.billing.services import get_room_charge_code, post_room_night
-        from apps.core.business_date import property_now
-        charge_date = (
-            property_now(reservation.hotel, check_in.check_in_time).date()
-            if check_in.check_in_time else property_now(reservation.hotel).date()
-        )
-        if folio is not None:
-            charge_code = get_room_charge_code()
-            for res_room in reservation.rooms.all():
-                post_room_night(folio, res_room, charge_date,
-                                posted_by=request.user, charge_code=charge_code)
-        
         response_data = CheckInSerializer(check_in).data
         response_data['folio_id'] = folio.id if folio else None
         response_data['folio_number'] = folio.folio_number if folio else None
-        
         return Response(response_data, status=status.HTTP_201_CREATED)
 
 
@@ -287,62 +185,21 @@ class CheckOutView(APIView):
 class RoomMoveView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
-    @transaction.atomic
     def post(self, request):
         serializer = RoomMoveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        
-        prop = request.user.assigned_property
-        try:
-            checkin_qs = CheckIn.objects.all()
-            room_qs = Room.objects.all()
-            if prop:
-                checkin_qs = checkin_qs.filter(reservation__hotel=prop)
-                room_qs = room_qs.filter(hotel=prop)
-            check_in = checkin_qs.get(pk=data['check_in_id'])
-            new_room = room_qs.get(pk=data['new_room_id'])
-        except (CheckIn.DoesNotExist, Room.DoesNotExist) as e:
-            return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
-        
-        old_room = check_in.room
 
-        if CheckOut.objects.filter(check_in=check_in).exists():
-            return Response({'error': 'Guest has already checked out'},
-                            status=status.HTTP_400_BAD_REQUEST)
-        if new_room.pk == old_room.pk:
-            return Response({'error': 'Cannot move to the same room'},
-                            status=status.HTTP_400_BAD_REQUEST)
-        if new_room.hotel_id != old_room.hotel_id:
-            return Response({'error': 'Target room belongs to a different property'},
-                            status=status.HTTP_400_BAD_REQUEST)
-        from .checkin_serializers import room_unavailable_reason
-        reason = room_unavailable_reason(new_room)
-        if reason:
-            return Response({'error': f'Target room: {reason}'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Create room move record
-        RoomMove.objects.create(
-            check_in=check_in,
-            from_room=old_room,
-            to_room=new_room,
-            reason=data['reason'],
-            moved_by=request.user
-        )
-        
-        # Update room statuses
-        old_room.status = 'VD'
-        old_room.fo_status = 'VACANT'
-        old_room.save()
-        
-        new_room.status = 'OC'
-        new_room.fo_status = 'OCCUPIED'
-        new_room.save()
-        
-        # Update check-in
-        check_in.room = new_room
-        check_in.save()
-        
+        prop = request.user.assigned_property
+        if not CheckIn.objects.filter(pk=data['check_in_id'],
+                                      **({'reservation__hotel': prop} if prop else {})).exists():
+            return Response({'error': 'Check-in not found'}, status=status.HTTP_404_NOT_FOUND)
+        if not Room.objects.filter(pk=data['new_room_id'], **({'hotel': prop} if prop else {})).exists():
+            return Response({'error': 'Room not found'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            move_guest(data['check_in_id'], data['new_room_id'], data['reason'], request.user)
+        except FrontDeskError as e:
+            return Response(e.body(), status=e.status)
         return Response({'message': 'Room move completed'})
 
 

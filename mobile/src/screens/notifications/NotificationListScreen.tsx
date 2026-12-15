@@ -94,7 +94,7 @@ export default function NotificationListScreen({ navigation }: any) {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             {!item.is_read && <Badge style={styles.badge} />}
-            <Text variant="titleMedium" numberOfLines={1}>
+            <Text variant="titleMedium" numberOfLines={2} style={styles.title}>
               {item.title ? tServer(item.title) : t('Notification')}
             </Text>
           </View>
@@ -227,6 +227,9 @@ const styles = StyleSheet.create({
   },
   badge: {
     backgroundColor: C.brand,
+  },
+  title: {
+    flexShrink: 1,
   },
   message: {
     color: C.muted,

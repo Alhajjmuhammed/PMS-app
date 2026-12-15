@@ -9,7 +9,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 import { displayDate } from '../../utils/dates';
-import { t, tCode } from '../../i18n';
+import { t, tCode, tServer } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -176,7 +176,7 @@ export default function MaintenanceRequestScreen() {
               <View key={log.id || index} style={styles.logItem}>
                 <View style={styles.logHeader}>
                   <Text variant="bodyMedium" style={{ fontWeight: 'bold' }}>
-                    {tCode(log.action)}
+                    {tServer(log.action)}
                   </Text>
                   <Text variant="bodySmall" style={styles.logTime}>
                     {log.timestamp ? displayDate(log.timestamp, true) : ''}

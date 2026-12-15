@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { canEditHousekeepingTask, canWorkOnHousekeepingTask } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -103,7 +104,7 @@ export default function HousekeepingTaskScreen() {
           {!!task.scheduled_date && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>{t('Scheduled:')}</Text>
-              <Text variant="bodyMedium">{task.scheduled_date}</Text>
+              <Text variant="bodyMedium">{displayDate(task.scheduled_date)}</Text>
             </View>
           )}
 

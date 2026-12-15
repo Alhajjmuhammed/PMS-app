@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
 import { money } from '../../utils/format';
 import { t } from '../../i18n';
+import { displayDate } from '../../utils/dates';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -84,7 +85,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
           {!!g.date_of_birth && (
             <View style={styles.row}>
               <Text variant="bodyMedium">{t('Date of Birth:')}</Text>
-              <Text variant="bodyMedium" style={styles.value}>{g.date_of_birth}</Text>
+              <Text variant="bodyMedium" style={styles.value}>{displayDate(g.date_of_birth)}</Text>
             </View>
           )}
           {!!g.gender && (

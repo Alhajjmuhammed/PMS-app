@@ -33,6 +33,7 @@ MODULES = {
     'maintenance': ('Maintenance', 'Maintenance requests, work and assets'),
     'billing': ('Billing', 'Folios, charges, payments, invoices and charge codes'),
     'cashier': ('Cashier', 'Cashier shifts and their reconciliation'),
+    'payroll': ('Payroll', 'Salaries, monthly pay runs, payslips and statutory contributions'),
     'pos': ('POS', 'Outlets, menus and point-of-sale orders'),
     'rates': ('Rates', 'Rate plans, room rates, date rates, seasons, packages, discounts and yield rules'),
     'channels': ('Channels', 'OTA channel connections, mappings and sync'),
@@ -127,6 +128,14 @@ PERMISSIONS = [
     ('cashier.shift', 'Cashier shift', 'Open and close your own cashier shift and see shifts.'),
     ('cashier.reconcile', 'Reconcile shifts', 'Reconcile cashier shifts and see shift summaries.'),
     ('cashier.close_others', "Close other people's shifts", 'Close a cashier shift opened by somebody else.'),
+    # payroll
+    ('payroll.own', 'See own payslips', 'See and print your own payslips after they are paid. The account must be linked to an employee.'),
+    ('payroll.view', 'View payroll', "See everybody's salaries, pay runs, payslips and payroll reports."),
+    ('payroll.employees', 'Manage employees and salaries', 'Add and change employees, salaries, allowances, deductions and salary advances.'),
+    ('payroll.run', 'Prepare pay runs', 'Start a monthly pay run, enter days and hours and calculate it.'),
+    ('payroll.approve', 'Approve pay runs', 'Approve a calculated pay run. It cannot be changed after that.'),
+    ('payroll.pay', 'Mark salaries as paid', 'Download the payment list and mark an approved pay run as paid.'),
+    ('payroll.rates', 'Change payroll rates', 'Change the tax and contribution rates and the payroll settings.'),
     # pos
     ('pos.view', 'View POS', 'See outlets, menus and POS orders.'),
     ('pos.order', 'Take POS orders', 'Create and change orders, add items, close orders and post them to a room.'),
@@ -214,6 +223,11 @@ IMPLIES = {
     'billing.fiscal_correct': ('billing.view',),
     'cashier.reconcile': ('cashier.shift',),
     'cashier.close_others': ('cashier.shift',),
+    'payroll.employees': ('payroll.view',),
+    'payroll.run': ('payroll.view',),
+    'payroll.approve': ('payroll.view',),
+    'payroll.pay': ('payroll.view',),
+    'payroll.rates': ('payroll.view',),
     'pos.order': ('pos.view',),
     'pos.discount': ('pos.order',),
     'pos.void': ('pos.order',),
@@ -247,7 +261,9 @@ NO_PERMISSION_ROLES = ('GUEST',)
 #   roles.manage          - changing roles & permissions
 #   cashier.close_others  - closing somebody else's cashier shift (was ADMIN-only)
 #   night_audit.force     - running today's night audit before the cutoff (was ADMIN-only)
-OWNER_ONLY_BY_DEFAULT = frozenset({'roles.manage', 'cashier.close_others', 'night_audit.force'})
+#   payroll.*             - salaries; the accountant has some of them (below), managers none
+OWNER_ONLY_BY_DEFAULT = frozenset({'roles.manage', 'cashier.close_others', 'night_audit.force'}) | {
+    p[0] for p in PERMISSIONS if module_of(p[0]) == 'payroll'}
 
 ROLE_DEFAULTS = {
     # Everything except the owner-only codes above.
@@ -279,6 +295,8 @@ ROLE_DEFAULTS = {
         'reports.view', 'reports.financial', 'reports.export',
         'night_audit.view',
         'guests.view', 'reservations.view',
+        # prepares the salaries; approving and the rates stay with the owner
+        'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.pay',
     ],
     'POS_STAFF': [
         'pos.view', 'pos.order',

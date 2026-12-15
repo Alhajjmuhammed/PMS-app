@@ -252,7 +252,7 @@ export default function ChannelManagerPage() {
           <StatCard label="Active" value={channels.filter((c) => c.is_active).length} tone="green" />
           <StatCard label="Get rooms and prices" value={channels.filter((c) => c.sending_connected).length} />
           <StatCard label="Need attention" value={needsAttention} tone={needsAttention ? 'red' : 'default'}
-            hint={needsAttention ? 'Bookings without a free room or a sure price: see the activity below' : undefined} />
+            hint={needsAttention ? 'Bookings from sites without a free room: see the activity below' : undefined} />
         </StatGrid>
 
         {loading ? (

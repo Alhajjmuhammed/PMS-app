@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Card, Chip, Button } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
@@ -8,6 +8,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { notificationTarget } from '../../utils/notificationLinks';
 import { hotelTime } from '../../utils/dates';
 import { dateLocale, t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function NotificationDetailScreen({ route, navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -44,16 +46,6 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
   const target = notificationTarget(notif.link);
   const canOpenTarget = !!target && canAccessScreen(target.tab) && canAccessScreen(target.screen);
 
-  const getPriorityColor = (priority: string) => {
-    const colors: any = {
-      URGENT: '#f44336',
-      HIGH: '#ff9800',
-      NORMAL: '#2196f3',
-      LOW: '#9e9e9e',
-    };
-    return colors[priority] || '#2196f3';
-  };
-
   const formatDate = (timestamp: string) => {
     if (!timestamp) return '';
     const date = hotelTime(timestamp);
@@ -71,16 +63,13 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Chip 
-              style={{ backgroundColor: getPriorityColor(priority) }}
-              textStyle={{ color: 'white' }}
-            >
+            <StatusBadge code={priority}>
               {t('Priority: {priority}', { priority: tCode(priority) })}
-            </Chip>
+            </StatusBadge>
             {!!notif.is_read && (
-              <Chip icon="check" style={styles.readChip}>
+              <StatusBadge tone="ok" icon="check">
                 {t('Read')}
-              </Chip>
+              </StatusBadge>
             )}
           </View>
 
@@ -89,9 +78,9 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
           </Text>
 
           {!!notif.notification_type && (
-            <Chip icon="label" style={styles.typeChip}>
+            <StatusBadge tone="brand" icon="label">
               {String(notif.notification_type)}
-            </Chip>
+            </StatusBadge>
           )}
         </Card.Content>
       </Card>
@@ -154,7 +143,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -167,13 +156,6 @@ const styles = StyleSheet.create({
   },
   title: {
     marginBottom: 12,
-  },
-  typeChip: {
-    backgroundColor: '#e3f2fd',
-    alignSelf: 'flex-start',
-  },
-  readChip: {
-    backgroundColor: '#4caf50',
   },
   row: {
     flexDirection: 'row',

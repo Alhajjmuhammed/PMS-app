@@ -7,6 +7,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, guestEditPayload } from '../../utils/guestId';
 import { t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function GuestEditScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -246,10 +247,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   section: {
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     padding: 16,
     marginBottom: 8,
   },
@@ -270,7 +271,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     marginBottom: 16,
   },
   button: {

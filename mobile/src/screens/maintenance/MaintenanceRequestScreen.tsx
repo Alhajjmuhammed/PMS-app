@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Chip, Divider, TextInput, Portal, Dialog, List } from 'react-native-paper';
+import { Card, Text, Button, Divider, TextInput, Portal, Dialog, List } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi, AssignableStaff } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -10,6 +10,8 @@ import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 import { hotelTime } from '../../utils/dates';
 import { dateLocale, t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function MaintenanceRequestScreen() {
   const navigation = useNavigation();
@@ -110,33 +112,15 @@ export default function MaintenanceRequestScreen() {
   const unassigned = request.assigned_to === null || request.assigned_to === undefined;
   const open = ['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(request.status);
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'EMERGENCY':
-        return '#d32f2f';
-      case 'HIGH':
-        return '#f44336';
-      case 'MEDIUM':
-        return '#ff9800';
-      case 'LOW':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
-
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Text variant="headlineSmall">{request.title}</Text>
-            <Chip
-              style={{ backgroundColor: getPriorityColor(request.priority) }}
-              textStyle={{ color: '#fff' }}
-            >
+            <Text variant="headlineSmall" style={styles.title}>{request.title}</Text>
+            <StatusBadge code={request.priority}>
               {tCode(request.priority)}
-            </Chip>
+            </StatusBadge>
           </View>
 
           <Text variant="bodySmall" style={styles.requestNumber}>
@@ -154,12 +138,12 @@ export default function MaintenanceRequestScreen() {
 
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>{t('Category:')}</Text>
-            <Chip compact>{tCode(request.request_type || request.category || 'GENERAL')}</Chip>
+            <StatusBadge>{tCode(request.request_type || request.category || 'GENERAL')}</StatusBadge>
           </View>
 
           <View style={styles.detailRow}>
             <Text variant="bodyMedium" style={styles.label}>{t('Status:')}</Text>
-            <Chip compact>{tCode(request.status)}</Chip>
+            <StatusBadge code={request.status}>{tCode(request.status)}</StatusBadge>
           </View>
 
           <View style={styles.detailRow}>
@@ -351,7 +335,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   loading: {
     flex: 1,
@@ -367,8 +351,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
+  title: {
+    flex: 1,
+    marginRight: 8,
+  },
   requestNumber: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   divider: {
@@ -381,7 +369,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   label: {
-    color: '#666',
+    color: C.muted,
   },
   description: {
     marginTop: 8,
@@ -389,20 +377,20 @@ const styles = StyleSheet.create({
   logItem: {
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: C.line,
   },
   logHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   logTime: {
-    color: '#666',
+    color: C.muted,
   },
   logNotes: {
     marginTop: 4,
   },
   logBy: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   sectionTitle: {
@@ -410,7 +398,7 @@ const styles = StyleSheet.create({
   },
   input: {
     marginBottom: 12,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   actions: {
     padding: 16,

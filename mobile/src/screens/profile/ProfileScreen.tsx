@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { accountApi } from '../../services/apiServices';
 import { usePermissions } from '../../hooks/usePermissions';
 import { LANGUAGES, getLanguage, msg, t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function ProfileScreen() {
   const { user, logout, refreshUser } = useAuth();
@@ -65,9 +66,9 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert(t('Logout'), t('Are you sure you want to logout?'), [
+    Alert.alert(t('Sign out'), t('Are you sure you want to logout?'), [
       { text: t('Cancel'), style: 'cancel' },
-      { text: t('Logout'), style: 'destructive', onPress: logout },
+      { text: t('Sign out'), style: 'destructive', onPress: logout },
     ]);
   };
 
@@ -191,9 +192,9 @@ export default function ProfileScreen() {
           onPress={handleLogout}
           icon="logout"
           style={styles.logoutButton}
-          textColor="#d32f2f"
+          textColor={C.err}
         >
-          {t('Logout')}
+          {t('Sign out')}
         </Button>
       </View>
 
@@ -228,7 +229,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   profileCard: {
     margin: 16,
@@ -238,25 +239,25 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   avatar: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
   },
   name: {
     marginTop: 16,
     fontWeight: 'bold',
   },
   email: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   roleChip: {
-    backgroundColor: '#e3f2fd',
+    backgroundColor: C.brand100,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 16,
     marginTop: 12,
   },
   roleText: {
-    color: '#1a73e8',
+    color: C.brand800,
     fontWeight: '500',
   },
   card: {
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   logoutButton: {
-    borderColor: '#d32f2f',
+    borderColor: C.err,
   },
   language: {
     marginHorizontal: 16,
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
   },
   version: {
     textAlign: 'center',
-    color: '#999',
+    color: C.muted,
     marginBottom: 24,
   },
 });

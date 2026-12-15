@@ -4,6 +4,7 @@ import { Button, Card, IconButton, Text } from 'react-native-paper';
 import * as ImagePickerLib from 'expo-image-picker';
 import { Camera, Image as ImageIcon, X } from 'lucide-react-native';
 import { t } from '../i18n';
+import { C } from '../theme';
 
 interface ImagePickerProps {
   onImagesSelected: (images: string[]) => void;
@@ -96,7 +97,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
       <View style={styles.buttonContainer}>
         <Button
           mode="outlined"
-          icon={() => <Camera size={20} color="#666" />}
+          icon={() => <Camera size={20} color={C.muted} />}
           onPress={handleTakePhoto}
           style={styles.button}
           disabled={selectedImages.length >= maxImages}
@@ -105,7 +106,7 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
         </Button>
         <Button
           mode="outlined"
-          icon={() => <ImageIcon size={20} color="#666" />}
+          icon={() => <ImageIcon size={20} color={C.muted} />}
           onPress={handlePickFromGallery}
           style={styles.button}
           disabled={selectedImages.length >= maxImages}
@@ -120,11 +121,11 @@ export const ImagePicker: React.FC<ImagePickerProps> = ({
             <Card key={index} style={styles.imageCard}>
               <Image source={{ uri }} style={styles.image} />
               <IconButton
-                icon={() => <X size={20} color="#fff" />}
+                icon={() => <X size={20} color={C.white} />}
                 size={20}
                 onPress={() => handleRemoveImage(index)}
                 style={styles.removeButton}
-                iconColor="#fff"
+                iconColor={C.white}
               />
             </Card>
           ))}
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 4,
     right: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: C.overlay,
     margin: 0,
   },
 });

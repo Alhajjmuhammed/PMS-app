@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Chip, Badge, SegmentedButtons } from 'react-native-paper';
+import { Text, Card, Badge, SegmentedButtons } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function NotificationListScreen({ navigation }: any) {
   const [filter, setFilter] = useState('all');
@@ -45,16 +47,6 @@ export default function NotificationListScreen({ navigation }: any) {
     return true;
   });
 
-  const getPriorityColor = (priority: string) => {
-    const colors: any = {
-      URGENT: '#f44336',
-      HIGH: '#ff9800',
-      NORMAL: '#2196f3',
-      LOW: '#9e9e9e',
-    };
-    return colors[priority] || '#2196f3';
-  };
-
   const getTimeSince = (timestamp: string) => {
     if (!timestamp) return '';
     const now = new Date();
@@ -88,12 +80,9 @@ export default function NotificationListScreen({ navigation }: any) {
               {item.title || t('Notification')}
             </Text>
           </View>
-          <Chip 
-            style={{ backgroundColor: getPriorityColor(item.priority || 'NORMAL') }}
-            textStyle={{ color: 'white', fontSize: 10 }}
-          >
+          <StatusBadge code={item.priority || 'NORMAL'}>
             {tCode(item.priority || 'NORMAL')}
-          </Chip>
+          </StatusBadge>
         </View>
         
         <Text variant="bodyMedium" numberOfLines={2} style={styles.message}>
@@ -105,9 +94,9 @@ export default function NotificationListScreen({ navigation }: any) {
             {getTimeSince(item.created_at)}
           </Text>
           {!!item.notification_type && (
-            <Chip icon="label" style={styles.typeChip}>
+            <StatusBadge tone="brand">
               {String(item.notification_type)}
-            </Chip>
+            </StatusBadge>
           )}
         </View>
       </Card.Content>
@@ -120,8 +109,8 @@ export default function NotificationListScreen({ navigation }: any) {
         <Card.Content>
           <View style={styles.summaryRow}>
             <View>
-              <Text variant="headlineSmall">{t('Notifications')}</Text>
-              <Text variant="bodyMedium">{t('{unreadCount} unread', { unreadCount })}</Text>
+              <Text variant="headlineSmall" style={styles.onBrand}>{t('Notifications')}</Text>
+              <Text variant="bodyMedium" style={styles.onBrand}>{t('{unreadCount} unread', { unreadCount })}</Text>
             </View>
             {unreadCount > 0 && (
               <Badge size={32} style={styles.summaryBadge}>{unreadCount}</Badge>
@@ -159,20 +148,23 @@ export default function NotificationListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   summaryCard: {
     margin: 16,
     marginBottom: 8,
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  onBrand: {
+    color: C.white,
+  },
   summaryBadge: {
-    backgroundColor: '#f44336',
+    backgroundColor: C.err,
   },
   segmented: {
     marginHorizontal: 16,
@@ -184,7 +176,7 @@ const styles = StyleSheet.create({
   },
   unreadCard: {
     borderLeftWidth: 4,
-    borderLeftColor: '#1a73e8',
+    borderLeftColor: C.brand,
   },
   header: {
     flexDirection: 'row',
@@ -199,10 +191,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   badge: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
   },
   message: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   footer: {
@@ -211,11 +203,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   time: {
-    color: '#999',
-  },
-  typeChip: {
-    height: 24,
-    backgroundColor: '#e3f2fd',
+    color: C.muted,
   },
   emptyContainer: {
     flex: 1,

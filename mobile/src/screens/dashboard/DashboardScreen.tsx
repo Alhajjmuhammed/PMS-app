@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { Card, Text, Title, Paragraph, Chip, Divider, Button } from 'react-native-paper';
+import { Card, Text, Button, Icon } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { reportsApi, housekeepingApi, maintenanceApi, frontdeskApi, isForbidden } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,6 +8,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { dashboardSource } from '../../utils/dashboard';
 import { needsPropertyChoice } from '../../utils/permissions';
 import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth();
@@ -72,17 +74,18 @@ export default function DashboardScreen({ navigation }: any) {
       }
     >
       <View style={styles.header}>
-        <Text variant="headlineSmall" accessible={true} accessibilityLabel={t('Welcome, {first_name}', { first_name: user?.first_name || '' })}>
+        <Text variant="headlineSmall" style={styles.welcome} accessible={true} accessibilityLabel={t('Welcome, {first_name}', { first_name: user?.first_name || '' })}>
           {t('Welcome, {first_name}!', { first_name: user?.first_name || '' })}
         </Text>
         {!!propertyName && (
-          <Chip
-            icon="office-building"
+          <View
+            style={styles.property}
             accessible={true}
             accessibilityLabel={t('Current property: {propertyName}', { propertyName })}
           >
-            {propertyName}
-          </Chip>
+            <Icon source="office-building" size={16} color={C.lime} />
+            <Text variant="bodyMedium" style={styles.propertyName}>{propertyName}</Text>
+          </View>
         )}
       </View>
 
@@ -118,19 +121,19 @@ export default function DashboardScreen({ navigation }: any) {
       <View style={styles.statsRow}>
         <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Occupancy rate: {occupancy} percent', { occupancy })}>
           <Card.Content>
-            <Title style={styles.statNumber}>
+            <Text variant="headlineMedium" style={styles.statNumber}>
               {occupancy}%
-            </Title>
-            <Paragraph>{t('Occupancy')}</Paragraph>
+            </Text>
+            <Text variant="bodyMedium" style={styles.statLabel}>{t('Occupancy')}</Text>
           </Card.Content>
         </Card>
 
         <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Occupied rooms: {occupied}', { occupied })}>
           <Card.Content>
-            <Title style={styles.statNumber}>
+            <Text variant="headlineMedium" style={styles.statNumber}>
               {occupied}
-            </Title>
-            <Paragraph>{t('Occupied')}</Paragraph>
+            </Text>
+            <Text variant="bodyMedium" style={styles.statLabel}>{t('Occupied')}</Text>
           </Card.Content>
         </Card>
       </View>
@@ -138,24 +141,22 @@ export default function DashboardScreen({ navigation }: any) {
       <View style={styles.statsRow}>
         <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Today\'s arrivals: {arrivals}', { arrivals })}>
           <Card.Content>
-            <Title style={styles.statNumber}>
+            <Text variant="headlineMedium" style={styles.statNumber}>
               {arrivals}
-            </Title>
-            <Paragraph>{t('Arrivals')}</Paragraph>
+            </Text>
+            <Text variant="bodyMedium" style={styles.statLabel}>{t('Arrivals')}</Text>
           </Card.Content>
         </Card>
 
         <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Today\'s departures: {departures}', { departures })}>
           <Card.Content>
-            <Title style={styles.statNumber}>
+            <Text variant="headlineMedium" style={styles.statNumber}>
               {departures}
-            </Title>
-            <Paragraph>{t('Departures')}</Paragraph>
+            </Text>
+            <Text variant="bodyMedium" style={styles.statLabel}>{t('Departures')}</Text>
           </Card.Content>
         </Card>
       </View>
-
-      <Divider style={styles.divider} />
       </>)}
 
       {/* What the user works on */}
@@ -169,9 +170,7 @@ export default function DashboardScreen({ navigation }: any) {
               taskList.slice(0, 5).map((task: any) => (
                 <View key={task.id} style={styles.taskItem}>
                   <Text variant="bodyLarge">{t('Room {room_number}', { room_number: task.room_number })}</Text>
-                  <Chip compact>
-                    {tCode(task.status)}
-                  </Chip>
+                  <StatusBadge code={task.status}>{tCode(task.status)}</StatusBadge>
                 </View>
               ))
             )}
@@ -188,13 +187,11 @@ export default function DashboardScreen({ navigation }: any) {
             ) : (
               requestList.slice(0, 5).map((request: any) => (
                 <View key={request.id} style={styles.taskItem}>
-                  <View>
+                  <View style={styles.taskText}>
                     <Text variant="bodyLarge">{request.title || ''}</Text>
                     <Text variant="bodySmall">{request.room_number ? t('Room {room_number}', { room_number: request.room_number }) : request.location || ''}</Text>
                   </View>
-                  <Chip compact mode={request.priority === 'HIGH' || request.priority === 'EMERGENCY' ? 'flat' : 'outlined'}>
-                    {tCode(request.priority)}
-                  </Chip>
+                  <StatusBadge code={request.priority}>{tCode(request.priority)}</StatusBadge>
                 </View>
               ))
             )}
@@ -208,42 +205,57 @@ export default function DashboardScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   header: {
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    marginBottom: 8,
+    backgroundColor: C.brand900,
+  },
+  welcome: {
+    color: C.white,
+    fontWeight: 'bold',
+  },
+  property: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: '#fff',
+    gap: 6,
+  },
+  propertyName: {
+    color: C.white,
+    flexShrink: 1,
   },
   statsRow: {
     flexDirection: 'row',
     paddingHorizontal: 8,
-    marginTop: 8,
   },
   statCard: {
     flex: 1,
     margin: 8,
   },
-  statNumber: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1a73e8',
+  statLabel: {
+    color: C.muted,
   },
-  divider: {
-    marginVertical: 16,
+  statNumber: {
+    fontWeight: 'bold',
+    color: C.brand,
   },
   card: {
-    margin: 16,
-    marginTop: 0,
+    marginHorizontal: 16,
+    marginVertical: 8,
+  },
+  taskText: {
+    flex: 1,
   },
   taskItem: {
+    gap: 8,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: C.line,
   },
 });

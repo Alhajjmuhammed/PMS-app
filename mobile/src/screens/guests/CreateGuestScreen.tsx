@@ -7,6 +7,7 @@ import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, withoutGuestIdUnlessAllowed } from '../../utils/guestId';
 import { msg, t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function CreateGuestScreen({ navigation }: any) {
   const queryClient = useQueryClient();
@@ -271,7 +272,7 @@ export default function CreateGuestScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,

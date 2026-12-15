@@ -1,12 +1,14 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Card, Text, Chip, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function MaintenanceListScreen() {
   const { canAccessScreen } = usePermissions();
@@ -29,38 +31,6 @@ export default function MaintenanceListScreen() {
       String(req.request_number ?? '').toLowerCase().includes(term)
   );
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'EMERGENCY':
-        return '#d32f2f';
-      case 'HIGH':
-        return '#f44336';
-      case 'MEDIUM':
-        return '#ff9800';
-      case 'LOW':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
-
-  const getStatusColor = (reqStatus: string) => {
-    switch (reqStatus) {
-      case 'PENDING':
-        return '#2196f3';
-      case 'ASSIGNED':
-        return '#9c27b0';
-      case 'IN_PROGRESS':
-        return '#ff9800';
-      case 'ON_HOLD':
-        return '#795548';
-      case 'COMPLETED':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
-
   const renderRequest = ({ item }: { item: any }) => (
     <Card
       style={styles.card}
@@ -71,13 +41,9 @@ export default function MaintenanceListScreen() {
           <Text variant="titleMedium" numberOfLines={1} style={styles.title}>
             {item.title}
           </Text>
-          <Chip
-            style={{ backgroundColor: getPriorityColor(item.priority) }}
-            textStyle={{ color: '#fff' }}
-            compact
-          >
+          <StatusBadge code={item.priority}>
             {tCode(item.priority)}
-          </Chip>
+          </StatusBadge>
         </View>
 
         <Text variant="bodySmall" style={styles.requestNumber}>
@@ -89,16 +55,12 @@ export default function MaintenanceListScreen() {
         </Text>
 
         <View style={styles.cardFooter}>
-          <Chip icon="tag" compact>
+          <StatusBadge tone="neutral" icon="tag">
             {tCode(item.request_type || item.category || 'GENERAL')}
-          </Chip>
-          <Chip
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: '#fff' }}
-            compact
-          >
+          </StatusBadge>
+          <StatusBadge code={item.status}>
             {tCode(item.status)}
-          </Chip>
+          </StatusBadge>
         </View>
 
         {!!item.assigned_to_name && (
@@ -164,13 +126,14 @@ export default function MaintenanceListScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   filters: {
     padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   searchbar: {
+    backgroundColor: C.fill,
     marginBottom: 12,
   },
   segments: {
@@ -192,7 +155,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   requestNumber: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   location: {
@@ -204,7 +167,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   assigned: {
-    color: '#666',
+    color: C.muted,
     marginTop: 8,
   },
   empty: {
@@ -216,6 +179,5 @@ const styles = StyleSheet.create({
     margin: 16,
     right: 0,
     bottom: 0,
-    backgroundColor: '#1a73e8',
   },
 });

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Searchbar, Chip, SegmentedButtons } from 'react-native-paper';
+import { Text, Card, Searchbar, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { roomsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function RoomListScreen({ navigation }: any) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,18 +47,6 @@ export default function RoomListScreen({ navigation }: any) {
     OOS: t('Out of Service'),
   };
 
-  const getStatusColor = (status: string) => {
-    const colors: any = {
-      VC: '#4caf50',
-      VD: '#ff9800',
-      OC: '#2196f3',
-      OD: '#9c27b0',
-      OOO: '#f44336',
-      OOS: '#e91e63',
-    };
-    return colors[status] || '#9e9e9e';
-  };
-
   if (isLoading) return <Loading message={t('Loading rooms...')} />;
   if (error) return <ErrorMessage error={error} message={t('Failed to load rooms')} onRetry={refetch} />;
 
@@ -68,12 +58,9 @@ export default function RoomListScreen({ navigation }: any) {
       <Card.Content>
         <View style={styles.header}>
           <Text variant="titleLarge">{item.room_number}</Text>
-          <Chip 
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: 'white' }}
-          >
+          <StatusBadge code={item.status}>
             {STATUS_LABELS[item.status] || item.status || ''}
-          </Chip>
+          </StatusBadge>
         </View>
         
         <Text variant="titleMedium" style={styles.roomType}>
@@ -86,13 +73,9 @@ export default function RoomListScreen({ navigation }: any) {
         </View>
 
         {!!item.fo_status && (
-          <Chip 
-            icon="information"
-            style={styles.foChip}
-            textStyle={{ fontSize: 12 }}
-          >
+          <StatusBadge tone="neutral">
             {t('FO: {fo_status}', { fo_status: tCode(item.fo_status) })}
-          </Chip>
+          </StatusBadge>
         )}
       </Card.Content>
     </Card>
@@ -138,7 +121,7 @@ export default function RoomListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   searchbar: {
     margin: 16,
@@ -158,23 +141,18 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 4,
     marginBottom: 8,
   },
   roomType: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   detailRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    columnGap: 12,
     marginBottom: 8,
-  },
-  foChip: {
-    backgroundColor: '#e3f2fd',
-    marginTop: 4,
   },
   emptyContainer: {
     flex: 1,

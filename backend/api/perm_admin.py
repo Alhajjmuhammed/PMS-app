@@ -363,7 +363,11 @@ def set_disabled_modules(actor, prop, modules, request=None):
     core = sorted({m for m in modules if m not in SWITCHABLE_MODULES})
     if core:
         raise PermError('These modules cannot be switched off: ' + ', '.join(core), 400)
-    before = P.disabled_modules(prop)
+    # The row as it is now: the plan may have changed since the page was opened
+    now = type(prop).objects.select_for_update().get(pk=prop.pk)
+    for code in sorted(P.plan_hides(now) - set(modules)):
+        raise PermError(f'The plan of this hotel does not use the module {MODULES[code][0]}. It stays off.', 400)
+    before = P.disabled_modules(now)
     prop.disabled_modules = P.clean_modules(modules)
     prop.save(update_fields=['disabled_modules', 'updated_at'])
     audit(request, 'PERMISSIONS', f'Modules changed for {prop.name}', target=prop, prop=prop,

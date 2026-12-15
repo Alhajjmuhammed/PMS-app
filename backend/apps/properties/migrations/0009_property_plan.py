@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('properties', '0007_default_timezone_dar'),
+        ('properties', '0008_payroll_off_at_first'),
     ]
 
     operations = [

@@ -37,15 +37,15 @@ def c():
 
 def test_new_hotel_has_no_small_restaurant_and_old_ones_stay_as_they_are():
     old = make_hotel('OLD')['hotel']
-    assert (old.plan, old.disabled_modules) == ('', [])
+    assert (old.plan, old.disabled_modules) == ('', ['payroll'])
     r = client(system_admin()).post('/api/v1/properties/', {'name': 'New Hotel', 'address': 'x', 'currency': 'TZS'},
                                     format='json')
     assert r.status_code == 201, r.data
     new = Property.objects.get(name='New Hotel')
-    assert (new.plan, new.disabled_modules) == ('hotel_only', ['pos'])
+    assert (new.plan, new.disabled_modules) == ('hotel_only', ['payroll', 'pos'])
     assert 'plan' not in r.data
     old.refresh_from_db()
-    assert (old.plan, old.disabled_modules) == ('', [])
+    assert (old.plan, old.disabled_modules) == ('', ['payroll'])
 
 
 def _order(hotel, status='OPEN', total=5000):
@@ -66,11 +66,52 @@ def test_plan_warns_about_the_small_restaurant():
     r = admin.put(f'{STAFF}plan/', {'plan': 'hotel_only'}, format='json')
     assert r.status_code == 409 and r.data['code'] == 'CONFIRM'
     hotel.refresh_from_db()
-    assert (hotel.plan, hotel.disabled_modules) == ('', [])
+    assert (hotel.plan, hotel.disabled_modules) == ('', ['payroll'])
     r = admin.put(f'{STAFF}plan/', {'plan': 'hotel_only', 'confirm': True}, format='json')
     hotel.refresh_from_db()
-    assert r.status_code == 200 and (hotel.plan, hotel.disabled_modules) == ('hotel_only', ['pos'])
+    assert r.status_code == 200 and (hotel.plan, hotel.disabled_modules) == ('hotel_only', ['payroll', 'pos'])
     assert POSOrder.objects.filter(pk=order.pk).exists()   # hidden, not deleted
+
+
+@pytest.mark.parametrize('payroll_on', [False, True])
+def test_plan_touches_only_the_small_restaurant(payroll_on):
+    hotel = make_hotel('OLD')['hotel']
+    off = ['channels'] if payroll_on else ['channels', 'payroll']
+    Property.objects.filter(pk=hotel.pk).update(disabled_modules=off)
+    admin = admin_client(hotel)
+    for plan in ('hotel_only', 'all_in_one', 'hotel_only'):
+        assert admin.put(f'{STAFF}plan/', {'plan': plan}, format='json').status_code == 200
+        hotel.refresh_from_db()
+        assert (hotel.plan, hotel.disabled_modules) == (plan, sorted([*off, 'pos']))
+
+
+def test_modules_page_follows_the_plan():
+    hotel = make_hotel('OLD')['hotel']
+    Property.objects.filter(pk=hotel.pk).update(disabled_modules=['payroll'])
+    admin = admin_client(hotel)
+    url = '/api/v1/permissions/modules/'
+
+    def module(code):
+        return next(m for m in admin.get(url).data['modules'] if m['code'] == code)
+
+    # No plan: the small restaurant is switched as before, and both pages say the same
+    for off in (['payroll', 'pos'], ['payroll']):
+        assert admin.put(url, {'disabled_modules': off}, format='json').status_code == 200
+        on = 'pos' not in off
+        assert (module('pos')['enabled'], module('pos')['switchable'], module('pos')['off_by_plan']) == (on, True, False)
+        assert admin.get(f'{STAFF}plan/').data['small_pos']['on'] is on
+    assert admin.put(f'{STAFF}plan/', {'plan': 'all_in_one'}, format='json').status_code == 200
+    assert (module('pos')['enabled'], module('pos')['switchable'], module('pos')['off_by_plan']) == (False, False, True)
+    assert admin.get(f'{STAFF}plan/').data['small_pos']['on'] is False
+    # A Modules page opened before the plan was chosen does not bring it back
+    r = admin.put(url, {'disabled_modules': []}, format='json')
+    assert r.status_code == 400 and 'plan' in r.data['detail']
+    hotel.refresh_from_db()
+    assert hotel.disabled_modules == ['payroll', 'pos']
+    # Payroll is switched on by itself, the plan stays
+    assert admin.put(url, {'disabled_modules': ['pos']}, format='json').status_code == 200
+    hotel.refresh_from_db()
+    assert (hotel.plan, hotel.disabled_modules) == ('all_in_one', ['pos'])
 
 
 def test_plan_is_for_the_system_admin_only(c):
@@ -300,6 +341,21 @@ def test_reports_show_it_on_its_own_line_and_never_as_revenue_or_money(c):
     assert (daily['money_received'], daily['received_with_restaurant']) == (6000, True)
     viewer = client(user_for(c.hotel, 'FRONT_DESK', ['reports.view']))
     assert viewer.get(f'/api/v1/reports/daily/?date={c.today}').json()['restaurant_charged'] is None
+
+
+def test_revenue_of_a_guest_is_without_restaurant_charges(c):
+    """The guest list and the guest page; a charge taken back and the paid amount change nothing either."""
+    guest = c.folio.guest
+    charge(c.folio, 20000)
+    c.pos.charge(c.stay(), '5000.00')
+    c.pos.charge(c.stay(), '900.00')
+    c.pos.reverse(c.pos.last_key)
+    c.folio.refresh_from_db()
+    assert c.folio.total_charges == 25000
+    rows = c.desk.get('/api/v1/guests/').data
+    row = next(x for x in rows.get('results', rows) if x['id'] == guest.pk)
+    one = c.desk.get(f'/api/v1/guests/{guest.pk}/').data
+    assert (row['total_stays'], row['total_revenue']) == (one['total_stays'], one['total_revenue']) == (1, '20000.00')
 
 
 def test_every_report_adds_up_with_room_charges(c):

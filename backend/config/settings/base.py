@@ -69,6 +69,7 @@ LOCAL_APPS = [
     'apps.housekeeping',
     'apps.maintenance',
     'apps.billing',
+    'apps.payroll',
     'apps.pos',
     'apps.rates',
     'apps.channels',

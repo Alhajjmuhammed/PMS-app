@@ -392,6 +392,7 @@ describe('tabs per role', () => {
       Properties: 'properties.list', Reservations: 'reservations.list', Guests: 'guests.list',
       FrontDesk: 'frontdesk.arrivals', Rooms: 'rooms.list', Housekeeping: 'housekeeping.list',
       Billing: 'billing.invoices', POS: 'pos.orders', Reports: 'reports.daily', Notifications: 'notifications.list',
+      Payslips: 'payslips.list',
     };
     const byId = new Map(CALLS.map((c) => [c.id, c]));
     const wrong: string[] = [];
@@ -415,13 +416,13 @@ describe('tabs per role', () => {
   it('built-in roles see these tabs', () => {
     const tabs = (r: string) => visibleTabs(userWith(r === 'ADMIN' ? [...ALL_PERMISSIONS] : [...ROLE_DEFAULTS[r]]));
     expect(tabs('ADMIN')).toEqual([...TAB_ORDER]);
-    expect(tabs('MANAGER')).toEqual([...TAB_ORDER]);
+    expect(tabs('MANAGER')).toEqual(TAB_ORDER.filter((x) => x !== 'Payslips'));   // payroll only when the owner says so
     expect(tabs('FRONT_DESK')).toEqual(['Dashboard', 'Reservations', 'Guests', 'FrontDesk', 'Rooms', 'Maintenance',
       'Billing', 'POS', 'Notifications', 'Profile']);
     expect(tabs('HOUSEKEEPING')).toEqual(['Dashboard', 'Rooms', 'Housekeeping', 'Notifications', 'Profile']);
     expect(tabs('MAINTENANCE')).toEqual(['Dashboard', 'Rooms', 'Maintenance', 'Notifications', 'Profile']);
-    expect(tabs('ACCOUNTANT')).toEqual(['Dashboard', 'Reservations', 'Guests', 'Billing', 'Reports', 'Notifications',
-      'Profile']);
+    expect(tabs('ACCOUNTANT')).toEqual(['Dashboard', 'Reservations', 'Guests', 'Billing', 'Reports', 'Payslips',
+      'Notifications', 'Profile']);
     expect(tabs('POS_STAFF')).toEqual(['Dashboard', 'POS', 'Notifications', 'Profile']);
     expect(visibleTabs(userWith([]))).toEqual(['Dashboard', 'Notifications', 'Profile']);
   });

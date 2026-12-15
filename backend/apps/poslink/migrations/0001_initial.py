@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ('properties', '0008_property_plan'),
+        ('properties', '0009_property_plan'),
         ('frontdesk', '0003_checkout_unpaid'),
         ('billing', '0011_merge_0007_fiscal_receipts_0010_second_currency'),
     ]

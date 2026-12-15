@@ -53,6 +53,7 @@ export const ALL_PERMISSIONS: readonly string[] = [
   'billing.void', 'billing.refund', 'billing.discount',
   'billing.fiscal_correct',
   'cashier.shift', 'cashier.reconcile', 'cashier.close_others',
+  'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.approve', 'payroll.pay', 'payroll.rates',
   'pos.view', 'pos.order', 'pos.discount', 'pos.void', 'pos.menu',
   'rates.view', 'rates.manage',
   'channels.updates', 'channels.view', 'channels.manage',
@@ -109,6 +110,11 @@ export const IMPLIES: Record<string, readonly string[]> = {
   'billing.fiscal_correct': ['billing.view'],
   'cashier.reconcile': ['cashier.shift'],
   'cashier.close_others': ['cashier.shift'],
+  'payroll.employees': ['payroll.view'],
+  'payroll.run': ['payroll.view'],
+  'payroll.approve': ['payroll.view'],
+  'payroll.pay': ['payroll.view'],
+  'payroll.rates': ['payroll.view'],
   'pos.order': ['pos.view'],
   'pos.discount': ['pos.order'],
   'pos.void': ['pos.order'],
@@ -125,7 +131,10 @@ export const IMPLIES: Record<string, readonly string[]> = {
 };
 
 /** Only the owner (ADMIN) has these by default (server OWNER_ONLY_BY_DEFAULT). */
-export const OWNER_ONLY_BY_DEFAULT: readonly string[] = ['roles.manage', 'cashier.close_others', 'night_audit.force'];
+export const OWNER_ONLY_BY_DEFAULT: readonly string[] = [
+  'roles.manage', 'cashier.close_others', 'night_audit.force',
+  'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.approve', 'payroll.pay', 'payroll.rates',
+];
 
 /** Built-in role defaults (server ROLE_DEFAULTS). ADMIN: everything; GUEST: nothing. */
 export const ROLE_DEFAULTS: Record<string, readonly string[]> = {
@@ -157,6 +166,7 @@ export const ROLE_DEFAULTS: Record<string, readonly string[]> = {
     'reports.view', 'reports.financial', 'reports.export',
     'night_audit.view',
     'guests.view', 'reservations.view',
+    'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.pay',
   ],
   POS_STAFF: ['pos.view', 'pos.order', 'cashier.shift'],
 };
@@ -261,6 +271,7 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   Billing: 'billing.view',
   POS: 'pos.view',
   Reports: 'reports.view',
+  Payslips: 'payroll.own',
   Notifications: AUTH,
   Profile: AUTH,
   // properties
@@ -305,6 +316,9 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   OrderHistory: 'pos.view',
   OrderDetailScreen: 'pos.view',
   POSScreen: 'pos.order',
+  // own payslips
+  PayslipList: 'payroll.own',
+  PayslipDetail: 'payroll.own',
   // notifications
   NotificationList: AUTH,
   NotificationDetail: AUTH,
@@ -393,7 +407,7 @@ export function needsPropertyChoice(user: PermUser | null | undefined, screenNam
 /** Bottom tabs in display order. */
 export const TAB_ORDER = [
   'Dashboard', 'Properties', 'Reservations', 'Guests', 'FrontDesk', 'Rooms', 'Housekeeping',
-  'Maintenance', 'Billing', 'POS', 'Reports', 'Notifications', 'Profile',
+  'Maintenance', 'Billing', 'POS', 'Reports', 'Payslips', 'Notifications', 'Profile',
 ] as const;
 
 export type TabName = (typeof TAB_ORDER)[number];

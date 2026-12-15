@@ -6,6 +6,7 @@
  * hotel owner included. Core modules cannot be switched off.
  */
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { Squares2X2Icon } from '@heroicons/react/24/outline';
 import Layout from '@/components/Layout';
@@ -93,7 +94,7 @@ export default function ModulesPage() {
                     m.switchable ? 'cursor-pointer hover:border-brand-200' : 'cursor-not-allowed opacity-75',
                     enabled ? 'border-slate-100' : 'border-red-100 bg-red-50/40',
                   )}
-                  title={m.switchable ? undefined : t('This module is needed to run the property and cannot be switched off.')}
+                  title={m.switchable || m.off_by_plan ? undefined : t('This module is needed to run the property and cannot be switched off.')}
                 >
                   <input
                     type="checkbox"
@@ -114,9 +115,15 @@ export default function ModulesPage() {
                         enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700')}>
                         {enabled ? t('On') : t('Off')}
                       </span>
-                      {!m.switchable && <span className="text-[10px] font-semibold text-slate-400">{t('always on')}</span>}
+                      {!m.switchable && !m.off_by_plan && <span className="text-[10px] font-semibold text-slate-400">{t('always on')}</span>}
                     </span>
                     <span className="mt-0.5 block text-xs text-slate-500">{t(describe(m.code))}</span>
+                    {m.off_by_plan && (
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        {t('The plan of this hotel does not use it.')}{' '}
+                        <Link href="/plan" className="font-semibold text-brand-600 hover:underline">{t('Open plan')}</Link>
+                      </span>
+                    )}
                   </span>
                 </label>
               );

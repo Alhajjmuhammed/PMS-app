@@ -1572,6 +1572,30 @@
      "NEW_BOOKING": false
     }
    }
+  },
+  {
+   "id": "payslips.list",
+   "screen": "PayslipList",
+   "method": "GET",
+   "path": "/payroll/my-payslips/",
+   "gate": "payroll.own",
+   "server": "payroll.own",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "payslips.detail",
+   "screen": "PayslipDetail",
+   "method": "GET",
+   "path": "/payroll/my-payslips/{payslip}/",
+   "gate": "payroll.own",
+   "server": "payroll.own",
+   "ok": [
+    200
+   ],
+   "primary": true
   }
  ]
 }

@@ -414,6 +414,17 @@ class RevenueForecastView(APIView):
         })
 
 
+def rooms_now(property_obj, day):
+    """Rooms to clean and out of use; known for today only, so other days do not have them."""
+    if day != timezone.localdate():
+        return {}
+    rooms = Room.objects.filter(is_active=True, **({'hotel': property_obj} if property_obj else {}))
+    return {
+        'dirty_rooms': rooms.filter(status__in=('VD', 'OD')).count(),
+        'maintenance_rooms': rooms.filter(status__in=('OOO', 'OOS')).count(),
+    }
+
+
 class DailyReportView(FinancialRedactionMixin, APIView):
     """Get daily statistics report."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
@@ -454,6 +465,7 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                     'arrivals': daily_stat.arrivals,
                     'departures': daily_stat.departures,
                     'in_house': daily_stat.in_house,
+                    **rooms_now(property_obj, target_date),
                 })
             
             # No stored stats — compute live from reservations & payments
@@ -482,6 +494,7 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                 'arrivals': arrivals,
                 'departures': departures,
                 'in_house': in_house,
+                **rooms_now(property_obj, target_date),
             })
         except (ValueError, TypeError, AttributeError) as e:
             logger.error(f"Error retrieving daily statistics: {str(e)}")

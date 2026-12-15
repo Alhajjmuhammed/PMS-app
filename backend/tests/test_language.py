@@ -149,6 +149,37 @@ def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
         assert sorted(texts - known) == [], name
 
 
+def test_payroll_has_a_swahili_text():
+    """Refusals, warnings of a payslip, lists and the fields named in an error (all shown in the web app)."""
+    from api.v1.payroll import serializers as s
+    from apps.payroll import reports
+    from rest_framework.serializers import Serializer
+    def pieces(node):
+        text = english(node)
+        if text is not None:   # sentences only (not a code, a field name, a separator or a pattern)
+            return [text] if re.match(r'[A-Z{].* ', text) else []
+        return [x for child in ast.iter_child_nodes(node) for x in pieces(child)]
+
+    texts = {reports.NOT_OFFICIAL, 'No department'}
+    for title, columns, *_ in [*reports.MONTHLY.values(), *reports.GROUPED.values()]:
+        texts |= {title, *(label for _, label, _ in columns)}
+    for path in ('apps/payroll/services.py', 'api/v1/payroll/views.py', 'api/v1/payroll/serializers.py'):
+        found = set()
+        for node in ast.walk(ast.parse((REPO / 'backend' / path).read_text(encoding='utf-8'))):
+            name = getattr(getattr(node, 'func', None), 'attr', getattr(getattr(node, 'func', None), 'id', ''))
+            if name in ('PayrollError', 'ValidationError', 'PermissionDenied', 'RegexValidator', '_warn', 'must_be_owner'):
+                found |= {x for arg in node.args for x in pieces(arg)}
+        assert len(found) > 5, path
+        texts |= found
+    texts |= {'TIN', 'NSSF number', 'HESLB number', 'bank account', 'mobile money number'}   # what is missing
+    for cls in vars(s).values():
+        if (isinstance(cls, type) and issubclass(cls, Serializer) and cls.__module__ == s.__name__
+                and cls not in (s.RunSerializer, s.SlipSerializer, s.EventSerializer)):   # (only sent, never typed)
+            texts |= {name.replace('_', ' ') for name, field in cls().fields.items() if not field.read_only}
+    known = {re.sub(r'\{\w+\}', '{}', k) for k in WEB}
+    assert sorted({re.sub(r'\{\w+\}', '{}', x) for x in texts} - known) == []
+
+
 def test_limits_of_company_and_points_have_a_swahili_text():
     for what in ('A company account', 'Loyalty points'):
         text = f'{what} can only pay what is owed on the folio ({{amount}}).'

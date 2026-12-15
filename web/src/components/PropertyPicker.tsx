@@ -47,7 +47,7 @@ export function PropertySwitcher({ className }: { className?: string }) {
       <BuildingOffice2Icon className="h-5 w-5 flex-shrink-0 text-brand-600" />
       <select
         aria-label={t('Active property')}
-        className="max-w-[12rem] rounded-lg border border-slate-200 bg-white py-1.5 pl-2 pr-7 text-sm text-slate-700 focus:border-brand-500 focus:outline-none"
+        className="max-w-[16rem] rounded-lg border border-slate-200 bg-white py-1.5 pl-2 pr-7 text-sm text-slate-700 focus:border-brand-500 focus:outline-none"
         value={actingProperty?.id ?? ''}
         onChange={(e) => {
           const id = Number(e.target.value);

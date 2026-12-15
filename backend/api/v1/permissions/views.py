@@ -201,11 +201,13 @@ class ModuleSwitchView(APIView):
 
     def _info(self, prop):
         off = set(P.disabled_modules(prop))
+        by_plan = P.plan_hides(prop) & off
         return {
             'property': {'id': prop.pk, 'name': prop.name},
             'disabled_modules': sorted(off),
             'modules': [{'code': m, 'label': MODULES[m][0], 'enabled': m not in off,
-                         'switchable': m in SWITCHABLE_MODULES} for m in MODULES],
+                         'switchable': m in SWITCHABLE_MODULES and m not in by_plan,
+                         'off_by_plan': m in by_plan} for m in MODULES],
         }
 
     def get(self, request):

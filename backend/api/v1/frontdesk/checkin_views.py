@@ -467,6 +467,11 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
             revenue_today = revenue_by_date(property_obj, day, day).get(day, NO_REVENUE)['total']
             money_received_today = received_total(property_obj, day)
 
+        from apps.maintenance.models import MaintenanceRequest
+        open_repairs = MaintenanceRequest.objects.filter(
+            property=property_obj, status__in=['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD'],
+        ).count()
+
         data = {
             'total_check_ins_today': total_check_ins_today,
             'total_check_outs_today': total_check_outs_today,
@@ -484,11 +489,10 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
             'check_outs_today': total_check_outs_today,
             'total_reservations_today': total_reservations_today,
             'occupancy_rate': occupancy_rate,
-            # Integer (whole currency units) - the field has always been an int
-            'revenue_today': int(revenue_today.quantize(Decimal('1'))),
-            'money_received_today': int(money_received_today.quantize(Decimal('1'))),
-            'pending_maintenance': 0,
-            'housekeeping_pending': 0,
+            'revenue_today': revenue_today,
+            'money_received_today': money_received_today,
+            'pending_maintenance': open_repairs,
+            'housekeeping_pending': room_stats['dirty'] or 0,
         }
         
         from apps.poslink.services import report_line

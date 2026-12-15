@@ -292,6 +292,12 @@ export const reportsApi = {
   dailyStats: (date: string) => api.get('/reports/daily/', { params: { date } }),
 };
 
+// Payroll: only the person's own, paid payslips
+export const payrollApi = {
+  mySlips: () => api.get('/payroll/my-payslips/'),
+  mySlip: (id: number) => api.get(`/payroll/my-payslips/${id}/`),
+};
+
 // Export all
 export default {
   properties: propertiesApi,
@@ -307,4 +313,5 @@ export default {
   channels: channelsApi,
   notifications: notificationsApi,
   reports: reportsApi,
+  payroll: payrollApi,
 };

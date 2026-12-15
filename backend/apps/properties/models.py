@@ -9,6 +9,12 @@ from django.utils.translation import gettext_lazy as _
 from .settings_models import SystemSetting  # noqa: F401
 
 
+def off_at_first():
+    """Modules a new hotel starts without, until the system admin switches them on: payroll
+    shows salaries, and changes who may manage the accountant's account."""
+    return ['payroll']
+
+
 class Property(models.Model):
     """Hotel/Property model."""
     
@@ -70,7 +76,7 @@ class Property(models.Model):
     # Modules the system admin switched off for this property (module codes from
     # api/permission_registry.py MODULES). Nobody there has their permissions, the
     # owner included. Changed only through the permissions API (superuser).
-    disabled_modules = models.JSONField(_('disabled modules'), default=list, blank=True)
+    disabled_modules = models.JSONField(_('disabled modules'), default=off_at_first, blank=True)
     # What the hotel uses, chosen by the system admin (apps/poslink). Empty: a hotel from
     # before the plans, nothing changed for it.
     plan = models.CharField(_('plan'), max_length=12, choices=Plan.choices, blank=True, default='')

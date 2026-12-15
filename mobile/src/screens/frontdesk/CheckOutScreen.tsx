@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi, frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomNumber, money, toNumber } from '../../utils/format';
+import { inSecondCurrency } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
 
 export default function CheckOutScreen({ route, navigation }: any) {
@@ -107,6 +108,12 @@ export default function CheckOutScreen({ route, navigation }: any) {
               <Text variant="titleMedium">Still to pay</Text>
               <Text variant="titleMedium" style={owes ? styles.due : styles.paid}>${money(bill.amount)}</Text>
             </View>
+            {owes && !!inSecondCurrency(bill.second_currency) && (
+              <View style={styles.row}>
+                <Text variant="bodyMedium">In {bill.second_currency.currency}</Text>
+                <Text variant="bodyMedium">{inSecondCurrency(bill.second_currency)}</Text>
+              </View>
+            )}
             {(bill.folios || []).map((f: any) => (
               <View key={f.id} style={styles.row}>
                 <Text variant="bodySmall" style={styles.muted}>Folio {f.folio_number}</Text>

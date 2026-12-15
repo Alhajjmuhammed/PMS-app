@@ -8,7 +8,7 @@ import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
 import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
-import { paymentLine } from '../../utils/payments';
+import { inSecondCurrency, paymentLine } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const safeDate = (value: any, pattern: string) => {
@@ -68,7 +68,7 @@ export default function InvoiceDetailScreen() {
   const total = toNumber(invoice.total);
   const paid = toNumber(folio?.total_payments);
   // the folio knows everything that was charged and paid, the invoice only its own total
-  const balance = folio ? toNumber(folio.balance) : total - paid;
+  const balance = folio ? toNumber(folio.amount_due ?? folio.balance) : total - paid;
   const charges: any[] = Array.isArray(folio?.charges) ? folio.charges : [];
   const payments: any[] = Array.isArray(folio?.payments) ? folio.payments : [];
 
@@ -196,6 +196,12 @@ export default function InvoiceDetailScreen() {
               </View>
             </>
           )}
+          {balance > 0 && !!inSecondCurrency(folio?.second_currency) && (
+            <View style={styles.totalRow}>
+              <Text variant="bodyMedium" style={styles.label}>Balance in {folio.second_currency.currency}:</Text>
+              <Text variant="bodyMedium">{inSecondCurrency(folio.second_currency)}</Text>
+            </View>
+          )}
         </Card.Content>
       </Card>
 
@@ -223,6 +229,7 @@ export default function InvoiceDetailScreen() {
                   <Text variant="bodySmall" style={styles.paymentDate}>
                     {safeDate(payment.payment_date, 'MMM dd, yyyy HH:mm')}
                   </Text>
+                  {!!line.received && <Text variant="bodySmall" style={styles.paymentDate}>{line.received}</Text>}
                   {!!payment.reference && (
                     <Text variant="bodySmall" style={styles.paymentRef}>
                       Ref: {payment.reference}

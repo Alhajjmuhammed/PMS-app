@@ -172,6 +172,8 @@ export interface Payment {
   refund_reason: string;
   voided_by_name: string;
   void_reason: string;
+  /** What was handed over, when that was not the hotel's own currency. */
+  received?: { currency: string; amount: string; rate: string; unit_currency: string; rate_text: string } | null;
   idempotency_key?: string | null;
 }
 

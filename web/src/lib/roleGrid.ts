@@ -11,6 +11,7 @@
  *  - implied permissions come along (edit => view); removing a permission also
  *    removes what depends on it (no view => no edit)
  */
+import { t } from './i18n';
 import { MANAGER_PERMS, moduleOf } from './permissions';
 
 export interface CatalogueModule {
@@ -70,11 +71,11 @@ export function dependentsOf(code: string, implies: Record<string, string[]>, un
 /** Why the editor may not change this checkbox, or null when he may. */
 export function lockReason(code: string, ctx: EditorContext): string | null {
   if (ctx.disabledModules.has(moduleOf(code))) {
-    return 'This module is switched off for the property by the system administrator.';
+    return t('This module is switched off for the property by the system administrator.');
   }
   if (ctx.fullEditor) return null;
-  if (MANAGER_PERMS.includes(code)) return 'Only the hotel owner can give or take the power to manage staff or roles.';
-  if (!ctx.editorPermissions.has(code)) return 'You can only give or take away permissions you have yourself.';
+  if (MANAGER_PERMS.includes(code)) return t('Only the hotel owner can give or take the power to manage staff or roles.');
+  if (!ctx.editorPermissions.has(code)) return t('You can only give or take away permissions you have yourself.');
   return null;
 }
 
@@ -101,7 +102,7 @@ export function togglePermission(
     for (const c of Array.from(withImplied([code], catalogue.implies))) {
       if (next.has(c)) continue;
       const r = lockReason(c, ctx);
-      if (r) return { ok: false, reason: `It also needs "${c}": ${r}` };
+      if (r) return { ok: false, reason: t('It also needs "{code}": {reason}', { code: c, reason: r }) };
       next.add(c);
     }
   } else {
@@ -109,7 +110,7 @@ export function togglePermission(
     const going = [code, ...Array.from(dependentsOf(code, catalogue.implies, universe))].filter((c) => next.has(c));
     for (const c of going) {
       const r = lockReason(c, ctx);
-      if (r) return { ok: false, reason: `"${c}" depends on it and cannot be removed: ${r}` };
+      if (r) return { ok: false, reason: t('"{code}" depends on it and cannot be removed: {reason}', { code: c, reason: r }) };
     }
     for (const c of going) next.delete(c);
   }

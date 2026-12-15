@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { format } from 'date-fns';
 import {
   ClipboardDocumentListIcon, ArrowDownTrayIcon, DocumentArrowDownIcon,
   MagnifyingGlassIcon, ChevronLeftIcon, ChevronRightIcon,
@@ -14,6 +13,7 @@ import {
   btnPrimary, btnSecondary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 import { hotelTime, toLocalDateString } from '@/lib/dates';
+import { dateLocale, msg, t } from '@/lib/i18n';
 
 interface AuditLog {
   id: number;
@@ -29,6 +29,17 @@ interface AuditLog {
   user_agent: string;
   timestamp: string;
 }
+
+/** Names of the server's models, as the log stores them. */
+const MODELS: Record<string, string> = {
+  user: msg('User'), property: msg('Property'), systemsetting: msg('Property settings'),
+  customrole: msg('Custom role'), rolepermissionset: msg('Role permissions'),
+  reservation: msg('Reservation'), guest: msg('Guest'), guestdocument: msg('Guest document'),
+  room: msg('Room'), checkin: msg('Check-in'), folio: msg('Folio'), foliocharge: msg('Charge'),
+  invoice: msg('Invoice'), payment: msg('Payment'), fiscalreceipt: msg('TRA receipt'),
+  housekeepingtask: msg('Housekeeping task'), activitylog: msg('Audit log'),
+  emaillog: msg('Email message'), smslog: msg('SMS message'),
+};
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -66,7 +77,7 @@ export default function AuditLogsPage() {
       setLogs(response.data.results || response.data);
       setTotalPages(Math.ceil((response.data.count || 1) / 20));
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load audit logs'), false);
+      showToast(apiErrorMessage(err, t('Failed to load audit logs')), false);
     } finally {
       setLoading(false);
     }
@@ -97,26 +108,26 @@ export default function AuditLogsPage() {
   };
 
   const actionTypes = [
-    { value: '', label: 'All Actions' },
-    { value: 'CREATE', label: 'Create' },
-    { value: 'UPDATE', label: 'Update' },
-    { value: 'DELETE', label: 'Delete' },
-    { value: 'LOGIN', label: 'Login' },
-    { value: 'LOGOUT', label: 'Logout' },
-    { value: 'VIEW', label: 'View' },
-    { value: 'PRINT', label: 'Print' },
-    { value: 'EXPORT', label: 'Export' },
+    { value: '', label: t('All Actions') },
+    { value: 'CREATE', label: t('Create') },
+    { value: 'UPDATE', label: t('Update') },
+    { value: 'DELETE', label: t('Delete') },
+    { value: 'LOGIN', label: t('Login') },
+    { value: 'LOGOUT', label: t('Logout') },
+    { value: 'VIEW', label: t('View') },
+    { value: 'PRINT', label: t('Print') },
+    { value: 'EXPORT', label: t('Export') },
   ];
 
   const resourceTypes = [
-    { value: '', label: 'All Resources' },
-    { value: 'reservation', label: 'Reservation' },
-    { value: 'guest', label: 'Guest' },
-    { value: 'room', label: 'Room' },
-    { value: 'invoice', label: 'Invoice' },
-    { value: 'payment', label: 'Payment' },
-    { value: 'user', label: 'User' },
-    { value: 'property', label: 'Property' },
+    { value: '', label: t('All Resources') },
+    { value: 'reservation', label: t('Reservation') },
+    { value: 'guest', label: t('Guest') },
+    { value: 'room', label: t('Room') },
+    { value: 'invoice', label: t('Invoice') },
+    { value: 'payment', label: t('Payment') },
+    { value: 'user', label: t('User') },
+    { value: 'property', label: t('Property') },
   ];
 
   const handleExport = async () => {
@@ -152,9 +163,9 @@ export default function AuditLogsPage() {
       a.download = `audit-logs-${toLocalDateString()}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast(`Exported ${exportedLogs.length} log${exportedLogs.length !== 1 ? 's' : ''}`);
+      showToast(exportedLogs.length === 1 ? t('Exported 1 log') : t('Exported {count} logs', { count: exportedLogs.length }));
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to export audit logs'), false);
+      showToast(apiErrorMessage(err, t('Failed to export audit logs')), false);
     }
   };
 
@@ -172,11 +183,11 @@ export default function AuditLogsPage() {
 
     return (
       <span
-        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+        className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-medium ${
           colors[action.toLowerCase()] || 'bg-gray-100 text-gray-800'
         }`}
       >
-        {action}
+        {t(action)}
       </span>
     );
   };
@@ -188,11 +199,11 @@ export default function AuditLogsPage() {
 
         <PageHeader
           icon={ClipboardDocumentListIcon}
-          title="Audit Logs"
-          subtitle="Track all system activity and changes"
+          title={t('Audit Logs')}
+          subtitle={t('Track all system activity and changes')}
           actions={<>
             <button onClick={handleExport} className={btnSecondary}>
-              <ArrowDownTrayIcon className="w-4 h-4" /> Export CSV
+              <ArrowDownTrayIcon className="w-4 h-4" /> {t('Export CSV')}
             </button>
           </>}
         />
@@ -201,7 +212,7 @@ export default function AuditLogsPage() {
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div>
-              <label className={labelClass}>User Email</label>
+              <label className={labelClass}>{t('User Email')}</label>
               <input
                 className={inputClass}
                 value={filters.user}
@@ -211,7 +222,7 @@ export default function AuditLogsPage() {
             </div>
 
             <div>
-              <label className={labelClass}>Action</label>
+              <label className={labelClass}>{t('Action')}</label>
               <select
                 className={inputClass}
                 value={filters.action}
@@ -226,7 +237,7 @@ export default function AuditLogsPage() {
             </div>
 
             <div>
-              <label className={labelClass}>Resource Type</label>
+              <label className={labelClass}>{t('Resource Type')}</label>
               <select
                 className={inputClass}
                 value={filters.model_name}
@@ -241,7 +252,7 @@ export default function AuditLogsPage() {
             </div>
 
             <div>
-              <label className={labelClass}>Start Date</label>
+              <label className={labelClass}>{t('Start Date')}</label>
               <input
                 type="date"
                 className={inputClass}
@@ -251,7 +262,7 @@ export default function AuditLogsPage() {
             </div>
 
             <div>
-              <label className={labelClass}>End Date</label>
+              <label className={labelClass}>{t('End Date')}</label>
               <input
                 type="date"
                 className={inputClass}
@@ -263,10 +274,10 @@ export default function AuditLogsPage() {
 
           <div className="flex gap-3 mt-4">
             <button onClick={handleSearch} className={btnPrimary}>
-              <MagnifyingGlassIcon className="w-4 h-4" /> Search
+              <MagnifyingGlassIcon className="w-4 h-4" /> {t('Search')}
             </button>
             <button onClick={handleReset} className={btnSecondary}>
-              Reset Filters
+              {t('Reset Filters')}
             </button>
           </div>
         </div>
@@ -275,25 +286,25 @@ export default function AuditLogsPage() {
         {loading ? (
           <LoadingState />
         ) : logs.length === 0 ? (
-          <EmptyState icon={ClipboardDocumentListIcon} title="No audit logs found" text="Try adjusting the filters." />
+          <EmptyState icon={ClipboardDocumentListIcon} title={t('No audit logs found')} text={t('Try adjusting the filters.')} />
         ) : (
           <TableCard>
             <table className="w-full text-sm">
               <thead>
                 <tr className={theadRowClass}>
-                  <th className={thClass}>Timestamp</th>
-                  <th className={thClass}>User</th>
-                  <th className={thClass}>Action</th>
-                  <th className={thClass}>Resource</th>
-                  <th className={`${thClass} hidden md:table-cell`}>IP Address</th>
-                  <th className={`${thClass} hidden lg:table-cell`}>Details</th>
+                  <th className={thClass}>{t('Timestamp')}</th>
+                  <th className={thClass}>{t('User')}</th>
+                  <th className={thClass}>{t('Action')}</th>
+                  <th className={thClass}>{t('Resource')}</th>
+                  <th className={`${thClass} hidden md:table-cell`}>{t('IP Address')}</th>
+                  <th className={`${thClass} hidden lg:table-cell`}>{t('Details')}</th>
                 </tr>
               </thead>
               <tbody className={tbodyClass}>
                 {logs.map((log) => (
                   <tr key={log.id} className={trClass}>
                     <td className={`${tdClass} text-xs text-slate-500 whitespace-nowrap`}>
-                      {format(hotelTime(log.timestamp), 'MMM dd, yyyy HH:mm:ss')}
+                      {hotelTime(log.timestamp).toLocaleString(dateLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'medium' })}
                     </td>
                     <td className={tdClass}>
                       <div className="font-semibold text-slate-800">{log.user_name}</div>
@@ -301,7 +312,7 @@ export default function AuditLogsPage() {
                     </td>
                     <td className={tdClass}>{getActionBadge(log.action_display || log.action)}</td>
                     <td className={tdClass}>
-                      <div className="font-medium text-slate-700 capitalize">{log.model_name}</div>
+                      <div className="font-medium text-slate-700">{t(MODELS[log.model_name?.toLowerCase()] ?? log.model_name)}</div>
                       <div className="text-xs text-slate-500">ID: {log.object_id}</div>
                     </td>
                     <td className={`${tdClass} text-xs text-slate-500 font-mono hidden md:table-cell`}>{log.ip_address}</td>
@@ -322,16 +333,16 @@ export default function AuditLogsPage() {
         {/* Pagination */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
           <span className="text-sm text-slate-500">
-            Page {page} of {totalPages}
+            {t('Page {page} of {total}', { page, total: totalPages })}
           </span>
           <div className="flex items-center gap-1">
             <button onClick={() => setPage(page - 1)} disabled={page === 1}
-              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" title="Previous">
+              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" title={t('Previous')}>
               <ChevronLeftIcon className="w-4 h-4" />
             </button>
             <span className="w-8 h-8 rounded-lg text-sm font-semibold bg-brand-600 text-white shadow-sm flex items-center justify-center">{page}</span>
             <button onClick={() => setPage(page + 1)} disabled={page === totalPages}
-              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" title="Next">
+              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors" title={t('Next')}>
               <ChevronRightIcon className="w-4 h-4" />
             </button>
           </div>

@@ -99,3 +99,11 @@ def test_labels_of_the_server_have_a_swahili_text(choices):
         missing = [str(label) for label in choices.labels if str(label) not in dictionary]
         missing += [c for c in choices.values if len(c) > 3 and code_text(c) not in dictionary]
         assert missing == [], name
+
+
+def test_permission_catalogue_and_log_actions_have_a_swahili_text():
+    from api.permission_registry import MODULES, PERMISSIONS
+    from apps.accounts.models import ActivityLog
+    texts = [x for pair in MODULES.values() for x in pair] + [x for _, *pair in PERMISSIONS for x in pair]
+    texts += [str(label) for _, label in ActivityLog._meta.get_field('action').choices]
+    assert [x for x in texts if x not in WEB] == []

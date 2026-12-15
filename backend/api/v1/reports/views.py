@@ -798,6 +798,12 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
         from apps.billing.models import FolioCharge, ChargeCode
         from decimal import Decimal
         
+        # One at a time: pressed twice, or the automatic audit of the same date is running
+        NightAudit.objects.select_for_update(no_key=True).filter(pk=night_audit.pk).first()
+        night_audit.refresh_from_db()
+        if night_audit.status != NightAudit.Status.IN_PROGRESS:
+            return
+
         property_obj = night_audit.property
         business_date = night_audit.business_date
         # with the billing module switched off the audit posts no charges to folios
@@ -815,12 +821,12 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             # Same rule as the automatic audit (apps.core.tasks): arrivals due
             # on or before this date that never checked in and whose stay is
             # not over yet, including unconfirmed (PENDING) bookings.
-            no_show_reservations = Reservation.objects.select_related('folio').filter(
+            no_show_reservations = Reservation.objects.select_for_update(no_key=True).filter(
                 hotel=property_obj,
                 check_in_date__lte=business_date,
                 check_out_date__gt=business_date,
                 status__in=[Reservation.Status.PENDING, Reservation.Status.CONFIRMED],
-            )
+            ).order_by('pk')   # locked: somebody may be checking a late guest in right now
             
             no_show_count = 0
             for reservation in no_show_reservations:
@@ -831,7 +837,8 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 
                 # Post no-show charge if folio exists (best-effort — don't fail the audit)
                 try:
-                    folio = getattr(reservation, 'folio', None) if billing_on else None
+                    folio = Folio.objects.select_for_update(no_key=True).filter(
+                        reservation=reservation).first() if billing_on else None
                     if folio:
                         penalty = reservation.total_amount * Decimal('0.2')  # 20% penalty
                         charge_code, _ = ChargeCode.objects.get_or_create(
@@ -876,42 +883,19 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 message='Posting room rates for in-house guests'
             )
             
-            # Every in-house stay occupies a room tonight - including guests
-            # still checked in on/after their check-out date (overstays), the
-            # same rule as the automatic audit.
-            in_house_reservations = Reservation.objects.select_related('folio').prefetch_related(
-                'rooms__room', 'rooms__room_type'
-            ).filter(
-                hotel=property_obj,
-                status=Reservation.Status.CHECKED_IN,
-                check_in_date__lte=business_date,
-            )
+            # Every in-house stay occupies a room tonight, the same rule as the
+            # automatic audit.
+            from apps.billing.services import get_room_charge_code, in_house_on, post_audit_night
+            in_house_reservations = in_house_on(property_obj, business_date).prefetch_related(
+                'rooms__room', 'rooms__room_type')
+            charge_code = get_room_charge_code()
             
             room_rate_count = 0
             for reservation in in_house_reservations:
                 try:
-                    folio = getattr(reservation, 'folio', None) if billing_on else None
-                    if not folio:
-                        continue
-                    
-                    # Get or create room rate charge code
-                    charge_code, _ = ChargeCode.objects.get_or_create(
-                        code='ROOM',
-                        defaults={
-                            'name': 'Room Rate',
-                            'category': 'ROOM',
-                            'default_amount': Decimal('0')
-                        }
-                    )
-                    
-                    # Calculate room rate for this night - once per booked
-                    # room per night (same marker as check-in / auto audit)
-                    from apps.billing.services import post_room_night
-                    for res_room in reservation.rooms.all():
-                        if post_room_night(folio, res_room, business_date,
-                                           posted_by=user, charge_code=charge_code):
-                            room_rate_count += 1
-                        
+                    if billing_on:
+                        room_rate_count += post_audit_night(
+                            reservation, business_date, posted_by=user, charge_code=charge_code)
                 except (ValidationError, ValueError, AttributeError) as e:
                     logger.error(f"Error posting room rate for {reservation.confirmation_number}: {str(e)}")
                     AuditLog.objects.create(
@@ -1024,15 +1008,11 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             night_audit.payments_collected = received_total(property_obj, business_date)
             night_audit.payments_by_currency = received_by_currency(property_obj, business_date)
             
-            # Get room counts
-            reservations = Reservation.objects.filter(
-                hotel=property_obj,
-                check_in_date__lte=business_date,
-                status=Reservation.Status.CHECKED_IN
-            )
-            night_audit.rooms_sold = reservations.count()
-            night_audit.arrivals_count = reservations.filter(check_in_date=business_date).count()
-            night_audit.departures_count = departure_count
+            # Counted as by the automatic audit
+            came_or_left = Reservation.objects.filter(hotel=property_obj, status__in=['CHECKED_IN', 'CHECKED_OUT'])
+            night_audit.rooms_sold = in_house_reservations.count()
+            night_audit.arrivals_count = came_or_left.filter(check_in_date=business_date).count()
+            night_audit.departures_count = came_or_left.filter(check_out_date=business_date).count()
             
             night_audit.save()
             
@@ -1057,9 +1037,10 @@ class CompleteNightAuditView(FinancialRedactionMixin, APIView):
     """Complete the night audit and roll to next business date."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
+    @transaction.atomic
     def post(self, request, pk):
         prop = request.user.assigned_property
-        audit_qs = NightAudit.objects.filter(property=prop) if prop else NightAudit.objects.all()
+        audit_qs = NightAudit.objects.select_for_update(no_key=True).filter(property=prop) if prop else NightAudit.objects.select_for_update(no_key=True)
         night_audit = get_object_or_404(audit_qs, pk=pk)
         
         # Check if audit is in progress

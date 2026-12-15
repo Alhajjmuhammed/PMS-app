@@ -107,7 +107,7 @@ describe('night audit', () => {
     render(<NightAuditPage />);
     await waitFor(() => expect(text()).toContain('Total RevenueTZS 2,765,000Money received'));
     expect(text()).not.toContain('17,341,300');
-    expect(text()).not.toContain('Dirty');   // not sent by the server: no "Dirty 0"
+    expect(text()).toContain('Dirty—');   // not sent by the server: no "Dirty 0"
   });
 });
 

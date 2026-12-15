@@ -6,9 +6,12 @@ import pytest
 from django.utils import timezone
 
 from apps.billing.models import CashierShift, ChargeCode, FolioCharge
+from apps.billing.reporting import day_bounds
+from apps.core.tasks import run_night_audit
 from apps.frontdesk.models import CheckIn
 from apps.frontdesk.services import check_in_guest
-from tests.money_helpers import client, make_folio, make_guest, make_hotel, make_res, user_for
+from apps.reports.models import DailyStatistics, NightAudit
+from tests.money_helpers import charge, client, make_folio, make_guest, make_hotel, make_res, user_for
 
 pytestmark = pytest.mark.django_db
 
@@ -101,3 +104,32 @@ def test_reconciling_a_closed_shift_keeps_what_was_signed(h, c):
     shift.refresh_from_db()
     assert (shift.closing_balance, shift.variance, shift.shift_end, shift.total_cash_received) == signed
     assert 'ten found' in shift.notes
+
+
+def test_a_drink_after_the_night_audit_is_in_the_reports(h, c):
+    folio = make_folio(h, 0)
+    charge(folio, 10000, code='FOOD', category='FOOD')
+    run_night_audit(h['hotel'].pk, now=day_bounds(h['hotel'], h['today'], h['today'])[1] - timedelta(minutes=20))
+    assert DailyStatistics.objects.get(property=h['hotel'], date=h['today']).total_revenue == 10000
+    charge(folio, 2500, code='FOOD', category='FOOD')
+    day = h['today'].isoformat()
+    for path, figure in (('reports/daily/?date=' + day, lambda d: d['total_revenue']),
+                         (f'reports/summary/?start={day}&end={day}', lambda d: d['period']['total_revenue'])):
+        resp = c.get('/api/v1/' + path)
+        assert resp.status_code == 200 and figure(resp.data) == 12500, path
+
+
+def test_the_manual_audit_leaves_a_closed_bill_alone_and_counts_like_the_automatic_one(h, c):
+    res = make_res(h, nights=2)
+    check_in_guest(res.pk, h['rooms'][0].pk, user_for(h['hotel'], 'MANAGER'))
+    left = make_res(h, nights=1, rooms=(1,), status='CHECKED_OUT')
+    folio = res.folio
+    FolioCharge.objects.filter(folio=folio).delete()
+    folio.recalculate_totals()
+    type(folio).objects.filter(pk=folio.pk).update(status='CLOSED')
+    audit = NightAudit.objects.create(property=h['hotel'], business_date=h['today'])
+    resp = c.post(f'/api/v1/reports/night-audits/{audit.pk}/start/', {'force': True}, format='json')
+    assert resp.status_code == 200, resp.data
+    assert not FolioCharge.objects.filter(folio=folio).exists()
+    audit.refresh_from_db()
+    assert left and (audit.rooms_sold, audit.arrivals_count, audit.departures_count) == (1, 2, 0)

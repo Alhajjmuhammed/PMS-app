@@ -2516,6 +2516,7 @@
   "The old ones stay for the months before": "Vya zamani vinabaki kwa miezi ya kabla",
   "The owner must check and confirm the statutory rates before this pay run can be approved.": "Mmiliki lazima akague na kuthibitisha viwango vya kisheria kabla malipo haya hayajaidhinishwa.",
   "The pay is too small for the whole advance instalment; the rest stays owed.": "Mapato hayatoshi kwa marejesho yote ya mkopo ya mwezi; kinachobaki kinaendelea kudaiwa.",
+  "The pay of {month} is already approved. Choose a later month.": "Malipo ya {month} tayari yameidhinishwa. Chagua mwezi wa baadaye.",
   "The pay of {month} is already approved. Let the new salary start later and pay the difference as a correction.": "Malipo ya {month} tayari yameidhinishwa. Anzisha mshahara mpya baadaye na ulipe tofauti kama marekebisho.",
   "The pay run could not be loaded.": "Malipo ya mwezi hayakuweza kufunguliwa.",
   "The pay run of {month} already exists.": "Malipo ya {month} tayari yapo.",

@@ -5,22 +5,22 @@ describe('formatMoney', () => {
 
   it("uses the property's currency; shillings have no decimals", () => {
     setPropertyCurrency('TZS');
-    expect(formatMoney(150000)).toBe('TZS 150,000');
-    expect(formatMoney('150000.00')).toBe('TZS 150,000');
-    expect(formatMoney(1234.5)).toBe('TZS 1,235');
-    expect(moneyOrDash('99.00')).toBe('TZS 99');
+    expect(formatMoney(150000)).toBe('TZS\u00a0150,000');
+    expect(formatMoney('150000.00')).toBe('TZS\u00a0150,000');
+    expect(formatMoney(1234.5)).toBe('TZS\u00a01,235');
+    expect(moneyOrDash('99.00')).toBe('TZS\u00a099');
     expect(moneyOrDash(null)).toBe('—');
   });
 
   it('always shows two decimals for other currencies', () => {
     setPropertyCurrency('USD');
-    expect(formatMoney(10)).toBe('USD 10.00');
-    expect(formatMoney('1234.5')).toBe('USD 1,234.50');
+    expect(formatMoney(10)).toBe('USD\u00a010.00');
+    expect(formatMoney('1234.5')).toBe('USD\u00a01,234.50');
   });
 
   it("a record's own currency wins", () => {
     setPropertyCurrency('TZS');
-    expect(formatMoney(5, 'EUR')).toBe('EUR 5.00');
+    expect(formatMoney(5, 'EUR')).toBe('EUR\u00a05.00');
   });
 
   it('no currency known: the plain number, never a guessed "$"', () => {
@@ -29,11 +29,11 @@ describe('formatMoney', () => {
 
   it('handles negatives, null and garbage', () => {
     setPropertyCurrency('TZS');
-    expect(formatMoney(-5000)).toBe('-TZS 5,000');
-    expect(formatMoney(0.44)).toBe('TZS 0.44');
-    expect(formatMoney(-0.001)).toBe('TZS 0.00');
-    expect(formatMoney(null)).toBe('TZS 0');
-    expect(formatMoney('abc')).toBe('TZS 0');
+    expect(formatMoney(-5000)).toBe('-TZS\u00a05,000');
+    expect(formatMoney(0.44)).toBe('TZS\u00a00.44');
+    expect(formatMoney(-0.001)).toBe('TZS\u00a00.00');
+    expect(formatMoney(null)).toBe('TZS\u00a00');
+    expect(formatMoney('abc')).toBe('TZS\u00a00');
   });
 
   it('keeps a currency that is not in the list selectable', () => {

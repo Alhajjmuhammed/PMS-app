@@ -24,7 +24,8 @@ export function setPropertyCurrency(currency: string | null | undefined): void {
 /**
  * Money display: "TZS 150,000", "USD 10.50". The currency is the record's own when
  * given, else the property's; with neither, the plain number (never a guessed "$").
- * Only the display is rounded.
+ * Only the display is rounded. The space is a no-break space, so narrow table cells
+ * do not split the code from the amount.
  */
 export function formatMoney(amount: number | string | null | undefined, currency?: string | null): string {
   const n = typeof amount === 'number' ? amount : parseFloat(String(amount ?? ''));
@@ -37,7 +38,7 @@ export function formatMoney(amount: number | string | null | undefined, currency
     maximumFractionDigits: digits,
   });
   const sign = value < 0 && /[1-9]/.test(abs) ? '-' : '';
-  return `${sign}${code ? `${code} ` : ''}${abs}`;
+  return `${sign}${code ? `${code}\u00a0` : ''}${abs}`;
 }
 
 /**

@@ -321,7 +321,7 @@ function PropertiesManager() {
 
   const f = (key: keyof typeof form) => ({
     value: String(form[key] ?? ''),
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((prev) => ({ ...prev, [key]: e.target.value })),
   });
 
@@ -518,7 +518,7 @@ function PropertiesManager() {
           </div>
           <div>
             <label className={labelClass}>Address</label>
-            <input {...f('address')} placeholder="100 Grand Avenue" className={inputClass} />
+            <textarea {...f('address')} rows={2} placeholder="100 Grand Avenue" className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -711,7 +711,7 @@ function SinglePropertySettings() {
 
   const f = (key: string) => ({
     value: form[key] ?? '',
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setForm((prev: any) => ({ ...prev, [key]: e.target.value })),
   });
 
@@ -767,7 +767,7 @@ function SinglePropertySettings() {
                   </div>
                   <div>
                     <label className={labelClass}>Address</label>
-                    <input {...f('address')} className={inputClass} />
+                    <textarea {...f('address')} rows={2} className={inputClass} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>

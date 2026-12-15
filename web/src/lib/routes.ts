@@ -41,8 +41,6 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/profile': auth(),
   '/settings': auth(),
   '/settings/password': auth(),
-  '/settings/preferences': auth(),
-  '/settings/notifications': auth(),
   '/settings/email-templates': any('notifications.templates'),
 
   '/quick-actions': any('frontdesk.view'),

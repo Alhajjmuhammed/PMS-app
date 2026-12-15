@@ -155,6 +155,11 @@ export default function EmailTemplatesPage() {
           }
         />
 
+        {/* No code sends from these templates yet; the page is left out of the settings menu until it does. */}
+        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          {t('These templates are not used yet: the system does not send any email from them.')}
+        </div>
+
         <StatGrid cols={3}>
           <StatCard label={t('Templates')} value={templates.length} />
           <StatCard label={t('Active')} value={templates.filter((tpl) => tpl.is_active).length} tone="green" />

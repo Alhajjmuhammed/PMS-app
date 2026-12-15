@@ -9,21 +9,19 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { isRouteAllowed } from '@/lib/routes';
 import {
   Cog6ToothIcon, ShieldCheckIcon, DevicePhoneMobileIcon, EnvelopeIcon, ChatBubbleLeftRightIcon,
-  ShieldExclamationIcon, KeyIcon, AdjustmentsHorizontalIcon, BellIcon, ChevronRightIcon,
+  ShieldExclamationIcon, KeyIcon, ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, Tabs, SlideOver, SlideOverActions, FormSection, DetailSection, Toast,
   btnPrimary, labelClass, inputClass,
 } from '@/components/ui';
+import LanguageSelect from '@/components/LanguageSelect';
 import { msg, t } from '@/lib/i18n';
 
 export default function SettingsPage() {
   const { user, refreshUser, permissions, isSystemAdmin, actingProperty } = useAuth();
   const moreLinks = [
     { href: '/settings/password', label: t('Change password'), desc: t('Set a new password for your account'), icon: KeyIcon },
-    { href: '/settings/preferences', label: t('Display preferences'), desc: t('Language, date format and look'), icon: AdjustmentsHorizontalIcon },
-    { href: '/settings/notifications', label: t('Notification preferences'), desc: t('Which alerts this browser shows (this browser only)'), icon: BellIcon },
-    { href: '/settings/email-templates', label: t('Email templates'), desc: t('Emails sent to guests by the property'), icon: EnvelopeIcon },
   ].filter((l) => isRouteAllowed(l.href, user, permissions));
   const [showMFASetup, setShowMFASetup] = useState(false);
   const [mfaMethod, setMfaMethod] = useState<'TOTP' | 'EMAIL' | 'SMS'>('TOTP');
@@ -120,6 +118,16 @@ export default function SettingsPage() {
               ? <span className="text-purple-700 font-medium">{actingProperty ? t('{name} (chosen)', { name: actingProperty.name }) : t('All Properties (Platform)')}</span>
               : user?.assigned_property?.name || '—'],
           ]} />
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+          <FormSection title={t('Language')}>
+            <div className="max-w-sm">
+              <label className="sr-only" htmlFor="language">{t('Language')}</label>
+              <LanguageSelect id="language" />
+              <p className="mt-1 text-xs text-slate-500">{t('Saved on your account at once, for every device you sign in on.')}</p>
+            </div>
+          </FormSection>
         </div>
 
         {/* Security Settings */}

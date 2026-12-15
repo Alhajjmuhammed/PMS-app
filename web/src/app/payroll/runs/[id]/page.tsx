@@ -107,6 +107,8 @@ export default function PayRunPage() {
   const open = run.status === 'DRAFT' || run.status === 'CALCULATED';
   const done = run.status !== 'DRAFT';
   const money = (value: string | number | undefined) => formatMoney(value ?? 0, run.currency);
+  const bare = (value: string | undefined) => Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  const employees = `${run.slips.length} employee${run.slips.length === 1 ? '' : 's'}`;
   const stops = run.slips.filter((s) => s.warnings.some((w) => w.level === 'stop'));
   const checks = run.slips.filter((s) => s.warnings.length > 0);
   const ready = run.status === 'CALCULATED' && !dirty && !run.outdated && !run.blockers.length && !stops.length;
@@ -163,7 +165,7 @@ export default function PayRunPage() {
           : run.status === 'APPROVED' ? `Approved by ${run.approved_by_name}, not paid yet` : 'Not approved yet'}</span>}
       actions={<>
         {open && can('payroll.run') && (
-          <button onClick={() => setAsking('delete')} disabled={working} className={clsx(btnSecondary, 'text-red-600')}>Delete</button>
+          <button onClick={() => setAsking('delete')} disabled={working} className={clsx(btnSecondary, '!text-red-600')}>Delete</button>
         )}
         {run.may_reopen && <button onClick={reopen} disabled={working} className={btnSecondary}>Reopen</button>}
         {open && can('payroll.run') && run.people.length > 0 && (
@@ -204,7 +206,7 @@ export default function PayRunPage() {
 
       {done && (
         <StatGrid>
-          <StatCard label="Net pay" value={money(run.totals.net)} tone="brand" hint={`${run.slips.length} employee${run.slips.length === 1 ? '' : 's'}`} />
+          <StatCard label="Net pay" value={money(run.totals.net)} tone="brand" hint={employees} />
           <StatCard label="Gross pay" value={money(run.totals.gross)} />
           <StatCard label="Deductions" value={money(run.totals.total_deductions)} />
           <StatCard label="Paid by the employer" value={money(sumOf([run.totals.pension_employer, run.totals.sdl, run.totals.wcf]))}
@@ -233,7 +235,7 @@ export default function PayRunPage() {
       )}
 
       {run.slips.length > 0 && (
-        <Card title="Payslips" text={done ? 'Open a name to see, print or download the payslip.' : undefined}>
+        <Card title="Payslips" text={`Amounts in ${run.currency}. Open a name to see, print or download the payslip.`}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -250,7 +252,7 @@ export default function PayRunPage() {
                       <p className="text-xs text-slate-400">{[s.number, s.department].filter(Boolean).join(' · ')}</p>
                     </td>
                     {COLUMNS.map((c) => (
-                      <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from, c.key === 'net' && 'font-semibold')}>{money(s[c.key])}</td>
+                      <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from, c.key === 'net' && 'font-semibold')}>{bare(s[c.key])}</td>
                     ))}
                   </tr>
                 ))}
@@ -258,7 +260,7 @@ export default function PayRunPage() {
               <tfoot>
                 <tr className="border-t border-slate-200 font-semibold">
                   <td className={tdClass}>Total</td>
-                  {COLUMNS.map((c) => <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from)}>{money(run.totals[c.key])}</td>)}
+                  {COLUMNS.map((c) => <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from)}>{bare(run.totals[c.key])}</td>)}
                 </tr>
               </tfoot>
             </table>
@@ -295,7 +297,10 @@ export default function PayRunPage() {
           <button onClick={csv} disabled={working} className={btnSecondary}><DocumentArrowDownIcon className="h-4 w-4" /> Download CSV</button>
           {run.status === 'APPROVED' && <button onClick={markPaid} className={btnPrimary}>Mark as paid</button>}
         </>}>
-        <Notice>This list does not move any money. Use it to pay at your bank or mobile money company.</Notice>
+        <Notice>
+          This list does not move any money. Use it to pay at your bank or mobile money company. Upload the file as it was
+          downloaded: a spreadsheet can drop the first zero of an account number when it saves the file again.
+        </Notice>
         <div className="divide-y divide-slate-100 rounded-xl bg-slate-50 text-sm">
           {payments?.map((p) => (
             <div key={`${p.number}-${p.name}`} className="flex justify-between gap-4 px-4 py-2.5">
@@ -312,7 +317,7 @@ export default function PayRunPage() {
       </SlideOver>
       {form && <FormPanel spec={form} onClose={() => setForm(null)} />}
       <ConfirmDialog open={asking === 'approve'} danger={false} title={`Approve ${title}?`} confirmLabel="Approve" busy={working}
-        message={`${run.slips.length} payslips, net pay ${money(run.totals.net)}. After the approval the figures are fixed.`}
+        message={`${employees}, net pay ${money(run.totals.net)}. After the approval the figures are fixed.`}
         onConfirm={approve} onCancel={() => setAsking(null)} />
       <ConfirmDialog open={asking === 'delete'} title={`Delete the pay run of ${title}?`} busy={working}
         message="What was typed and calculated for this month is lost. Employees and salaries stay." onConfirm={remove} onCancel={() => setAsking(null)} />

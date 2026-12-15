@@ -12,7 +12,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { toLocalDateString } from '@/lib/dates';
-import { formatMoney } from '@/lib/format';
 import { PAYROLL } from '@/lib/payroll';
 
 interface Report {
@@ -26,19 +25,20 @@ const KINDS = [
 type Kind = (typeof KINDS)[number]['key'];
 
 function ReportTable({ report }: { report: Report }) {
-  const money = (value: string) => formatMoney(value, report.currency).replace(/^(-?)[A-Z]{3} /, '$1');
+  // whole shillings; the currency is named once, under the table
+  const money = (value: string) => Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 });
   return (
     <table className="w-full text-sm print:text-[10px]">
       <thead>
         <tr className={theadRowClass}>
-          {report.columns.map((c) => <th key={c.key} className={clsx(thClass, 'print:px-1.5', c.money && 'text-right')}>{c.label}</th>)}
+          {report.columns.map((c) => <th key={c.key} className={clsx(thClass, '!px-2.5 print:!px-1.5', c.money && 'text-right')}>{c.label}</th>)}
         </tr>
       </thead>
       <tbody className={tbodyClass}>
         {report.rows.map((row, i) => (
           <tr key={i} className={trClass}>
             {report.columns.map((c) => (
-              <td key={c.key} className={clsx(tdClass, 'print:px-1.5 print:py-1', c.money && 'whitespace-nowrap text-right tabular-nums')}>
+              <td key={c.key} className={clsx(tdClass, '!px-2.5 print:!px-1.5 print:py-1', c.money && 'whitespace-nowrap text-right tabular-nums')}>
                 {c.money ? money(row[c.key]) : row[c.key] || '—'}
               </td>
             ))}
@@ -48,7 +48,7 @@ function ReportTable({ report }: { report: Report }) {
       <tfoot>
         <tr className="border-t border-slate-300 font-semibold">
           {report.columns.map((c, i) => (
-            <td key={c.key} className={clsx(tdClass, 'print:px-1.5', c.money && 'whitespace-nowrap text-right tabular-nums')}>
+            <td key={c.key} className={clsx(tdClass, '!px-2.5 print:!px-1.5', c.money && 'whitespace-nowrap text-right tabular-nums')}>
               {c.money ? money(report.totals[c.key]) : i === 0 ? 'Total' : ''}
             </td>
           ))}

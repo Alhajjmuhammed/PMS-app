@@ -85,7 +85,7 @@ it('asks before the approval and shows the refusal of the server', async () => {
   render(<RunPage />);
   fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
   expect(api.post).not.toHaveBeenCalled();
-  expect(body()).toContain('1 payslips, net pay TZS 516,000.');
+  expect(body()).toContain('1 employee, net pay TZS 516,000.');
   fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[1]);
   expect(await screen.findByText('This pay run is already approved.')).toBeTruthy();
 });

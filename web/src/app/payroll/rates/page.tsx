@@ -219,7 +219,7 @@ export default function RatesPage() {
 
   const shownFirst = data && (data.results.find((r) => r.id === data.current) ?? data.results[0]);
   return (
-    <PayrollPage title="Rates" subtitle="Tax and contribution rates, each with the month it starts in" toast={toast}
+    <PayrollPage title="Payroll Rates" subtitle="Tax and contribution rates, each with the month it starts in" toast={toast}
       actions={edit && data && <button onClick={() => setAdding(true)} className={btnPrimary}><PlusIcon className="h-4 w-4" /> New rates</button>}>
       {error && <Notice tone="red">{error}</Notice>}
       {!data && !error && <LoadingState />}

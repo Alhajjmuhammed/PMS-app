@@ -46,7 +46,7 @@ export function PayrollPage({ title, subtitle, actions, toast, children }: {
         <PageHeader icon={BanknotesIcon} title={title} subtitle={subtitle} actions={actions}
           crumbs={path === '/payroll' ? undefined : [{ label: 'Payroll', href: '/payroll' }]} />
         <div className="overflow-x-auto border-b border-gray-200">
-          <nav className="-mb-px flex gap-6">
+          <nav className="-mb-px flex gap-4 sm:gap-6">
             {MENU.map((m) => {
               const active = path === m.href || (m.href === '/payroll' && path.startsWith('/payroll/runs'));
               return (

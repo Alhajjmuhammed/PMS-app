@@ -362,7 +362,7 @@ export default function EmployeesPage() {
         subtitle={[open?.job_title, open?.department_name].filter(Boolean).join(' · ') || undefined}
         footer={open && edit && (
           <>
-            <button className={clsx(btnSecondary, 'text-red-600')} onClick={() => setRemoving({
+            <button className={clsx(btnSecondary, '!text-red-600')} onClick={() => setRemoving({
               person: true, url: `${PEOPLE}${open.id}/`, title: `Delete ${open.name}?`,
               message: 'Only for somebody added by mistake. For somebody who leaves, enter the last day instead.',
             })}>Delete</button>

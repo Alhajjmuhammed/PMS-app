@@ -59,9 +59,9 @@ export default function PayRunsPage() {
               <thead>
                 <tr className={theadRowClass}>
                   <th className={thClass}>Month</th>
-                  <th className={thClass}>Status</th>
+                  <th className={clsx(thClass, 'max-sm:hidden')}>Status</th>
                   <th className={clsx(thClass, 'text-right max-sm:hidden')}>Gross pay</th>
-                  <th className={clsx(thClass, 'text-right')}>Net pay</th>
+                  <th className={clsx(thClass, 'whitespace-nowrap text-right')}>Net pay</th>
                   <th className={clsx(thClass, 'text-right max-md:hidden')}>Paid by the employer on top</th>
                 </tr>
               </thead>
@@ -72,8 +72,9 @@ export default function PayRunsPage() {
                     <tr key={r.id} className={trClass}>
                       <td className={tdClass}>
                         <Link href={`/payroll/runs/${r.id}`} className="font-semibold text-brand-600 hover:text-brand-700">{monthName(r.month)}</Link>
+                        <p className="mt-1 sm:hidden"><StatusBadge status={r.status} /></p>
                       </td>
-                      <td className={tdClass}><StatusBadge status={r.status} /></td>
+                      <td className={clsx(tdClass, 'max-sm:hidden')}><StatusBadge status={r.status} /></td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right max-sm:hidden')}>{money(r.totals.gross)}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right font-semibold')}>{money(r.totals.net)}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right max-md:hidden')}>

@@ -5,22 +5,38 @@ from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.utils import timezone
-from django.db import transaction
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from apps.notifications.models import (
     Notification, PushDeviceToken, NotificationTemplate,
-    EmailLog, SMSLog
+    EmailLog, SMSLog, GuestEmailSettings, NotificationPreference
 )
-from apps.notifications.services import PushNotificationService
+from apps.notifications import guest_email, mailer, push
+from apps.notifications.events import KINDS, PUSH_TASK
+from apps.core.background import run_later
 from apps.accounts.models import User
+from apps.reservations.models import Reservation
+from api.endpoint_perms import AUTH
 from api.permissions import IsAdminOrManager
+from api.perms import HasPerm, has_any
 from .serializers import (
     NotificationSerializer, PushDeviceTokenSerializer,
     NotificationTemplateSerializer, NotificationTemplateCreateSerializer,
     EmailLogSerializer, EmailLogCreateSerializer,
     SMSLogSerializer, SMSLogCreateSerializer,
-    PushNotificationSerializer
+    PushNotificationSerializer, GuestEmailSettingsSerializer, ReservationEmailSerializer
 )
+
+
+def my_notifications(user):
+    """
+    A person's own notifications, without those about a hotel he no longer works at (or,
+    for the system admin, about a hotel he is not looking at now).
+    """
+    qs = Notification.objects.filter(user=user)
+    if user.assigned_property is not None:
+        return qs.filter(Q(property__isnull=True) | Q(property=user.assigned_property))
+    return qs if user.is_superuser else qs.filter(property__isnull=True)
 
 
 class NotificationListView(generics.ListAPIView):
@@ -28,7 +44,7 @@ class NotificationListView(generics.ListAPIView):
     serializer_class = NotificationSerializer
     
     def get_queryset(self):
-        return Notification.objects.filter(user=self.request.user).order_by('-created_at')
+        return my_notifications(self.request.user).order_by('-created_at')
 
 
 class UnreadNotificationListView(generics.ListAPIView):
@@ -36,10 +52,7 @@ class UnreadNotificationListView(generics.ListAPIView):
     serializer_class = NotificationSerializer
     
     def get_queryset(self):
-        return Notification.objects.filter(
-            user=self.request.user,
-            is_read=False
-        ).order_by('-created_at')
+        return my_notifications(self.request.user).filter(is_read=False).order_by('-created_at')
 
 
 class NotificationDetailView(generics.RetrieveAPIView):
@@ -50,7 +63,7 @@ class NotificationDetailView(generics.RetrieveAPIView):
         # Return empty queryset for swagger schema generation
         if getattr(self, 'swagger_fake_view', False):
             return Notification.objects.none()
-        return Notification.objects.filter(user=self.request.user)
+        return my_notifications(self.request.user)
 
 
 class MarkNotificationReadView(APIView):
@@ -58,7 +71,7 @@ class MarkNotificationReadView(APIView):
     
     def post(self, request, pk):
         try:
-            notification = Notification.objects.get(pk=pk, user=request.user)
+            notification = my_notifications(request.user).get(pk=pk)
             notification.is_read = True
             notification.read_at = timezone.now()
             notification.save()
@@ -67,8 +80,21 @@ class MarkNotificationReadView(APIView):
             return Response({'error': 'Notification not found'}, status=status.HTTP_404_NOT_FOUND)
 
 
+class MarkAllNotificationsReadView(APIView):
+    permission_classes = [IsAuthenticated, HasPerm]
+    required_perms = {'POST': AUTH}
+
+    def post(self, request):
+        count = my_notifications(request.user).filter(is_read=False).update(is_read=True, read_at=timezone.now())
+        return Response({'marked': count})
+
+
 class RegisterDeviceView(APIView):
-    """Register device for push notifications."""
+    """
+    Register the phone somebody signed in on (the app repeats this at every start) and
+    forget it at sign-out. A phone gets the notifications of one person: whoever signed
+    in on it last.
+    """
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
@@ -76,12 +102,10 @@ class RegisterDeviceView(APIView):
         if serializer.is_valid():
             token = serializer.validated_data['token']
             
-            # Update or create device token — scope lookup to (user, token) so that
-            # a different user cannot overwrite/claim a token registered by someone else.
             device, created = PushDeviceToken.objects.update_or_create(
                 token=token,
-                user=request.user,
                 defaults={
+                    'user': request.user,
                     'platform': serializer.validated_data['platform'],
                     'device_name': serializer.validated_data.get('device_name', ''),
                     'is_active': True
@@ -205,7 +229,7 @@ class EmailLogListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     required_perms = {'GET': 'notifications.logs', 'POST': 'notifications.send'}
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields = ['template', 'status']
+    filterset_fields = ['template', 'status', 'kind', 'related_object_type', 'related_object_id']
     search_fields = ['to_email', 'subject']
     ordering = ['-created_at']
     
@@ -218,7 +242,9 @@ class EmailLogListCreateView(generics.ListCreateAPIView):
         return EmailLogSerializer
 
     def perform_create(self, serializer):
-        serializer.save(property=self.request.user.assigned_property)
+        log = serializer.save(property=self.request.user.assigned_property, requested_by=self.request.user)
+        mailer.enqueue(log)
+        log.refresh_from_db()
 
 
 class EmailLogDetailView(generics.RetrieveAPIView):
@@ -254,7 +280,9 @@ class SMSLogListCreateView(generics.ListCreateAPIView):
         return SMSLogSerializer
 
     def perform_create(self, serializer):
-        serializer.save(property=self.request.user.assigned_property)
+        # There is no SMS provider behind this: say so instead of leaving it "pending".
+        serializer.save(property=self.request.user.assigned_property, status=SMSLog.Status.FAILED,
+                        error_message='SMS is not set up on this server, so nothing was sent.')
 
 
 class SMSLogDetailView(generics.RetrieveAPIView):
@@ -268,75 +296,159 @@ class SMSLogDetailView(generics.RetrieveAPIView):
 
 
 class SendPushNotificationView(APIView):
-    """Send push notification to users."""
+    """
+    Write a message to staff: it appears in their notification list, and their phone says
+    that there is one (the text itself is never shown on a locked screen).
+    """
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def post(self, request):
         serializer = PushNotificationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        
         data = serializer.validated_data
-        title = data['title']
-        message = data['message']
-        priority = data.get('priority', 'NORMAL')
-        extra_data = data.get('data', {})
         
-        # Determine target users — scoped to caller's property
+        # Scoped to the caller's property
         prop = request.user.assigned_property
-        target_users = []
+        users = User.objects.filter(is_active=True)
+        if prop:
+            users = users.filter(assigned_property=prop)
         if data.get('user_id'):
-            try:
-                user_qs = User.objects.filter(assigned_property=prop) if prop else User.objects.all()
-                target_users = [user_qs.get(id=data['user_id'])]
-            except User.DoesNotExist:
-                return Response(
-                    {'error': 'User not found'},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-        elif data.get('user_ids'):
-            target_users = User.objects.filter(id__in=data['user_ids'])
-            if prop:
-                target_users = target_users.filter(assigned_property=prop)
+            users = list(users.filter(id=data['user_id']))
+            if not users:
+                return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            users = list(users.filter(id__in=data['user_ids']))
+            if not users:
+                return Response({'error': 'No valid users specified'}, status=status.HTTP_400_BAD_REQUEST)
         
-        if not target_users:
-            return Response(
-                {'error': 'No valid users specified'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Create in-app notifications and collect device tokens
-        notifications_created = 0
-        all_device_tokens = []
-        with transaction.atomic():
-            for user in target_users:
-                Notification.objects.create(
-                    user=user,
-                    title=title,
-                    message=message,
-                    priority=priority
-                )
-                notifications_created += 1
-                # Collect active device tokens for this user
-                tokens = list(
-                    PushDeviceToken.objects.filter(user=user, is_active=True)
-                    .values_list('token', flat=True)
-                )
-                all_device_tokens.extend(tokens)
-
-        # Send push notification via FCM if tokens available
-        push_result = {'success': False, 'error': 'No device tokens registered'}
-        if all_device_tokens:
-            push_service = PushNotificationService()
-            push_result = push_service.send_notification(
-                device_tokens=all_device_tokens,
-                title=title,
-                body=message,
-                data=extra_data
-            )
+        Notification.objects.bulk_create([
+            Notification(user=user, property=prop, title=data['title'], message=data['message'],
+                         priority=data.get('priority', 'NORMAL'), push_status='PENDING')
+            for user in users])
+        phones = [token for token in PushDeviceToken.objects.filter(
+            user__in=users, is_active=True).values_list('token', flat=True) if push.is_expo_token(token)]
+        if not push.push_ready():
+            delivery = {'success': False, 'error': 'Phone notifications are not set up on this server.'}
+        elif not phones:
+            delivery = {'success': False, 'error': 'None of them has the app on a phone with notifications on.'}
+        else:
+            run_later(PUSH_TASK)
+            delivery = {'success': True, 'queued': len(phones)}
 
         return Response({
-            'message': 'Notifications sent',
-            'recipients': notifications_created,
-            'device_tokens_targeted': len(all_device_tokens),
-            'push_delivery': push_result,
+            'message': 'Saved in their notification list',
+            'recipients': len(users),
+            'device_tokens_targeted': len(phones),
+            'push_delivery': delivery,
         }, status=status.HTTP_200_OK)
+
+
+# ============= Emails to guests =============
+
+NO_PROPERTY = {'error': 'Choose a property first.', 'code': 'NO_PROPERTY'}
+
+
+class GuestEmailSettingsView(APIView):
+    """Which emails the hotel sends to its guests, and whether the server can send any."""
+    permission_classes = [IsAuthenticated, HasPerm]
+    required_perms = {'GET': ('property.settings', 'notifications.logs', 'notifications.templates'),
+                      'PATCH': 'property.settings'}
+
+    def _answer(self, prop, choice):
+        ready = mailer.email_ready()
+        return Response({
+            **GuestEmailSettingsSerializer(choice).data,
+            'email_ready': ready,
+            'email_problem': '' if ready else mailer.NOT_SET_UP_TEXT,
+            'reply_to': mailer.valid_address(prop.email),
+        })
+
+    def get(self, request):
+        prop = request.user.assigned_property
+        if prop is None:
+            return Response(NO_PROPERTY, status=status.HTTP_400_BAD_REQUEST)
+        return self._answer(prop, guest_email.settings_for(prop))
+
+    def patch(self, request):
+        prop = request.user.assigned_property
+        if prop is None:
+            return Response(NO_PROPERTY, status=status.HTTP_400_BAD_REQUEST)
+        choice, _created = GuestEmailSettings.objects.get_or_create(property=prop)
+        serializer = GuestEmailSettingsSerializer(choice, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return self._answer(prop, choice)
+
+
+class ReservationEmailsView(APIView):
+    """
+    GET: the emails about one booking. POST: send the one that fits the booking now
+    ("Send again"); refused with a code while email is not set up, the guest has no
+    address or the booking is not confirmed.
+    """
+    permission_classes = [IsAuthenticated, HasPerm]
+    required_perms = {'GET': 'reservations.view', 'POST': 'reservations.edit'}
+
+    def _reservation(self, request, pk):
+        qs = Reservation.objects.select_related('hotel', 'guest', 'channel__connector_user')
+        if request.user.assigned_property:
+            qs = qs.filter(hotel=request.user.assigned_property)
+        return get_object_or_404(qs, pk=pk)
+
+    def _answer(self, reservation, code=status.HTTP_200_OK):
+        ready = mailer.email_ready()
+        return Response({
+            'email_ready': ready,
+            'email_problem': '' if ready else mailer.NOT_SET_UP_TEXT,
+            'address': guest_email.guest_address(reservation),
+            'emails': ReservationEmailSerializer(
+                guest_email.logs_of(reservation).select_related('requested_by')[:20], many=True).data,
+        }, status=code)
+
+    def get(self, request, pk):
+        return self._answer(self._reservation(request, pk))
+
+    def post(self, request, pk):
+        reservation = self._reservation(request, pk)
+        try:
+            guest_email.send_again(reservation, request.user)
+        except guest_email.CannotSend as e:
+            return Response({'error': str(e), 'code': e.code}, status=status.HTTP_409_CONFLICT)
+        return self._answer(reservation, status.HTTP_202_ACCEPTED)
+
+
+# ============= What I want to be told =============
+
+class NotificationPreferencesView(APIView):
+    """
+    The kinds of notifications the signed-in person can get (by permissions), each on or
+    off. PATCH {"kinds": {"NEW_BOOKING": false}}.
+    """
+    permission_classes = [IsAuthenticated, HasPerm]
+    required_perms = {'GET': AUTH, 'PATCH': AUTH}
+
+    def _answer(self, user, muted):
+        return Response({
+            'push_ready': push.push_ready(),
+            'phones': PushDeviceToken.objects.filter(user=user, is_active=True).count(),
+            'kinds': [
+                {'kind': kind, 'name': name, 'description': text, 'on': kind not in muted}
+                for kind, (name, text, codes, _push) in KINDS.items() if has_any(user, *codes)],
+        })
+
+    def get(self, request):
+        row = NotificationPreference.objects.filter(user=request.user).first()
+        return self._answer(request.user, row.muted if row else [])
+
+    def patch(self, request):
+        kinds = request.data.get('kinds') if hasattr(request.data, 'get') else None
+        if not isinstance(kinds, dict) or not all(
+                kind in KINDS and isinstance(on, bool) for kind, on in kinds.items()):
+            return Response({'error': 'Send {"kinds": {"NAME": true or false}}.'}, status=status.HTTP_400_BAD_REQUEST)
+        row, _created = NotificationPreference.objects.get_or_create(user=request.user)
+        muted = set(row.muted)
+        for kind, on in kinds.items():
+            (muted.discard if on else muted.add)(kind)
+        row.muted = sorted(muted)
+        row.save()
+        return self._answer(request.user, row.muted)

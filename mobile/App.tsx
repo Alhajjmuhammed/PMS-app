@@ -4,6 +4,7 @@ import { PaperProvider } from 'react-native-paper';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NavigationContainer } from '@react-navigation/native';
 import RootNavigator from './src/navigation/RootNavigator';
+import { navigationRef } from './src/navigation/navigationRef';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { ErrorBoundary } from './src/components';
 import { NotificationProvider } from './src/components/NotificationProvider';
@@ -24,7 +25,7 @@ const queryClient = new QueryClient({
 /** Another language: the screens are drawn again (from the first one), so every t() is re-read. */
 function Navigation() {
   return (
-    <NavigationContainer key={useLanguage()} theme={navigationTheme}>
+    <NavigationContainer key={useLanguage()} ref={navigationRef} theme={navigationTheme}>
       <RootNavigator />
       <StatusBar style="dark" />
     </NavigationContainer>

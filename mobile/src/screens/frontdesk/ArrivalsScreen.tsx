@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, StyleSheet, FlatList } from 'react-native';
+import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { Text, Card, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -23,8 +24,10 @@ export default function ArrivalsScreen({ navigation }: any) {
     queryFn: () => frontdeskApi.arrivals(today),
   });
 
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
+
   if (isLoading) return <Loading message={t('Loading arrivals...')} />;
-  if (error) return <ErrorMessage error={error} message={t('Failed to load arrivals')} onRetry={refetch} />;
+  if (error && !arrivals) return <ErrorMessage error={error} message={t('Failed to load arrivals')} onRetry={refetch} />;
 
   const arrivalsList = arrivals?.data || [];
 
@@ -80,6 +83,7 @@ export default function ArrivalsScreen({ navigation }: any) {
         data={arrivalsList}
         renderItem={renderArrival}
         keyExtractor={(item: any) => String(item.id)}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge">{t('No arrivals today')}</Text>

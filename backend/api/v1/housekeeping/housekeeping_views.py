@@ -23,6 +23,7 @@ from apps.housekeeping.models import (
 )
 from apps.rooms.models import Room
 from apps.accounts.models import User
+from apps.notifications.events import tell_staff
 from .housekeeping_serializers import (
     HousekeepingTaskSerializer,
     RoomInspectionSerializer,
@@ -247,7 +248,7 @@ class BulkTaskAssignView(APIView):
         created_tasks = []
         with transaction.atomic():
             for room in rooms:
-                task = HousekeepingTask.objects.create(
+                task = HousekeepingTask(
                     room=room,
                     task_type=data['task_type'],
                     assigned_to=assigned_to,
@@ -256,7 +257,10 @@ class BulkTaskAssignView(APIView):
                     notes=data.get('description', ''),
                     created_by=request.user
                 )
+                task._told_together = True   # one notification for all of them
+                task.save()
                 created_tasks.append(task)
+        tell_staff('tasks_given', [task.pk for task in created_tasks], assigned_to.pk, request.user.pk)
         
         response_serializer = HousekeepingTaskSerializer(created_tasks, many=True)
         return Response({

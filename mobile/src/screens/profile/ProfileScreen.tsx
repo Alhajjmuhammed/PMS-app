@@ -172,6 +172,16 @@ export default function ProfileScreen() {
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => navigation.navigate('Notifications')}
             />
+
+            <Divider />
+
+            <List.Item
+              title="Notification preferences"
+              description="What you want to be told about"
+              left={props => <List.Icon {...props} icon="bell-cog" />}
+              right={props => <List.Icon {...props} icon="chevron-right" />}
+              onPress={() => navigation.navigate('Notifications', { screen: 'NotificationPreferences', initial: false })}
+            />
             
             <Divider />
             

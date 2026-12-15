@@ -8,12 +8,13 @@ from decimal import Decimal
 from unittest import mock
 
 import pytest
-from django.core import mail
 from django.utils import timezone
 
 from apps.billing.models import ChargeCode, Folio, FolioCharge, Invoice, Payment
-from apps.core.tasks import night_audit_dates, run_night_audit, send_reservation_reminder_task
+from apps.core.tasks import night_audit_dates, run_night_audit
 from apps.guests.models import Guest
+from apps.notifications.models import EmailLog, GuestEmailSettings
+from apps.notifications.tasks import send_arrival_reminders
 from apps.housekeeping.models import HousekeepingTask
 from apps.properties.models import Property, SystemSetting
 from apps.reports.models import DailyStatistics, NightAudit
@@ -216,6 +217,19 @@ class TestNightAudit:
         for day in (D16, date(2026, 12, 17)):
             Reservation.objects.create(hotel=h['hotel'], guest=h['guest'], status='CONFIRMED', adults=1,
                                        check_in_date=day, check_out_date=day + timedelta(1), total_amount=1)
+        GuestEmailSettings.objects.create(property=h['hotel'], reminder=True)
         with at(utc(15, 22)):
-            send_reservation_reminder_task()
-        assert len(mail.outbox) == 1 and '2026-12-17' in mail.outbox[0].body
+            send_arrival_reminders()
+        log = EmailLog.objects.get(kind='ARRIVAL_REMINDER')
+        assert log.related_object_id == Reservation.objects.get(check_in_date='2026-12-17').pk
+
+    def test_sending_to_booking_sites_starts_on_the_hotels_today(self):
+        from apps.channels.models import Channel, PropertyChannel
+        h = bill('TZS')
+        site = PropertyChannel.objects.create(
+            property=h['hotel'], property_code='X', channel=Channel.objects.create(name='S', code='S', channel_type='OTA'))
+        client, _ = client_for(h['hotel'], 'm@tzs.test')
+        link = f'/api/v1/channels/property-channels/{site.pk}/sync/'
+        with at(utc(15, 22)):   # the 16th in Tanzania
+            assert client.post(link, {'start_date': '2026-12-15'}, format='json').status_code == 400
+            assert client.post(link, {'start_date': '2026-12-16'}, format='json').status_code == 409   # not connected

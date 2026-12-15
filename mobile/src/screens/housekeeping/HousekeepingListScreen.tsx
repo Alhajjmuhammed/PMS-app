@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { Card, Text, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -20,6 +21,8 @@ export default function HousekeepingListScreen() {
     queryKey: ['housekeepingTasks', status],
     queryFn: () => housekeepingApi.getTasks({ status }),
   });
+
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
 
   const tasks: any[] = Array.isArray(data?.data) ? data.data : [];
 
@@ -88,7 +91,7 @@ export default function HousekeepingListScreen() {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={refetch} />
+          <RefreshControl refreshing={refreshing || isLoading} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
           error ? (

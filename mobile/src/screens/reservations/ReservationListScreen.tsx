@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, RefreshControl, FlatList } from 'react-native';
 import { Text, Card, Searchbar, FAB, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, money } from '../../utils/format';
@@ -16,18 +17,14 @@ export default function ReservationListScreen({ navigation }: any) {
   const { can, canAccessScreen } = usePermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [refreshing, setRefreshing] = useState(false);
 
   const { data: reservations, isLoading, error, refetch } = useQuery({
     queryKey: ['reservations', statusFilter !== 'all' ? { status: statusFilter } : {}],
     queryFn: () => reservationsApi.list(statusFilter !== 'all' ? { status: statusFilter } : {}),
   });
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
-  };
+  // (a long list: asked for less often than the others)
+  const { refreshing, onRefresh } = useAutoRefresh([refetch], { interval: 3 * 60 * 1000 });
 
   const filteredReservations = reservations?.data?.filter((res: any) =>
     guestName(res).toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -36,7 +33,7 @@ export default function ReservationListScreen({ navigation }: any) {
 
 
   if (isLoading) return <Loading message={t('Loading reservations...')} />;
-  if (error) return <ErrorMessage error={error} message={t('Failed to load reservations')} onRetry={refetch} />;
+  if (error && !reservations) return <ErrorMessage error={error} message={t('Failed to load reservations')} onRetry={refetch} />;
 
   const renderReservation = ({ item }: any) => (
     <Card 

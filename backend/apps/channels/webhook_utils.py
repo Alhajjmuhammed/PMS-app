@@ -76,6 +76,18 @@ def verify_webhook_signature(
         return False
 
 
+SIGNATURE_HEADERS = {
+    'BOOKING': 'X-Booking-Signature',
+    'EXPEDIA': 'X-Expedia-Signature',
+    'AIRBNB': 'X-Airbnb-Signature',
+}
+
+
+def signature_header(channel_code: str) -> str:
+    """Where validate_by_channel() looks for the signature of this site."""
+    return SIGNATURE_HEADERS.get(channel_code.upper(), 'X-Hub-Signature-256')
+
+
 class WebhookValidator:
     """
     Channel-specific webhook validators.

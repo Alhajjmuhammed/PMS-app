@@ -10,6 +10,7 @@ import {
 } from '@/lib/objectRules';
 import Layout from '@/components/Layout';
 import QuoteBox from '@/components/QuoteBox';
+import GuestEmails from '@/components/GuestEmails';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
@@ -718,6 +719,8 @@ export default function ReservationsPage() {
               ...(selected.cancelled_by_name ? [[t('Cancelled by'), selected.cancelled_by_name] as [string, React.ReactNode]] : []),
             ]} />
           )}
+
+          <GuestEmails reservationId={selected.id} status={selected.status} canSend={permissions.has('reservations.edit')} />
 
           <DetailSection title={t('Booking')} rows={[
             [t('Booked on'), showDate(hotelTime(selected.created_at), true)],

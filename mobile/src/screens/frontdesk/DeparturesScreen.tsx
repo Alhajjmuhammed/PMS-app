@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, StyleSheet, FlatList } from 'react-native';
+import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { Text, Card } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -23,8 +24,10 @@ export default function DeparturesScreen({ navigation }: any) {
     queryFn: () => frontdeskApi.departures(today),
   });
 
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
+
   if (isLoading) return <Loading message={t('Loading departures...')} />;
-  if (error) return <ErrorMessage error={error} message={t('Failed to load departures')} onRetry={refetch} />;
+  if (error && !departures) return <ErrorMessage error={error} message={t('Failed to load departures')} onRetry={refetch} />;
 
   const departuresList = departures?.data || [];
 
@@ -65,6 +68,7 @@ export default function DeparturesScreen({ navigation }: any) {
         data={departuresList}
         renderItem={renderDeparture}
         keyExtractor={(item: any) => String(item.id)}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge">{t('No departures today')}</Text>

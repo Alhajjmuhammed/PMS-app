@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Badge, SegmentedButtons } from 'react-native-paper';
+import { View, StyleSheet, FlatList, RefreshControl, Linking } from 'react-native';
+import { Text, Card, Badge, SegmentedButtons, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { pushPermission, registerForPushNotifications, rememberAsked, type PushPermission } from '../../services/notifications';
+import { useAuth } from '../../contexts/AuthContext';
+import { isSystemAdmin } from '../../utils/permissions';
 import { t, tCode } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
 export default function NotificationListScreen({ navigation }: any) {
   const [filter, setFilter] = useState('all');
-  const [refreshing, setRefreshing] = useState(false);
+  const { user } = useAuth();
+  const [permission, setPermission] = useState<PushPermission>('unavailable');
   const queryClient = useQueryClient();
 
   const { data: notifications, isLoading, error, refetch } = useQuery({
@@ -18,7 +23,7 @@ export default function NotificationListScreen({ navigation }: any) {
     queryFn: () => notificationsApi.list(),
   });
 
-  const { data: unreadData } = useQuery({
+  const { data: unreadData, refetch: refetchUnread } = useQuery({
     queryKey: ['notifications', 'unread'],
     queryFn: () => notificationsApi.unread(),
   });
@@ -30,22 +35,35 @@ export default function NotificationListScreen({ navigation }: any) {
     },
   });
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
+  const { refreshing, onRefresh } = useAutoRefresh([refetch, refetchUnread]);
+
+  // Are notifications allowed on this phone? (read again after a visit to its settings)
+  const mayRegister = !!user && !isSystemAdmin(user);
+  React.useEffect(() => {
+    let current = true;
+    if (mayRegister) pushPermission().then((p) => { if (current) setPermission(p); });
+    return () => { current = false; };
+  }, [mayRegister, notifications]);
+
+  const turnOn = async () => {
+    if (permission === 'blocked') {
+      Linking.openSettings().catch(() => undefined);
+      return;
+    }
+    rememberAsked();
+    await registerForPushNotifications({ ask: true });
+    setPermission(await pushPermission());
   };
 
   const notificationsList: any[] = Array.isArray(notifications?.data) ? notifications.data : [];
-  const unreadCount = Array.isArray(unreadData?.data)
-    ? unreadData.data.length
+  const unreadList: any[] | null = Array.isArray(unreadData?.data) ? unreadData.data : null;
+  const unreadCount: number = unreadList
+    ? (unreadList as any).count ?? unreadList.length
     : notificationsList.filter((n: any) => !n.is_read).length;
 
-  const filteredNotifications = notificationsList.filter((notif: any) => {
-    if (filter === 'unread') return !notif.is_read;
-    if (filter === 'read') return notif.is_read;
-    return true;
-  });
+  const filteredNotifications = filter === 'unread'
+    ? unreadList ?? notificationsList.filter((n: any) => !n.is_read)
+    : filter === 'read' ? notificationsList.filter((n: any) => n.is_read) : notificationsList;
 
   const getTimeSince = (timestamp: string) => {
     if (!timestamp) return '';
@@ -60,7 +78,7 @@ export default function NotificationListScreen({ navigation }: any) {
   };
 
   if (isLoading) return <Loading message={t('Loading notifications...')} />;
-  if (error) return <ErrorMessage error={error} message={t('Failed to load notifications')} onRetry={refetch} />;
+  if (error && !notifications) return <ErrorMessage error={error} message={t('Failed to load notifications')} onRetry={refetch} />;
 
   const renderNotification = ({ item }: any) => (
     <Card 
@@ -119,6 +137,19 @@ export default function NotificationListScreen({ navigation }: any) {
         </Card.Content>
       </Card>
 
+      {(permission === 'ask' || permission === 'blocked') && (
+        <Card style={styles.permissionCard}>
+          <Card.Content>
+            <Text variant="bodyMedium">
+              This phone does not show notifications while the app is closed.
+            </Text>
+          </Card.Content>
+          <Card.Actions>
+            <Button onPress={turnOn}>{permission === 'blocked' ? 'Open phone settings' : 'Turn on'}</Button>
+          </Card.Actions>
+        </Card>
+      )}
+
       <SegmentedButtons
         value={filter}
         onValueChange={setFilter}
@@ -146,6 +177,10 @@ export default function NotificationListScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  permissionCard: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+  },
   container: {
     flex: 1,
     backgroundColor: C.page,

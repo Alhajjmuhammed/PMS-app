@@ -30,7 +30,14 @@
     },
     "plugins": [
       "expo-font",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "color": "#1a73e8",
+          "defaultChannel": "default"
+        }
+      ]
     ]
   }
 }

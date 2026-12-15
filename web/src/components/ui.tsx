@@ -177,6 +177,10 @@ export const theadRowClass = 'border-b border-slate-100 bg-slate-50/60';
 export const tbodyClass = 'divide-y divide-slate-50';
 export const trClass = 'hover:bg-slate-50/50 transition-colors';
 export const tdClass = 'px-4 py-3';
+/* A table whose rows are stacked on phones, so nothing is pushed out of sight to the right. */
+export const stackHead = 'max-sm:hidden';
+export const stackRow = 'max-sm:block max-sm:py-2';
+export const stackCell = 'max-sm:block max-sm:!py-1 max-sm:!text-left';
 
 export function LoadingState() {
   return (
@@ -368,7 +372,8 @@ export function ConfirmDialog({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    // !m-0: inside a space-y-* list the margin would leave a strip of the page uncovered
+    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onCancel} />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
         <div className={clsx(

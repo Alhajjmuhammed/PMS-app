@@ -4,14 +4,15 @@ import { Button, Text } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { canAccessScreen, needsPropertyChoice } from '../utils/permissions';
+import { t } from '../i18n';
 
 export function NoAccess({ message }: { message?: string }) {
   return (
     <View style={styles.container} accessibilityRole="alert">
       <Ionicons name="lock-closed-outline" size={48} color="#9e9e9e" />
-      <Text variant="titleMedium" style={styles.title}>No access</Text>
+      <Text variant="titleMedium" style={styles.title}>{t('No access')}</Text>
       <Text variant="bodyMedium" style={styles.text}>
-        {message || 'You do not have permission to open this screen.'}
+        {message || t('You do not have permission to open this screen.')}
       </Text>
     </View>
   );
@@ -22,12 +23,12 @@ export function PickPropertyPrompt({ onPick }: { onPick?: () => void }) {
   return (
     <View style={styles.container} accessibilityRole="alert">
       <Ionicons name="business-outline" size={48} color="#9e9e9e" />
-      <Text variant="titleMedium" style={styles.title}>Choose a property</Text>
+      <Text variant="titleMedium" style={styles.title}>{t('Choose a property')}</Text>
       <Text variant="bodyMedium" style={styles.text}>
-        Hotel data belongs to one property. Choose the property you work on first.
+        {t('Hotel data belongs to one property. Choose the property you work on first.')}
       </Text>
       {onPick && (
-        <Button mode="contained" style={styles.button} onPress={onPick}>Choose property</Button>
+        <Button mode="contained" style={styles.button} onPress={onPick}>{t('Choose property')}</Button>
       )}
     </View>
   );

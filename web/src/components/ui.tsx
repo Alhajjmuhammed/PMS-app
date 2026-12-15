@@ -13,6 +13,7 @@ import clsx from 'clsx';
 import {
   HomeIcon, ChevronRightIcon, XMarkIcon, TrashIcon, CheckCircleIcon, ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
+import { t } from '@/lib/i18n';
 
 type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
@@ -36,7 +37,7 @@ export function PageHeader({
     <>
       <nav className="flex items-center gap-1.5 text-sm text-slate-400">
         <HomeIcon className="w-4 h-4" />
-        <Link href="/dashboard" className="hover:text-slate-600">Home</Link>
+        <Link href="/dashboard" className="hover:text-slate-600">{t('Home')}</Link>
         {crumbs?.map((c) => (
           <span key={c.label} className="flex items-center gap-1.5">
             <ChevronRightIcon className="w-3.5 h-3.5" />
@@ -107,9 +108,10 @@ export function StatCard({
     violet: 'text-violet-600',
   }[tone];
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-5 py-4">
-      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
-      <p className={clsx('text-2xl font-bold mt-1', toneClass)}>{value}</p>
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-4 sm:px-5">
+      <p className="break-words text-xs font-semibold text-slate-400 uppercase sm:tracking-wider">{label}</p>
+      {/* an amount ("TZS 1,250,000") does not wrap: smaller on a phone */}
+      <p className={clsx('font-bold mt-1 sm:text-2xl', String(value).length > 8 ? 'text-base' : 'text-2xl', toneClass)}>{value}</p>
       {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
   );
@@ -254,7 +256,7 @@ export function SlideOver({
               {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
             </div>
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-full hover:bg-gray-200 transition-colors flex-shrink-0" aria-label="Close">
+          <button type="button" onClick={onClose} className="p-2 rounded-full hover:bg-gray-200 transition-colors flex-shrink-0" aria-label={t('Close')}>
             <XMarkIcon className="w-5 h-5 text-gray-500" />
           </button>
         </div>
@@ -279,8 +281,8 @@ export function SlideOver({
 export function SlideOverActions({
   onCancel,
   saving,
-  saveLabel = 'Save Changes',
-  savingLabel = 'Saving…',
+  saveLabel = t('Save Changes'),
+  savingLabel = t('Saving…'),
   onSave,
   disabled,
 }: {
@@ -295,7 +297,7 @@ export function SlideOverActions({
   return (
     <>
       <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-        Cancel
+        {t('Cancel')}
       </button>
       <button
         type={onSave ? 'button' : 'submit'}
@@ -347,7 +349,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = 'Delete',
+  confirmLabel = t('Delete'),
   danger = true,
   busy,
   onConfirm,
@@ -380,14 +382,14 @@ export function ConfirmDialog({
         <div className="flex gap-3">
           <button type="button" onClick={onCancel}
             className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors">
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="button" onClick={onConfirm} disabled={busy}
             className={clsx(
               'flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold text-white transition-colors shadow-sm disabled:opacity-60',
               danger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-600 hover:bg-brand-700',
             )}>
-            {busy ? 'Working…' : confirmLabel}
+            {busy ? t('Working…') : confirmLabel}
           </button>
         </div>
       </div>

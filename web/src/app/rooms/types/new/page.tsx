@@ -10,6 +10,7 @@ import {
   PageHeader, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { roomTypeService } from '@/lib/services';
+import { t, tCode } from '@/lib/i18n';
 
 const BED_TYPES = ['single', 'double', 'queen', 'king', 'twin', 'suite'];
 
@@ -38,7 +39,7 @@ export default function CreateRoomTypePage() {
       });
       router.push('/rooms/types');
     } catch (error: any) {
-      setError(apiErrorMessage(error, 'Failed to create room type'));
+      setError(apiErrorMessage(error, t('Failed to create room type')));
     } finally {
       setLoading(false);
     }
@@ -49,10 +50,10 @@ export default function CreateRoomTypePage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={TagIcon}
-          title="Create Room Type"
-          subtitle="Fill in the details below"
-          crumbs={[{ label: 'Rooms', href: '/rooms' }, { label: 'Room Types', href: '/rooms/types' }]}
-          actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>Cancel</button>}
+          title={t('Create Room Type')}
+          subtitle={t('Fill in the details below')}
+          crumbs={[{ label: t('Rooms'), href: '/rooms' }, { label: t('Room Types'), href: '/rooms/types' }]}
+          actions={<button type="button" onClick={() => router.back()} className={btnSecondary}>{t('Cancel')}</button>}
         />
 
         {error && (
@@ -61,48 +62,48 @@ export default function CreateRoomTypePage() {
 
         <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
           <form onSubmit={handleSubmit} className="space-y-5">
-            <FormSection title="Basic Info">
+            <FormSection title={t('Basic Info')}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Name *</label>
+                  <label className={labelClass}>{t('Name *')}</label>
                   <input
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="e.g. Deluxe King"
+                    placeholder={t('e.g. Deluxe King')}
                     required
                     className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Code *</label>
+                  <label className={labelClass}>{t('Code *')}</label>
                   <input
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    placeholder="e.g. DLX-KING"
+                    placeholder={t('e.g. DLX-KING')}
                     maxLength={20}
                     required
                     className={inputClass}
                   />
-                  <p className="mt-1 text-xs text-gray-500">Short unique identifier (max 20 chars)</p>
+                  <p className="mt-1 text-xs text-gray-500">{t('Short unique identifier (max 20 chars)')}</p>
                 </div>
               </div>
 
               <div>
-                <label className={labelClass}>Description</label>
+                <label className={labelClass}>{t('Description')}</label>
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   rows={3}
-                  placeholder="Describe this room type..."
+                  placeholder={t('Describe this room type...')}
                   className={`${inputClass} resize-none`}
                 />
               </div>
             </FormSection>
 
-            <FormSection title="Pricing & Capacity">
+            <FormSection title={t('Pricing & Capacity')}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Base Rate (per night) *</label>
+                  <label className={labelClass}>{t('Base Rate (per night) *')}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -115,7 +116,7 @@ export default function CreateRoomTypePage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Max Occupancy *</label>
+                  <label className={labelClass}>{t('Max Occupancy *')}</label>
                   <input
                     type="number"
                     min="1"
@@ -129,16 +130,16 @@ export default function CreateRoomTypePage() {
               </div>
             </FormSection>
 
-            <FormSection title="Room Features">
+            <FormSection title={t('Room Features')}>
               <div>
-                <label className={labelClass}>Bed Type</label>
+                <label className={labelClass}>{t('Bed Type')}</label>
                 <select
                   value={formData.bed_type}
                   onChange={(e) => setFormData({ ...formData, bed_type: e.target.value })}
                   className={inputClass}
                 >
                   {BED_TYPES.map((b) => (
-                    <option key={b} value={b}>{b.charAt(0).toUpperCase() + b.slice(1)}</option>
+                    <option key={b} value={b}>{tCode(b)}</option>
                   ))}
                 </select>
               </div>
@@ -152,17 +153,17 @@ export default function CreateRoomTypePage() {
                   className="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                 />
                 <label htmlFor="is_active" className="text-sm font-medium text-gray-700">
-                  Active (available for booking)
+                  {t('Active (available for booking)')}
                 </label>
               </div>
             </FormSection>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <button type="button" onClick={() => router.back()} className={btnSecondary}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" disabled={loading} className={btnPrimary}>
-                {loading ? 'Creating…' : 'Create Room Type'}
+                {loading ? t('Creating…') : t('Create Room Type')}
               </button>
             </div>
           </form>

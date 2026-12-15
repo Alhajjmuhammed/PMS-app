@@ -14,6 +14,8 @@ from django.utils import timezone
 from apps.core.business_date import property_tz
 from apps.core.money import format_money, property_currency
 
+from .invoice_sw import translator
+
 CENT = Decimal('0.01')
 NOT_FISCAL = 'This is not a fiscal receipt.'
 
@@ -172,8 +174,8 @@ def build_document(folio, invoice=None):
     }
 
 
-def render_pdf(doc):
-    """The document as an A4 PDF (bytes)."""
+def render_pdf(doc, lang='en'):
+    """The document as an A4 PDF (bytes), in English or Swahili (lang='sw')."""
     from io import BytesIO
     from xml.sax.saxutils import escape
 
@@ -184,6 +186,8 @@ def render_pdf(doc):
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+    tr = translator(lang)
+    title = tr(doc['title'])
     base = getSampleStyleSheet()['Normal']
     normal = ParagraphStyle('n', parent=base, fontSize=9, leading=12)
     right = ParagraphStyle('r', parent=normal, alignment=TA_RIGHT)
@@ -196,7 +200,7 @@ def render_pdf(doc):
         return Paragraph(f'<b>{text}</b>' if bold else text, style)
 
     def labelled(label, value, style=normal):
-        return Paragraph(f'<b>{escape(label)}</b> {escape(str(value))}', style)
+        return Paragraph(f'<b>{escape(tr(label))}</b> {escape(str(value))}', style)
 
     def cash(value):
         return format_money(value, doc['currency'])
@@ -205,7 +209,7 @@ def render_pdf(doc):
     width = A4[0] - 36 * mm
     pdf = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=18 * mm,
-                            title=f"{doc['title']} {doc['number'] or doc['folio_number']}",
+                            title=f"{title} {doc['number'] or doc['folio_number']}",
                             author=doc['hotel']['name'])
     plain = TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0),
                         ('RIGHTPADDING', (0, 0), (-1, -1), 0)])
@@ -215,18 +219,18 @@ def render_pdf(doc):
     left += [labelled(label, hotel[key]) for key, label in
              (('phone', 'Phone:'), ('email', 'Email:'), ('website', 'Website:'), ('tin', 'TIN:'), ('vrn', 'VRN:'))
              if key in hotel]
-    facts = [(doc['title'] + ' no.:', doc['number']), ('Date:', doc['date']), ('Due date:', doc['due_date']),
+    facts = [(tr('{title} no.:', title=title), doc['number']), ('Date:', doc['date']), ('Due date:', doc['due_date']),
              ('Folio:', doc['folio_number'])]
-    head_right = [p(doc['title'].upper(), ParagraphStyle('t', parent=big, alignment=TA_RIGHT), bold=True)]
+    head_right = [p(title.upper(), ParagraphStyle('t', parent=big, alignment=TA_RIGHT), bold=True)]
     head_right += [labelled(label, value, right) for label, value in facts if value]
 
     bill_to = doc['bill_to']
-    to = [p('Bill to', small), p(bill_to['name'], bold=True)] + [p(line) for line in bill_to['address']]
+    to = [p(tr('Bill to'), small), p(bill_to['name'], bold=True)] + [p(line) for line in bill_to['address']]
     to += [labelled(label, bill_to[key]) for key, label in (('tin', 'TIN:'), ('guest', 'Guest:')) if bill_to.get(key)]
     stay = []
     if doc['stay']:
         s = doc['stay']
-        stay = [p('Stay', small)] + [labelled(label, value) for label, value in (
+        stay = [p(tr('Stay'), small)] + [labelled(label, value) for label, value in (
             ('Room:', ', '.join(s['rooms'])), ('Check-in:', s['check_in']), ('Check-out:', s['check_out']),
             ('Booking:', s['confirmation_number'])) if value]
 
@@ -235,25 +239,25 @@ def render_pdf(doc):
         Table([[to, stay]], colWidths=[width * .58, width * .42], style=plain), Spacer(1, 6 * mm),
     ]
 
-    rows = [[p('Date', bold=True), p('Description', bold=True), p('Qty', right, True),
-             p('Unit price', right, True), p('Amount', right, True)]]
+    rows = [[p(tr('Date'), bold=True), p(tr('Description'), bold=True), p(tr('Qty'), right, True),
+             p(tr('Unit price'), right, True), p(tr('Amount'), right, True)]]
     for line in doc['lines']:
         rows.append([p(line['date']), p(line['description']), p(line['quantity'], right),
                      p(cash(line['unit_price']), right), p(cash(line['amount']), right)])
     if not doc['lines']:
-        rows.append([p(''), p('No charges'), '', '', ''])
+        rows.append([p(''), p(tr('No charges')), '', '', ''])
     story += [Table(rows, colWidths=[22 * mm, width - 100 * mm, 14 * mm, 32 * mm, 32 * mm], repeatRows=1,
                     style=TableStyle([('BACKGROUND', (0, 0), (-1, 0), light), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                       ('LINEBELOW', (0, 0), (-1, -1), .4, grey)])), Spacer(1, 4 * mm)]
 
-    totals = [('Subtotal', cash(doc['subtotal']), False)]
+    totals = [(tr('Subtotal'), cash(doc['subtotal']), False)]
     for tax in doc['taxes']:
-        name = tax['name'] + (f" {tax['rate']}%" if tax['rate'] else '')
-        totals.append((f"{name} on {cash(tax['taxable'])}", cash(tax['amount']), False))
+        name = tr(tax['name']) + (f" {tax['rate']}%" if tax['rate'] else '')
+        totals.append((tr('{name} on {amount}', name=name, amount=cash(tax['taxable'])), cash(tax['amount']), False))
     if len(doc['taxes']) > 1:
-        totals.append(('Total tax', cash(doc['tax_total']), False))
-    totals += [('Total', cash(doc['total']), True), ('Paid', cash(doc['paid']), False),
-               ('Balance due', cash(doc['balance']), True)]
+        totals.append((tr('Total tax'), cash(doc['tax_total']), False))
+    totals += [(tr('Total'), cash(doc['total']), True), (tr('Paid'), cash(doc['paid']), False),
+               (tr('Balance due'), cash(doc['balance']), True)]
     story.append(Table([[p(a, right, b), p(v, right, b)] for a, v, b in totals], hAlign='RIGHT',
                        colWidths=[70 * mm, 38 * mm],
                        style=TableStyle([('TOPPADDING', (0, 0), (-1, -1), 2), ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
@@ -261,8 +265,8 @@ def render_pdf(doc):
                                          ('LINEABOVE', (0, -1), (-1, -1), .6, grey)])))
 
     if doc['payments']:
-        story += [Spacer(1, 4 * mm), p('Payments', bold=True), Spacer(1, 1 * mm)]
-        rows = [[p(x['date']), p(x['method'] + (f" ({x['status']})" if x['status'] else '')), p(x['reference']),
+        story += [Spacer(1, 4 * mm), p(tr('Payments'), bold=True), Spacer(1, 1 * mm)]
+        rows = [[p(x['date']), p(tr(x['method']) + (f" ({tr(x['status'])})" if x['status'] else '')), p(x['reference']),
                  p(cash(x['amount']), right)] for x in doc['payments']]
         story.append(Table(rows, colWidths=[32 * mm, 45 * mm, width - 109 * mm, 32 * mm],
                            style=TableStyle([('LINEBELOW', (0, 0), (-1, -1), .4, grey),
@@ -270,26 +274,26 @@ def render_pdf(doc):
     story.append(Spacer(1, 5 * mm))
     for r in doc['fiscal_receipts']:
         story.append(Paragraph(
-            f"<b>TRA receipt no.:</b> {escape(r['number'])} &nbsp; <b>Verification code:</b> {escape(r['code'])}"
-            f" &nbsp; <b>Date:</b> {r['date']}", normal))
+            f"<b>{tr('TRA receipt no.:')}</b> {escape(r['number'])} &nbsp; <b>{tr('Verification code:')}</b> {escape(r['code'])}"
+            f" &nbsp; <b>{tr('Date:')}</b> {r['date']}", normal))
         if r['url']:
             story.append(p(r['url'], small))
     if doc['not_fiscal']:
-        story.append(p(doc['not_fiscal'], bold=True))
+        story.append(p(tr(doc['not_fiscal']), bold=True))
     if doc['invoiced_total']:
-        story += [Spacer(1, 4 * mm), p(changed_note(doc), small)]
+        story += [Spacer(1, 4 * mm), p(changed_note(doc, tr), small)]
 
     def footer(canvas, _doc):
         canvas.saveState()
         canvas.setFont('Helvetica', 8)
         canvas.setFillColor(grey)
-        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f'Page {canvas.getPageNumber()}')
+        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, tr('Page {page}', page=canvas.getPageNumber()))
         canvas.restoreState()
 
     pdf.build(story, onFirstPage=footer, onLaterPages=footer)
     return buffer.getvalue()
 
 
-def changed_note(doc):
-    return (f"This invoice was made for {format_money(doc['invoiced_total'], doc['currency'])}. "
-            'The bill has changed since; the amounts above are the current ones.')
+def changed_note(doc, tr):
+    return tr('This invoice was made for {amount}. The bill has changed since; the amounts above are the current ones.',
+              amount=format_money(doc['invoiced_total'], doc['currency']))

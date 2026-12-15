@@ -12,6 +12,8 @@ import {
 import { roomTypeService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { t, tCode } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 const BED_TYPES = ['single', 'double', 'queen', 'king', 'twin', 'suite'];
 
@@ -48,7 +50,7 @@ export default function RoomTypeDetailPage() {
         is_active: data.is_active ?? true,
       });
     } catch (err) {
-      setError(`Failed to load room type: ${apiErrorMessage(err)}`);
+      setError(t('Failed to load room type: {error}', { error: apiErrorMessage(err) }));
     } finally {
       setLoading(false);
     }
@@ -65,7 +67,7 @@ export default function RoomTypeDetailPage() {
       setRoomType(updated);
       setEditing(false);
     } catch (error: any) {
-      setError(apiErrorMessage(error, 'Failed to save changes'));
+      setError(apiErrorMessage(error, t('Failed to save changes')));
     } finally {
       setSaving(false);
     }
@@ -78,7 +80,7 @@ export default function RoomTypeDetailPage() {
       router.push('/rooms/types');
     } catch (err) {
       setConfirmDelete(false);
-      setError(apiErrorMessage(err, 'Failed to delete room type. Please try again.'));
+      setError(apiErrorMessage(err, t('Failed to delete room type. Please try again.')));
       setDeleting(false);
     }
   };
@@ -96,13 +98,13 @@ export default function RoomTypeDetailPage() {
     });
   };
 
-  const crumbs = [{ label: 'Rooms', href: '/rooms' }, { label: 'Room Types', href: '/rooms/types' }];
+  const crumbs = [{ label: t('Rooms'), href: '/rooms' }, { label: t('Room Types'), href: '/rooms/types' }];
 
   if (loading) {
     return (
       <Layout>
         <div className="p-5 lg:p-6 space-y-5">
-          <PageHeader icon={TagIcon} title="Room Type" crumbs={crumbs} />
+          <PageHeader icon={TagIcon} title={t('Room Type')} crumbs={crumbs} />
           <LoadingState />
         </div>
       </Layout>
@@ -114,29 +116,29 @@ export default function RoomTypeDetailPage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={TagIcon}
-          title={roomType?.name ?? 'Room Type'}
-          subtitle={`Room Type #${roomType?.id ?? ''}`}
+          title={roomType?.name ?? t('Room Type')}
+          subtitle={t('Room Type #{id}', { id: roomType?.id ?? '' })}
           crumbs={crumbs}
           actions={!editing ? (
             <>
-              <button onClick={() => router.back()} className={btnSecondary}>Back</button>
+              <button onClick={() => router.back()} className={btnSecondary}>{t('Back')}</button>
               {canEdit && (
                 <button onClick={() => setEditing(true)} className={btnSecondary}>
-                  <PencilSquareIcon className="w-4 h-4" /> Edit
+                  <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit')}
                 </button>
               )}
               {canDelete && (
                 <button onClick={() => setConfirmDelete(true)} disabled={deleting}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
-                  <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
+                  <TrashIcon className="w-4 h-4" /> {deleting ? t('Deleting…') : t('Delete')}
                 </button>
               )}
             </>
           ) : (
             <>
-              <button onClick={cancelEdit} className={btnSecondary}>Cancel</button>
+              <button onClick={cancelEdit} className={btnSecondary}>{t('Cancel')}</button>
               <button onClick={handleSave} disabled={saving} className={btnPrimary}>
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? t('Saving…') : t('Save Changes')}
               </button>
             </>
           )}
@@ -151,32 +153,32 @@ export default function RoomTypeDetailPage() {
           <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
             <div className="flex items-center justify-between gap-4 flex-wrap">
               <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${roomType?.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-                {roomType?.is_active ? 'ACTIVE' : 'INACTIVE'}
+                {roomType?.is_active ? t('ACTIVE') : t('INACTIVE')}
               </span>
               <p className="text-2xl font-bold text-brand-600">
                 {moneyOrDash(roomType?.base_rate)}
-                <span className="text-sm text-slate-500 font-normal"> / night</span>
+                <span className="text-sm text-slate-500 font-normal">{t('/ night')}</span>
               </p>
             </div>
 
-            <DetailSection title="Room Type Details" rows={[
-              ['Name', roomType?.name],
-              ['Code', roomType?.code],
-              ['Base Rate', `${moneyOrDash(roomType?.base_rate)} / night`],
-              ['Max Occupancy', `${roomType?.max_occupancy} guests`],
-              ['Bed Type', <span key="bed" className="capitalize">{roomType?.bed_type}</span>],
+            <DetailSection title={t('Room Type Details')} rows={[
+              [t('Name'), roomType?.name],
+              [t('Code'), roomType?.code],
+              [t('Base Rate'), t('{amount} / night', { amount: moneyOrDash(roomType?.base_rate) })],
+              [t('Max Occupancy'), t('{max_occupancy} guests', { max_occupancy: roomType?.max_occupancy })],
+              [t('Bed Type'), <span key="bed" className="capitalize">{roomType?.bed_type}</span>],
             ]} />
 
             {roomType?.description && (
               <section>
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Description</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Description')}</p>
                 <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{roomType.description}</p>
               </section>
             )}
 
             {roomType?.amenities?.length > 0 && (
               <section>
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Amenities</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Amenities')}</p>
                 <div className="flex flex-wrap gap-2">
                   {roomType.amenities.map((amenity: string, idx: number) => (
                     <span key={idx} className="px-3 py-1 bg-brand-50 text-brand-700 rounded-full text-xs font-medium">
@@ -190,9 +192,9 @@ export default function RoomTypeDetailPage() {
         ) : (
           /* ── Edit Mode ── */
           <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
-            <FormSection title="Basic Info">
+            <FormSection title={t('Basic Info')}>
               <div>
-                <label className={labelClass}>Name *</label>
+                <label className={labelClass}>{t('Name *')}</label>
                 <input
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -202,7 +204,7 @@ export default function RoomTypeDetailPage() {
               </div>
 
               <div>
-                <label className={labelClass}>Code *</label>
+                <label className={labelClass}>{t('Code *')}</label>
                 <input
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value })}
@@ -210,11 +212,11 @@ export default function RoomTypeDetailPage() {
                   required
                   className={inputClass}
                 />
-                <p className="mt-1 text-xs text-gray-500">Short unique identifier (max 20 chars)</p>
+                <p className="mt-1 text-xs text-gray-500">{t('Short unique identifier (max 20 chars)')}</p>
               </div>
 
               <div>
-                <label className={labelClass}>Description</label>
+                <label className={labelClass}>{t('Description')}</label>
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -224,10 +226,10 @@ export default function RoomTypeDetailPage() {
               </div>
             </FormSection>
 
-            <FormSection title="Pricing & Capacity">
+            <FormSection title={t('Pricing & Capacity')}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Base Rate (per night) *</label>
+                  <label className={labelClass}>{t('Base Rate (per night) *')}</label>
                   <input
                     type="number"
                     step="0.01"
@@ -239,7 +241,7 @@ export default function RoomTypeDetailPage() {
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Max Occupancy *</label>
+                  <label className={labelClass}>{t('Max Occupancy *')}</label>
                   <input
                     type="number"
                     min="1"
@@ -253,16 +255,16 @@ export default function RoomTypeDetailPage() {
               </div>
             </FormSection>
 
-            <FormSection title="Room Features">
+            <FormSection title={t('Room Features')}>
               <div>
-                <label className={labelClass}>Bed Type</label>
+                <label className={labelClass}>{t('Bed Type')}</label>
                 <select
                   value={formData.bed_type}
                   onChange={(e) => setFormData({ ...formData, bed_type: e.target.value })}
                   className={inputClass}
                 >
                   {BED_TYPES.map((b) => (
-                    <option key={b} value={b}>{b.charAt(0).toUpperCase() + b.slice(1)}</option>
+                    <option key={b} value={b}>{tCode(b)}</option>
                   ))}
                 </select>
               </div>
@@ -276,15 +278,15 @@ export default function RoomTypeDetailPage() {
                   className="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
                 />
                 <label htmlFor="is_active_edit" className="text-sm font-medium text-gray-700">
-                  Active (available for booking)
+                  {t('Active (available for booking)')}
                 </label>
               </div>
             </FormSection>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-              <button type="button" onClick={cancelEdit} className={btnSecondary}>Cancel</button>
+              <button type="button" onClick={cancelEdit} className={btnSecondary}>{t('Cancel')}</button>
               <button type="button" onClick={handleSave} disabled={saving} className={btnPrimary}>
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? t('Saving…') : t('Save Changes')}
               </button>
             </div>
           </div>
@@ -293,8 +295,8 @@ export default function RoomTypeDetailPage() {
 
       <ConfirmDialog
         open={confirmDelete}
-        title="Delete Room Type"
-        message={<>Delete room type <span className="font-semibold text-slate-700">&ldquo;{roomType?.name}&rdquo;</span>? Rooms using this type will be affected.</>}
+        title={t('Delete Room Type')}
+        message={tNodes('Delete the room type {name}? Rooms using this type will be affected.', { name: <span className="font-semibold text-slate-700">&ldquo;{roomType?.name}&rdquo;</span> })}
         busy={deleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(false)}

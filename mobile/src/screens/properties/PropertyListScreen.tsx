@@ -6,6 +6,7 @@ import { propertiesApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { t } from '../../i18n';
 
 // Properties are created / changed on the web; the mobile app lists them and
 // lets a system admin choose the property he works on (X-Property-Id).
@@ -25,14 +26,14 @@ export default function PropertyListScreen({ navigation }: any) {
     try {
       await selectProperty(id);
     } catch (e: any) {
-      Alert.alert('Could not switch property', e?.message || 'Please try again.');
+      Alert.alert(t('Could not switch property'), e?.message || t('Please try again.'));
     } finally {
       setSwitching(null);
     }
   };
 
-  if (isLoading) return <Loading message="Loading properties..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load properties" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading properties...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load properties')} onRetry={refetch} />;
 
   const propertiesList: any[] = Array.isArray(properties?.data) ? properties.data : [];
 
@@ -46,13 +47,13 @@ export default function PropertyListScreen({ navigation }: any) {
             style={{ backgroundColor: item.is_active ? '#4caf50' : '#9e9e9e' }}
             textStyle={{ color: 'white' }}
           >
-            {item.is_active ? 'Active' : 'Inactive'}
+            {item.is_active ? t('Active') : t('Inactive')}
           </Chip>
         </View>
         
         {!!item.code && (
           <Text variant="bodyMedium" style={styles.code}>
-            Code: {item.code}
+            {t('Code: {code}', { code: item.code })}
           </Text>
         )}
         
@@ -65,7 +66,7 @@ export default function PropertyListScreen({ navigation }: any) {
         <View style={styles.statsRow}>
           <View style={styles.stat}>
             <Text variant="titleMedium">{Number(item.total_rooms ?? 0)}</Text>
-            <Text variant="bodySmall">Rooms</Text>
+            <Text variant="bodySmall">{t('Rooms')}</Text>
           </View>
           {!!item.phone && (
             <View style={styles.stat}>
@@ -75,7 +76,7 @@ export default function PropertyListScreen({ navigation }: any) {
         </View>
         {isSystemAdmin && (
           actingId === item.id ? (
-            <Chip icon="check" style={styles.acting}>Working on this property</Chip>
+            <Chip icon="check" style={styles.acting}>{t('Working on this property')}</Chip>
           ) : (
             <Button
               mode="outlined"
@@ -85,7 +86,7 @@ export default function PropertyListScreen({ navigation }: any) {
               disabled={switching !== null}
               onPress={() => choose(item.id)}
             >
-              Work on this property
+              {t('Work on this property')}
             </Button>
           )
         )}
@@ -97,18 +98,18 @@ export default function PropertyListScreen({ navigation }: any) {
     <View style={styles.container}>
       <Card style={styles.summaryCard}>
         <Card.Content>
-          <Text variant="headlineSmall">Properties</Text>
+          <Text variant="headlineSmall">{t('Properties')}</Text>
           <Text variant="titleLarge" style={styles.count}>{propertiesList.length}</Text>
           {isSystemAdmin && (
             <Text variant="bodyMedium" style={styles.countSub}>
-              {user?.acting_property ? `Working on: ${user.acting_property.name}` : 'Choose the property to work on'}
+              {user?.acting_property ? t('Working on: {name}', { name: user.acting_property.name }) : t('Choose the property to work on')}
             </Text>
           )}
         </Card.Content>
         {isSystemAdmin && !!actingId && (
           <Card.Actions>
             <Button textColor="white" disabled={switching !== null} onPress={() => choose(null)}>
-              Stop working on a property
+              {t('Stop working on a property')}
             </Button>
           </Card.Actions>
         )}
@@ -120,7 +121,7 @@ export default function PropertyListScreen({ navigation }: any) {
         keyExtractor={(item) => String(item.id)}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No properties found</Text>
+            <Text variant="bodyLarge">{t('No properties found')}</Text>
           </View>
         }
       />

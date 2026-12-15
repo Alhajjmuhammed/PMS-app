@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { API_NOTICE_EVENT, ApiNotice } from '@/lib/apiErrors';
+import { t } from '@/lib/i18n';
 
 interface Shown extends ApiNotice {
   id: number;
@@ -42,14 +43,14 @@ export default function ApiNotices() {
           <div className="min-w-0 flex-1">
             <p>{n.message}</p>
             {n.permission && n.permission !== 'system_admin' && (
-              <p className="mt-0.5 text-xs font-normal text-white/80">Needed permission: {n.permission}</p>
+              <p className="mt-0.5 text-xs font-normal text-white/80">{t('Needed permission: {permission}', { permission: n.permission })}</p>
             )}
           </div>
           <button
             type="button"
             onClick={() => setNotices((prev) => prev.filter((x) => x.id !== n.id))}
             className="rounded p-0.5 text-white/80 hover:bg-white/10 hover:text-white"
-            aria-label="Dismiss"
+            aria-label={t('Dismiss')}
           >
             <XMarkIcon className="h-4 w-4" />
           </button>

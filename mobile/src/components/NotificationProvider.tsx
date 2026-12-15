@@ -8,6 +8,7 @@ import {
   addNotificationResponseListener,
 } from '../services/notifications';
 import { useAuth } from '../contexts/AuthContext';
+import { t } from '../i18n';
 
 // Check if running in Expo Go
 const isExpoGo = Constants.appOwnership === 'expo';
@@ -72,7 +73,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
         onDismiss={() => setVisible(false)}
         duration={4000}
         action={{
-          label: 'View',
+          label: t('View'),
           onPress: () => {
             // Handle notification tap
             setVisible(false);

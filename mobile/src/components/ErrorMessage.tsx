@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { t } from '../i18n';
 
 interface ErrorMessageProps {
   message: string;
@@ -14,11 +15,11 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, error, onRe
   const forbidden = isForbiddenError(error);
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{forbidden ? 'No access' : 'Error'}</Text>
+      <Text style={styles.title}>{forbidden ? t('No access') : t('Error')}</Text>
       <Text style={styles.message}>{forbidden ? (error?.message || message) : message}</Text>
       {onRetry && !forbidden && (
         <TouchableOpacity style={styles.button} onPress={onRetry}>
-          <Text style={styles.buttonText}>Retry</Text>
+          <Text style={styles.buttonText}>{t('Retry')}</Text>
         </TouchableOpacity>
       )}
     </View>

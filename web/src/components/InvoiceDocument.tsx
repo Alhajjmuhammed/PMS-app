@@ -7,6 +7,7 @@
  */
 import { ReactNode } from 'react';
 import { formatMoney } from '@/lib/format';
+import { Language, translate } from '@/lib/i18n';
 
 export interface BillDocument {
   title: string;
@@ -45,55 +46,57 @@ function Fact({ label, value }: { label: string; value?: ReactNode }) {
 const th = 'py-2 font-semibold';
 const num = 'text-right whitespace-nowrap tabular-nums';
 
-export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
+/** `lang` is the guest's language, chosen when printing - not the one the user works in. */
+export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocument; lang?: Language }) {
+  const tr = (text: string, params?: Record<string, unknown>) => translate(lang, text, params);
   const money = (value: string) => formatMoney(value, doc.currency);
   const { hotel, bill_to: to, stay } = doc;
   const totals: [string, string, boolean][] = [
-    ['Subtotal', money(doc.subtotal), false],
-    ...doc.taxes.map((t): [string, string, boolean] => [
-      `${t.name}${t.rate ? ` ${t.rate}%` : ''} on ${money(t.taxable)}`, money(t.amount), false]),
-    ...(doc.taxes.length > 1 ? [['Total tax', money(doc.tax_total), false] as [string, string, boolean]] : []),
-    ['Total', money(doc.total), true],
-    ['Paid', money(doc.paid), false],
-    ['Balance due', money(doc.balance), true],
+    [tr('Subtotal'), money(doc.subtotal), false],
+    ...doc.taxes.map((x): [string, string, boolean] => [
+      tr('{name} on {amount}', { name: `${tr(x.name)}${x.rate ? ` ${x.rate}%` : ''}`, amount: money(x.taxable) }), money(x.amount), false]),
+    ...(doc.taxes.length > 1 ? [[tr('Total tax'), money(doc.tax_total), false] as [string, string, boolean]] : []),
+    [tr('Total'), money(doc.total), true],
+    [tr('Paid'), money(doc.paid), false],
+    [tr('Balance due'), money(doc.balance), true],
   ];
 
   return (
-    <article className="mx-auto max-w-[210mm] bg-white p-8 text-[13px] leading-5 text-slate-800 print:max-w-none print:p-0">
+    <article lang={lang} className="mx-auto max-w-[210mm] bg-white p-8 text-[13px] leading-5 text-slate-800 print:max-w-none print:p-0">
       <header className="flex items-start justify-between gap-6">
         <div>
           <h1 className="text-xl font-bold text-slate-900">{hotel.name}</h1>
           {hotel.address.map((line) => <p key={line}>{line}</p>)}
-          <Fact label="Phone:" value={hotel.phone} />
-          <Fact label="Email:" value={hotel.email} />
-          <Fact label="Website:" value={hotel.website} />
-          <Fact label="TIN:" value={hotel.tin} />
-          <Fact label="VRN:" value={hotel.vrn} />
+          <Fact label={tr('Phone:')} value={hotel.phone} />
+          <Fact label={tr('Email:')} value={hotel.email} />
+          <Fact label={tr('Website:')} value={hotel.website} />
+          <Fact label={tr('TIN:')} value={hotel.tin} />
+          <Fact label={tr('VRN:')} value={hotel.vrn} />
         </div>
         <div className="text-right">
-          <p className="text-xl font-bold uppercase text-slate-900">{doc.title}</p>
-          <Fact label={`${doc.title} no.:`} value={doc.number} />
-          <Fact label="Date:" value={doc.date} />
-          <Fact label="Due date:" value={doc.due_date} />
-          <Fact label="Folio:" value={doc.folio_number} />
+          <p className="text-xl font-bold uppercase text-slate-900">{tr(doc.title)}</p>
+          <Fact label={tr('{title} no.:', { title: tr(doc.title) })} value={doc.number} />
+          <Fact label={tr('Date:')} value={doc.date} />
+          <Fact label={tr('Due date:')} value={doc.due_date} />
+          <Fact label={tr('Folio:')} value={doc.folio_number} />
         </div>
       </header>
 
       <section className="mt-6 flex items-start justify-between gap-6">
         <div>
-          <p className="text-xs text-slate-500">Bill to</p>
+          <p className="text-xs text-slate-500">{tr('Bill to')}</p>
           <p className="font-semibold">{to.name}</p>
           {to.address.map((line) => <p key={line}>{line}</p>)}
-          <Fact label="TIN:" value={to.tin} />
-          <Fact label="Guest:" value={to.guest} />
+          <Fact label={tr('TIN:')} value={to.tin} />
+          <Fact label={tr('Guest:')} value={to.guest} />
         </div>
         {stay && (
           <div className="text-right">
-            <p className="text-xs text-slate-500">Stay</p>
-            <Fact label="Room:" value={stay.rooms.join(', ')} />
-            <Fact label="Check-in:" value={stay.check_in} />
-            <Fact label="Check-out:" value={stay.check_out} />
-            <Fact label="Booking:" value={stay.confirmation_number} />
+            <p className="text-xs text-slate-500">{tr('Stay')}</p>
+            <Fact label={tr('Room:')} value={stay.rooms.join(', ')} />
+            <Fact label={tr('Check-in:')} value={stay.check_in} />
+            <Fact label={tr('Check-out:')} value={stay.check_out} />
+            <Fact label={tr('Booking:')} value={stay.confirmation_number} />
           </div>
         )}
       </section>
@@ -101,11 +104,11 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
       <table className="mt-6 w-full border-collapse text-left">
         <thead>
           <tr className="border-b border-slate-400">
-            <th className={`${th} pr-3`}>Date</th>
-            <th className={th}>Description</th>
-            <th className={`${th} ${num} px-3`}>Qty</th>
-            <th className={`${th} ${num} px-3`}>Unit price</th>
-            <th className={`${th} ${num}`}>Amount</th>
+            <th className={`${th} pr-3`}>{tr('Date')}</th>
+            <th className={th}>{tr('Description')}</th>
+            <th className={`${th} ${num} px-3`}>{tr('Qty')}</th>
+            <th className={`${th} ${num} px-3`}>{tr('Unit price')}</th>
+            <th className={`${th} ${num}`}>{tr('Amount')}</th>
           </tr>
         </thead>
         <tbody>
@@ -118,7 +121,7 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
               <td className={`py-1.5 ${num}`}>{money(line.amount)}</td>
             </tr>
           ))}
-          {doc.lines.length === 0 && <tr><td colSpan={5} className="py-3 text-slate-500">No charges</td></tr>}
+          {doc.lines.length === 0 && <tr><td colSpan={5} className="py-3 text-slate-500">{tr('No charges')}</td></tr>}
         </tbody>
       </table>
 
@@ -135,13 +138,13 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
 
       {doc.payments.length > 0 && (
         <section className="mt-5 [break-inside:avoid]">
-          <p className="font-semibold">Payments</p>
+          <p className="font-semibold">{tr('Payments')}</p>
           <table className="mt-1 w-full">
             <tbody>
               {doc.payments.map((p, i) => (
                 <tr key={i} className="border-b border-slate-200">
                   <td className="whitespace-nowrap py-1 pr-3">{p.date}</td>
-                  <td className="py-1 pr-3">{p.method}{p.status && ` (${p.status})`}</td>
+                  <td className="py-1 pr-3">{tr(p.method)}{p.status && ` (${tr(p.status)})`}</td>
                   <td className="py-1 pr-3">{p.reference}</td>
                   <td className={`py-1 ${num}`}>{money(p.amount)}</td>
                 </tr>
@@ -155,19 +158,18 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
         {doc.fiscal_receipts.map((r) => (
           <div key={`${r.number}/${r.code}`}>
             <p>
-              <b>TRA receipt no.:</b> {r.number} <b className="ml-3">Verification code:</b> {r.code}{' '}
-              <b className="ml-3">Date:</b> {r.date}
+              <b>{tr('TRA receipt no.:')}</b> {r.number} <b className="ml-3">{tr('Verification code:')}</b> {r.code}{' '}
+              <b className="ml-3">{tr('Date:')}</b> {r.date}
             </p>
             {r.url && <p className="break-all text-xs text-slate-600">{r.url}</p>}
           </div>
         ))}
-        {doc.not_fiscal && <p className="font-semibold">{doc.not_fiscal}</p>}
+        {doc.not_fiscal && <p className="font-semibold">{tr(doc.not_fiscal)}</p>}
       </section>
 
       {doc.invoiced_total && (
         <p className="mt-4 text-xs text-slate-600">
-          This invoice was made for {money(doc.invoiced_total)}. The bill has changed since; the amounts above are the
-          current ones.
+          {tr('This invoice was made for {amount}. The bill has changed since; the amounts above are the current ones.', { amount: money(doc.invoiced_total) })}
         </p>
       )}
     </article>

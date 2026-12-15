@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Alert, AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { getActingPropertyId, loadActingPropertyId, setActingPropertyId } from '
 import { isSystemAdmin, type PermUser } from '../utils/permissions';
 import { setPropertyCurrency } from '../utils/format';
 import { setPropertyTimeZone } from '../utils/dates';
+import { loadDeviceLanguage, setUserLanguage, t } from '../i18n';
 import { createSessionGuard, mayApplyProfile } from '../utils/sessionGuard';
 
 // Last known profile, so a cold start while offline / on a server error keeps
@@ -26,7 +27,7 @@ export const PERMISSION_REFRESH_MS = 5 * 60 * 1000;
 /** The profile fields the app keeps (incl. what the user may do). */
 export const PROFILE_FIELDS = [
   'id', 'email', 'first_name', 'last_name', 'role', 'assigned_property', 'is_active', 'is_superuser',
-  'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property',
+  'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property', 'language',
 ] as const;
 
 /** Keep only the known profile fields of a login / MFA / /auth/me user payload. */
@@ -67,6 +68,8 @@ export interface User extends PermUser {
   custom_role?: { id: number; name: string; base_role: string } | null;
   is_property_admin?: boolean;
   is_system_admin?: boolean;
+  /** 'en' / 'sw'; '' = never chosen (the sign-in screen's language). */
+  language?: string;
   /** Property chosen by a system admin (X-Property-Id), else null. */
   acting_property?: { id: number; name: string } | null;
 }
@@ -103,6 +106,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Before the screens below render: the currency and clock of the property worked on.
   setPropertyCurrency(user?.assigned_property?.currency);
   setPropertyTimeZone(user?.assigned_property?.timezone);
+  // His own language wins over the phone's; signed out: the phone's again.
+  useLayoutEffect(() => { setUserLanguage(user?.language); }, [user?.language]);
+  useEffect(() => { loadDeviceLanguage(); }, []);
   // Every sign-in / sign-out / 401 / property switch is a new session generation:
   // a profile read started in an older one is thrown away (utils/sessionGuard.ts).
   const session = useRef(createSessionGuard()).current;
@@ -281,7 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authEvents.onPropertyGone(() => {
       queryClient.clear();
       refreshUser();
-      Alert.alert('Property not found', 'The chosen property does not exist any more. Choose another one.');
+      Alert.alert(t('Property not found'), t('The chosen property does not exist any more. Choose another one.'));
     });
     return () => {
       authEvents.onForbidden(null);

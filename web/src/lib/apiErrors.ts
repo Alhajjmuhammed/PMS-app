@@ -1,29 +1,32 @@
+import { t } from './i18n';
+
 /**
  * Turn an API error into one message for the person: the server's `detail` /
  * `error`, else the first field error ("email: user with this email already
- * exists."), else a generic text.
+ * exists."), else a generic text. Texts of the server that sw.json knows are shown in
+ * the user's language; the others stay as sent.
  */
-export function apiErrorMessage(err: any, fallback = 'Something went wrong. Please try again.'): string {
+export function apiErrorMessage(err: any, fallback = t('Something went wrong. Please try again.')): string {
   const data = err?.response?.data;
   if (!err?.response) {
     return err?.message && !String(err.message).startsWith('Request failed')
       ? String(err.message)
-      : 'Cannot reach the server. Check your connection and try again.';
+      : t('Cannot reach the server. Check your connection and try again.');
   }
-  if (typeof data === 'string' && data && !data.trim().startsWith('<')) return data;
+  if (typeof data === 'string' && data && !data.trim().startsWith('<')) return t(data);
   if (data && typeof data === 'object') {
     for (const key of ['detail', 'error', 'message']) {
       const v = (data as any)[key];
-      if (typeof v === 'string' && v) return v;
-      if (Array.isArray(v) && typeof v[0] === 'string') return v[0];
+      if (typeof v === 'string' && v) return t(v);
+      if (Array.isArray(v) && typeof v[0] === 'string') return t(v[0]);
     }
-    if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) return String(data.non_field_errors[0]);
+    if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) return t(String(data.non_field_errors[0]));
     for (const [field, v] of Object.entries(data)) {
       const first = Array.isArray(v) ? v[0] : v;
-      if (typeof first === 'string' && first) return `${field.replace(/_/g, ' ')}: ${first}`;
+      if (typeof first === 'string' && first) return `${t(field.replace(/_/g, ' '))}: ${t(first)}`;
     }
   }
-  if (err.response.status === 403) return 'You do not have permission to do this.';
+  if (err.response.status === 403) return t('You do not have permission to do this.');
   return fallback;
 }
 

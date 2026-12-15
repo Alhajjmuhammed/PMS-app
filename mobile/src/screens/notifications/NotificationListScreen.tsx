@@ -4,6 +4,7 @@ import { Text, Card, Chip, Badge, SegmentedButtons } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { t, tCode } from '../../i18n';
 
 export default function NotificationListScreen({ navigation }: any) {
   const [filter, setFilter] = useState('all');
@@ -60,14 +61,14 @@ export default function NotificationListScreen({ navigation }: any) {
     const created = new Date(timestamp);
     const diff = Math.floor((now.getTime() - created.getTime()) / 1000);
     
-    if (diff < 60) return 'Just now';
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    return `${Math.floor(diff / 86400)}d ago`;
+    if (diff < 60) return t('Just now');
+    if (diff < 3600) return t('{count}m ago', { count: Math.floor(diff / 60) });
+    if (diff < 86400) return t('{count}h ago', { count: Math.floor(diff / 3600) });
+    return t('{count}d ago', { count: Math.floor(diff / 86400) });
   };
 
-  if (isLoading) return <Loading message="Loading notifications..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load notifications" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading notifications...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load notifications')} onRetry={refetch} />;
 
   const renderNotification = ({ item }: any) => (
     <Card 
@@ -84,14 +85,14 @@ export default function NotificationListScreen({ navigation }: any) {
           <View style={styles.headerLeft}>
             {!item.is_read && <Badge style={styles.badge} />}
             <Text variant="titleMedium" numberOfLines={1}>
-              {item.title || 'Notification'}
+              {item.title || t('Notification')}
             </Text>
           </View>
           <Chip 
             style={{ backgroundColor: getPriorityColor(item.priority || 'NORMAL') }}
             textStyle={{ color: 'white', fontSize: 10 }}
           >
-            {item.priority || 'NORMAL'}
+            {tCode(item.priority || 'NORMAL')}
           </Chip>
         </View>
         
@@ -119,8 +120,8 @@ export default function NotificationListScreen({ navigation }: any) {
         <Card.Content>
           <View style={styles.summaryRow}>
             <View>
-              <Text variant="headlineSmall">Notifications</Text>
-              <Text variant="bodyMedium">{unreadCount} unread</Text>
+              <Text variant="headlineSmall">{t('Notifications')}</Text>
+              <Text variant="bodyMedium">{t('{unreadCount} unread', { unreadCount })}</Text>
             </View>
             {unreadCount > 0 && (
               <Badge size={32} style={styles.summaryBadge}>{unreadCount}</Badge>
@@ -133,9 +134,9 @@ export default function NotificationListScreen({ navigation }: any) {
         value={filter}
         onValueChange={setFilter}
         buttons={[
-          { value: 'all', label: 'All' },
-          { value: 'unread', label: 'Unread' },
-          { value: 'read', label: 'Read' },
+          { value: 'all', label: t('All') },
+          { value: 'unread', label: t('Unread') },
+          { value: 'read', label: t('Read') },
         ]}
         style={styles.segmented}
       />
@@ -147,7 +148,7 @@ export default function NotificationListScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No notifications</Text>
+            <Text variant="bodyLarge">{t('No notifications')}</Text>
           </View>
         }
       />

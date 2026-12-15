@@ -31,6 +31,8 @@ import {
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
 import { timeZoneChoices } from '@/lib/dates';
+import { msg, t, tCode } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 interface Property {
   id: number;
@@ -64,9 +66,9 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   currency: 'TZS', timezone: 'Africa/Dar_es_Salaam', tax_id: '', vrn: '', is_active: true,
 };
 
-const TAX_HINT = 'Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.';
-const TIME_ZONE_HINT = 'The hotel\'s clock: "today", payment times and daily reports follow it. Best changed right after a night audit: payments taken near midnight may then be counted on another day in reports.';
-const CURRENCY_HINT = 'The currency all prices and bills are shown in. Changing it does not convert amounts already entered.';
+const TAX_HINT = msg('Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.');
+const TIME_ZONE_HINT = msg('The hotel\'s clock: "today", payment times and daily reports follow it. Best changed right after a night audit: payments taken near midnight may then be counted on another day in reports.');
+const CURRENCY_HINT = msg('The currency all prices and bills are shown in. Changing it does not convert amounts already entered.');
 
 const TYPE_COLORS: Record<string, string> = {
   HOTEL:      'bg-blue-100 text-blue-700',
@@ -99,7 +101,7 @@ function StatusBadge({ p }: { p: Property }) {
           : 'bg-red-100 text-red-600',
       )}
     >
-      {p.is_active ? 'Active' : 'Inactive'}
+      {p.is_active ? t('Active') : t('Inactive')}
     </span>
   );
 }
@@ -108,7 +110,7 @@ function ViewBtn({ p, onView }: { p: Property; onView: (p: Property) => void }) 
   return (
     <button
       onClick={() => onView(p)}
-      title="View details"
+      title={t('View details')}
       className="p-1.5 rounded-lg text-brand-500 hover:text-brand-700 hover:bg-brand-50 transition-colors"
     >
       <EyeIcon className="w-4 h-4" />
@@ -120,7 +122,7 @@ function EditBtn({ p, onEdit }: { p: Property; onEdit: (p: Property) => void }) 
   return (
     <button
       onClick={() => onEdit(p)}
-      title="Edit property"
+      title={t('Edit property')}
       className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
     >
       <PencilSquareIcon className="w-4 h-4" />
@@ -132,7 +134,7 @@ function BlockBtn({ p, onToggle }: { p: Property; onToggle: (p: Property) => voi
   return (
     <button
       onClick={() => onToggle(p)}
-      title={p.is_active ? 'Block property' : 'Unblock property'}
+      title={p.is_active ? t('Block property') : t('Unblock property')}
       className={clsx(
         'p-1.5 rounded-lg transition-colors',
         p.is_active
@@ -149,7 +151,7 @@ function DeleteBtn({ p, onDelete }: { p: Property; onDelete: (p: Property) => vo
   return (
     <button
       onClick={() => onDelete(p)}
-      title="Delete property"
+      title={t('Delete property')}
       className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors"
     >
       <TrashIcon className="w-4 h-4" />
@@ -172,7 +174,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
   return (
     <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <span>Rows per page:</span>
+        <span>{t('Rows per page:')}</span>
         <select
           value={perPage}
           onChange={(e) => onPerPageChange(Number(e.target.value))}
@@ -184,7 +186,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
         </select>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-slate-500">{start}–{end} of {total}</span>
+        <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
           <button
             onClick={() => onPageChange(Math.max(1, safePage - 1))}
@@ -260,7 +262,7 @@ function PropertiesManager() {
       const list = Array.isArray(r.data) ? r.data : (r.data.results ?? []);
       setProperties(list);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load properties'), false);
+      showToast(apiErrorMessage(err, t('Failed to load properties')), false);
     } finally {
       setLoading(false);
     }
@@ -284,16 +286,16 @@ function PropertiesManager() {
     try {
       if (editingId === 'new') {
         await api.post('/api/v1/properties/', form);
-        showToast('Property created successfully');
+        showToast(t('Property created successfully'));
       } else {
         await api.patch(`/api/v1/properties/${editingId}/`, form);
-        showToast('Property updated successfully');
+        showToast(t('Property updated successfully'));
         refreshUser();   // the currency or time zone may have changed
       }
       await load();
       closePanel();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to save property'), false);
+      showToast(apiErrorMessage(err, t('Failed to save property')), false);
     } finally {
       setSaving(false);
     }
@@ -302,10 +304,10 @@ function PropertiesManager() {
   const handleToggleActive = async (p: Property) => {
     try {
       await api.patch(`/api/v1/properties/${p.id}/`, { is_active: !p.is_active });
-      showToast(`${p.name} ${!p.is_active ? 'activated' : 'deactivated'}`);
+      showToast(p.is_active ? t('{name} deactivated', { name: p.name }) : t('{name} activated', { name: p.name }));
       await load();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to update status'), false);
+      showToast(apiErrorMessage(err, t('Failed to update status')), false);
     }
   };
 
@@ -313,12 +315,12 @@ function PropertiesManager() {
     if (!deleteConfirm) return;
     try {
       await api.delete(`/api/v1/properties/${deleteConfirm.id}/`);
-      showToast(`${deleteConfirm.name} deleted`);
+      showToast(t('{name} deleted', { name: deleteConfirm.name }));
       setDeleteConfirm(null);
       await load();
     } catch (err) {
       setDeleteConfirm(null);
-      showToast(apiErrorMessage(err, 'Failed to delete property'), false);
+      showToast(apiErrorMessage(err, t('Failed to delete property')), false);
     }
   };
 
@@ -336,21 +338,21 @@ function PropertiesManager() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BuildingOfficeIcon}
-          title="All Properties"
-          subtitle={`${properties.length} propert${properties.length === 1 ? 'y' : 'ies'} registered`}
+          title={t('All Properties')}
+          subtitle={(properties.length === 1 ? t('{count} property registered', { count: properties.length }) : t('{count} properties registered', { count: properties.length }))}
           actions={section === 'properties' && (
             <button onClick={openNew} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" />
-              Add Property
+              {t('Add Property')}
             </button>
           )}
         />
 
         {section === 'properties' && (
           <StatGrid cols={3}>
-            <StatCard label="Total Properties" value={properties.length} />
-            <StatCard label="Active" value={properties.filter(p => p.is_active).length} tone="green" />
-            <StatCard label="Inactive" value={properties.filter(p => !p.is_active).length} />
+            <StatCard label={t('Total Properties')} value={properties.length} />
+            <StatCard label={t('Active')} value={properties.filter(p => p.is_active).length} tone="green" />
+            <StatCard label={t('Inactive')} value={properties.filter(p => !p.is_active).length} />
           </StatGrid>
         )}
 
@@ -362,9 +364,9 @@ function PropertiesManager() {
             setViewMode(k);
           }}
           tabs={[
-            { key: 'card', label: 'Card View', icon: Squares2X2Icon, count: properties.length },
-            { key: 'table', label: 'Table View', icon: TableCellsIcon },
-            { key: 'buildings', label: 'Buildings & Floors', icon: BuildingOffice2Icon },
+            { key: 'card', label: t('Card View'), icon: Squares2X2Icon, count: properties.length },
+            { key: 'table', label: t('Table View'), icon: TableCellsIcon },
+            { key: 'buildings', label: t('Buildings & Floors'), icon: BuildingOffice2Icon },
           ]}
         />
 
@@ -378,7 +380,7 @@ function PropertiesManager() {
         ) : loading ? (
           <LoadingState />
         ) : properties.length === 0 ? (
-          <EmptyState icon={BuildingOfficeIcon} title="No properties yet" text="Click “Add Property” to create the first one." />
+          <EmptyState icon={BuildingOfficeIcon} title={t('No properties yet')} text={t('Click “Add Property” to create the first one.')} />
         ) : viewMode === 'card' ? (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -392,7 +394,7 @@ function PropertiesManager() {
                       <div className="flex items-start justify-between gap-2">
                         <p className="font-bold text-slate-800 text-sm leading-tight">{p.name}</p>
                         <span className={clsx('flex-shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full', TYPE_COLORS[p.property_type] ?? 'bg-slate-100 text-slate-600')}>
-                          {p.property_type}
+                          {tCode(p.property_type)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 mt-0.5 font-mono">{p.code}</p>
@@ -410,7 +412,7 @@ function PropertiesManager() {
                       </div>
                     )}
                     <div className="flex items-center gap-3 pt-1">
-                      <span className="text-xs text-slate-500">{p.total_rooms} rooms</span>
+                      <span className="text-xs text-slate-500">{t('{total_rooms} rooms', { total_rooms: p.total_rooms })}</span>
                       <span className="text-xs text-slate-400">·</span>
                       <Stars rating={p.star_rating} />
                     </div>
@@ -435,14 +437,14 @@ function PropertiesManager() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    <th className={thClass}>Property</th>
-                    <th className={thClass}>Code</th>
-                    <th className={clsx(thClass, 'hidden sm:table-cell')}>Type</th>
-                    <th className={clsx(thClass, 'hidden md:table-cell')}>Location</th>
-                    <th className={clsx(thClass, 'hidden lg:table-cell')}>Rooms</th>
-                    <th className={clsx(thClass, 'hidden lg:table-cell')}>Rating</th>
-                    <th className={thClass}>Status</th>
-                    <th className={clsx(thClass, 'text-right')}>Action</th>
+                    <th className={thClass}>{t('Property')}</th>
+                    <th className={thClass}>{t('Code')}</th>
+                    <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Type')}</th>
+                    <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Location')}</th>
+                    <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Rooms')}</th>
+                    <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Rating')}</th>
+                    <th className={thClass}>{t('Status')}</th>
+                    <th className={clsx(thClass, 'text-right')}>{t('Action')}</th>
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>
@@ -459,7 +461,7 @@ function PropertiesManager() {
                       <td className={clsx(tdClass, 'font-mono text-xs text-slate-500')}>{p.code}</td>
                       <td className={clsx(tdClass, 'hidden sm:table-cell')}>
                         <span className={clsx('text-[10px] font-bold px-2 py-0.5 rounded-full', TYPE_COLORS[p.property_type] ?? 'bg-slate-100 text-slate-600')}>
-                          {p.property_type}
+                          {tCode(p.property_type)}
                         </span>
                       </td>
                       <td className={clsx(tdClass, 'text-slate-500 whitespace-nowrap hidden md:table-cell')}>
@@ -495,119 +497,119 @@ function PropertiesManager() {
         open={editingId !== null}
         onClose={closePanel}
         icon={BuildingOfficeIcon}
-        title={editingId === 'new' ? 'Add New Property' : 'Edit Property'}
-        subtitle={editingId === 'new' ? 'Fill in the details below' : 'Update property details'}
+        title={editingId === 'new' ? t('Add New Property') : t('Edit Property')}
+        subtitle={editingId === 'new' ? t('Fill in the details below') : t('Update property details')}
         onSubmit={handleSave}
-        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? 'Create Property' : 'Save Changes'} />}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? t('Create Property') : t('Save Changes')} />}
       >
-        <FormSection title="Basic Information">
+        <FormSection title={t('Basic Information')}>
           <div>
-            <label className={labelClass}>Property Name *</label>
-            <input {...f('name')} required placeholder="Grand Plaza Hotel" className={inputClass} />
+            <label className={labelClass}>{t('Property Name *')}</label>
+            <input {...f('name')} required placeholder={t('Grand Plaza Hotel')} className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Code *</label>
+              <label className={labelClass}>{t('Code *')}</label>
               <input {...f('code')} required placeholder="GPH" className={clsx(inputClass, 'uppercase')} />
             </div>
             <div>
-              <label className={labelClass}>Type</label>
+              <label className={labelClass}>{t('Type')}</label>
               <select {...f('property_type')} className={inputClass}>
-                {['HOTEL','RESORT','MOTEL','HOSTEL','APARTMENT','VILLA','GUESTHOUSE'].map((t) => (
-                  <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>
+                {['HOTEL','RESORT','MOTEL','HOSTEL','APARTMENT','VILLA','GUESTHOUSE'].map((type) => (
+                  <option key={type} value={type}>{tCode(type)}</option>
                 ))}
               </select>
             </div>
           </div>
           <div>
-            <label className={labelClass}>Address</label>
-            <textarea {...f('address')} rows={2} placeholder="100 Grand Avenue" className={inputClass} />
+            <label className={labelClass}>{t('Address')}</label>
+            <textarea {...f('address')} rows={2} placeholder={t('100 Grand Avenue')} className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>City</label>
-              <input {...f('city')} placeholder="New York" className={inputClass} />
+              <label className={labelClass}>{t('City')}</label>
+              <input {...f('city')} placeholder={t('New York')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>State</label>
-              <input {...f('state')} placeholder="NY" className={inputClass} />
+              <label className={labelClass}>{t('State')}</label>
+              <input {...f('state')} placeholder={t('NY')} className={inputClass} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Country</label>
-              <input {...f('country')} placeholder="US" className={inputClass} />
+              <label className={labelClass}>{t('Country')}</label>
+              <input {...f('country')} placeholder={t('US')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Postal Code</label>
+              <label className={labelClass}>{t('Postal Code')}</label>
               <input {...f('postal_code')} placeholder="10001" className={inputClass} />
             </div>
           </div>
         </FormSection>
 
-        <FormSection title="Contact">
+        <FormSection title={t('Contact')}>
           <div>
-            <label className={labelClass}>Phone</label>
+            <label className={labelClass}>{t('Phone')}</label>
             <input {...f('phone')} type="tel" placeholder="+1-555-000-0000" className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Email</label>
+            <label className={labelClass}>{t('Email')}</label>
             <input {...f('email')} type="email" placeholder="info@hotel.com" className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Website</label>
+            <label className={labelClass}>{t('Website')}</label>
             <input {...f('website')} type="url" placeholder="https://hotel.com" className={inputClass} />
           </div>
         </FormSection>
 
-        <FormSection title="Tax Registration">
+        <FormSection title={t('Tax Registration')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>TIN</label>
-              <input {...f('tax_id')} maxLength={50} placeholder="Taxpayer number" className={inputClass} />
+              <label className={labelClass}>{t('TIN')}</label>
+              <input {...f('tax_id')} maxLength={50} placeholder={t('Taxpayer number')} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>VRN</label>
-              <input {...f('vrn')} maxLength={50} placeholder="VAT registration number" className={inputClass} />
+              <label className={labelClass}>{t('VRN')}</label>
+              <input {...f('vrn')} maxLength={50} placeholder={t('VAT registration number')} className={inputClass} />
             </div>
           </div>
-          <p className="text-xs text-gray-500">{TAX_HINT}</p>
+          <p className="text-xs text-gray-500">{t(TAX_HINT)}</p>
         </FormSection>
 
-        <FormSection title="Operational Settings">
+        <FormSection title={t('Operational Settings')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Check-in Time</label>
+              <label className={labelClass}>{t('Check-in Time')}</label>
               <input {...f('check_in_time')} type="time" className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Check-out Time</label>
+              <label className={labelClass}>{t('Check-out Time')}</label>
               <input {...f('check_out_time')} type="time" className={inputClass} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Currency</label>
+              <label className={labelClass}>{t('Currency')}</label>
               <select {...f('currency')} className={inputClass}>
                 {currencyChoices(form.currency).map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
-              <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
+              <p className="mt-1 text-xs text-gray-500">{t(CURRENCY_HINT)}</p>
             </div>
             <div>
-              <label className={labelClass}>Star Rating</label>
+              <label className={labelClass}>{t('Star Rating')}</label>
               <select {...f('star_rating')} className={inputClass}>
-                {[1,2,3,4,5].map((s) => <option key={s} value={s}>{s} Star{s > 1 ? 's' : ''}</option>)}
+                {[1,2,3,4,5].map((s) => <option key={s} value={s}>{s > 1 ? t('{count} Stars', { count: s }) : t('{count} Star', { count: s })}</option>)}
               </select>
             </div>
           </div>
           <div>
-            <label className={labelClass} htmlFor="new-property-timezone">Time Zone</label>
+            <label className={labelClass} htmlFor="new-property-timezone">{t('Time Zone')}</label>
             <select {...f('timezone')} id="new-property-timezone" className={inputClass}>
               {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
             </select>
-            <p className="mt-1 text-xs text-gray-500">{TIME_ZONE_HINT}</p>
+            <p className="mt-1 text-xs text-gray-500">{t(TIME_ZONE_HINT)}</p>
           </div>
           <div className="flex items-center gap-2 pt-1">
             <input
@@ -617,7 +619,7 @@ function PropertiesManager() {
               onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
               className="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-400"
             />
-            <label htmlFor="is_active" className="text-sm text-gray-700 font-medium select-none cursor-pointer">Property is active</label>
+            <label htmlFor="is_active" className="text-sm text-gray-700 font-medium select-none cursor-pointer">{t('Property is active')}</label>
           </div>
         </FormSection>
       </SlideOver>
@@ -634,49 +636,49 @@ function PropertiesManager() {
             onClick={() => { setViewingProp(null); openEdit(viewingProp); }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors"
           >
-            <PencilSquareIcon className="w-4 h-4" /> Edit
+            <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit')}
           </button>
           <button onClick={() => setViewingProp(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-            Close
+            {t('Close')}
           </button>
         </>}
       >
         {viewingProp && <>
           <div className="flex items-center gap-2 flex-wrap">
             <span className={clsx('text-xs font-bold px-2.5 py-1 rounded-full', TYPE_COLORS[viewingProp.property_type] ?? 'bg-slate-100 text-slate-600')}>
-              {viewingProp.property_type}
+              {tCode(viewingProp.property_type)}
             </span>
             <StatusBadge p={viewingProp} />
             <Stars rating={viewingProp.star_rating} />
           </div>
 
           {[
-            { label: 'Basic', rows: [
-              ['Name', viewingProp.name],
-              ['Code', viewingProp.code],
-              ['Total Rooms', String(viewingProp.total_rooms)],
-              ['Currency', viewingProp.currency],
-              ['Time Zone', viewingProp.timezone],
+            { label: t('Basic'), rows: [
+              [t('Name'), viewingProp.name],
+              [t('Code'), viewingProp.code],
+              [t('Total Rooms'), String(viewingProp.total_rooms)],
+              [t('Currency'), viewingProp.currency],
+              [t('Time Zone'), viewingProp.timezone],
             ]},
-            { label: 'Location', rows: [
-              ['Address', viewingProp.address],
-              ['City', viewingProp.city],
-              ['State', viewingProp.state],
-              ['Country', viewingProp.country],
-              ['Postal Code', viewingProp.postal_code],
+            { label: t('Location'), rows: [
+              [t('Address'), viewingProp.address],
+              [t('City'), viewingProp.city],
+              [t('State'), viewingProp.state],
+              [t('Country'), viewingProp.country],
+              [t('Postal Code'), viewingProp.postal_code],
             ]},
-            { label: 'Contact', rows: [
-              ['Phone', viewingProp.phone],
-              ['Email', viewingProp.email],
-              ['Website', viewingProp.website],
+            { label: t('Contact'), rows: [
+              [t('Phone'), viewingProp.phone],
+              [t('Email'), viewingProp.email],
+              [t('Website'), viewingProp.website],
             ]},
-            { label: 'Tax Registration', rows: [
+            { label: t('Tax Registration'), rows: [
               ['TIN', viewingProp.tax_id],
               ['VRN', viewingProp.vrn],
             ]},
-            { label: 'Operations', rows: [
-              ['Check-in', viewingProp.check_in_time],
-              ['Check-out', viewingProp.check_out_time],
+            { label: t('Operations'), rows: [
+              [t('Check-in'), viewingProp.check_in_time],
+              [t('Check-out'), viewingProp.check_out_time],
             ]},
           ].map(({ label, rows }) => {
             const filled = (rows as [string, string][]).filter(([, v]) => v);
@@ -688,8 +690,8 @@ function PropertiesManager() {
       {/* Delete confirmation modal */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="Delete Property"
-        message={<>Are you sure you want to delete <span className="font-semibold text-slate-700">{deleteConfirm?.name}</span>? This action cannot be undone.</>}
+        title={t('Delete Property')}
+        message={tNodes('Delete {name}? This cannot be undone.', { name: <span className="font-semibold text-slate-700">{deleteConfirm?.name}</span> })}
         onConfirm={handleDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
@@ -717,7 +719,7 @@ function SinglePropertySettings() {
     if (!propertyId) return;
     api.get(`/api/v1/properties/${propertyId}/`)
       .then((r) => { setProperty(r.data); setForm(r.data); })
-      .catch((err) => showToast(apiErrorMessage(err, 'Failed to load property'), false));
+      .catch((err) => showToast(apiErrorMessage(err, t('Failed to load property')), false));
   }, [propertyId]);
 
   const f = (key: string) => ({
@@ -731,10 +733,10 @@ function SinglePropertySettings() {
     setSaving(true);
     try {
       await api.patch(`/api/v1/properties/${property.id}/`, form);
-      showToast('Settings saved successfully');
+      showToast(t('Settings saved successfully'));
       refreshUser();   // the currency or time zone may have changed
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to save settings'), false);
+      showToast(apiErrorMessage(err, t('Failed to save settings')), false);
     } finally {
       setSaving(false);
     }
@@ -748,16 +750,16 @@ function SinglePropertySettings() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BuildingOfficeIcon}
-          title="Property Settings"
-          subtitle={`${actingProperty?.name ?? ''}${canManage ? '' : ' · view only'}`}
+          title={t('Property Settings')}
+          subtitle={`${actingProperty?.name ?? ''}${canManage ? '' : ` · ${t('view only')}`}`}
         />
 
         <Tabs
           active={tab}
           onChange={setTab}
           tabs={[
-            { key: 'settings', label: 'Settings', icon: Cog6ToothIcon },
-            { key: 'buildings', label: 'Buildings & Floors', icon: BuildingOffice2Icon },
+            { key: 'settings', label: t('Settings'), icon: Cog6ToothIcon },
+            { key: 'buildings', label: t('Buildings & Floors'), icon: BuildingOffice2Icon },
           ]}
         />
 
@@ -771,32 +773,32 @@ function SinglePropertySettings() {
             {/* Left column — Basic + Contact */}
             <div className="lg:col-span-2 space-y-5">
               <div className={cardClass}>
-                <FormSection title="Basic Information">
+                <FormSection title={t('Basic Information')}>
                   <div>
-                    <label className={labelClass}>Property Name *</label>
+                    <label className={labelClass}>{t('Property Name *')}</label>
                     <input {...f('name')} required className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Address</label>
+                    <label className={labelClass}>{t('Address')}</label>
                     <textarea {...f('address')} rows={2} className={inputClass} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className={labelClass}>City</label>
+                      <label className={labelClass}>{t('City')}</label>
                       <input {...f('city')} className={inputClass} />
                     </div>
                     <div>
-                      <label className={labelClass}>State</label>
+                      <label className={labelClass}>{t('State')}</label>
                       <input {...f('state')} className={inputClass} />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className={labelClass}>Country</label>
+                      <label className={labelClass}>{t('Country')}</label>
                       <input {...f('country')} className={inputClass} />
                     </div>
                     <div>
-                      <label className={labelClass}>Postal Code</label>
+                      <label className={labelClass}>{t('Postal Code')}</label>
                       <input {...f('postal_code')} className={inputClass} />
                     </div>
                   </div>
@@ -804,37 +806,37 @@ function SinglePropertySettings() {
               </div>
 
               <div className={cardClass}>
-                <FormSection title="Contact Information">
+                <FormSection title={t('Contact Information')}>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className={labelClass}>Phone</label>
+                      <label className={labelClass}>{t('Phone')}</label>
                       <input {...f('phone')} type="tel" className={inputClass} />
                     </div>
                     <div>
-                      <label className={labelClass}>Email</label>
+                      <label className={labelClass}>{t('Email')}</label>
                       <input {...f('email')} type="email" className={inputClass} />
                     </div>
                   </div>
                   <div>
-                    <label className={labelClass}>Website</label>
+                    <label className={labelClass}>{t('Website')}</label>
                     <input {...f('website')} type="url" className={inputClass} />
                   </div>
                 </FormSection>
               </div>
 
               <div className={cardClass}>
-                <FormSection title="Tax Registration">
+                <FormSection title={t('Tax Registration')}>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className={labelClass}>TIN</label>
-                      <input {...f('tax_id')} maxLength={50} placeholder="Taxpayer number" className={inputClass} />
+                      <label className={labelClass}>{t('TIN')}</label>
+                      <input {...f('tax_id')} maxLength={50} placeholder={t('Taxpayer number')} className={inputClass} />
                     </div>
                     <div>
-                      <label className={labelClass}>VRN</label>
-                      <input {...f('vrn')} maxLength={50} placeholder="VAT registration number" className={inputClass} />
+                      <label className={labelClass}>{t('VRN')}</label>
+                      <input {...f('vrn')} maxLength={50} placeholder={t('VAT registration number')} className={inputClass} />
                     </div>
                   </div>
-                  <p className="text-xs text-gray-500">{TAX_HINT}</p>
+                  <p className="text-xs text-gray-500">{t(TAX_HINT)}</p>
                 </FormSection>
               </div>
             </div>
@@ -842,37 +844,37 @@ function SinglePropertySettings() {
             {/* Right column — Operational + Save */}
             <div className="space-y-5">
               <div className={cardClass}>
-                <FormSection title="Operational Settings">
+                <FormSection title={t('Operational Settings')}>
                   <div>
-                    <label className={labelClass}>Check-in Time</label>
+                    <label className={labelClass}>{t('Check-in Time')}</label>
                     <input {...f('check_in_time')} type="time" className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Check-out Time</label>
+                    <label className={labelClass}>{t('Check-out Time')}</label>
                     <input {...f('check_out_time')} type="time" className={inputClass} />
                   </div>
                   <div>
-                    <label className={labelClass}>Currency</label>
+                    <label className={labelClass}>{t('Currency')}</label>
                     <select {...f('currency')} className={inputClass}>
                       {currencyChoices(form.currency).map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
-                    <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
+                    <p className="mt-1 text-xs text-gray-500">{t(CURRENCY_HINT)}</p>
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor="property-timezone">Time Zone</label>
+                    <label className={labelClass} htmlFor="property-timezone">{t('Time Zone')}</label>
                     <select {...f('timezone')} id="property-timezone" className={inputClass}>
                       {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
                     </select>
-                    <p className="mt-1 text-xs text-gray-500">{TIME_ZONE_HINT}</p>
+                    <p className="mt-1 text-xs text-gray-500">{t(TIME_ZONE_HINT)}</p>
                   </div>
                 </FormSection>
               </div>
 
               {canManage && (
                 <button type="submit" disabled={saving} className={clsx(btnPrimary, 'w-full')}>
-                  {saving ? 'Saving…' : 'Save Settings'}
+                  {saving ? t('Saving…') : t('Save Settings')}
                 </button>
               )}
             </div>

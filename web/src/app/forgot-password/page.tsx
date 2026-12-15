@@ -6,6 +6,7 @@ import Card from '@/components/Card';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
 import api from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState(1);
@@ -24,10 +25,10 @@ export default function ForgotPasswordPage() {
     try {
       setLoading(true);
       await api.post('/api/v1/accounts/password-reset/request/', { email });
-      showMsg('Reset code sent to your email!', true);
+      showMsg(t('Reset code sent to your email!'), true);
       setStep(2);
     } catch (error) {
-      showMsg('Failed to send reset code. Please check your email address.', false);
+      showMsg(t('Failed to send reset code. Please check your email address.'), false);
     } finally {
       setLoading(false);
     }
@@ -37,12 +38,12 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
 
     if (newPassword !== confirmPassword) {
-      showMsg('Passwords do not match', false);
+      showMsg(t('Passwords do not match'), false);
       return;
     }
 
     if (newPassword.length < 8) {
-      showMsg('Password must be at least 8 characters', false);
+      showMsg(t('Password must be at least 8 characters'), false);
       return;
     }
 
@@ -53,10 +54,10 @@ export default function ForgotPasswordPage() {
         code,
         new_password: newPassword,
       });
-      showMsg('Password reset successfully! Redirecting…', true);
+      showMsg(t('Password reset successfully! Redirecting…'), true);
       setTimeout(() => { window.location.href = '/login'; }, 1500);
     } catch (error) {
-      showMsg('Failed to reset password. Please check your code.', false);
+      showMsg(t('Failed to reset password. Please check your code.'), false);
     } finally {
       setLoading(false);
     }
@@ -66,9 +67,9 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen bg-gray-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
-          <h2 className="text-3xl font-bold text-gray-900">Reset Password</h2>
+          <h2 className="text-3xl font-bold text-gray-900">{t('Reset Password')}</h2>
           <p className="mt-2 text-sm text-gray-600">
-            {step === 1 ? 'Enter your email to receive a reset code' : 'Enter the code and your new password'}
+            {step === 1 ? t('Enter your email to receive a reset code') : t('Enter the code and your new password')}
           </p>
         </div>
 
@@ -82,7 +83,7 @@ export default function ForgotPasswordPage() {
           <Card>
             <form onSubmit={handleSendCode} className="space-y-4">
               <Input
-                label="Email Address"
+                label={t('Email Address')}
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -91,12 +92,12 @@ export default function ForgotPasswordPage() {
               />
 
               <Button type="submit" isLoading={loading} fullWidth>
-                Send Reset Code
+                {t('Send Reset Code')}
               </Button>
 
               <div className="text-center">
                 <a href="/login" className="text-sm text-primary-600 hover:text-primary-700">
-                  Back to Login
+                  {t('Back to Login')}
                 </a>
               </div>
             </form>
@@ -105,24 +106,24 @@ export default function ForgotPasswordPage() {
           <Card>
             <form onSubmit={handleResetPassword} className="space-y-4">
               <Input
-                label="Reset Code"
+                label={t('Reset Code')}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="Enter 6-digit code"
+                placeholder={t('Enter 6-digit code')}
                 required
               />
 
               <Input
-                label="New Password"
+                label={t('New Password')}
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                helperText="Must be at least 8 characters"
+                helperText={t('Must be at least 8 characters')}
                 required
               />
 
               <Input
-                label="Confirm Password"
+                label={t('Confirm Password')}
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -130,7 +131,7 @@ export default function ForgotPasswordPage() {
               />
 
               <Button type="submit" isLoading={loading} fullWidth>
-                Reset Password
+                {t('Reset Password')}
               </Button>
 
               <div className="text-center space-y-2">
@@ -139,10 +140,10 @@ export default function ForgotPasswordPage() {
                   onClick={() => setStep(1)}
                   className="text-sm text-primary-600 hover:text-primary-700 block w-full"
                 >
-                  Didn&apos;t receive code? Try again
+                  {t('Didn\'t receive code? Try again')}
                 </button>
                 <a href="/login" className="text-sm text-gray-600 hover:text-gray-700 block">
-                  Back to Login
+                  {t('Back to Login')}
                 </a>
               </div>
             </form>

@@ -66,6 +66,7 @@ import PropertyDetailScreen from '../screens/properties/PropertyDetailScreen';
 
 // Profile
 import ProfileScreen from '../screens/profile/ProfileScreen';
+import { t, msg } from '../i18n';
 
 
 // Every stack screen is guarded by its permission (utils/permissions.ts SCREEN_PERMS).
@@ -125,32 +126,32 @@ function ReservationsNavigator() {
       <ReservationsStack.Screen
         name="ReservationList"
         component={G.ReservationList}
-        options={{ title: 'Reservations' }}
+        options={{ title: t('Reservations') }}
       />
       <ReservationsStack.Screen
         name="ReservationDetail"
         component={G.ReservationDetail}
-        options={{ title: 'Reservation Details' }}
+        options={{ title: t('Reservation Details') }}
       />
       <ReservationsStack.Screen
         name="ReservationEdit"
         component={G.ReservationEdit}
-        options={{ title: 'Edit Reservation' }}
+        options={{ title: t('Edit Reservation') }}
       />
       <ReservationsStack.Screen
         name="CreateReservation"
         component={G.CreateReservation}
-        options={{ title: 'New Reservation' }}
+        options={{ title: t('New Reservation') }}
       />
       <ReservationsStack.Screen
         name="CheckIn"
         component={G.CheckIn}
-        options={{ title: 'Check In' }}
+        options={{ title: t('Check In') }}
       />
       <ReservationsStack.Screen
         name="CheckOut"
         component={G.CheckOut}
-        options={{ title: 'Check Out' }}
+        options={{ title: t('Check Out') }}
       />
     </ReservationsStack.Navigator>
   );
@@ -162,22 +163,22 @@ function GuestsNavigator() {
       <GuestsStack.Screen
         name="GuestList"
         component={G.GuestList}
-        options={{ title: 'Guests' }}
+        options={{ title: t('Guests') }}
       />
       <GuestsStack.Screen
         name="GuestDetail"
         component={G.GuestDetail}
-        options={{ title: 'Guest Details' }}
+        options={{ title: t('Guest Details') }}
       />
       <GuestsStack.Screen
         name="GuestEdit"
         component={G.GuestEdit}
-        options={{ title: 'Edit Guest' }}
+        options={{ title: t('Edit Guest') }}
       />
       <GuestsStack.Screen
         name="CreateGuest"
         component={G.CreateGuest}
-        options={{ title: 'New Guest' }}
+        options={{ title: t('New Guest') }}
       />
     </GuestsStack.Navigator>
   );
@@ -189,37 +190,37 @@ function FrontDeskNavigator() {
       <FrontDeskStack.Screen
         name="Arrivals"
         component={G.Arrivals}
-        options={{ title: 'Arrivals' }}
+        options={{ title: t('Arrivals') }}
       />
       <FrontDeskStack.Screen
         name="Departures"
         component={G.Departures}
-        options={{ title: 'Departures' }}
+        options={{ title: t('Departures') }}
       />
       <FrontDeskStack.Screen
         name="InHouse"
         component={G.InHouse}
-        options={{ title: 'In-House' }}
+        options={{ title: t('In-House') }}
       />
       <FrontDeskStack.Screen
         name="ReservationDetail"
         component={G.ReservationDetail}
-        options={{ title: 'Reservation Details' }}
+        options={{ title: t('Reservation Details') }}
       />
       <FrontDeskStack.Screen
         name="ReservationEdit"
         component={G.ReservationEdit}
-        options={{ title: 'Edit Reservation' }}
+        options={{ title: t('Edit Reservation') }}
       />
       <FrontDeskStack.Screen
         name="CheckIn"
         component={G.CheckIn}
-        options={{ title: 'Check In' }}
+        options={{ title: t('Check In') }}
       />
       <FrontDeskStack.Screen
         name="CheckOut"
         component={G.CheckOut}
-        options={{ title: 'Check Out' }}
+        options={{ title: t('Check Out') }}
       />
     </FrontDeskStack.Navigator>
   );
@@ -231,12 +232,12 @@ function RoomsNavigator() {
       <RoomsStack.Screen
         name="RoomList"
         component={G.RoomList}
-        options={{ title: 'Rooms' }}
+        options={{ title: t('Rooms') }}
       />
       <RoomsStack.Screen
         name="RoomDetail"
         component={G.RoomDetail}
-        options={{ title: 'Room Details' }}
+        options={{ title: t('Room Details') }}
       />
     </RoomsStack.Navigator>
   );
@@ -248,22 +249,22 @@ function HousekeepingNavigator() {
       <HousekeepingStack.Screen
         name="HousekeepingList"
         component={G.HousekeepingList}
-        options={{ title: 'Housekeeping' }}
+        options={{ title: t('Housekeeping') }}
       />
       <HousekeepingStack.Screen
         name="HousekeepingTask"
         component={G.HousekeepingTask}
-        options={{ title: 'Task Details' }}
+        options={{ title: t('Task Details') }}
       />
       <HousekeepingStack.Screen
         name="RoomStatus"
         component={G.RoomStatus}
-        options={{ title: 'Room Status' }}
+        options={{ title: t('Room Status') }}
       />
       <HousekeepingStack.Screen
         name="MyTasks"
         component={G.MyTasks}
-        options={{ title: 'My Tasks' }}
+        options={{ title: t('My Tasks') }}
       />
     </HousekeepingStack.Navigator>
   );
@@ -277,17 +278,17 @@ function MaintenanceNavigator() {
       <MaintenanceStack.Screen
         name="MaintenanceList"
         component={G.MaintenanceList}
-        options={{ title: 'Maintenance' }}
+        options={{ title: t('Maintenance') }}
       />
       <MaintenanceStack.Screen
         name="MaintenanceRequest"
         component={G.MaintenanceRequest}
-        options={{ title: 'Request Details' }}
+        options={{ title: t('Request Details') }}
       />
       <MaintenanceStack.Screen
         name="CreateMaintenance"
         component={G.CreateMaintenance}
-        options={{ title: 'New Request' }}
+        options={{ title: t('New Request') }}
       />
     </MaintenanceStack.Navigator>
   );
@@ -299,17 +300,17 @@ function BillingNavigator() {
       <BillingStack.Screen
         name="InvoiceList"
         component={G.InvoiceList}
-        options={{ title: 'Invoices' }}
+        options={{ title: t('Invoices') }}
       />
       <BillingStack.Screen
         name="InvoiceDetail"
         component={G.InvoiceDetail}
-        options={{ title: 'Invoice Details' }}
+        options={{ title: t('Invoice Details') }}
       />
       <BillingStack.Screen
         name="PaymentScreen"
         component={G.PaymentScreen}
-        options={{ title: 'Record Payment' }}
+        options={{ title: t('Record Payment') }}
       />
     </BillingStack.Navigator>
   );
@@ -321,17 +322,17 @@ function POSNavigator() {
       <POSStack.Screen
         name="OrderHistory"
         component={G.OrderHistory}
-        options={{ title: 'POS Orders' }}
+        options={{ title: t('POS Orders') }}
       />
       <POSStack.Screen
         name="OrderDetailScreen"
         component={G.OrderDetailScreen}
-        options={{ title: 'Order Details' }}
+        options={{ title: t('Order Details') }}
       />
       <POSStack.Screen
         name="POSScreen"
         component={G.POSScreen}
-        options={{ title: 'New Order' }}
+        options={{ title: t('New Order') }}
       />
     </POSStack.Navigator>
   );
@@ -343,12 +344,12 @@ function NotificationsNavigator() {
       <NotificationsStack.Screen
         name="NotificationList"
         component={G.NotificationList}
-        options={{ title: 'Notifications' }}
+        options={{ title: t('Notifications') }}
       />
       <NotificationsStack.Screen
         name="NotificationDetail"
         component={G.NotificationDetail}
-        options={{ title: 'Notification Details' }}
+        options={{ title: t('Notification Details') }}
       />
     </NotificationsStack.Navigator>
   );
@@ -360,12 +361,12 @@ function PropertiesNavigator() {
       <PropertiesStack.Screen
         name="PropertyList"
         component={G.PropertyList}
-        options={{ title: 'Properties' }}
+        options={{ title: t('Properties') }}
       />
       <PropertiesStack.Screen
         name="PropertyDetail"
         component={G.PropertyDetail}
-        options={{ title: 'Property' }}
+        options={{ title: t('Property') }}
       />
     </PropertiesStack.Navigator>
   );
@@ -388,20 +389,20 @@ const TAB_ICONS: Record<TabName, [keyof typeof Ionicons.glyphMap, keyof typeof I
 };
 
 /** Tab -> component and options. Each tab is shown only with its permission. */
-const TABS: Record<TabName, { component: React.ComponentType<any>; options: object }> = {
-  Dashboard: { component: GuardedDashboard, options: { title: 'Dashboard' } },
-  Properties: { component: PropertiesNavigator, options: { headerShown: false } },
-  Reservations: { component: ReservationsNavigator, options: { headerShown: false } },
-  Guests: { component: GuestsNavigator, options: { headerShown: false } },
-  FrontDesk: { component: FrontDeskNavigator, options: { headerShown: false, title: 'Front Desk' } },
-  Rooms: { component: RoomsNavigator, options: { headerShown: false } },
-  Housekeeping: { component: HousekeepingNavigator, options: { headerShown: false } },
-  Maintenance: { component: MaintenanceNavigator, options: { headerShown: false } },
-  Billing: { component: BillingNavigator, options: { headerShown: false } },
-  POS: { component: POSNavigator, options: { headerShown: false } },
-  Reports: { component: GuardedReports, options: { title: 'Reports' } },
-  Notifications: { component: NotificationsNavigator, options: { headerShown: false } },
-  Profile: { component: GuardedProfile, options: { title: 'Profile' } },
+const TABS: Record<TabName, { component: React.ComponentType<any>; options: { title: string; headerShown?: boolean } }> = {
+  Dashboard: { component: GuardedDashboard, options: { title: msg('Dashboard') } },
+  Properties: { component: PropertiesNavigator, options: { headerShown: false, title: msg('Properties') } },
+  Reservations: { component: ReservationsNavigator, options: { headerShown: false, title: msg('Reservations') } },
+  Guests: { component: GuestsNavigator, options: { headerShown: false, title: msg('Guests') } },
+  FrontDesk: { component: FrontDeskNavigator, options: { headerShown: false, title: msg('Front Desk') } },
+  Rooms: { component: RoomsNavigator, options: { headerShown: false, title: msg('Rooms') } },
+  Housekeeping: { component: HousekeepingNavigator, options: { headerShown: false, title: msg('Housekeeping') } },
+  Maintenance: { component: MaintenanceNavigator, options: { headerShown: false, title: msg('Maintenance') } },
+  Billing: { component: BillingNavigator, options: { headerShown: false, title: msg('Billing') } },
+  POS: { component: POSNavigator, options: { headerShown: false, title: msg('POS') } },
+  Reports: { component: GuardedReports, options: { title: msg('Reports') } },
+  Notifications: { component: NotificationsNavigator, options: { headerShown: false, title: msg('Notifications') } },
+  Profile: { component: GuardedProfile, options: { title: msg('Profile') } },
 };
 
 export default function MainNavigator() {
@@ -424,7 +425,7 @@ export default function MainNavigator() {
       })}
     >
       {tabs.map((name) => (
-        <Tab.Screen key={name} name={name} component={TABS[name].component} options={TABS[name].options} />
+        <Tab.Screen key={name} name={name} component={TABS[name].component} options={{ ...TABS[name].options, title: t(TABS[name].options.title) }} />
       ))}
     </Tab.Navigator>
   );

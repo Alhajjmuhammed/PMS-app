@@ -1,0 +1,68 @@
+"""
+Swahili texts of the guest's bill / invoice PDF. Same words as the web print page:
+tests/test_language.py compares them with web/src/lib/sw.json. A text that is not
+here (a hotel's own tax name, a line description) is printed as stored.
+"""
+TEXTS = {
+    'Invoice': 'Ankara',
+    'Cancelled invoice': 'Ankara iliyoghairiwa',
+    'Guest bill': 'Bili ya mgeni',
+    '{title} no.:': 'Namba ya {title}:',
+    'Phone:': 'Simu:',
+    'Email:': 'Barua pepe:',
+    'Website:': 'Tovuti:',
+    'TIN:': 'TIN:',
+    'VRN:': 'VRN:',
+    'Date:': 'Tarehe:',
+    'Due date:': 'Mwisho wa kulipa:',
+    'Folio:': 'Folio:',
+    'Bill to': 'Kwa',
+    'Guest:': 'Mgeni:',
+    'Stay': 'Muda wa kukaa',
+    'Room:': 'Chumba:',
+    'Check-in:': 'Kuingia:',
+    'Check-out:': 'Kutoka:',
+    'Booking:': 'Namba ya nafasi:',
+    'Date': 'Tarehe',
+    'Description': 'Maelezo',
+    'Qty': 'Idadi',
+    'Unit price': 'Bei ya kimoja',
+    'Amount': 'Kiasi',
+    'No charges': 'Hakuna gharama',
+    '{name} on {amount}': '{name} kwa {amount}',
+    'Subtotal': 'Jumla ndogo',
+    'Total tax': 'Jumla ya kodi',
+    'Total': 'Jumla',
+    'Paid': 'Imelipwa',
+    'Balance due': 'Kiasi kinachodaiwa',
+    'Tax': 'Kodi',
+    'Other tax': 'Kodi nyingine',
+    'Payments': 'Malipo',
+    'Cash': 'Fedha taslimu',
+    'Credit Card': 'Kadi ya mkopo',
+    'Debit Card': 'Kadi ya benki',
+    'Bank Transfer': 'Uhamisho wa benki',
+    'City Ledger': 'Deni la kampuni',
+    'Voucher': 'Vocha',
+    'Loyalty Points': 'Pointi za uaminifu',
+    'Pending': 'Inasubiri',
+    'Failed': 'Haikufanikiwa',
+    'Refunded': 'Imerudishwa',
+    'TRA receipt no.:': 'Namba ya risiti ya TRA:',
+    'Verification code:': 'Namba ya uthibitisho:',
+    'This is not a fiscal receipt.': 'Hii si risiti ya EFD.',
+    'This invoice was made for {amount}. The bill has changed since; the amounts above are the current ones.':
+        'Ankara hii ilitengenezwa kwa {amount}. Bili imebadilika tangu wakati huo; viwango vilivyo juu ni vya sasa.',
+    'Page {page}': 'Ukurasa {page}',
+}
+
+
+def translator(lang):
+    """text, **values -> the text in this language ('sw'; anything else: English)."""
+    def tr(text, **values):
+        if lang == 'sw':
+            text = TEXTS.get(text, text)
+        for name, value in values.items():
+            text = text.replace('{%s}' % name, str(value))
+        return text
+    return tr

@@ -4,6 +4,7 @@ import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import RouteGuard from '@/components/RouteGuard';
 import ApiNotices from '@/components/ApiNotices';
+import LanguageBoundary from '@/components/LanguageBoundary';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -22,8 +23,10 @@ export default function RootLayout({
     <html lang="en">
       <body className={inter.className}>
         <AuthProvider>
-          <RouteGuard>{children}</RouteGuard>
-          <ApiNotices />
+          <LanguageBoundary>
+            <RouteGuard>{children}</RouteGuard>
+            <ApiNotices />
+          </LanguageBoundary>
         </AuthProvider>
       </body>
     </html>

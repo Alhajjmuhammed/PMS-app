@@ -5,6 +5,7 @@ import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { BellIcon } from '@heroicons/react/24/outline';
 import { PageHeader, FormSection, Toast, btnPrimary } from '@/components/ui';
+import { t } from '@/lib/i18n';
 
 const STORAGE_KEY = 'pms_notification_settings';
 
@@ -82,51 +83,51 @@ export default function NotificationsSettingsPage() {
 
   const saveButton = (
     <button onClick={handleSave} disabled={loading} className={btnPrimary}>
-      {loading ? 'Saving…' : 'Save Settings'}
+      {loading ? t('Saving…') : t('Save Settings')}
     </button>
   );
 
   return (
     <Layout>
       <div className="p-5 lg:p-6 space-y-5">
-        <Toast toast={saved ? { msg: 'Notification settings saved on this device.', ok: true } : null} />
+        <Toast toast={saved ? { msg: t('Notification settings saved on this device.'), ok: true } : null} />
 
         <PageHeader
           icon={BellIcon}
-          title="Notification Settings"
-          subtitle="Which notifications you want to see - this browser only"
-          crumbs={[{ label: 'Settings', href: '/settings' }]}
+          title={t('Notification Settings')}
+          subtitle={t('Which notifications you want to see - this browser only')}
+          crumbs={[{ label: t('Settings'), href: '/settings' }]}
           actions={saveButton}
         />
 
         <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <strong>Saved in this browser only - not shared with other devices or staff.</strong> These choices do not change which emails, SMS or push notifications the server sends.
+          <strong>{t('Saved in this browser only - not shared with other devices or staff.')}</strong>{' '}{t('These choices do not change which emails, SMS or push notifications the server sends.')}
         </div>
 
         <div className={cardClass}>
-          <FormSection title="Email Notifications">
-            {row('email_reservations', 'New Reservations', 'Receive emails when new reservations are created')}
-            {row('email_checkins', 'Check-ins', 'Notifications for guest check-ins')}
-            {row('email_checkouts', 'Check-outs', 'Notifications for guest check-outs')}
-            {row('email_maintenance', 'Maintenance Requests', 'Alerts for new maintenance requests')}
-            {row('email_reports', 'Daily Reports', 'Receive daily summary reports')}
+          <FormSection title={t('Email Notifications')}>
+            {row('email_reservations', t('New Reservations'), t('Receive emails when new reservations are created'))}
+            {row('email_checkins', t('Check-ins'), t('Notifications for guest check-ins'))}
+            {row('email_checkouts', t('Check-outs'), t('Notifications for guest check-outs'))}
+            {row('email_maintenance', t('Maintenance Requests'), t('Alerts for new maintenance requests'))}
+            {row('email_reports', t('Daily Reports'), t('Receive daily summary reports'))}
           </FormSection>
         </div>
 
         <div className={cardClass}>
-          <FormSection title="Push Notifications">
-            {row('push_reservations', 'New Reservations', 'Push notifications for new bookings')}
-            {row('push_checkins', 'Check-ins', 'Real-time check-in notifications')}
-            {row('push_checkouts', 'Check-outs', 'Real-time check-out notifications')}
-            {row('push_maintenance', 'Maintenance', 'Urgent maintenance alerts')}
-            {row('push_housekeeping', 'Housekeeping', 'Housekeeping task updates')}
+          <FormSection title={t('Push Notifications')}>
+            {row('push_reservations', t('New Reservations'), t('Push notifications for new bookings'))}
+            {row('push_checkins', t('Check-ins'), t('Real-time check-in notifications'))}
+            {row('push_checkouts', t('Check-outs'), t('Real-time check-out notifications'))}
+            {row('push_maintenance', t('Maintenance'), t('Urgent maintenance alerts'))}
+            {row('push_housekeeping', t('Housekeeping'), t('Housekeeping task updates'))}
           </FormSection>
         </div>
 
         <div className={cardClass}>
-          <FormSection title="SMS Notifications">
-            {row('sms_enabled', 'Enable SMS', 'Receive SMS notifications')}
-            {settings.sms_enabled && row('sms_critical_only', 'Critical Only', 'Only send SMS for critical alerts')}
+          <FormSection title={t('SMS Notifications')}>
+            {row('sms_enabled', t('Enable SMS'), t('Receive SMS notifications'))}
+            {settings.sms_enabled && row('sms_critical_only', t('Critical Only'), t('Only send SMS for critical alerts'))}
           </FormSection>
         </div>
 

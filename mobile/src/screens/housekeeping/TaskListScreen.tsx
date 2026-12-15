@@ -14,6 +14,7 @@ import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
 import { hotelTime } from '../../utils/dates';
+import { t, tCode } from '../../i18n';
 
 type TaskPriority = 'high' | 'normal' | 'low';
 type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -50,7 +51,7 @@ export default function TaskListScreen() {
   });
 
   const formatTime = (value?: string | null) =>
-    value ? hotelTime(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    value ? hotelTime(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 
   const toPriority = (priority: string): TaskPriority => {
     if (priority === 'HIGH' || priority === 'URGENT') return 'high';
@@ -65,22 +66,22 @@ export default function TaskListScreen() {
   };
 
   const apiTasks: any[] = Array.isArray(data?.data) ? data.data : [];
-  const tasks: HousekeepingTask[] = apiTasks.map((t: any) => ({
-    id: String(t.id),
-    roomNumber: String(t.room_number ?? ''),
-    taskType: String(t.task_type ?? '').replace(/_/g, ' '),
-    priority: toPriority(t.priority),
-    status: toStatus(t.status),
-    notes: t.special_instructions || t.notes || undefined,
-    assignedAt: formatTime(t.started_at) || String(t.scheduled_date ?? ''),
-    completedAt: formatTime(t.completed_at) || undefined,
+  const tasks: HousekeepingTask[] = apiTasks.map((row: any) => ({
+    id: String(row.id),
+    roomNumber: String(row.room_number ?? ''),
+    taskType: tCode(row.task_type),
+    priority: toPriority(row.priority),
+    status: toStatus(row.status),
+    notes: row.special_instructions || row.notes || undefined,
+    assignedAt: formatTime(row.started_at) || String(row.scheduled_date ?? ''),
+    completedAt: formatTime(row.completed_at) || undefined,
   }));
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['myHousekeepingTasks'] });
     queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
   };
-  const onError = (error: any) => Alert.alert('Error', error?.message || 'Action failed');
+  const onError = (error: any) => Alert.alert(t('Error'), error?.message || t('Action failed'));
 
   const startMutation = useMutation({
     mutationFn: (taskId: string) => housekeepingApi.startTask(Number(taskId)),
@@ -123,11 +124,11 @@ export default function TaskListScreen() {
   const getStatusLabel = (status: TaskStatus) => {
     switch (status) {
       case 'completed':
-        return 'Completed';
+        return t('Completed');
       case 'in_progress':
-        return 'In Progress';
+        return t('In Progress');
       case 'pending':
-        return 'Pending';
+        return t('Pending');
     }
   };
 
@@ -153,7 +154,7 @@ export default function TaskListScreen() {
       <View style={styles.taskContent}>
         {/* Room Number - Large and Bold */}
         <View style={styles.taskHeader}>
-          <Text style={styles.roomNumber}>Room {item.roomNumber}</Text>
+          <Text style={styles.roomNumber}>{t('Room {roomNumber}', { roomNumber: item.roomNumber })}</Text>
           <View 
             style={[
               styles.statusBadge,
@@ -181,8 +182,8 @@ export default function TaskListScreen() {
           <Ionicons name="time-outline" size={14} color="#6B7280" />
           <Text style={styles.timeText}>
             {item.status === 'completed' && item.completedAt
-              ? `Completed at ${item.completedAt}`
-              : `Assigned at ${item.assignedAt}`
+              ? t('Completed at {completedAt}', { completedAt: item.completedAt })
+              : t('Assigned at {assignedAt}', { assignedAt: item.assignedAt })
             }
           </Text>
         </View>
@@ -195,7 +196,7 @@ export default function TaskListScreen() {
               onPress={() => handleStartTask(item.id)}
             >
               <Ionicons name="play-circle" size={20} color="white" />
-              <Text style={styles.buttonText}>Start Task</Text>
+              <Text style={styles.buttonText}>{t('Start Task')}</Text>
             </TouchableOpacity>
           )}
 
@@ -205,14 +206,14 @@ export default function TaskListScreen() {
               onPress={() => handleCompleteTask(item.id)}
             >
               <Ionicons name="checkmark-circle" size={20} color="white" />
-              <Text style={styles.buttonText}>Mark Complete</Text>
+              <Text style={styles.buttonText}>{t('Mark Complete')}</Text>
             </TouchableOpacity>
           )}
 
           {item.status === 'completed' && (
             <View style={styles.completedBadge}>
               <Ionicons name="checkmark-done" size={24} color="#10B981" />
-              <Text style={styles.completedText}>Task Completed</Text>
+              <Text style={styles.completedText}>{t('Task Completed')}</Text>
             </View>
           )}
         </View>
@@ -220,9 +221,9 @@ export default function TaskListScreen() {
     </View>
   );
 
-  const pendingCount = tasks.filter(t => t.status === 'pending').length;
-  const inProgressCount = tasks.filter(t => t.status === 'in_progress').length;
-  const completedCount = tasks.filter(t => t.status === 'completed').length;
+  const pendingCount = tasks.filter((task) => task.status === 'pending').length;
+  const inProgressCount = tasks.filter((task) => task.status === 'in_progress').length;
+  const completedCount = tasks.filter((task) => task.status === 'completed').length;
 
   return (
     <View style={styles.container}>
@@ -230,19 +231,19 @@ export default function TaskListScreen() {
       <View style={styles.statsContainer}>
         <View style={styles.statCard}>
           <Text style={styles.statNumber}>{pendingCount}</Text>
-          <Text style={styles.statLabel}>Pending</Text>
+          <Text style={styles.statLabel}>{t('Pending')}</Text>
         </View>
         <View style={styles.statCard}>
           <Text style={[styles.statNumber, { color: '#F59E0B' }]}>
             {inProgressCount}
           </Text>
-          <Text style={styles.statLabel}>In Progress</Text>
+          <Text style={styles.statLabel}>{t('In Progress')}</Text>
         </View>
         <View style={styles.statCard}>
           <Text style={[styles.statNumber, { color: '#10B981' }]}>
             {completedCount}
           </Text>
-          <Text style={styles.statLabel}>Completed</Text>
+          <Text style={styles.statLabel}>{t('Completed')}</Text>
         </View>
       </View>
 
@@ -257,11 +258,11 @@ export default function TaskListScreen() {
         }
         ListEmptyComponent={
           error ? (
-            <ErrorMessage error={error} message="Failed to load your tasks" onRetry={refetch} />
+            <ErrorMessage error={error} message={t('Failed to load your tasks')} onRetry={refetch} />
           ) : (
             <View style={styles.emptyState}>
               <Ionicons name="checkbox-outline" size={64} color="#D1D5DB" />
-              <Text style={styles.emptyText}>No tasks assigned</Text>
+              <Text style={styles.emptyText}>{t('No tasks assigned')}</Text>
             </View>
           )
         }

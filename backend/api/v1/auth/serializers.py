@@ -34,7 +34,7 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             'id', 'email', 'first_name', 'last_name', 'role',
-            'assigned_property', 'phone', 'is_active',
+            'assigned_property', 'phone', 'language', 'is_active',
             'is_superuser', 'last_login', 'date_joined'
         ]
         # role / is_active can only be changed by an admin via the user

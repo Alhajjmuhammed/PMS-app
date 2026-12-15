@@ -7,6 +7,7 @@ import { findRoomByNumber, loadRoomChoices } from '../../services/roomChoices';
 import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
+import { msg, t } from '../../i18n';
 
 export default function CreateMaintenanceScreen() {
   const navigation = useNavigation();
@@ -34,7 +35,7 @@ export default function CreateMaintenanceScreen() {
     if (!haveRoomList) return null;
     const room = findRoomByNumber(roomChoices!.rooms, number);
     if (!room) {
-      throw new Error(`Room ${number} was not found`);
+      throw new Error(t('Room {number} was not found', { number }));
     }
     return room.id;
   };
@@ -55,9 +56,9 @@ export default function CreateMaintenanceScreen() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
-      Alert.alert('Success', 'Maintenance request created!', [
+      Alert.alert(t('Success'), t('Maintenance request created!'), [
         {
-          text: 'OK',
+          text: t('OK'),
           onPress: () => {
             // Report-only users start on this screen: there is nowhere to go back to
             if (navigation.canGoBack()) {
@@ -75,40 +76,40 @@ export default function CreateMaintenanceScreen() {
       ]);
     },
     onError: (error: any) => {
-      Alert.alert('Error', error?.message || error?.response?.data?.error || 'Failed to create request');
+      Alert.alert(t('Error'), error?.message || error?.response?.data?.error || t('Failed to create request'));
     },
   });
 
   const handleSubmit = () => {
     // Validate title
-    const titleValidation = validators.required(title, 'Title');
+    const titleValidation = validators.required(title, msg('Title'));
     if (!titleValidation.isValid) {
-      Alert.alert('Validation Error', titleValidation.error);
+      Alert.alert(t('Validation Error'), titleValidation.error);
       return;
     }
 
-    const titleLengthValidation = validators.minLength(title, 5, 'Title');
+    const titleLengthValidation = validators.minLength(title, 5, msg('Title'));
     if (!titleLengthValidation.isValid) {
-      Alert.alert('Validation Error', titleLengthValidation.error);
+      Alert.alert(t('Validation Error'), titleLengthValidation.error);
       return;
     }
 
     // Validate description
-    const descValidation = validators.required(description, 'Description');
+    const descValidation = validators.required(description, msg('Description'));
     if (!descValidation.isValid) {
-      Alert.alert('Validation Error', descValidation.error);
+      Alert.alert(t('Validation Error'), descValidation.error);
       return;
     }
 
-    const descLengthValidation = validators.minLength(description, 10, 'Description');
+    const descLengthValidation = validators.minLength(description, 10, msg('Description'));
     if (!descLengthValidation.isValid) {
-      Alert.alert('Validation Error', descLengthValidation.error);
+      Alert.alert(t('Validation Error'), descLengthValidation.error);
       return;
     }
 
     // Validate location or room number
     if (!location.trim() && !roomNumber.trim()) {
-      Alert.alert('Validation Error', 'Please enter a location or room number');
+      Alert.alert(t('Validation Error'), t('Please enter a location or room number'));
       return;
     }
 
@@ -120,16 +121,16 @@ export default function CreateMaintenanceScreen() {
       <View style={styles.form}>
         <TextInput
           mode="outlined"
-          label="Title *"
+          label={t('Title *')}
           value={title}
           onChangeText={setTitle}
           style={styles.input}
-          placeholder="Brief description of the issue"
+          placeholder={t('Brief description of the issue')}
         />
 
         <TextInput
           mode="outlined"
-          label="Room Number"
+          label={t('Room Number')}
           value={roomNumber}
           onChangeText={setRoomNumber}
           style={styles.input}
@@ -138,55 +139,55 @@ export default function CreateMaintenanceScreen() {
         />
         {roomChoices?.source === 'none' && (
           <Text variant="bodySmall" style={styles.note}>
-            The room list is not available to you: the room number is sent as the location text.
+            {t('The room list is not available to you: the room number is sent as the location text.')}
           </Text>
         )}
 
         <TextInput
           mode="outlined"
-          label="Location (if not a room)"
+          label={t('Location (if not a room)')}
           value={location}
           onChangeText={setLocation}
           style={styles.input}
-          placeholder="e.g., Lobby, Pool Area"
+          placeholder={t('e.g., Lobby, Pool Area')}
           disabled={!!roomNumber}
         />
 
-        <Text variant="labelLarge" style={styles.label}>Category</Text>
+        <Text variant="labelLarge" style={styles.label}>{t('Category')}</Text>
         <SegmentedButtons
           value={category}
           onValueChange={setCategory}
           buttons={[
-            { value: 'PLUMBING', label: 'Plumb' },
-            { value: 'ELECTRICAL', label: 'Elec' },
+            { value: 'PLUMBING', label: t('Plumb') },
+            { value: 'ELECTRICAL', label: t('Elec') },
             { value: 'HVAC', label: 'HVAC' },
-            { value: 'GENERAL', label: 'General' },
-          ]}
+            { value: 'GENERAL', label: t('General') },
+          ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
           style={styles.segments}
         />
 
-        <Text variant="labelLarge" style={styles.label}>Priority</Text>
+        <Text variant="labelLarge" style={styles.label}>{t('Priority')}</Text>
         <SegmentedButtons
           value={priority}
           onValueChange={setPriority}
           buttons={[
-            { value: 'LOW', label: 'Low' },
-            { value: 'MEDIUM', label: 'Medium' },
-            { value: 'HIGH', label: 'High' },
-            { value: 'EMERGENCY', label: 'Urgent' },
-          ]}
+            { value: 'LOW', label: t('Low') },
+            { value: 'MEDIUM', label: t('Medium') },
+            { value: 'HIGH', label: t('High') },
+            { value: 'EMERGENCY', label: t('Urgent') },
+          ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
           style={styles.segments}
         />
 
         <TextInput
           mode="outlined"
-          label="Description *"
+          label={t('Description *')}
           value={description}
           onChangeText={setDescription}
           style={styles.input}
           multiline
           numberOfLines={5}
-          placeholder="Detailed description of the issue..."
+          placeholder={t('Detailed description of the issue...')}
         />
 
         <Button
@@ -196,7 +197,7 @@ export default function CreateMaintenanceScreen() {
           disabled={createMutation.isPending}
           style={styles.button}
         >
-          Create Request
+          {t('Create Request')}
         </Button>
       </View>
     </ScrollView>
@@ -230,5 +231,10 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 16,
     paddingVertical: 8,
+  },
+  // room for the longer Swahili words on a narrow phone
+  segmentLabel: {
+    fontSize: 13,
+    marginHorizontal: -8,
   },
 });

@@ -30,6 +30,8 @@ import {
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
+import ExchangeRate from './ExchangeRate';
+import LoyaltyPointValue from './LoyaltyPointValue';
 import { timeZoneChoices } from '@/lib/dates';
 import { msg, t, tCode } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
@@ -684,6 +686,7 @@ function PropertiesManager() {
             const filled = (rows as [string, string][]).filter(([, v]) => v);
             return filled.length ? <DetailSection key={label} title={label} rows={filled} /> : null;
           })}
+          <ExchangeRate key={viewingProp.id} propertyId={viewingProp.id} canManage={canEditSettings} />
         </>}
       </SlideOver>
 
@@ -732,7 +735,8 @@ function SinglePropertySettings() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.patch(`/api/v1/properties/${property.id}/`, form);
+      const saved = await api.patch(`/api/v1/properties/${property.id}/`, form);
+      setProperty(saved.data);
       showToast(t('Settings saved successfully'));
       refreshUser();   // the currency or time zone may have changed
     } catch (err) {
@@ -768,6 +772,7 @@ function SinglePropertySettings() {
         ) : !property ? (
           <LoadingState />
         ) : (
+          <>
           <form onSubmit={handleSubmit}>
           <fieldset disabled={!canManage} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
             {/* Left column — Basic + Contact */}
@@ -880,6 +885,12 @@ function SinglePropertySettings() {
             </div>
           </fieldset>
           </form>
+          <div className={cardClass}>
+            {/* a rate belongs to the hotel's currency: load it again when that changes */}
+            <ExchangeRate key={property.currency} propertyId={property.id} canManage={canManage} />
+          </div>
+          {can('loyalty.manage') && <div className={cardClass}><LoyaltyPointValue key={property.currency} /></div>}
+          </>
         )}
       </div>
     </>

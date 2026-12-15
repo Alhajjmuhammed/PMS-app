@@ -1,6 +1,8 @@
 from decimal import Decimal
 from rest_framework import serializers
-from apps.billing.models import Folio, FolioCharge, Payment, ChargeCode
+from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
+from apps.billing.exchange import folio_currencies, folio_due, payment_received
+from apps.billing.payments import refundable_amount, refundable_received
 from django.db import transaction
 from django.utils import timezone
 import uuid
@@ -45,22 +47,79 @@ class FolioChargeSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'charge_code', 'charge_code_name', 'description',
             'quantity', 'unit_price', 'amount', 'tax_amount', 'total',
-            'charge_date', 'is_posted', 'reference'
+            'charge_date', 'is_posted', 'reference', 'discount'
         ]
+        read_only_fields = ['discount']
     
     def get_total(self, obj):
         """Calculate total including tax."""
         return obj.amount + obj.tax_amount
 
 
+def person_name(user):
+    return (user.get_full_name() or user.email) if user else ''
+
+
 class PaymentSerializer(serializers.ModelSerializer):
+    """
+    A payment, or a refund (negative amount, refund_of set). A voided payment stays in
+    the list with status VOIDED and does not count.
+    """
+    method_label = serializers.CharField(source='get_payment_method_display', read_only=True)
+    received_by_name = serializers.SerializerMethodField()
+    voided_by_name = serializers.SerializerMethodField()
+    company_name = serializers.CharField(source='company_account.company.name', read_only=True, default='')
+    refundable_amount = serializers.SerializerMethodField()
+    # What was handed over when that was not the property's currency: {currency, amount,
+    # rate, unit_currency, rate_text}, else null. ``amount`` is always what it paid of the bill.
+    received = serializers.SerializerMethodField()
+    refundable_received = serializers.SerializerMethodField()
+
     class Meta:
         model = Payment
         ref_name = 'PaymentDetail'
         fields = [
-            'id', 'payment_method', 'amount', 'reference',
-            'card_last_four', 'payment_date', 'status'
+            'id', 'payment_number', 'folio', 'payment_method', 'method_label', 'amount', 'status', 'reference',
+            'card_last_four', 'payment_date', 'notes', 'received_by_name',
+            'company_account', 'company_name', 'loyalty_points',
+            'refund_of', 'refund_reason', 'refundable_amount', 'received', 'refundable_received', 'voided_at', 'voided_by_name', 'void_reason',
+            'idempotency_key',
         ]
+
+    def get_received_by_name(self, obj):
+        return person_name(obj.received_by)
+
+    def get_voided_by_name(self, obj):
+        return person_name(obj.voided_by)
+
+    def get_refundable_amount(self, obj):
+        return str(refundable_amount(obj))
+
+    def get_received(self, obj):
+        return payment_received(obj)
+
+    def get_refundable_received(self, obj):
+        left = refundable_received(obj)
+        return None if left is None else f'{left:.2f}'
+
+
+class FolioDiscountSerializer(serializers.ModelSerializer):
+    created_by_name = serializers.SerializerMethodField()
+    cancelled_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FolioDiscount
+        fields = [
+            'id', 'discount_type', 'value', 'amount', 'tax_amount', 'reason', 'created_by_name', 'created_at',
+            'cancelled_at', 'cancelled_by_name', 'cancel_reason',
+            'idempotency_key',
+        ]
+
+    def get_created_by_name(self, obj):
+        return person_name(obj.created_by)
+
+    def get_cancelled_by_name(self, obj):
+        return person_name(obj.cancelled_by)
 
 
 def first_room_number(folio):
@@ -75,16 +134,21 @@ def first_room_number(folio):
 class FolioSerializer(serializers.ModelSerializer):
     charges = FolioChargeSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
+    discounts = FolioDiscountSerializer(many=True, read_only=True)
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
     room_number = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    left_unpaid = serializers.SerializerMethodField()
+    # The balance without a leftover too small to pay (TZS 0.44 is nothing)
+    amount_due = serializers.SerializerMethodField()
+    second_currency = serializers.SerializerMethodField()
     
     class Meta:
         model = Folio
         fields = [
             'id', 'folio_number', 'folio_type', 'status', 'guest', 'guest_name',
             'room_number', 'total_charges', 'total_taxes', 'total_payments',
-            'balance', 'charges', 'payments', 'open_date', 'close_date',
+            'balance', 'amount_due', 'second_currency', 'charges', 'payments', 'discounts', 'left_unpaid', 'open_date', 'close_date',
             'created_at', 'updated_at'
         ]
         # Totals are computed from charges/payments; status changes only via
@@ -97,23 +161,44 @@ class FolioSerializer(serializers.ModelSerializer):
     def get_room_number(self, obj):
         return first_room_number(obj)
 
+    def get_amount_due(self, obj):
+        return f'{folio_due(obj):.2f}'
+
+    def get_second_currency(self, obj):
+        return folio_currencies(obj)['second']
+
+    def get_left_unpaid(self, obj):
+        """The guest was checked out with money open: how much, why, who allowed it (else null)."""
+        from apps.frontdesk.models import CheckOut
+        record = CheckOut.objects.select_related('unpaid_allowed_by').filter(
+            check_in__reservation_id=obj.reservation_id, unpaid_amount__gt=0).first() if obj.reservation_id else None
+        if record is None:
+            return None
+        return {'amount': f'{record.unpaid_amount:.2f}', 'reason': record.unpaid_reason,
+                'allowed_by': record.unpaid_allowed_by.get_full_name() if record.unpaid_allowed_by else None,
+                'date': record.check_out_time}
+
 
 class FolioListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for folio list view."""
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
     room_number = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    amount_due = serializers.SerializerMethodField()
     
     class Meta:
         model = Folio
         fields = [
             'id', 'folio_number', 'folio_type', 'status', 'guest_name',
-            'room_number', 'total_charges', 'total_payments', 'balance',
+            'room_number', 'total_charges', 'total_payments', 'balance', 'amount_due',
             'open_date', 'close_date'
         ]
     
     def get_room_number(self, obj):
         return first_room_number(obj)
+
+    def get_amount_due(self, obj):
+        return f'{folio_due(obj):.2f}'
 
 
 class FolioCreateSerializer(serializers.ModelSerializer):
@@ -167,11 +252,23 @@ class AddChargeSerializer(serializers.Serializer):
     unit_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0'))
 
 
-class AddPaymentSerializer(serializers.Serializer):
+class SecondCurrencySerializer(serializers.Serializer):
+    """
+    For a payment in the hotel's second currency: ``amount`` is then what was received
+    in ``currency``, and ``rate_id`` the rate shown to the user (from payment-options).
+    """
+    currency = serializers.CharField(required=False, allow_blank=True, max_length=3)
+    rate_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+
+
+class AddPaymentSerializer(SecondCurrencySerializer):
     payment_method = serializers.ChoiceField(choices=Payment.PaymentMethod.choices)
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
-    reference_number = serializers.CharField(required=False, allow_blank=True)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
+    reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     card_last_four = serializers.CharField(required=False, allow_blank=True, max_length=4)
+    # CITY_LEDGER: the CompanyAccount that will pay (checked against the folio's hotel)
+    company_account = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
@@ -207,14 +304,21 @@ class InvoiceSerializer(serializers.ModelSerializer):
             return super().create(validated_data)
 
 
-class PaymentSerializer(serializers.ModelSerializer):
-    """Payment serializer."""
-    
-    class Meta:
-        model = Payment
-        ref_name = 'PaymentList'
-        fields = [
-            'id', 'folio', 'payment_method', 'amount', 'status',
-            'reference', 'card_last_four', 'payment_date',
-            'notes'
-        ]
+class ReasonSerializer(serializers.Serializer):
+    """Voiding a payment or cancelling a discount: why."""
+    reason = serializers.CharField(max_length=255)
+
+
+class RefundSerializer(serializers.Serializer):
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
+    # must name the currency the payment was received in when that was the second one
+    currency = serializers.CharField(required=False, allow_blank=True, max_length=3)
+    payment_method = serializers.ChoiceField(choices=Payment.PaymentMethod.choices, required=False)
+    reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    reason = serializers.CharField(max_length=255)
+
+
+class DiscountSerializer(serializers.Serializer):
+    discount_type = serializers.ChoiceField(choices=FolioDiscount.DiscountType.choices)
+    value = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    reason = serializers.CharField(max_length=255)

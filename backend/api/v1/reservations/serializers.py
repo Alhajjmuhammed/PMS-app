@@ -19,10 +19,15 @@ class GuestSerializer(serializers.ModelSerializer):
 class ReservationRoomSerializer(serializers.ModelSerializer):
     room_number = serializers.SerializerMethodField()
     room_type_name = serializers.SerializerMethodField()
+    # price of each night; empty when one rate was agreed for all nights (rate_per_night)
+    nightly_rates = serializers.SerializerMethodField()
     
     class Meta:
         model = ReservationRoom
-        fields = ['id', 'room', 'room_number', 'room_type', 'room_type_name', 'rate_per_night', 'total_rate', 'adults', 'children', 'guest_name']
+        fields = ['id', 'room', 'room_number', 'room_type', 'room_type_name', 'rate_per_night', 'total_rate', 'nightly_rates', 'adults', 'children', 'guest_name']
+
+    def get_nightly_rates(self, obj):
+        return [{'date': d.date.isoformat(), 'rate': f'{d.rate:.2f}'} for d in obj.rate_details.all()]
     
     def get_room_number(self, obj):
         """Get room number, handling None values"""
@@ -45,7 +50,7 @@ def with_reservation_details(queryset):
     # hotel before sorting is slow once there are tens of thousands of them.
     return queryset.select_related('guest', 'hotel').prefetch_related(
         'channel', 'created_by', 'modified_by', 'cancelled_by',
-        'rooms__room', 'rooms__room_type',
+        'rooms__room', 'rooms__room_type', 'rooms__rate_details',
         'check_in__room', 'check_in__checked_in_by', 'check_in__check_out__checked_out_by',
     )
 
@@ -174,8 +179,6 @@ class ReservationCreateSerializer(serializers.ModelSerializer):
         """Validate room rate."""
         if value <= 0:
             raise serializers.ValidationError("Room rate must be positive.")
-        if value > 100000:
-            raise serializers.ValidationError("Room rate exceeds maximum allowed.")
         return value
     
     def validate(self, data):

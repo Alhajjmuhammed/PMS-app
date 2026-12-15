@@ -15,6 +15,8 @@ const nightsBetween = (a: string, b: string) => {
   return Number.isFinite(ms) ? Math.round(ms / 86400000) : 0;
 };
 
+interface Price { room: number; tax: number; error: string | null }
+
 export default function CreateReservationScreen({ navigation, route }: any) {
   const queryClient = useQueryClient();
   // Opened from a guest's or a room's detail screen: start with that guest / room.
@@ -32,7 +34,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     special_requests: '',
   });
   const [availability, setAvailability] = useState<{ count: number } | null>(null);
-  const [price, setPrice] = useState<number | null>(null);
+  const [price, setPrice] = useState<Price | null>(null);
 
   const set = (patch: Partial<typeof form>) => {
     setForm({ ...form, ...patch });
@@ -144,10 +146,10 @@ export default function CreateReservationScreen({ navigation, route }: any) {
           adults: parseInt(form.adults, 10) || 1,
           children: parseInt(form.children, 10) || 0,
         });
-        setPrice(toNumber(p.data?.total_amount));
-      } catch {
-        // No rate plan set up: fall back to the room type's base rate
-        setPrice(roomType ? toNumber(roomType.base_rate) * nights : null);
+        setPrice({ room: toNumber(p.data?.subtotal), tax: toNumber(p.data?.tax_amount), error: null });
+      } catch (e: any) {
+        // e.g. no price set, or the room type is closed on one of the nights
+        setPrice({ room: 0, tax: 0, error: e?.message || 'No price for this stay' });
       }
     } catch (error: any) {
       Alert.alert('Error', error?.message || 'Failed to check availability');
@@ -340,9 +342,17 @@ export default function CreateReservationScreen({ navigation, route }: any) {
           {price !== null && (
             <Card style={styles.priceCard}>
               <Card.Content>
-                <Text variant="titleMedium">Estimated Price</Text>
-                <Text variant="headlineMedium" style={styles.price}>{money(price)}</Text>
-                <Text variant="bodySmall">The final amount is calculated by the hotel system.</Text>
+                <Text variant="titleMedium">Price of the stay</Text>
+                {price.error ? (
+                  <HelperText type="error" visible>{price.error}</HelperText>
+                ) : (
+                  <>
+                    <Text variant="headlineMedium" style={styles.price}>{money(price.room)}</Text>
+                    {price.tax > 0 && (
+                      <Text variant="bodySmall">{money(price.room + price.tax)} with tax</Text>
+                    )}
+                  </>
+                )}
               </Card.Content>
             </Card>
           )}

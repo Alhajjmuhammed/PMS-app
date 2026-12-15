@@ -312,9 +312,10 @@ class ActiveYieldRulesView(generics.ListAPIView):
 class CalculateRateView(APIView):
     """
     Price a stay. The same calculation as POST /reservations/calculate-price/
-    (apps.rates.services.PricingService): every night priced on its own (season
-    priority, date rates, day-of-week rates, occupancy), yield rules, discounts and tax.
-    Without rate_plan the property's first active rate plan is used.
+    (apps.rates.services.PricingService), and the price a booking gets: every night
+    priced on its own (season priority, date rates, day-of-week rates, guests), yield
+    rules and tax. Without rate_plan the property's default plan is used
+    (PricingService.default_plan), else the room type's base rate.
     """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
@@ -330,14 +331,8 @@ class CalculateRateView(APIView):
         check_in = data['check_in']
         check_out = data['check_out']
         rate_plan = data.get('rate_plan')
-        if rate_plan is None:
-            rate_plan = RatePlan.objects.filter(property_id=room_type.hotel_id, is_active=True).order_by('id').first()
-            if rate_plan is None:
-                return Response({'error': 'No default rate found for this room type'},
-                                status=status.HTTP_404_NOT_FOUND)
-
         pricing = PricingService.calculate_room_rate(
-            room_type.pk, rate_plan.pk, check_in, check_out, data.get('adults', 1), data.get('children', 0))
+            room_type.pk, rate_plan.pk if rate_plan else None, check_in, check_out, data.get('adults', 1), data.get('children', 0))
         if 'error' in pricing:
             code = (status.HTTP_404_NOT_FOUND if pricing['error'].startswith(('No rate', 'Rate plan not found'))
                     else status.HTTP_400_BAD_REQUEST)
@@ -350,7 +345,7 @@ class CalculateRateView(APIView):
             'check_out': check_out,
             'total': pricing['total_amount'],
             'currency': property_currency(room_type.hotel),
-            'rate_plan': rate_plan.name,
+            'rate_plan': pricing['rate_plan_name'],
         })
 
 

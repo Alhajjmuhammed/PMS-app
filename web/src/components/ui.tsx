@@ -110,8 +110,10 @@ export function StatCard({
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-4 sm:px-5">
       <p className="break-words text-xs font-semibold text-slate-400 uppercase sm:tracking-wider">{label}</p>
-      {/* an amount ("TZS 1,250,000") does not wrap: smaller on a phone */}
-      <p className={clsx('font-bold mt-1 sm:text-2xl', String(value).length > 8 ? 'text-base' : 'text-2xl', toneClass)}>{value}</p>
+      {/* an amount ("TZS 1,250,000"): smaller on a phone, and a very long one goes under its currency */}
+      <p className={clsx('font-bold mt-1 sm:text-2xl', String(value).length > 8 ? 'text-base' : 'text-2xl', toneClass)}>
+        {typeof value === 'string' ? value.replace(/\u00a0/g, ' ') : value}
+      </p>
       {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
   );
@@ -268,7 +270,7 @@ export function SlideOver({
         )}
 
         {footer && (
-          <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3 flex-shrink-0">
+          <div className="px-4 sm:px-6 py-4 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center justify-end gap-2 sm:gap-3 flex-shrink-0">
             {footer}
           </div>
         )}

@@ -15,8 +15,11 @@ import logging
 from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, AuditLog
 from apps.reservations.models import Reservation
 from apps.rooms.models import Room
-from apps.billing.models import Payment, Folio
-from apps.core.money import money
+from apps.billing.models import Folio
+from apps.billing.exchange import amount_due
+from apps.billing.reporting import day_revenue, received_by_currency, received_by_date, received_total
+from apps.core.business_date import property_today
+from apps.core.money import money, property_currency
 from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
 from api.permissions import IsAdminOrManager
 from .serializers import (
@@ -57,14 +60,7 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
             occupancy = (occupied / total_rooms * 100) if total_rooms else 0
             
             # Today's revenue
-            payments = Payment.objects.filter(payment_date__date=today)
-            if property_obj:
-                from django.db.models import Q as _Q
-                payments = payments.filter(
-                    _Q(folio__reservation__hotel=property_obj) |
-                    _Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj)
-                )
-            revenue = payments.aggregate(total=Sum('amount'))['total'] or 0
+            revenue = received_total(property_obj, property_today(property_obj))
             
             return Response({
                 'date': today,
@@ -174,21 +170,8 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
         # Fetch all reservations once, filter in Python per day
         reservations_list = list(res_qs.values('check_in_date', 'check_out_date'))
 
-        # Pre-aggregate payment totals per date in a single query
-        pay_qs = Payment.objects.filter(
-            payment_date__date__gte=start_date,
-            payment_date__date__lte=end_date,
-        )
-        if prop:
-            from django.db.models import Q as _Q
-            pay_qs = pay_qs.filter(
-                _Q(folio__reservation__hotel=prop) |
-                _Q(folio__reservation__isnull=True, folio__guest__home_property=prop)
-            )
-        payment_by_date = {
-            row['payment_date__date']: float(row['t'])
-            for row in pay_qs.values('payment_date__date').annotate(t=Sum('amount'))
-        }
+        # Money received per date (refunds taken off, voided payments left out)
+        payment_by_date = {day: float(total) for day, total in received_by_date(prop, start_date, end_date).items()}
 
         data = []
         current = start_date
@@ -290,21 +273,8 @@ class RevenueReportView(APIView):
     def _live_revenue(self, request, start_date, end_date):
         """Fallback: compute daily revenue from Payment records."""
         prop = request.user.assigned_property
-        # Pre-aggregate payment totals per date in a single query
-        pay_qs = Payment.objects.filter(
-            payment_date__date__gte=start_date,
-            payment_date__date__lte=end_date,
-        )
-        if prop:
-            from django.db.models import Q as _Q
-            pay_qs = pay_qs.filter(
-                _Q(folio__reservation__hotel=prop) |
-                _Q(folio__reservation__isnull=True, folio__guest__home_property=prop)
-            )
-        payment_by_date = {
-            row['payment_date__date']: float(row['t'])
-            for row in pay_qs.values('payment_date__date').annotate(t=Sum('amount'))
-        }
+        # Money received per date (refunds taken off, voided payments left out)
+        payment_by_date = {day: float(total) for day, total in received_by_date(prop, start_date, end_date).items()}
 
         data = []
         grand_total = 0.0
@@ -540,25 +510,9 @@ class DailyReportView(FinancialRedactionMixin, APIView):
             arrivals = reservations.filter(check_in_date=target_date, status='CHECKED_IN').count()
             departures = reservations.filter(check_out_date=target_date, status='CHECKED_OUT').count()
 
-            from apps.billing.models import FolioCharge
-            from django.db.models import Q as _Q
-            payments = Payment.objects.filter(payment_date__date=target_date)
-            if property_obj:
-                payments = payments.filter(
-                    _Q(folio__reservation__hotel=property_obj) |
-                    _Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj)
-                )
-            total_revenue = float(payments.aggregate(total=Sum('amount'))['total'] or 0)
-
-            charges = FolioCharge.objects.filter(charge_date=target_date)
-            if property_obj:
-                charges = charges.filter(
-                    _Q(folio__reservation__hotel=property_obj) |
-                    _Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj)
-                )
-            room_rev = float(charges.filter(charge_code__category='ROOM').aggregate(total=Sum('amount'))['total'] or 0)
-            fb_rev = float(charges.filter(charge_code__category='FOOD').aggregate(total=Sum('amount'))['total'] or 0)
-            other_rev = float(charges.filter(charge_code__category__in=['OTHER','MINIBAR','LAUNDRY','TELEPHONE','PARKING','SPA']).aggregate(total=Sum('amount'))['total'] or 0)
+            total_revenue = float(received_total(property_obj, target_date))
+            revenue = day_revenue(property_obj, target_date)
+            room_rev, fb_rev, other_rev = (float(revenue[k]) for k in ('room', 'fb', 'other'))
 
             return Response({
                 'date': target_date,
@@ -617,13 +571,10 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
         occupancy = round(occupied / total_rooms * 100, 1) if total_rooms else 0
 
         # Today revenue from payments
-        pay_today = Payment.objects.filter(payment_date__date=today)
-        if prop:
-            pay_today = pay_today.filter(
-                Q(folio__reservation__hotel=prop) |
-                Q(folio__reservation__isnull=True, folio__guest__home_property=prop)
-            )
-        revenue_today = float(pay_today.aggregate(t=Sum('amount'))['t'] or 0)
+        revenue_today = float(received_total(prop, property_today(prop)))
+
+        # Money received per currency (a drawer holds each one separately)
+        received = received_by_currency(prop, start_date, end_date)
 
         # Period stats from DailyStatistics
         period_stats = DailyStatistics.objects.filter(date__range=[start_date, end_date])
@@ -652,6 +603,7 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
                 'start': start,
                 'end': end,
                 'total_reservations': period_res.count(),
+                'received_by_currency': received,
                 'total_revenue': float(pt['total'] or 0),
                 'room_revenue': float(pt['room'] or 0),
                 'fb_revenue': float(pt['fb'] or 0),
@@ -1074,9 +1026,10 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             total_outstanding = Decimal('0')
             folio_count = 0
             for folio in active_folios:
-                if folio.balance != 0:
+                due = amount_due(folio.balance, property_currency(property_obj))
+                if due != 0:
                     folio_count += 1
-                    total_outstanding += folio.balance
+                    total_outstanding += due
             
             night_audit.folios_settled = (folio_count == 0)
             night_audit.save()
@@ -1102,30 +1055,14 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 message='Calculating revenue totals'
             )
             
-            # Get payments for the business date
-            from django.db.models import Q as _Q
-            payments = Payment.objects.filter(
-                _Q(folio__reservation__hotel=property_obj) |
-                _Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj),
-                payment_date__date=business_date
-            ).aggregate(total=Sum('amount'))
-            
-            # Get charges for the business date
-            charges = FolioCharge.objects.filter(
-                _Q(folio__reservation__hotel=property_obj) |
-                _Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj),
-                charge_date=business_date
-            )
-            
-            room_revenue = charges.filter(charge_code__category='ROOM').aggregate(total=Sum('amount'))['total'] or 0
-            fb_revenue = charges.filter(charge_code__category='FOOD').aggregate(total=Sum('amount'))['total'] or 0
-            other_revenue = charges.filter(charge_code__category__in=['OTHER', 'MINIBAR', 'LAUNDRY', 'TELEPHONE', 'PARKING', 'SPA']).aggregate(total=Sum('amount'))['total'] or 0
-            
-            night_audit.room_revenue = room_revenue
-            night_audit.fb_revenue = fb_revenue
-            night_audit.other_revenue = other_revenue
-            night_audit.total_revenue = room_revenue + fb_revenue + other_revenue
-            night_audit.payments_collected = payments['total'] or 0
+            # Same figures as the automatic audit (apps/billing/reporting.py)
+            revenue = day_revenue(property_obj, business_date)
+            night_audit.room_revenue = revenue['room']
+            night_audit.fb_revenue = revenue['fb']
+            night_audit.other_revenue = revenue['other']
+            night_audit.total_revenue = revenue['total']
+            night_audit.payments_collected = received_total(property_obj, business_date)
+            night_audit.payments_by_currency = received_by_currency(property_obj, business_date)
             
             # Get room counts
             reservations = Reservation.objects.filter(

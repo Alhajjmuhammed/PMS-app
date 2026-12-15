@@ -129,8 +129,12 @@ class TestCheckOut:
         FolioCharge.objects.create(folio=folio, charge_code=code, description='Night',
                                    unit_price=Decimal('150'), quantity=1)
         c, _ = client_for(a['hotel'], 'desk@a.example.com', 'FRONT_DESK')
-        resp = c.post(self.URL, {'check_in': ci.id, 'total_charges': '0', 'balance': '0'},
-                      format='json')
+        Reservation.objects.filter(pk=a['res'].pk).update(status='CHECKED_IN')
+        body = {'check_in': ci.id, 'total_charges': '0', 'balance': '0'}
+        resp = c.post(self.URL, body, format='json')
+        assert resp.status_code == 409 and resp.data['amount'] == '150.00'   # a debt is not let go
+        c, _ = client_for(a['hotel'], 'boss@a.example.com', 'MANAGER')
+        resp = c.post(self.URL, {**body, 'allow_unpaid': True, 'reason': 'Pays later'}, format='json')
         assert resp.status_code == 201, resp.data
         assert Decimal(resp.data['total_charges']) == Decimal('150')
         assert Decimal(resp.data['balance']) == Decimal('150')

@@ -36,6 +36,8 @@ DEFAULTS_MATRIX = {
     'guests.companies': 'SAM',
     'loyalty.view': 'SAMF', 'loyalty.redeem': 'SAMF', 'loyalty.adjust': 'SAM', 'loyalty.manage': 'SAM',
     'frontdesk.view': 'SAMF', 'frontdesk.checkin': 'SAMF', 'frontdesk.checkout': 'SAMF',
+    # letting a guest leave with an unpaid bill, voids, refunds and discounts: managers and above
+    'frontdesk.checkout_unpaid': 'SAM', 'billing.void': 'SAM', 'billing.refund': 'SAM', 'billing.discount': 'SAM',
     'frontdesk.room_move': 'SAMF', 'frontdesk.convert': 'SAM', 'frontdesk.messages': 'SAMF',
     'housekeeping.view': 'SAMH', 'housekeeping.work': 'SAMH', 'housekeeping.tasks': 'SAMH',
     'housekeeping.inspect': 'SAMH', 'housekeeping.stock': 'SAMH', 'housekeeping.inventory': 'SAM',

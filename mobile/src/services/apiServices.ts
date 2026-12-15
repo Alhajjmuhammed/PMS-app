@@ -76,6 +76,10 @@ export const reservationsApi = {
   
   checkAvailability: (data: any) => api.post('/reservations/check-availability/', data),
   calculatePrice: (data: any) => api.post('/reservations/calculate-price/', data),
+  // What the guest owes if he leaves now (changes nothing)
+  checkOutBill: (id: number) => api.get(`/reservations/${id}/checkout/`),
+  // Puts the nights that are not charged yet on the folio, so that it can be paid (no check-out)
+  prepareCheckOut: (id: number) => api.post(`/reservations/${id}/checkout/`, { prepare: true }),
 };
 
 // Guests API
@@ -105,7 +109,11 @@ export const frontdeskApi = {
   // Check-in / check-out by reservation ID (same rules as above)
   checkInReservation: (reservationId: number, data: { room_id: number; key_cards_issued?: number }) =>
     api.post(`/frontdesk/check-in/${reservationId}/`, data),
-  checkOutReservation: (reservationId: number, data?: { key_cards_returned?: number }) =>
+  // 409 UNPAID_BALANCE / OPEN_ORDERS while money is open, unless someone who may allows it
+  checkOutReservation: (
+    reservationId: number,
+    data?: { key_cards_returned?: number; allow_unpaid?: boolean; reason?: string },
+  ) =>
     api.post(`/frontdesk/check-out/${reservationId}/`, data || {}),
   
   arrivals: (date?: string) => 
@@ -179,6 +187,9 @@ export const billingApi = {
     delete: (id: number) => api.delete(`/billing/charge-codes/${id}/`),
   },
   
+  // How a folio can be paid: methods, companies that may owe, loyalty points
+  paymentOptions: (folioId: number) => api.get(`/billing/folios/${folioId}/payment-options/`),
+
   // Additional methods for new screens
   getInvoiceDetail: (id: number) => api.get(`/billing/invoices/${id}/`),
   recordPayment: (invoiceId: number, data: any) => api.post(`/billing/invoices/${invoiceId}/pay/`, data),

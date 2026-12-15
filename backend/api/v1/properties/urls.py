@@ -1,4 +1,5 @@
 from django.urls import path
+from api.v1.billing.exchange_views import ExchangeRateView
 from . import views
 
 app_name = 'properties'
@@ -7,6 +8,7 @@ urlpatterns = [
     # Property endpoints
     path('', views.PropertyListView.as_view(), name='property_list'),
     path('<int:pk>/', views.PropertyDetailView.as_view(), name='property_detail'),
+    path('<int:pk>/exchange-rate/', ExchangeRateView.as_view(), name='exchange_rate'),
     path('settings/', views.SystemSettingView.as_view(), name='settings'),
     
     # Building endpoints

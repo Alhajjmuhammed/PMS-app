@@ -8,8 +8,18 @@ export function currencyChoices(current?: string | null): string[] {
   return current && !CURRENCIES.includes(current) ? [current, ...CURRENCIES] : CURRENCIES;
 }
 
+/** The "1" of an exchange rate: "1 USD = 2,500 TZS", not the other way round. */
+export const rateUnit = (own: string, second: string): string =>
+  ['GBP', 'EUR', 'USD'].find((c) => c === own || c === second) ?? own;
+
+/** The second currency a hotel most likely takes besides its own. */
+export const usualSecondCurrency = (own: string): string => (own === 'USD' ? 'TZS' : 'USD');
+
 /** Currencies shown without decimals (same list as backend/apps/core/money.py). */
 const NO_DECIMALS = new Set(['TZS', 'UGX', 'RWF', 'BIF', 'KMF', 'JPY', 'KRW', 'VND', 'CLP', 'XAF', 'XOF']);
+
+/** Whether amounts of this currency have cents. */
+export const hasDecimals = (currency: string): boolean => !NO_DECIMALS.has(currency);
 
 /**
  * Currency of the property the signed-in user works on. Set by AuthContext from

@@ -226,7 +226,7 @@ class ReservationRoom(models.Model):
     )
     total_rate = models.DecimalField(
         _('total rate'),
-        max_digits=10,
+        max_digits=12,
         decimal_places=2,
         default=0
     )

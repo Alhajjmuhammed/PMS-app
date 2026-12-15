@@ -497,6 +497,41 @@
    ]
   },
   {
+   "id": "checkout.bill",
+   "screen": "CheckOut",
+   "method": "GET",
+   "path": "/reservations/{res_checked_in}/checkout/",
+   "gate": {
+    "all": [
+     "frontdesk.checkout",
+     "reservations.view"
+    ]
+   },
+   "server": "frontdesk.checkout",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "checkout.prepare",
+   "screen": "CheckOut",
+   "method": "POST",
+   "path": "/reservations/{res_checked_in}/checkout/",
+   "gate": {
+    "all": [
+     "frontdesk.checkout",
+     "reservations.view"
+    ]
+   },
+   "server": "frontdesk.checkout",
+   "ok": [
+    200
+   ],
+   "body": {
+    "prepare": true
+   }
+  },
+  {
    "id": "checkout.save",
    "screen": "CheckOut",
    "method": "POST",
@@ -1252,7 +1287,49 @@
    "body": {
     "payment_method": "CASH",
     "amount": "10.00",
-    "reference_number": ""
+    "reference_number": "",
+    "idempotency_key": "app-call-1"
+   },
+   "primary": true
+  },
+  {
+   "id": "billing.payOptions",
+   "screen": "PaymentScreen",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/payment-options/",
+   "gate": "billing.payment",
+   "server": "billing.payment",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.payFolioLoad",
+   "screen": "PaymentScreen",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/",
+   "gate": "billing.payment",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.payFolio",
+   "screen": "PaymentScreen",
+   "method": "POST",
+   "path": "/billing/folios/{folio}/payments/",
+   "gate": "billing.payment",
+   "server": "billing.payment",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "payment_method": "M_PESA",
+    "amount": "10.00",
+    "reference_number": "QX12AB34",
+    "idempotency_key": "app-call-2"
    },
    "primary": true
   },

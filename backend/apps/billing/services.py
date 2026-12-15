@@ -107,26 +107,9 @@ class BillingService:
             FolioClosedError: If the folio is closed
             ValueError: If amount is invalid
         """
-        if folio.status == 'CLOSED':
-            raise FolioClosedError(f"Cannot add payments to closed folio {folio.folio_number}")
-        
-        if amount <= 0:
-            raise ValueError("Payment amount must be greater than zero")
-        
-        # Create the payment
-        payment = Payment.objects.create(
-            folio=folio,
-            payment_method=payment_method,
-            amount=amount,
-            reference=reference_number,
-            card_last_four=card_last_four,
-            received_by=received_by
-        )
-        
-        # Keep folio totals in sync so callers see correct balance
-        folio.recalculate_totals()
-        
-        return payment
+        from .payments import take_payment
+        return take_payment(folio, amount=amount, method=payment_method, reference=reference_number,
+                            card_last_four=card_last_four, user=received_by)
     
     @staticmethod
     @transaction.atomic
@@ -142,23 +125,27 @@ class BillingService:
             The updated Folio instance
             
         Raises:
-            InsufficientBalanceError: If folio has outstanding balance
+            InsufficientBalanceError: If money is open on either side
             FolioClosedError: If folio is already closed
         """
+        from .exchange import folio_due
+        from .payments import lock_folio, mark_closed
+        lock_folio(folio)
         if folio.status == 'CLOSED':
             raise FolioClosedError(f"Folio {folio.folio_number} is already closed")
         
-        # Check if balance is positive (guest still owes money)
-        if folio.balance > 0:
+        due = folio_due(folio)   # a leftover too small to pay does not keep the folio open
+        if due > 0:
             raise InsufficientBalanceError(
-                f"Cannot close folio {folio.folio_number} with outstanding balance {money(folio.balance, folio.hotel)}"
+                f"Cannot close folio {folio.folio_number} with outstanding balance {money(due, folio.hotel)}"
+            )
+        if due < 0:
+            raise InsufficientBalanceError(
+                f"The hotel owes the guest {money(-due, folio.hotel)} on folio {folio.folio_number}. "
+                "Refund it before closing the folio."
             )
         
-        # Close the folio
-        folio.status = 'CLOSED'
-        folio.closed_at = timezone.now()
-        folio.closed_by = closed_by
-        folio.save()
+        mark_closed(folio, closed_by)
         
         return folio
     
@@ -174,7 +161,7 @@ class BillingService:
             Dictionary with total_charges, total_payments, total_taxes, and balance
         """
         charges = folio.charges.all()
-        payments = folio.payments.all()
+        payments = folio.payments.filter(status=Payment.Status.COMPLETED)
         
         total_charges = sum((charge.amount for charge in charges), Decimal('0'))
         total_payments = sum((payment.amount for payment in payments), Decimal('0'))
@@ -267,7 +254,11 @@ class InvoiceService:
         amount: Decimal,
         payment_method: str,
         reference_number: str = '',
-        received_by = None
+        received_by = None,
+        key: Optional[str] = None,
+        company_account=None,
+        currency: str = '',
+        rate_id: Optional[int] = None
     ):
         """
         Process a payment for an invoice.
@@ -278,6 +269,9 @@ class InvoiceService:
             payment_method: Payment method
             reference_number: Optional reference number
             received_by: User receiving payment
+            key: Idempotency key of the app; a retry returns the first payment
+            company_account: The CompanyAccount that owes a CITY_LEDGER payment
+            currency, rate_id: for an amount in the hotel's second currency (take_payment)
             
         Returns:
             Tuple of (Payment, updated Invoice)
@@ -285,30 +279,14 @@ class InvoiceService:
         Raises:
             ValueError: If amount is invalid
         """
-        if amount <= 0:
-            raise ValueError("Payment amount must be greater than zero")
-        if invoice.folio.status != Folio.Status.OPEN:
-            raise ValueError("Payments can only be added to an open folio")
-        
-        # Create payment record
-        payment = Payment.objects.create(
-            folio=invoice.folio,
-            payment_method=payment_method,
-            amount=amount,
-            reference=reference_number,
-            received_by=received_by
-        )
-        
-        # Update invoice status
-        invoice.folio.recalculate_totals()
-        total_paid = invoice.folio.total_payments
-        
-        if total_paid >= invoice.total:
-            invoice.status = 'PAID'
-        elif invoice.status == 'DRAFT':
-            invoice.status = 'ISSUED'
-        
-        invoice.save()
+        from .payments import take_payment
+        payment = take_payment(invoice.folio, amount=amount, method=payment_method,
+                               reference=reference_number, user=received_by, key=key,
+                               company_account=company_account, currency=currency, rate_id=rate_id)
+        invoice.refresh_from_db(fields=['status'])
+        if invoice.status == Invoice.Status.DRAFT and payment.status == Payment.Status.COMPLETED:
+            invoice.status = Invoice.Status.ISSUED
+            invoice.save(update_fields=['status'])
         
         return payment, invoice
 
@@ -391,6 +369,8 @@ def room_night_posted(folio, res_room, night, charge_code=None):
 
 def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
     """Post one night for one reservation room. Returns the charge, or None if already posted."""
+    from apps.reservations.pricing import night_rate
+
     charge_code = charge_code or get_room_charge_code()
     if room_night_posted(folio, res_room, night, charge_code):
         return None
@@ -398,7 +378,7 @@ def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
         folio=folio,
         charge_code=charge_code,
         description=room_night_description(res_room, night),
-        unit_price=res_room.rate_per_night or Decimal('0'),
+        unit_price=night_rate(res_room, night),
         quantity=1,
         charge_date=night,
         reference=room_night_reference(res_room, night),

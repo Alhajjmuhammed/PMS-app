@@ -160,12 +160,12 @@ class NightAuditSerializer(serializers.ModelSerializer):
             'id', 'property', 'property_name', 'business_date', 'status',
             'no_shows_processed', 'room_rates_posted', 'folios_settled',
             'departures_checked', 'room_revenue', 'tax_amount', 'fb_revenue',
-            'other_revenue', 'total_revenue', 'payments_collected',
+            'other_revenue', 'total_revenue', 'payments_collected', 'payments_by_currency',
             'rooms_sold', 'arrivals_count', 'departures_count',
             'started_at', 'completed_at', 'completed_by', 'completed_by_name',
             'notes', 'logs', 'duration_minutes'
         ]
-        read_only_fields = ['id', 'started_at', 'completed_at']
+        read_only_fields = ['id', 'started_at', 'completed_at', 'payments_by_currency']
     
     def get_duration_minutes(self, obj):
         """Calculate audit duration in minutes."""

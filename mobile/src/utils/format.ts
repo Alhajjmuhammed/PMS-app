@@ -14,6 +14,9 @@ export const toNumber = (value: any): number => {
 /** Currencies shown without decimals (same list as backend/apps/core/money.py). */
 const NO_DECIMALS = ['TZS', 'UGX', 'RWF', 'BIF', 'KMF', 'JPY', 'KRW', 'VND', 'CLP', 'XAF', 'XOF'];
 
+/** Whether amounts of this currency have cents. */
+export const hasDecimals = (currency: string): boolean => !NO_DECIMALS.includes(currency);
+
 let currentCurrency = '';
 
 /** Set by AuthContext from the profile: the currency of the property worked on. */

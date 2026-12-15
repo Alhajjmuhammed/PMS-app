@@ -9,6 +9,8 @@ import {
   canEditReservation, canMarkNoShow, canReinstateReservation, deniedLookupMessage,
 } from '@/lib/objectRules';
 import Layout from '@/components/Layout';
+import QuoteBox from '@/components/QuoteBox';
+import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
@@ -44,6 +46,7 @@ interface ReservationRoom {
   room_type_name: string | null;
   rate_per_night: string | number;
   total_rate: string | number;
+  nightly_rates?: { date: string; rate: string }[];
   adults: number;
   children: number;
 }
@@ -98,7 +101,7 @@ interface Room {
   status: string;
 }
 
-type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin';
+type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin' | 'checkout';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'];
 
@@ -176,7 +179,7 @@ export default function ReservationsPage() {
   const [roomTypes, setRoomTypes]           = useState<RoomType[]>([]);
   const [rooms, setRooms]                   = useState<Room[]>([]);
   const [checkInRoomId, setCheckInRoomId]   = useState('');
-  const [pendingAction, setPendingAction]   = useState<{ kind: 'checkout' | 'noshow'; r: Reservation } | null>(null);
+  const [pendingAction, setPendingAction]   = useState<{ kind: 'noshow'; r: Reservation } | null>(null);
 
   /* load data */
   useEffect(() => {
@@ -337,22 +340,6 @@ export default function ReservationsPage() {
       loadAll();
     } catch (err: any) {
       showToast(apiErrorMessage(err, 'Failed to check in'), false);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  /* CHECK-OUT */
-  async function handleCheckout(r: Reservation) {
-    setPendingAction(null);
-    setSaving(true);
-    try {
-      await reservationService.checkOut(r.id);
-      showToast('Guest checked out successfully');
-      closePanel();
-      loadAll();
-    } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to check out'), false);
     } finally {
       setSaving(false);
     }
@@ -588,7 +575,7 @@ export default function ReservationsPage() {
             </button>
           )}
           {canCheckOutReservation(permissions, selected.status) && (
-            <button onClick={() => setPendingAction({ kind: 'checkout', r: selected })} disabled={saving}
+            <button onClick={() => setPanel('checkout')} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
               <ArrowLeftCircleIcon className="w-4 h-4" /> Check Out
             </button>
@@ -668,7 +655,9 @@ export default function ReservationsPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-semibold text-slate-800">{formatMoney(room.total_rate)}</p>
-                      <p className="text-xs text-slate-500">{formatMoney(room.rate_per_night)}/night</p>
+                      <p className="text-xs text-slate-500">
+                        {new Set(room.nightly_rates?.map(n => n.rate)).size > 1 ? 'on average ' : ''}{formatMoney(room.rate_per_night)}/night
+                      </p>
                     </div>
                   </div>
                 )) : (
@@ -839,7 +828,7 @@ export default function ReservationsPage() {
                 <option value="">— Select room type —</option>
                 {roomTypes.map(rt => (
                   <option key={rt.id} value={rt.id}>
-                    {rt.name}{rt.base_rate ? ` — ${formatMoney(rt.base_rate)}/night` : ''}
+                    {rt.name}
                   </option>
                 ))}
               </select>
@@ -878,6 +867,9 @@ export default function ReservationsPage() {
             </div>
           </div>
         </FormSection>
+
+        <QuoteBox roomTypeId={form.room_type_id} checkIn={form.check_in_date} checkOut={form.check_out_date}
+          adults={form.adults} minors={form.children} />
 
         <FormSection title="Notes">
           <div>
@@ -934,23 +926,27 @@ export default function ReservationsPage() {
         </>}
       </SlideOver>
 
-      {/* ── Check-out / No-show confirmation ── */}
+      {/* ── Check-out ── */}
+      {panel === 'checkout' && selected && (
+        <CheckOutPanel
+          key={selected.id}
+          reservationId={selected.id}
+          guestName={`${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()}
+          onClose={closePanel}
+          onDone={(message) => { showToast(message); closePanel(); loadAll(); }}
+        />
+      )}
+
+      {/* ── No-show confirmation ── */}
       <ConfirmDialog
         open={!!pendingAction}
-        danger={pendingAction?.kind === 'noshow'}
-        title={pendingAction?.kind === 'checkout' ? 'Check Out Guest' : 'Mark as No-Show'}
-        confirmLabel={pendingAction?.kind === 'checkout' ? 'Check Out' : 'Mark No-Show'}
+        title="Mark as No-Show"
+        confirmLabel="Mark No-Show"
         busy={saving}
         message={pendingAction && (
-          pendingAction.kind === 'checkout'
-            ? <>Check out <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span>?</>
-            : <>Mark <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span> as No-Show?</>
+          <>Mark <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span> as No-Show?</>
         )}
-        onConfirm={() => {
-          if (!pendingAction) return;
-          if (pendingAction.kind === 'checkout') handleCheckout(pendingAction.r);
-          else handleNoShow(pendingAction.r);
-        }}
+        onConfirm={() => { if (pendingAction) handleNoShow(pendingAction.r); }}
         onCancel={() => setPendingAction(null)}
       />
     </Layout>

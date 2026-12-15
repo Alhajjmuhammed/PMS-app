@@ -17,6 +17,7 @@ import {
   WrenchScrewdriverIcon,
   ShoppingCartIcon,
   BanknotesIcon,
+  CalculatorIcon,
   ChartBarIcon,
   MoonIcon,
   SignalIcon,
@@ -81,6 +82,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: msg('Finance'),
     items: [
       { name: msg('Billing'),     href: '/billing',     icon: BanknotesIcon },
+      { name: msg('Cashier Shifts'), href: '/cashier', icon: CalculatorIcon },
       { name: msg('Reports'),     href: '/reports',     icon: ChartBarIcon },
       { name: msg('Night Audit'), href: '/night-audit', icon: MoonIcon },
     ],

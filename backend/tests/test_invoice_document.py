@@ -9,9 +9,14 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
+from apps.billing.adjustments import apply_discount, cancel_discount
+from apps.billing.exchange import set_rate
 from apps.billing.models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
-from apps.billing.services import next_invoice_number
+from apps.billing.payments import refund_payment, take_payment, void_payment
+from apps.billing.services import BillingService, next_invoice_number
+from apps.core.business_date import property_today
 from apps.guests.models import Company
 from apps.properties.models import Property, TaxConfiguration
 from tests.test_fixes_billing_frontdesk_pos import client_for, make_hotel
@@ -27,7 +32,8 @@ def pdf_text(content):
         except Exception:
             continue
         out += [t.decode('latin-1') for t in re.findall(rb'\(((?:\\.|[^()\\])*)\) Tj', data)]
-    return re.sub(r'\\([()\\])', r'\1', ' '.join(out))
+    text = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), ' '.join(out))
+    return re.sub(r'\\([()\\])', r'\1', text)
 
 
 def make_bill(code, **hotel):
@@ -201,14 +207,19 @@ class TestInvoiceNumbers:
     def test_check_out_invoice_uses_the_same_sequence(self):
         from apps.frontdesk.models import CheckIn
         h = make_bill('NUE')
+        h['res'].status = 'CHECKED_IN'      # only a guest in the house is checked out
+        h['res'].save()
         ci = CheckIn.objects.create(reservation=h['res'], room=h['room'], guest=h['guest'],
-                                    registration_number='REG-NUE', check_in_time='2026-12-01T12:00:00Z',
+                                    registration_number='REG-NUE', check_in_time=timezone.now(),
                                     expected_check_out=date(2026, 12, 3))
         Payment.objects.create(folio=h['folio'], payment_method='CASH', amount=129000)
         c, _ = client_for(h['hotel'], 'm@nue.test')
         resp = c.post('/api/v1/frontdesk/check-outs/', {'check_in': ci.pk}, format='json')
         assert resp.status_code == 201, resp.data
         assert h['folio'].invoices.get().invoice_number == 'INV-NUE-000001'
+        # booked for two nights, left today: the invoice says so
+        assert h['res'].check_out_date > property_today(h['hotel'])
+        assert doc_of(h, c)['stay']['check_out'] == property_today(h['hotel']).isoformat()
 
 
 class TestAccess:
@@ -242,3 +253,81 @@ def test_tin_and_vrn_are_property_settings():
     assert desk.patch(url, {'vrn': 'no'}, format='json').status_code == 403
     other, _ = client_for(make_hotel('TIO')['hotel'], 'm@tio.test')
     assert other.patch(url, {'vrn': 'no'}, format='json').status_code == 404
+
+
+class TestMoneyOnTheDocument:
+    """Second currency, discounts, refunds and voided payments, the same on the page and in the PDF."""
+
+    @pytest.fixture
+    def h(self):
+        h = make_bill('MOD', currency='TZS')          # 179,000 with tax, 50,000 paid in cash
+        h['user'] = client_for(h['hotel'], 'm@mod.test')[1]
+        h['rate'], _ = set_rate(h['hotel'], second_currency='USD', unit_currency='USD', rate=Decimal('2500'))
+        return h
+
+    def pay(self, h, amount, currency='USD'):
+        return take_payment(Folio.objects.get(pk=h['folio'].pk), amount=Decimal(amount), method='CASH', user=h['user'],
+                            currency=currency, rate_id=h['rate'].pk if currency else None)
+
+    def both(self, h):
+        c = client_for(h['hotel'], f'b{Payment.objects.count()}@mod.test')[0]
+        return doc_of(h, c), pdf_text(c.get(f"/api/v1/billing/folios/{h['folio'].pk}/export/").content)
+
+    def test_second_currency(self, h):
+        self.pay(h, '20')
+        doc, text = self.both(h)
+        assert doc['second'] == {'currency': 'USD', 'rate_text': '1 USD = 2,500 TZS', 'total': '71.60', 'balance': '31.60'}
+        assert [p['received'] for p in doc['payments']] == [
+            None, {'currency': 'USD', 'amount': '20.00', 'rate_text': '1 USD = 2,500 TZS'}]
+        assert (Decimal(doc['paid']), Decimal(doc['balance'])) == (100000, 79000)
+        for wanted in ('Total in USD (1 USD = 2,500 TZS)', 'USD 71.60', 'In USD', 'USD 31.60', 'Received USD 20.00'):
+            assert wanted in text, text
+
+    def test_none_without_a_second_currency(self):
+        doc = doc_of(make_bill('MOE'))
+        assert doc['second'] is None and doc['payments'][0]['received'] is None
+        assert (doc['discount_total'], doc['refunded']) == ('', '')
+
+    def test_refund_and_void(self, h):
+        paid, wrong = self.pay(h, '20'), self.pay(h, '7000', '')
+        refund_payment(paid, amount=Decimal('10'), method='CASH', reason='Left early', user=h['user'], currency='USD')
+        void_payment(wrong, reason='Typed twice', user=h['user'])
+        doc, text = self.both(h)
+        assert [(Decimal(p['amount']), p['counts'], p['refund'], p['status']) for p in doc['payments']] == [
+            (50000, True, False, ''), (50000, True, False, ''), (7000, False, False, 'Voided'), (-25000, True, True, '')]
+        assert (Decimal(doc['paid']), Decimal(doc['refunded']), Decimal(doc['balance'])) == (75000, 25000, 104000)
+        for wanted in ('TZS 100,000', 'Refunded', '-TZS 25,000', 'Refund · Cash', 'Given back USD 10.00', 'Cash (Voided)'):
+            assert wanted in text, text
+        assert 'Typed twice' not in text and 'Left early' not in text      # for the hotel, not for the guest
+
+    def test_the_new_lines_in_swahili(self, h):
+        paid = self.pay(h, '20')
+        refund_payment(paid, amount=Decimal('10'), method='CASH', reason='Left early', user=h['user'], currency='USD')
+        c = client_for(h['hotel'], 'sw@mod.test')[0]
+        text = pdf_text(c.get(f"/api/v1/billing/folios/{h['folio'].pk}/export/", {'lang': 'sw'}).content)
+        for wanted in ('Jumla kwa USD (1 USD = 2,500 TZS)', 'Imerudishwa USD 10.00', 'Imepokelewa USD 20.00',
+                       'Marejesho · Fedha taslimu', 'Kwa USD'):
+            assert wanted in text, text
+        assert 'Given back' not in text and 'Received' not in text
+
+    def test_discount(self, h):
+        gone = apply_discount(h['folio'], discount_type='AMOUNT', value=Decimal('1000'), reason='x', user=h['user'])
+        cancel_discount(gone, reason='y', user=h['user'])
+        apply_discount(h['folio'], discount_type='PERCENT', value=Decimal('10'), reason='Regular guest', user=h['user'])
+        doc, text = self.both(h)
+        assert (Decimal(doc['charges_total']), Decimal(doc['discount_total']), Decimal(doc['subtotal'])) == (
+            150000, -15000, 135000)
+        assert sum(Decimal(x['amount']) for x in doc['lines']) == 135000
+        assert sum(x['discount'] for x in doc['lines']) == 2       # room and food; the cancelled one is not printed
+        assert [(t['name'], Decimal(t['amount'])) for t in doc['taxes']] == [('VAT', 24300), ('Tourism levy', 1800)]
+        assert 'Discount' in text and '-TZS 15,000' in text and 'Regular guest' not in text
+
+    def test_a_closed_bill_keeps_its_rate(self, h):
+        self.pay(h, '51.60')
+        assert Folio.objects.get(pk=h['folio'].pk).closed_at is None
+        BillingService.close_folio(Folio.objects.get(pk=h['folio'].pk))
+        c = client_for(h['hotel'], 'c@mod.test')[0]
+        before = doc_of(h, c)
+        assert Decimal(before['balance']) == 0 and before['second']['total'] == '71.60'
+        set_rate(h['hotel'], second_currency='USD', unit_currency='USD', rate=Decimal('2600'))
+        assert doc_of(h, c)['second'] == before['second']

@@ -132,9 +132,8 @@ export default function RoomsPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const params = statusFilter !== 'all' ? { status: statusFilter } : {};
       const [roomsData, typesData, floorsData] = await Promise.all([
-        roomService.getAll(params),
+        roomService.getAll(),
         roomTypeService.getAll().catch(() => []),
         floorService.getAll().catch(() => ({ results: [] })),
       ]);
@@ -148,10 +147,11 @@ export default function RoomsPage() {
     }
   };
 
-  useEffect(() => { load(); }, [statusFilter]);
+  useEffect(() => { load(); }, []);
   useEffect(() => { setPage(1); }, [statusFilter, perPage]);
 
-  const filtered = rooms;
+  // (all rooms are loaded: the counts of the other tabs stay right)
+  const filtered = statusFilter === 'all' ? rooms : rooms.filter((r) => r.status === statusFilter);
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   const safePage = Math.min(page, totalPages);
   const paginated = filtered.slice((safePage - 1) * perPage, safePage * perPage);
@@ -241,7 +241,7 @@ export default function RoomsPage() {
         <PageHeader
           icon={HomeModernIcon}
           title={t('Rooms')}
-          subtitle={`${filtered.length !== 1 ? t('{count} rooms', { count: filtered.length }) : t('{count} room', { count: filtered.length })}${statusFilter !== 'all' ? ` · ${statusFilter}` : ''}`}
+          subtitle={`${filtered.length !== 1 ? t('{count} rooms', { count: filtered.length }) : t('{count} room', { count: filtered.length })}`}
           actions={<>
             <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>{t('Room Types')}</button>
             {canEdit && (

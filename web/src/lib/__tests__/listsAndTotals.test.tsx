@@ -21,6 +21,7 @@ import GuestsPage from '@/app/guests/page';
 import NightAuditPage from '@/app/night-audit/page';
 import PaymentFields, { EMPTY_PAYMENT } from '@/components/billing/PaymentFields';
 import EditReservationPage from '@/app/reservations/[id]/edit/page';
+import RoomsPage from '@/app/rooms/page';
 import RatesPage from '@/app/rates/page';
 import ReservationsPage from '@/app/reservations/page';
 import ReservationCalendarPage from '@/app/reservations/calendar/page';
@@ -170,4 +171,16 @@ it('an emptied number of children is saved as 0', async () => {
   fireEvent.change(children, { target: { value: '' } });
   await act(async () => { fireEvent.submit(container.querySelector('form')!); });
   expect(api.patch.mock.calls[0][1]).toMatchObject({ adults: 1, children: 0 });
+});
+
+it('choosing a room status keeps the counts of all rooms', async () => {
+  const rooms = [{ id: 1, room_number: '101', status: 'VC' }, { id: 2, room_number: '102', status: 'VC' }, { id: 3, room_number: '103', status: 'OC' }];
+  api.get.mockImplementation((url: string, config?: any) => list(url === '/api/v1/rooms/'
+    ? rooms.filter((r) => !config?.params?.status || r.status === config.params.status) : []));
+  render(<RoomsPage />);
+  await screen.findByText('Room 103');
+  fireEvent.click(screen.getByRole('button', { name: /Vacant Clean/ }));
+  await waitFor(() => expect(screen.queryByText('Room 103')).toBeNull());
+  expect(screen.getByRole('button', { name: /Occupied Clean/ }).textContent).toContain('1');
+  expect(screen.getByText('Total Rooms').parentElement!.textContent).toContain('3');
 });

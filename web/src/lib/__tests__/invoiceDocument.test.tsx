@@ -50,6 +50,13 @@ describe('InvoiceDocument', () => {
     expect(screen.getByText(/7,000/).className).toContain('line-through');
   });
 
+  it('prints the method in Swahili and leaves the name of the company', () => {
+    const { container } = render(<InvoiceDocument lang="sw" doc={{
+      ...DOC, payments: [{ ...DOC.payments[0], method: 'City Ledger · Acme Ltd' }],
+    }} />);
+    expect(container.textContent).toContain('Deni la kampuni · Acme Ltd');
+  });
+
   it('a credit is what the hotel owes', () => {
     const { container } = render(<InvoiceDocument doc={{ ...DOC, balance: '-5000.00' }} />);
     expect((container.textContent || '').replace(/\u00a0/g, ' ')).toContain('The hotel owes the guestTZS 5,000');

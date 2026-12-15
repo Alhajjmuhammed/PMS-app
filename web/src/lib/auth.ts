@@ -9,6 +9,8 @@ export interface User {
   is_superuser?: boolean;
   is_active?: boolean;
   phone?: string;
+  /** Language of the app: 'en' / 'sw'; '' = never chosen (the sign-in page's language). */
+  language?: string;
   assigned_property?: {
     id: number;
     name: string;

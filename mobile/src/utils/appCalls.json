@@ -23,6 +23,20 @@
    "primary": true
   },
   {
+   "id": "profile.setLanguage",
+   "screen": "Profile",
+   "method": "PATCH",
+   "path": "/auth/me/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "body": {
+    "language": "sw"
+   }
+  },
+  {
    "id": "profile.changePassword",
    "screen": "Profile",
    "method": "POST",

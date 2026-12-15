@@ -7,6 +7,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
 import { money } from '../../utils/format';
+import { t } from '../../i18n';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -26,20 +27,20 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       navigation.goBack();
     },
-    onError: (e: any) => Alert.alert('Could not delete guest', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Could not delete guest'), e?.message || t('Please try again.')),
   });
 
   const askDelete = () =>
-    Alert.alert('Delete guest?', 'This cannot be undone.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteMutation.mutate() },
+    Alert.alert(t('Delete guest?'), t('This cannot be undone.'), [
+      { text: t('Keep'), style: 'cancel' },
+      { text: t('Delete'), style: 'destructive', onPress: () => deleteMutation.mutate() },
     ]);
 
-  if (isLoading) return <Loading message="Loading guest..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load guest" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading guest...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load guest')} onRetry={refetch} />;
 
   const g = guest?.data;
-  if (!g) return <ErrorMessage message="Guest not found" onRetry={refetch} />;
+  if (!g) return <ErrorMessage message={t('Guest not found')} onRetry={refetch} />;
   const preferences: any[] = Array.isArray(g.preferences) ? g.preferences : [];
 
   return (
@@ -49,26 +50,26 @@ export default function GuestDetailScreen({ route, navigation }: any) {
           <View style={styles.header}>
             <Text variant="headlineSmall">{g.full_name || `${g.first_name || ''} ${g.last_name || ''}`}</Text>
             {Number(g.vip_level) > 0 && (
-              <Chip icon="star" style={styles.vipChip}>VIP {g.vip_level}</Chip>
+              <Chip icon="star" style={styles.vipChip}>{t('VIP {vip_level}', { vip_level: g.vip_level })}</Chip>
             )}
           </View>
           
           {!!g.is_blacklisted && (
-            <Chip icon="alert" style={styles.blacklistChip}>Blacklisted</Chip>
+            <Chip icon="alert" style={styles.blacklistChip}>{t('Blacklisted')}</Chip>
           )}
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Contact Information" />
+        <Card.Title title={t('Contact Information')} />
         <Card.Content>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Email:</Text>
+            <Text variant="bodyMedium">{t('Email:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>{g.email || '-'}</Text>
           </View>
           {!!g.phone && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Phone:</Text>
+              <Text variant="bodyMedium">{t('Phone:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.phone}</Text>
             </View>
           )}
@@ -76,23 +77,23 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Personal Details" />
+        <Card.Title title={t('Personal Details')} />
         <Card.Content>
           {!!g.date_of_birth && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Date of Birth:</Text>
+              <Text variant="bodyMedium">{t('Date of Birth:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.date_of_birth}</Text>
             </View>
           )}
           {!!g.gender && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Gender:</Text>
+              <Text variant="bodyMedium">{t('Gender:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.gender}</Text>
             </View>
           )}
           {!!g.nationality && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Nationality:</Text>
+              <Text variant="bodyMedium">{t('Nationality:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.nationality}</Text>
             </View>
           )}
@@ -101,7 +102,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 
       {!!(g.address || g.city || g.country) && (
         <Card style={styles.card}>
-          <Card.Title title="Address" />
+          <Card.Title title={t('Address')} />
           <Card.Content>
             {!!g.address && <Text variant="bodyMedium">{g.address}</Text>}
             <Text variant="bodyMedium">
@@ -113,17 +114,17 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 
       {canSeeId && !!(g.id_type || g.id_number) && (
         <Card style={styles.card}>
-          <Card.Title title="Identification" />
+          <Card.Title title={t('Identification')} />
           <Card.Content>
             {!!g.id_type && (
               <View style={styles.row}>
-                <Text variant="bodyMedium">ID Type:</Text>
+                <Text variant="bodyMedium">{t('ID Type:')}</Text>
                 <Text variant="bodyMedium" style={styles.value}>{g.id_type}</Text>
               </View>
             )}
             {!!g.id_number && (
               <View style={styles.row}>
-                <Text variant="bodyMedium">ID Number:</Text>
+                <Text variant="bodyMedium">{t('ID Number:')}</Text>
                 <Text variant="bodyMedium" style={styles.value}>{g.id_number}</Text>
               </View>
             )}
@@ -132,18 +133,18 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       )}
 
       <Card style={styles.card}>
-        <Card.Title title="Guest Statistics" />
+        <Card.Title title={t('Guest Statistics')} />
         <Card.Content>
           <View style={styles.statRow}>
             <View style={styles.stat}>
               <Text variant="titleLarge">{Number(g.total_stays ?? 0)}</Text>
-              <Text variant="labelSmall">Total Stays</Text>
+              <Text variant="labelSmall">{t('Total Stays')}</Text>
             </View>
             <View style={styles.stat}>
               <Text variant="titleLarge" style={styles.revenue}>
                 {money(g.total_revenue)}
               </Text>
-              <Text variant="labelSmall">Total Revenue</Text>
+              <Text variant="labelSmall">{t('Total Revenue')}</Text>
             </View>
           </View>
         </Card.Content>
@@ -151,13 +152,13 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 
       {preferences.length > 0 && (
         <Card style={styles.card}>
-          <Card.Title title="Preferences" />
+          <Card.Title title={t('Preferences')} />
           <Card.Content>
             {preferences.map((pref: any, index: number) => (
               <List.Item
                 key={pref.id ?? index}
                 title={String(pref.preference ?? '')}
-                description={pref.category_display || pref.category || ''}
+                description={t(pref.category_display || pref.category || '')}
                 left={props => <List.Icon {...props} icon="heart" />}
               />
             ))}
@@ -172,7 +173,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { guestId: id } })}
             style={styles.button}
           >
-            Create Reservation
+            {t('Create Reservation')}
           </Button>
         )}
         {canAccessScreen('GuestEdit') && (
@@ -181,7 +182,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             onPress={() => navigation.navigate('GuestEdit', { id })}
             style={styles.button}
           >
-            Edit Guest
+            {t('Edit Guest')}
           </Button>
         )}
         {canDo('guest.delete') && (
@@ -193,7 +194,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             textColor="#f44336"
             style={styles.button}
           >
-            Delete Guest
+            {t('Delete Guest')}
           </Button>
         )}
       </View>

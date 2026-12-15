@@ -52,11 +52,11 @@ class FolioDocumentView(_DocumentView):
 
 
 class FolioExportView(_DocumentView):
-    """The same document as a PDF."""
+    """The same document as a PDF; ?lang=sw: in Swahili, the guest's choice when printing."""
 
     def get(self, request, pk):
         doc = self.document(request, pk)
-        response = HttpResponse(render_pdf(doc), content_type='application/pdf')
+        response = HttpResponse(render_pdf(doc, request.query_params.get('lang', 'en')), content_type='application/pdf')
         name = f"invoice_{doc['number']}" if doc['number'] else f"folio_{doc['folio_number']}"
         response['Content-Disposition'] = f'attachment; filename="{name}.pdf"'
         return response

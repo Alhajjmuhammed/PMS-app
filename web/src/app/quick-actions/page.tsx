@@ -15,6 +15,7 @@ import {
   ChartBarIcon, PresentationChartLineIcon, UsersIcon, ArrowUpTrayIcon, ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 import { PageHeader, StatGrid, StatCard } from '@/components/ui';
+import { t } from '@/lib/i18n';
 
 type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
@@ -69,45 +70,45 @@ export default function QuickActionsPage() {
       // the page itself needs frontdesk.view, which opens this endpoint
       const response = await api.get('/api/v1/frontdesk/dashboard-stats/');
       setStats([
-        { label: 'Check-ins Today', value: response.data.check_ins_today || 0, color: 'green' },
-        { label: 'Check-outs Today', value: response.data.check_outs_today || 0, color: 'blue' },
-        { label: 'Available Rooms', value: response.data.available_rooms || 0, color: 'purple' },
-        { label: 'Pending Tasks', value: response.data.housekeeping_pending || 0, color: 'yellow' },
+        { label: t('Check-ins Today'), value: response.data.check_ins_today || 0, color: 'green' },
+        { label: t('Check-outs Today'), value: response.data.check_outs_today || 0, color: 'blue' },
+        { label: t('Available Rooms'), value: response.data.available_rooms || 0, color: 'purple' },
+        { label: t('Pending Tasks'), value: response.data.housekeeping_pending || 0, color: 'yellow' },
       ]);
     } catch (err) {
-      setError(apiErrorMessage(err, 'Failed to load the figures.'));
+      setError(apiErrorMessage(err, t('Failed to load the figures.')));
     } finally {
       setLoading(false);
     }
   };
 
   const allActions: { title: string; description: string; icon: Icon; href: string; extra?: boolean }[] = [
-    { title: 'New Reservation', description: 'Create a new room reservation', icon: PencilSquareIcon, href: '/reservations/new' },
-    { title: 'Check In Guest', description: 'Process guest check-in', icon: ArrowRightOnRectangleIcon, href: '/checkin' },
-    { title: 'Check Out Guest', description: 'Process guest check-out', icon: ArrowLeftOnRectangleIcon, href: '/checkout' },
-    { title: 'Create Folio', description: 'Open a new billing folio', icon: BanknotesIcon, href: '/billing/new' },
-    { title: 'Room Status', description: 'View all room statuses', icon: HomeModernIcon, href: '/rooms' },
-    { title: 'Housekeeping Task', description: 'Create housekeeping task', icon: SparklesIcon, href: '/housekeeping/new' },
-    { title: 'Maintenance Request', description: 'Report maintenance issue', icon: WrenchScrewdriverIcon, href: '/maintenance/new' },
+    { title: t('New Reservation'), description: t('Create a new room reservation'), icon: PencilSquareIcon, href: '/reservations/new' },
+    { title: t('Check In Guest'), description: t('Process guest check-in'), icon: ArrowRightOnRectangleIcon, href: '/checkin' },
+    { title: t('Check Out Guest'), description: t('Process guest check-out'), icon: ArrowLeftOnRectangleIcon, href: '/checkout' },
+    { title: t('Create Folio'), description: t('Open a new billing folio'), icon: BanknotesIcon, href: '/billing/new' },
+    { title: t('Room Status'), description: t('View all room statuses'), icon: HomeModernIcon, href: '/rooms' },
+    { title: t('Housekeeping Task'), description: t('Create housekeeping task'), icon: SparklesIcon, href: '/housekeeping/new' },
+    { title: t('Maintenance Request'), description: t('Report maintenance issue'), icon: WrenchScrewdriverIcon, href: '/maintenance/new' },
     // payments are taken on a folio: open Billing, choose the folio, Add Payment
-    { title: 'Process Payment', description: 'Record a payment on a folio', icon: CreditCardIcon, href: '/billing', extra: can('billing.payment') },
+    { title: t('Process Payment'), description: t('Record a payment on a folio'), icon: CreditCardIcon, href: '/billing', extra: can('billing.payment') },
   ];
   const quickActions = allActions.filter((a) => allowed(a.href) && a.extra !== false);
 
   const recentActivities = ([
-    { action: 'Upcoming arrivals', link: '/reservations?status=CONFIRMED', icon: CalendarDaysIcon },
-    { action: 'Pending check-outs', link: '/reservations?status=CHECKED_IN', icon: ArrowRightStartOnRectangleIcon },
-    { action: 'Dirty rooms', link: '/housekeeping', icon: SparklesIcon },
-    { action: 'Open maintenance', link: '/maintenance', icon: ExclamationTriangleIcon },
-    { action: 'Open folios', link: '/billing', icon: ReceiptPercentIcon },
-    { action: 'Night audit', link: '/night-audit', icon: MoonIcon },
+    { action: t('Upcoming arrivals'), link: '/reservations?status=CONFIRMED', icon: CalendarDaysIcon },
+    { action: t('Pending check-outs'), link: '/reservations?status=CHECKED_IN', icon: ArrowRightStartOnRectangleIcon },
+    { action: t('Dirty rooms'), link: '/housekeeping', icon: SparklesIcon },
+    { action: t('Open maintenance'), link: '/maintenance', icon: ExclamationTriangleIcon },
+    { action: t('Open folios'), link: '/billing', icon: ReceiptPercentIcon },
+    { action: t('Night audit'), link: '/night-audit', icon: MoonIcon },
   ] as { action: string; link: string; icon: Icon }[]).filter((a) => allowed(a.link));
 
   const reportLinks = ([
-    { href: '/reports/revenue', icon: ChartBarIcon, label: 'Revenue Report' },
-    { href: '/reports/occupancy', icon: PresentationChartLineIcon, label: 'Occupancy Report' },
-    { href: '/reports/guests', icon: UsersIcon, label: 'Guest Analytics' },
-    { href: '/reports/export', icon: ArrowUpTrayIcon, label: 'Export Center' },
+    { href: '/reports/revenue', icon: ChartBarIcon, label: t('Revenue Report') },
+    { href: '/reports/occupancy', icon: PresentationChartLineIcon, label: t('Occupancy Report') },
+    { href: '/reports/guests', icon: UsersIcon, label: t('Guest Analytics') },
+    { href: '/reports/export', icon: ArrowUpTrayIcon, label: t('Export Center') },
   ] as { href: string; icon: Icon; label: string }[]).filter((l) => allowed(l.href));
 
   return (
@@ -115,8 +116,8 @@ export default function QuickActionsPage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BoltIcon}
-          title="Quick Actions"
-          subtitle="Fast access to common front desk operations"
+          title={t('Quick Actions')}
+          subtitle={t('Fast access to common front desk operations')}
         />
 
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -124,7 +125,7 @@ export default function QuickActionsPage() {
         {/* Quick Stats */}
         <StatGrid>
           {loading
-            ? ['Check-ins Today', 'Check-outs Today', 'Available Rooms', 'Pending Tasks'].map((l) => (
+            ? [t('Check-ins Today'), t('Check-outs Today'), t('Available Rooms'), t('Pending Tasks')].map((l) => (
                 <StatCard key={l} label={l} value="—" />
               ))
             : stats.map((stat, index) => (
@@ -135,7 +136,7 @@ export default function QuickActionsPage() {
         {/* Quick Actions Grid */}
         {quickActions.length > 0 && (
           <div className={cardClass}>
-            <p className={sectionTitle}>Quick Actions</p>
+            <p className={sectionTitle}>{t('Quick Actions')}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {quickActions.map((action) => (
                 <button
@@ -159,7 +160,7 @@ export default function QuickActionsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {recentActivities.length > 0 && (
               <div className={cardClass}>
-                <p className={sectionTitle}>Attention Needed</p>
+                <p className={sectionTitle}>{t('Attention Needed')}</p>
                 <div className="space-y-2">
                   {recentActivities.map((activity) => (
                     <LinkRow key={activity.action} href={activity.link} icon={activity.icon} label={activity.action} />
@@ -170,7 +171,7 @@ export default function QuickActionsPage() {
 
             {reportLinks.length > 0 && (
               <div className={cardClass}>
-                <p className={sectionTitle}>Reports &amp; Analytics</p>
+                <p className={sectionTitle}>{t('Reports & Analytics')}</p>
                 <div className="space-y-2">
                   {reportLinks.map((l) => <LinkRow key={l.href} href={l.href} icon={l.icon} label={l.label} />)}
                 </div>

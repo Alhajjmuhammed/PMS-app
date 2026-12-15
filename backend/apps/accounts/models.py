@@ -113,6 +113,11 @@ class User(AbstractUser):
         blank=True
     )
     
+    # Language of the web and mobile app; '' = never chosen (the app keeps the one of its sign-in page).
+    language = models.CharField(
+        _('language'), max_length=5, blank=True, default='', choices=[('en', 'English'), ('sw', 'Kiswahili')],
+    )
+
     created_at = models.DateTimeField(_('created at'), auto_now_add=True)
     updated_at = models.DateTimeField(_('updated at'), auto_now=True)
     

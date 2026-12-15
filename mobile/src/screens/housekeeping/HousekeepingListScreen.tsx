@@ -6,6 +6,7 @@ import { housekeepingApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
+import { t, tCode } from '../../i18n';
 
 export default function HousekeepingListScreen() {
   const { canAccessScreen } = usePermissions();
@@ -55,12 +56,12 @@ export default function HousekeepingListScreen() {
     >
       <Card.Content>
         <View style={styles.cardHeader}>
-          <Text variant="titleLarge">Room {item.room_number}</Text>
+          <Text variant="titleLarge">{t('Room {room_number}', { room_number: item.room_number })}</Text>
           <Chip
             style={{ backgroundColor: getStatusColor(item.status) }}
             textStyle={{ color: '#fff' }}
           >
-            {item.status}
+            {tCode(item.status)}
           </Chip>
         </View>
         <Text variant="bodyMedium" style={styles.roomType}>
@@ -68,7 +69,7 @@ export default function HousekeepingListScreen() {
         </Text>
         <View style={styles.cardFooter}>
           <Chip icon="broom" compact>
-            {item.task_type}
+            {tCode(item.task_type)}
           </Chip>
           {!!item.priority && item.priority !== 'NORMAL' && item.priority !== 'LOW' && (
             <Chip
@@ -77,7 +78,7 @@ export default function HousekeepingListScreen() {
               style={{ backgroundColor: getPriorityColor(item.priority) }}
               textStyle={{ color: '#fff' }}
             >
-              {item.priority}
+              {tCode(item.priority)}
             </Chip>
           )}
         </View>
@@ -94,7 +95,7 @@ export default function HousekeepingListScreen() {
     <View style={styles.container}>
       <View style={styles.filters}>
         <Searchbar
-          placeholder="Search room..."
+          placeholder={t('Search room...')}
           onChangeText={setSearch}
           value={search}
           style={styles.searchbar}
@@ -103,9 +104,9 @@ export default function HousekeepingListScreen() {
           value={status}
           onValueChange={setStatus}
           buttons={[
-            { value: 'PENDING', label: 'Pending' },
-            { value: 'IN_PROGRESS', label: 'In Progress' },
-            { value: 'COMPLETED', label: 'Done' },
+            { value: 'PENDING', label: t('Pending') },
+            { value: 'IN_PROGRESS', label: t('In Progress') },
+            { value: 'COMPLETED', label: t('Done') },
           ]}
           style={styles.segments}
         />
@@ -121,10 +122,10 @@ export default function HousekeepingListScreen() {
         }
         ListEmptyComponent={
           error ? (
-            <ErrorMessage error={error} message="Failed to load tasks" onRetry={refetch} />
+            <ErrorMessage error={error} message={t('Failed to load tasks')} onRetry={refetch} />
           ) : (
             <View style={styles.empty}>
-              <Text>No tasks found</Text>
+              <Text>{t('No tasks found')}</Text>
             </View>
           )
         }
@@ -135,7 +136,7 @@ export default function HousekeepingListScreen() {
         icon="clipboard-account"
         style={styles.fabSecondary}
         onPress={() => navigation.navigate('MyTasks')}
-        label="My Tasks"
+        label={t('My Tasks')}
       />
       )}
 
@@ -143,7 +144,7 @@ export default function HousekeepingListScreen() {
         icon="floor-plan"
         style={styles.fab}
         onPress={() => navigation.navigate('RoomStatus')}
-        label="Room Status"
+        label={t('Room Status')}
       />
     </View>
   );

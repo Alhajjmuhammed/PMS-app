@@ -17,15 +17,17 @@ import {
   PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState,
   SlideOver, SlideOverActions, DetailSection, ConfirmDialog, Toast, btnPrimary, btnSecondary,
 } from '@/components/ui';
+import { t, msg } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 /* ── Constants ── */
 const STATUS_OPTIONS = [
-  { value: 'VC', label: 'Vacant Clean' },
-  { value: 'VD', label: 'Vacant Dirty' },
-  { value: 'OC', label: 'Occupied Clean' },
-  { value: 'OD', label: 'Occupied Dirty' },
-  { value: 'OOO', label: 'Out of Order' },
-  { value: 'OOS', label: 'Out of Service' },
+  { value: 'VC', label: msg('Vacant Clean') },
+  { value: 'VD', label: msg('Vacant Dirty') },
+  { value: 'OC', label: msg('Occupied Clean') },
+  { value: 'OD', label: msg('Occupied Dirty') },
+  { value: 'OOO', label: msg('Out of Order') },
+  { value: 'OOS', label: msg('Out of Service') },
 ];
 
 const STATUS_COLORS: Record<string, string> = {
@@ -41,7 +43,7 @@ function StatusBadge({ status }: { status: string }) {
   const label = STATUS_OPTIONS.find((s) => s.value === status)?.label ?? status;
   return (
     <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', STATUS_COLORS[status] ?? 'bg-slate-100 text-slate-600')}>
-      {label}
+      {t(label)}
     </span>
   );
 }
@@ -56,14 +58,14 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
   return (
     <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <span>Rows per page:</span>
+        <span>{t('Rows per page:')}</span>
         <select value={perPage} onChange={(e) => onPerPageChange(Number(e.target.value))}
           className="border border-slate-200 rounded-lg px-2 py-1 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-300">
           {[5, 10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-slate-500">{start}–{end} of {total}</span>
+        <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
           <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
@@ -140,7 +142,7 @@ export default function RoomsPage() {
       setRoomTypes(typesData.results || typesData);
       setFloors((floorsData as any).results || floorsData || []);
     } catch (err: any) {
-      showToast(`Failed to load rooms: ${apiErrorMessage(err)}`, false);
+      showToast(t('Failed to load rooms: {error}', { error: apiErrorMessage(err) }), false);
     } finally {
       setLoading(false);
     }
@@ -174,8 +176,8 @@ export default function RoomsPage() {
   /* ── Save ── */
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.room_number.trim()) { showToast('Room number is required', false); return; }
-    if (editingId === 'new' && !form.room_type) { showToast('Room type is required', false); return; }
+    if (!form.room_number.trim()) { showToast(t('Room number is required'), false); return; }
+    if (editingId === 'new' && !form.room_type) { showToast(t('Room type is required'), false); return; }
     setSaving(true);
     try {
       const payload: any = {
@@ -188,7 +190,7 @@ export default function RoomsPage() {
 
       if (editingId === 'new') {
         await roomService.create(payload);
-        showToast('Room created successfully');
+        showToast(t('Room created successfully'));
       } else {
         // status is changed through the room-status endpoint (logged), not the edit
         const { status: newStatus, ...fields } = payload;
@@ -197,12 +199,12 @@ export default function RoomsPage() {
         if (canStatus && newStatus && original && original.status !== newStatus) {
           await roomService.updateStatus(editingId as number, newStatus);
         }
-        showToast('Room updated successfully');
+        showToast(t('Room updated successfully'));
       }
       closePanel();
       await load();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to save room'), false);
+      showToast(apiErrorMessage(err, t('Failed to save room')), false);
     } finally {
       setSaving(false);
     }
@@ -213,13 +215,13 @@ export default function RoomsPage() {
     if (!deleteConfirm) return;
     try {
       await roomService.delete(deleteConfirm.id);
-      showToast(`Room ${deleteConfirm.room_number} deleted`);
+      showToast(t('Room {room_number} deleted', { room_number: deleteConfirm.room_number }));
       setDeleteConfirm(null);
       setViewingRoom(null);
       await load();
     } catch (err) {
       setDeleteConfirm(null);
-      showToast(apiErrorMessage(err, 'Failed to delete room'), false);
+      showToast(apiErrorMessage(err, t('Failed to delete room')), false);
     }
   };
 
@@ -238,36 +240,36 @@ export default function RoomsPage() {
 
         <PageHeader
           icon={HomeModernIcon}
-          title="Rooms"
-          subtitle={`${filtered.length} room${filtered.length !== 1 ? 's' : ''}${statusFilter !== 'all' ? ` · ${statusFilter}` : ''}`}
+          title={t('Rooms')}
+          subtitle={`${filtered.length !== 1 ? t('{count} rooms', { count: filtered.length }) : t('{count} room', { count: filtered.length })}${statusFilter !== 'all' ? ` · ${statusFilter}` : ''}`}
           actions={<>
-            <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>Room Types</button>
+            <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>{t('Room Types')}</button>
             {canEdit && (
               <button onClick={openNew} className={btnPrimary}>
-                <PlusIcon className="w-4 h-4" /> New Room
+                <PlusIcon className="w-4 h-4" />{' '}{t('New Room')}
               </button>
             )}
           </>}
         />
 
         <StatGrid>
-          <StatCard label="Total Rooms" value={rooms.length} />
-          <StatCard label="Vacant Clean" value={rooms.filter(r => r.status === 'VC').length} tone="green" />
-          <StatCard label="Occupied" value={rooms.filter(r => ['OC', 'OD'].includes(r.status)).length} tone="brand" />
-          <StatCard label="Out of Order" value={rooms.filter(r => r.status === 'OOO').length} tone="red" />
+          <StatCard label={t('Total Rooms')} value={rooms.length} />
+          <StatCard label={t('Vacant Clean')} value={rooms.filter(r => r.status === 'VC').length} tone="green" />
+          <StatCard label={t('Occupied')} value={rooms.filter(r => ['OC', 'OD'].includes(r.status)).length} tone="brand" />
+          <StatCard label={t('Out of Order')} value={rooms.filter(r => r.status === 'OOO').length} tone="red" />
         </StatGrid>
 
         <Tabs
           active={statusFilter}
           onChange={setStatusFilter}
           tabs={[
-            { key: 'all', label: 'All', icon: Squares2X2Icon, count: rooms.length },
-            { key: 'VC', label: 'Vacant Clean', icon: CheckCircleIcon, count: rooms.filter(r => r.status === 'VC').length },
-            { key: 'VD', label: 'Vacant Dirty', icon: SparklesIcon, count: rooms.filter(r => r.status === 'VD').length },
-            { key: 'OC', label: 'Occupied Clean', icon: UserIcon, count: rooms.filter(r => r.status === 'OC').length },
-            { key: 'OD', label: 'Occupied Dirty', icon: UserMinusIcon, count: rooms.filter(r => r.status === 'OD').length },
-            { key: 'OOO', label: 'Out of Order', icon: WrenchScrewdriverIcon, count: rooms.filter(r => r.status === 'OOO').length },
-            { key: 'OOS', label: 'Out of Service', icon: NoSymbolIcon, count: rooms.filter(r => r.status === 'OOS').length },
+            { key: 'all', label: t('All'), icon: Squares2X2Icon, count: rooms.length },
+            { key: 'VC', label: t('Vacant Clean'), icon: CheckCircleIcon, count: rooms.filter(r => r.status === 'VC').length },
+            { key: 'VD', label: t('Vacant Dirty'), icon: SparklesIcon, count: rooms.filter(r => r.status === 'VD').length },
+            { key: 'OC', label: t('Occupied Clean'), icon: UserIcon, count: rooms.filter(r => r.status === 'OC').length },
+            { key: 'OD', label: t('Occupied Dirty'), icon: UserMinusIcon, count: rooms.filter(r => r.status === 'OD').length },
+            { key: 'OOO', label: t('Out of Order'), icon: WrenchScrewdriverIcon, count: rooms.filter(r => r.status === 'OOO').length },
+            { key: 'OOS', label: t('Out of Service'), icon: NoSymbolIcon, count: rooms.filter(r => r.status === 'OOS').length },
           ]}
         />
 
@@ -275,19 +277,19 @@ export default function RoomsPage() {
         {loading ? (
           <LoadingState />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={HomeModernIcon} title="No rooms found" />
+          <EmptyState icon={HomeModernIcon} title={t('No rooms found')} />
         ) : (
           <>
             <TableCard>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60">
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Room</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">Floor</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Type</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Price</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('Room')}</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">{t('Floor')}</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('Type')}</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">{t('Price')}</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('Status')}</th>
+                      <th className="text-right px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
@@ -298,29 +300,29 @@ export default function RoomsPage() {
                             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
                               {room.room_number}
                             </div>
-                            <span className="font-semibold text-slate-800">Room {room.room_number}</span>
+                            <span className="font-semibold text-slate-800">{t('Room {room_number}', { room_number: room.room_number })}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-500 text-xs hidden sm:table-cell">{room.floor_name || 'N/A'}</td>
-                        <td className="px-4 py-3 text-xs text-slate-600">{room.room_type_name || 'N/A'}</td>
+                        <td className="px-4 py-3 text-slate-500 text-xs hidden sm:table-cell">{room.floor_name || '—'}</td>
+                        <td className="px-4 py-3 text-xs text-slate-600">{room.room_type_name || '—'}</td>
                         <td className="px-4 py-3 text-xs text-slate-500 hidden md:table-cell">
-                          {moneyOrDash(room.room_type_detail?.base_rate)}/night
+                          {t('{amount}/night', { amount: moneyOrDash(room.room_type_detail?.base_rate) })}
                         </td>
                         <td className="px-4 py-3"><StatusBadge status={room.status} /></td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                            <button onClick={() => setViewingRoom(room)} title="View"
+                            <button onClick={() => setViewingRoom(room)} title={t('View')}
                               className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors">
                               <EyeIcon className="w-4 h-4" />
                             </button>
                             {canOpenEdit && (
-                              <button onClick={() => openEdit(room)} title={canEdit ? 'Edit' : 'Change status'}
+                              <button onClick={() => openEdit(room)} title={canEdit ? t('Edit') : t('Change status')}
                                 className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
                                 <PencilSquareIcon className="w-4 h-4" />
                               </button>
                             )}
                             {canDelete && (
-                              <button onClick={() => setDeleteConfirm(room)} title="Delete"
+                              <button onClick={() => setDeleteConfirm(room)} title={t('Delete')}
                                 className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
                                 <TrashIcon className="w-4 h-4" />
                               </button>
@@ -343,53 +345,53 @@ export default function RoomsPage() {
           open={editingId !== null}
           onClose={closePanel}
           icon={HomeModernIcon}
-          title={editingId === 'new' ? 'Add New Room' : canEdit ? 'Edit Room' : 'Change Room Status'}
-          subtitle={editingId === 'new' ? 'Fill in the details below' : canEdit ? 'Update room details' : 'You may change the status only'}
+          title={editingId === 'new' ? t('Add New Room') : canEdit ? t('Edit Room') : t('Change Room Status')}
+          subtitle={editingId === 'new' ? t('Fill in the details below') : canEdit ? t('Update room details') : t('You may change the status only')}
           onSubmit={handleSave}
-          footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? 'Create Room' : 'Save Changes'} />}
+          footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? t('Create Room') : t('Save Changes')} />}
         >
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Room Details</p>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">{t('Room Details')}</p>
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Room Number *</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">{t('Room Number *')}</label>
                       <input {...inp('room_number')} required disabled={!canEdit} placeholder="101" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Room Type {editingId === 'new' && '*'}</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">{t('Room Type')}{editingId === 'new' && ' *'}</label>
                       <select {...inp('room_type')} required={editingId === 'new'} disabled={!canEdit} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                        <option value="">Select a room type…</option>
+                        <option value="">{t('Select a room type…')}</option>
                         {roomTypes.map((rt) => (
-                          <option key={rt.id} value={rt.id}>{rt.name} — {formatMoney(rt.base_rate)}/night · {rt.max_occupancy} guests</option>
+                          <option key={rt.id} value={rt.id}>{t('{name} — {amount}/night · {max_occupancy} guests', { name: rt.name, amount: formatMoney(rt.base_rate), max_occupancy: rt.max_occupancy })}</option>
                         ))}
                       </select>
                       {roomTypes.length === 0 && canEdit && (
-                        <p className="mt-1 text-xs text-amber-600">No room types found. <a href="/rooms/types/new" className="underline">Create one first.</a></p>
+                        <p className="mt-1 text-xs text-amber-600">{t('No room types found.')}{' '}<a href="/rooms/types/new" className="underline">{t('Create one first.')}</a></p>
                       )}
                     </div>
                   </div>
                 </section>
                 <section>
-                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Location & Status</p>
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">{t('Location & Status')}</p>
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Floor <span className="text-gray-400 font-normal">(optional)</span></label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">{t('Floor')}{' '}<span className="text-gray-400 font-normal">{t('(optional)')}</span></label>
                       <select {...inp('floor')} disabled={!canEdit} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                        <option value="">— No floor assigned —</option>
+                        <option value="">{t('— No floor assigned —')}</option>
                         {floors.map((f: any) => (
-                          <option key={f.id} value={f.id}>Floor {f.number}{f.name ? ` — ${f.name}` : ''}</option>
+                          <option key={f.id} value={f.id}>{t('Floor {number}', { number: f.number })}{f.name ? ` — ${f.name}` : ''}</option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">{t('Status')}</label>
                       <select {...inp('status')} disabled={editingId !== 'new' && !canStatus} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                        {STATUS_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.value} — {s.label}</option>)}
+                        {STATUS_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.value} — {t(s.label)}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                      <textarea {...inp('notes')} rows={3} disabled={!canEdit} placeholder="Optional notes…"
+                      <label className="block text-sm font-medium text-gray-700 mb-1">{t('Notes')}</label>
+                      <textarea {...inp('notes')} rows={3} disabled={!canEdit} placeholder={t('Optional notes…')}
                         className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" />
                     </div>
                   </div>
@@ -401,25 +403,25 @@ export default function RoomsPage() {
           open={!!viewingRoom}
           onClose={() => setViewingRoom(null)}
           iconContent={viewingRoom?.room_number}
-          title={`Room ${viewingRoom?.room_number ?? ''}`}
-          subtitle={viewingRoom?.room_type_name || 'No room type'}
+          title={t('Room {room_number}', { room_number: viewingRoom?.room_number ?? '' })}
+          subtitle={viewingRoom?.room_type_name || t('No room type')}
           footer={viewingRoom && <>
             {canOpenEdit && (
               <button onClick={() => { setViewingRoom(null); openEdit(viewingRoom); }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-                <PencilSquareIcon className="w-4 h-4" /> {canEdit ? 'Edit' : 'Change status'}
+                <PencilSquareIcon className="w-4 h-4" /> {canEdit ? t('Edit') : t('Change status')}
               </button>
             )}
             {canDelete && (
               <>
                 <button onClick={() => { setDeleteConfirm(viewingRoom); setViewingRoom(null); }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
-                  <TrashIcon className="w-4 h-4" /> Delete
+                  <TrashIcon className="w-4 h-4" />{' '}{t('Delete')}
                 </button>
               </>
             )}
             <button onClick={() => setViewingRoom(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-              Close
+              {t('Close')}
             </button>
           </>}
         >
@@ -427,20 +429,20 @@ export default function RoomsPage() {
             <div>
               <StatusBadge status={viewingRoom.status} />
             </div>
-            <DetailSection title="Room Info" rows={[
-              ['Room Number', viewingRoom.room_number],
-              ['Floor', viewingRoom.floor_name ?? 'N/A'],
-              ['Building', (viewingRoom as any).building_name ?? 'N/A'],
-              ['Room Type', viewingRoom.room_type_name ?? 'N/A'],
+            <DetailSection title={t('Room Info')} rows={[
+              [t('Room Number'), viewingRoom.room_number],
+              [t('Floor'), viewingRoom.floor_name ?? '—'],
+              [t('Building'), (viewingRoom as any).building_name ?? '—'],
+              [t('Room Type'), viewingRoom.room_type_name ?? '—'],
             ]} />
-            <DetailSection title="Pricing & Capacity" rows={[
-              ['Base Rate', viewingRoom.room_type_detail?.base_rate != null ? `${formatMoney(viewingRoom.room_type_detail.base_rate)}/night` : '—'],
-              ['Max Occupancy', viewingRoom.room_type_detail?.max_occupancy ? `${viewingRoom.room_type_detail.max_occupancy} guests` : '—'],
-              ['Bed Type', viewingRoom.room_type_detail?.bed_type ?? '—'],
+            <DetailSection title={t('Pricing & Capacity')} rows={[
+              [t('Base Rate'), viewingRoom.room_type_detail?.base_rate != null ? t('{amount}/night', { amount: formatMoney(viewingRoom.room_type_detail.base_rate) }) : '—'],
+              [t('Max Occupancy'), viewingRoom.room_type_detail?.max_occupancy ? t('{max_occupancy} guests', { max_occupancy: viewingRoom.room_type_detail.max_occupancy }) : '—'],
+              [t('Bed Type'), viewingRoom.room_type_detail?.bed_type ?? '—'],
             ]} />
             {(viewingRoom as any).notes && (
               <section>
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Notes')}</p>
                 <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{(viewingRoom as any).notes}</p>
               </section>
             )}
@@ -450,8 +452,8 @@ export default function RoomsPage() {
         {/* ── Delete confirmation modal ── */}
         <ConfirmDialog
           open={!!deleteConfirm}
-          title="Delete Room"
-          message={<>Are you sure you want to delete <span className="font-semibold text-slate-700">Room {deleteConfirm?.room_number}</span>? This cannot be undone.</>}
+          title={t('Delete Room')}
+          message={tNodes('Delete {name}? This cannot be undone.', { name: <span className="font-semibold text-slate-700">{t('Room {room_number}', { room_number: deleteConfirm?.room_number })}</span> })}
           onConfirm={handleDelete}
           onCancel={() => setDeleteConfirm(null)}
         />

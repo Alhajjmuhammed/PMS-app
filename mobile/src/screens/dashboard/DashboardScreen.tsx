@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { dashboardSource } from '../../utils/dashboard';
 import { needsPropertyChoice } from '../../utils/permissions';
+import { t, tCode } from '../../i18n';
 
 export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth();
@@ -54,7 +55,7 @@ export default function DashboardScreen({ navigation }: any) {
   });
 
   const propertyName = user?.acting_property?.name || user?.assigned_property?.name
-    || (isSystemAdmin ? 'No property chosen' : '');
+    || (isSystemAdmin ? t('No property chosen') : '');
   const dashboardData = stats?.data;
   const occupancy = Number(dashboardData?.occupancy_percent ?? 0).toFixed(1);
   const occupied = Number(dashboardData?.rooms_sold ?? dashboardData?.occupied ?? 0);
@@ -71,14 +72,14 @@ export default function DashboardScreen({ navigation }: any) {
       }
     >
       <View style={styles.header}>
-        <Text variant="headlineSmall" accessible={true} accessibilityLabel={`Welcome, ${user?.first_name || ''}`}>
-          Welcome, {user?.first_name || ''}!
+        <Text variant="headlineSmall" accessible={true} accessibilityLabel={t('Welcome, {first_name}', { first_name: user?.first_name || '' })}>
+          {t('Welcome, {first_name}!', { first_name: user?.first_name || '' })}
         </Text>
         {!!propertyName && (
           <Chip
             icon="office-building"
             accessible={true}
-            accessibilityLabel={`Current property: ${propertyName}`}
+            accessibilityLabel={t('Current property: {propertyName}', { propertyName })}
           >
             {propertyName}
           </Chip>
@@ -87,17 +88,16 @@ export default function DashboardScreen({ navigation }: any) {
 
       {noProperty && (
         <Card style={styles.card}>
-          <Card.Title title="Choose a property" />
+          <Card.Title title={t('Choose a property')} />
           <Card.Content>
             <Text>
-              Reservations, rooms, guests and the other hotel screens open once you choose the
-              property you work on. You can change it at any time under Properties.
+              {t('Reservations, rooms, guests and the other hotel screens open once you choose the property you work on. You can change it at any time under Properties.')}
             </Text>
           </Card.Content>
           {canAccessScreen('PropertyList') && (
             <Card.Actions>
               <Button onPress={() => navigation?.navigate('Properties', { screen: 'PropertyList' })}>
-                Choose property
+                {t('Choose property')}
               </Button>
             </Card.Actions>
           )}
@@ -106,9 +106,9 @@ export default function DashboardScreen({ navigation }: any) {
 
       {source !== null && !!statsError && (
         <Card style={styles.card}>
-          <Card.Title title={isForbidden(statsError) ? 'No access to the figures' : 'Figures not loaded'} />
+          <Card.Title title={isForbidden(statsError) ? t('No access to the figures') : t('Figures not loaded')} />
           <Card.Content>
-            <Text>{(statsError as any)?.message || 'Pull down to try again.'}</Text>
+            <Text>{(statsError as any)?.message || t('Pull down to try again.')}</Text>
           </Card.Content>
         </Card>
       )}
@@ -116,41 +116,41 @@ export default function DashboardScreen({ navigation }: any) {
       {source !== null && !statsError && (<>
       {/* Stats Cards */}
       <View style={styles.statsRow}>
-        <Card style={styles.statCard} accessible={true} accessibilityLabel={`Occupancy rate: ${occupancy} percent`}>
+        <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Occupancy rate: {occupancy} percent', { occupancy })}>
           <Card.Content>
             <Title style={styles.statNumber}>
               {occupancy}%
             </Title>
-            <Paragraph>Occupancy</Paragraph>
+            <Paragraph>{t('Occupancy')}</Paragraph>
           </Card.Content>
         </Card>
 
-        <Card style={styles.statCard} accessible={true} accessibilityLabel={`Occupied rooms: ${occupied}`}>
+        <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Occupied rooms: {occupied}', { occupied })}>
           <Card.Content>
             <Title style={styles.statNumber}>
               {occupied}
             </Title>
-            <Paragraph>Occupied</Paragraph>
+            <Paragraph>{t('Occupied')}</Paragraph>
           </Card.Content>
         </Card>
       </View>
 
       <View style={styles.statsRow}>
-        <Card style={styles.statCard} accessible={true} accessibilityLabel={`Today's arrivals: ${arrivals}`}>
+        <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Today\'s arrivals: {arrivals}', { arrivals })}>
           <Card.Content>
             <Title style={styles.statNumber}>
               {arrivals}
             </Title>
-            <Paragraph>Arrivals</Paragraph>
+            <Paragraph>{t('Arrivals')}</Paragraph>
           </Card.Content>
         </Card>
 
-        <Card style={styles.statCard} accessible={true} accessibilityLabel={`Today's departures: ${departures}`}>
+        <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Today\'s departures: {departures}', { departures })}>
           <Card.Content>
             <Title style={styles.statNumber}>
               {departures}
             </Title>
-            <Paragraph>Departures</Paragraph>
+            <Paragraph>{t('Departures')}</Paragraph>
           </Card.Content>
         </Card>
       </View>
@@ -161,16 +161,16 @@ export default function DashboardScreen({ navigation }: any) {
       {/* What the user works on */}
       {showMyTasks && !!myTasks && (
         <Card style={styles.card}>
-          <Card.Title title="My Housekeeping Tasks" />
+          <Card.Title title={t('My Housekeeping Tasks')} />
           <Card.Content>
             {taskList.length === 0 ? (
-              <Text>No pending tasks</Text>
+              <Text>{t('No pending tasks')}</Text>
             ) : (
               taskList.slice(0, 5).map((task: any) => (
                 <View key={task.id} style={styles.taskItem}>
-                  <Text variant="bodyLarge">Room {task.room_number}</Text>
+                  <Text variant="bodyLarge">{t('Room {room_number}', { room_number: task.room_number })}</Text>
                   <Chip compact>
-                    {task.status}
+                    {tCode(task.status)}
                   </Chip>
                 </View>
               ))
@@ -181,19 +181,19 @@ export default function DashboardScreen({ navigation }: any) {
 
       {showMyRequests && !!myRequests && (
         <Card style={styles.card}>
-          <Card.Title title="My Maintenance Requests" />
+          <Card.Title title={t('My Maintenance Requests')} />
           <Card.Content>
             {requestList.length === 0 ? (
-              <Text>No pending requests</Text>
+              <Text>{t('No pending requests')}</Text>
             ) : (
               requestList.slice(0, 5).map((request: any) => (
                 <View key={request.id} style={styles.taskItem}>
                   <View>
                     <Text variant="bodyLarge">{request.title || ''}</Text>
-                    <Text variant="bodySmall">{request.room_number ? `Room ${request.room_number}` : request.location || ''}</Text>
+                    <Text variant="bodySmall">{request.room_number ? t('Room {room_number}', { room_number: request.room_number }) : request.location || ''}</Text>
                   </View>
                   <Chip compact mode={request.priority === 'HIGH' || request.priority === 'EMERGENCY' ? 'flat' : 'outlined'}>
-                    {request.priority}
+                    {tCode(request.priority)}
                   </Chip>
                 </View>
               ))

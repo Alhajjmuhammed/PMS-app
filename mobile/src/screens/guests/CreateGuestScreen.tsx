@@ -6,6 +6,7 @@ import { guestsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, withoutGuestIdUnlessAllowed } from '../../utils/guestId';
+import { msg, t } from '../../i18n';
 
 export default function CreateGuestScreen({ navigation }: any) {
   const queryClient = useQueryClient();
@@ -44,7 +45,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guests'] });
-      Alert.alert('Success', 'Guest created successfully');
+      Alert.alert(t('Success'), t('Guest created successfully'));
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -55,29 +56,29 @@ export default function CreateGuestScreen({ navigation }: any) {
               .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(' ') : String(msgs)}`)
               .join('\n')
           : '';
-      Alert.alert('Error', fieldErrors || error?.message || 'Failed to create guest');
+      Alert.alert(t('Error'), fieldErrors || error?.message || t('Failed to create guest'));
     },
   });
 
   const handleSubmit = () => {
     // Validate first name
-    const firstNameValidation = validators.required(formData.first_name, 'First name');
+    const firstNameValidation = validators.required(formData.first_name, msg('First name'));
     if (!firstNameValidation.isValid) {
-      Alert.alert('Validation Error', firstNameValidation.error);
+      Alert.alert(t('Validation Error'), firstNameValidation.error);
       return;
     }
 
     // Validate last name
-    const lastNameValidation = validators.required(formData.last_name, 'Last name');
+    const lastNameValidation = validators.required(formData.last_name, msg('Last name'));
     if (!lastNameValidation.isValid) {
-      Alert.alert('Validation Error', lastNameValidation.error);
+      Alert.alert(t('Validation Error'), lastNameValidation.error);
       return;
     }
 
     // Validate email
     const emailValidation = validators.email(formData.email);
     if (!emailValidation.isValid) {
-      Alert.alert('Validation Error', emailValidation.error);
+      Alert.alert(t('Validation Error'), emailValidation.error);
       return;
     }
 
@@ -85,25 +86,25 @@ export default function CreateGuestScreen({ navigation }: any) {
     if (formData.phone) {
       const phoneValidation = validators.phone(formData.phone);
       if (!phoneValidation.isValid) {
-        Alert.alert('Validation Error', phoneValidation.error);
+        Alert.alert(t('Validation Error'), phoneValidation.error);
         return;
       }
     }
 
     // Validate date of birth if provided
     if (formData.date_of_birth) {
-      const dobValidation = validators.dateFormat(formData.date_of_birth, 'Date of birth');
+      const dobValidation = validators.dateFormat(formData.date_of_birth, msg('Date of birth'));
       if (!dobValidation.isValid) {
-        Alert.alert('Validation Error', dobValidation.error);
+        Alert.alert(t('Validation Error'), dobValidation.error);
         return;
       }
     }
 
     // Validate ID number if provided
     if (canSeeId && formData.id_number) {
-      const idValidation = validators.idNumber(formData.id_number, 'ID number');
+      const idValidation = validators.idNumber(formData.id_number, msg('ID number'));
       if (!idValidation.isValid) {
-        Alert.alert('Validation Error', idValidation.error);
+        Alert.alert(t('Validation Error'), idValidation.error);
         return;
       }
     }
@@ -114,24 +115,24 @@ export default function CreateGuestScreen({ navigation }: any) {
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
-        <Card.Title title="Personal Information" />
+        <Card.Title title={t('Personal Information')} />
         <Card.Content>
           <TextInput
-            label="First Name *"
+            label={t('First Name *')}
             value={formData.first_name}
             onChangeText={(text) => setFormData({ ...formData, first_name: text })}
             mode="outlined"
             style={styles.input}
           />
           <TextInput
-            label="Last Name *"
+            label={t('Last Name *')}
             value={formData.last_name}
             onChangeText={(text) => setFormData({ ...formData, last_name: text })}
             mode="outlined"
             style={styles.input}
           />
           <TextInput
-            label="Date of Birth (YYYY-MM-DD)"
+            label={t('Date of Birth (YYYY-MM-DD)')}
             value={formData.date_of_birth}
             onChangeText={(text) => setFormData({ ...formData, date_of_birth: text })}
             placeholder="1990-01-15"
@@ -139,14 +140,14 @@ export default function CreateGuestScreen({ navigation }: any) {
             style={styles.input}
           />
           
-          <Text variant="labelMedium" style={styles.label}>Gender</Text>
+          <Text variant="labelMedium" style={styles.label}>{t('Gender')}</Text>
           <SegmentedButtons
             value={formData.gender}
             onValueChange={(value) => setFormData({ ...formData, gender: value })}
             buttons={[
-              { value: 'M', label: 'Male' },
-              { value: 'F', label: 'Female' },
-              { value: 'O', label: 'Other' },
+              { value: 'M', label: t('Male') },
+              { value: 'F', label: t('Female') },
+              { value: 'O', label: t('Other') },
             ]}
             style={styles.segmented}
           />
@@ -154,10 +155,10 @@ export default function CreateGuestScreen({ navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Contact Information" />
+        <Card.Title title={t('Contact Information')} />
         <Card.Content>
           <TextInput
-            label="Email *"
+            label={t('Email *')}
             value={formData.email}
             onChangeText={(text) => setFormData({ ...formData, email: text })}
             keyboardType="email-address"
@@ -166,7 +167,7 @@ export default function CreateGuestScreen({ navigation }: any) {
             style={styles.input}
           />
           <TextInput
-            label="Phone"
+            label={t('Phone')}
             value={formData.phone}
             onChangeText={(text) => setFormData({ ...formData, phone: text })}
             keyboardType="phone-pad"
@@ -177,38 +178,38 @@ export default function CreateGuestScreen({ navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Address" />
+        <Card.Title title={t('Address')} />
         <Card.Content>
           <TextInput
-            label="Street Address"
+            label={t('Street Address')}
             value={formData.address}
             onChangeText={(text) => setFormData({ ...formData, address: text })}
             mode="outlined"
             style={styles.input}
           />
           <TextInput
-            label="City"
+            label={t('City')}
             value={formData.city}
             onChangeText={(text) => setFormData({ ...formData, city: text })}
             mode="outlined"
             style={styles.input}
           />
           <TextInput
-            label="State/Province"
+            label={t('State/Province')}
             value={formData.state}
             onChangeText={(text) => setFormData({ ...formData, state: text })}
             mode="outlined"
             style={styles.input}
           />
           <TextInput
-            label="Country"
+            label={t('Country')}
             value={formData.country}
             onChangeText={(text) => setFormData({ ...formData, country: text })}
             mode="outlined"
             style={styles.input}
           />
           <TextInput
-            label="Postal Code"
+            label={t('Postal Code')}
             value={formData.postal_code}
             onChangeText={(text) => setFormData({ ...formData, postal_code: text })}
             mode="outlined"
@@ -218,25 +219,25 @@ export default function CreateGuestScreen({ navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title={canSeeId ? 'Identification' : 'Nationality'} />
+        <Card.Title title={canSeeId ? t('Identification') : t('Nationality')} />
         <Card.Content>
           {canSeeId && <TextInput
-            label="ID Type"
+            label={t('ID Type')}
             value={formData.id_type}
             onChangeText={(text) => setFormData({ ...formData, id_type: text })}
-            placeholder="Passport, ID Card, Driver License"
+            placeholder={t('Passport, ID Card, Driver License')}
             mode="outlined"
             style={styles.input}
           />}
           {canSeeId && <TextInput
-            label="ID Number"
+            label={t('ID Number')}
             value={formData.id_number}
             onChangeText={(text) => setFormData({ ...formData, id_number: text })}
             mode="outlined"
             style={styles.input}
           />}
           <TextInput
-            label="Nationality"
+            label={t('Nationality')}
             value={formData.nationality}
             onChangeText={(text) => setFormData({ ...formData, nationality: text })}
             mode="outlined"
@@ -253,14 +254,14 @@ export default function CreateGuestScreen({ navigation }: any) {
           disabled={createMutation.isPending}
           style={styles.submitButton}
         >
-          Create Guest
+          {t('Create Guest')}
         </Button>
         <Button 
           mode="outlined" 
           onPress={() => navigation.goBack()}
           style={styles.cancelButton}
         >
-          Cancel
+          {t('Cancel')}
         </Button>
       </View>
     </ScrollView>

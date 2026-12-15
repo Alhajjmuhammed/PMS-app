@@ -6,6 +6,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { loginErrorMessage } from '@/lib/authErrors';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { t } from '@/lib/i18n';
+import { LanguageSwitch } from '@/components/LanguageBoundary';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -56,7 +58,7 @@ export default function LoginPage() {
             <div className="relative flex h-full min-h-[32rem] flex-col justify-between p-8">
               <div className="flex items-center gap-2.5">
                 <img src="/easyfix-mark.png" alt="" className="h-9 w-9" width={85} height={85} />
-                <span className="text-sm font-semibold tracking-tight text-white">Easyfix <span className="text-accent-400">PMS</span></span>
+                <span className="text-sm font-semibold tracking-tight text-white">{t('Easyfix')}{' '}<span className="text-accent-400">{t('PMS')}</span></span>
               </div>
 
               {/* Illustration: a hotel with a booking card and a room key */}
@@ -82,10 +84,10 @@ export default function LoginPage() {
 
               <div>
                 <h2 className="text-2xl font-semibold leading-snug tracking-tight text-white">
-                  Reservations, rooms and billing<br />in one place.
+                  {t('Reservations, rooms and billing in one place.')}
                 </h2>
                 <p className="mt-2 max-w-xs text-sm leading-relaxed text-white/75">
-                  Check guests in and out, keep rooms ready and settle every folio from one dashboard.
+                  {t('Check guests in and out, keep rooms ready and settle every folio from one dashboard.')}
                 </p>
                 <div className="mt-5 flex gap-1.5">
                   <span className="h-1.5 w-6 rounded-full bg-accent-400" />
@@ -98,16 +100,17 @@ export default function LoginPage() {
 
           {/* Form */}
           <div className="flex flex-col justify-center px-6 py-10 sm:px-10">
-            <img src="/easyfix.png" alt="Easyfix" className="h-10 w-auto self-start" width={266} height={85} />
-            <h1 className="mt-8 text-2xl font-semibold tracking-tight text-ink-900">Welcome back</h1>
-            <p className="mt-1 text-sm text-ink-500">Sign in to your hotel account.</p>
+            <img src="/easyfix.png" alt={t('Easyfix')} className="h-10 w-auto self-start" width={266} height={85} />
+            <LanguageSwitch className="mt-6 text-sm" />
+            <h1 className="mt-6 text-2xl font-semibold tracking-tight text-ink-900">{t('Welcome back')}</h1>
+            <p className="mt-1 text-sm text-ink-500">{t('Sign in to your hotel account.')}</p>
 
             <form onSubmit={handleSubmit} className="mt-7 space-y-5">
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</div>
               )}
               <div>
-                <label className="label" htmlFor="email">Email</label>
+                <label className="label" htmlFor="email">{t('Email')}</label>
                 <input
                   id="email"
                   name="email"
@@ -120,7 +123,7 @@ export default function LoginPage() {
                 />
               </div>
               <div>
-                <label className="label" htmlFor="password">Password</label>
+                <label className="label" htmlFor="password">{t('Password')}</label>
                 <div className="relative">
                   <input
                     id="password"
@@ -136,7 +139,7 @@ export default function LoginPage() {
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-400 hover:text-ink-700"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? t('Hide password') : t('Show password')}
                   >
                     {showPassword ? <EyeSlashIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
                   </button>
@@ -153,14 +156,14 @@ export default function LoginPage() {
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
                   </svg>
                 )}
-                {loading ? 'Signing in...' : 'Sign in'}
+                {loading ? t('Signing in...') : t('Sign in')}
               </button>
             </form>
-            <Link href="/forgot-password" className="link mt-6 self-start text-sm">Forgot your password?</Link>
+            <Link href="/forgot-password" className="link mt-6 self-start text-sm">{t('Forgot your password?')}</Link>
           </div>
         </div>
       </div>
-      <p className="relative mt-6 text-xs text-ink-400">&copy; {new Date().getFullYear()} Easyfix · Property Management System</p>
+      <p className="relative mt-6 text-xs text-ink-400">{`© ${new Date().getFullYear()} Easyfix · ${t('Property Management System')}`}</p>
     </div>
   );
 }

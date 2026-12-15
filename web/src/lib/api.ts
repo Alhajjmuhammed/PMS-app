@@ -3,6 +3,7 @@ import { getActingProperty, setActingProperty } from './actingProperty';
 import {
   API_NOTICE_EVENT, ApiNotice, PERMISSIONS_STALE_EVENT, apiErrorMessage, isBadPropertyError,
 } from './apiErrors';
+import { t } from './i18n';
 
 /**
  * Extra request option: `quiet: true` - a 403 of this request is expected and
@@ -127,7 +128,7 @@ class APIClient {
           // The chosen property no longer exists. Forget it (AuthContext retries
           // /auth/me without it instead of signing the user out).
           setActingProperty(null);
-          emit(API_NOTICE_EVENT, { message: 'The chosen property does not exist any more. Choose another one.', status: 400 });
+          emit(API_NOTICE_EVENT, { message: t('The chosen property does not exist any more. Choose another one.'), status: 400 });
         }
 
         return Promise.reject(error);

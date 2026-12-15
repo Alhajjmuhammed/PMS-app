@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { authService, User } from '@/lib/auth';
 import { setPropertyCurrency } from '@/lib/format';
 import { setPropertyTimeZone } from '@/lib/dates';
+import { deviceLanguage, isLanguage, setLanguage } from '@/lib/i18n';
 import { storeMfaToken } from '@/lib/mfaCode';
 import { PermissionCode, permissionsOf } from '@/lib/permissions';
 import {
@@ -67,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!superuser && getActingProperty()) storeActingProperty(null);
         setPropertyCurrency(userData.assigned_property?.currency);
         setPropertyTimeZone(userData.assigned_property?.timezone);
+        setLanguage(isLanguage(userData.language) ? userData.language : deviceLanguage());
         // Keep the same object when nothing changed (no needless re-renders / refetches).
         const json = JSON.stringify(userData);
         if (json !== userJson.current) {
@@ -142,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await authService.logout();
     userJson.current = '';
     setUser(null);
+    setLanguage(deviceLanguage());
     router.push('/login');
   };
 

@@ -3,6 +3,7 @@ import { View, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { TextInput, Button, Text, HelperText } from 'react-native-paper';
 import { useAuth } from '../../contexts/AuthContext';
 import { isValidMfaCode, normalizeMfaCode } from '../../utils/mfaCode';
+import { t } from '../../i18n';
 
 export default function MFAScreen() {
   const [code, setCode] = useState('');
@@ -17,8 +18,8 @@ export default function MFAScreen() {
     const normalized = normalizeMfaCode(code);
     if (!isValidMfaCode(normalized, useBackup)) {
       setError(useBackup
-        ? 'Enter your 8-character backup code'
-        : 'Enter the 6-digit verification code');
+        ? t('Enter your 8-character backup code')
+        : t('Enter the 6-digit verification code'));
       return;
     }
     setLoading(true);
@@ -31,15 +32,15 @@ export default function MFAScreen() {
         err.response?.data?.detail ||
         err.message ||
         'Invalid code. Please try again.';
-      setError(errorMsg);
+      setError(t(errorMsg));
     } finally {
       setLoading(false);
     }
   };
 
   const methodLabel: Record<string, string> = {
-    TOTP: 'authenticator app',
-    EMAIL: 'email',
+    TOTP: t('authenticator app'),
+    EMAIL: t('email'),
     SMS: 'SMS',
   };
 
@@ -50,26 +51,26 @@ export default function MFAScreen() {
     >
       <View style={styles.content}>
         <Text variant="headlineMedium" style={styles.title}>
-          Two-Factor Authentication
+          {t('Two-Factor Authentication')}
         </Text>
         <Text variant="bodyMedium" style={styles.subtitle}>
           {useBackup
-            ? 'Enter one of your 8-character backup codes.'
-            : `Enter the 6-digit code from your ${methodLabel[mfaPending?.mfa_method ?? ''] ?? 'authenticator'}.`}
+            ? t('Enter one of your 8-character backup codes.')
+            : t('Enter the 6-digit code from your {methodLabel}.', { methodLabel: methodLabel[mfaPending?.mfa_method ?? ''] ?? t('authenticator app') })}
         </Text>
 
         <TextInput
           key={useBackup ? 'backup' : 'otp'}
-          label={useBackup ? 'Backup Code' : 'Verification Code'}
+          label={useBackup ? t('Backup Code') : t('Verification Code')}
           value={code}
-          onChangeText={(t) => setCode(normalizeMfaCode(t))}
+          onChangeText={(text) => setCode(normalizeMfaCode(text))}
           mode="outlined"
           keyboardType={useBackup ? 'default' : 'number-pad'}
           autoCapitalize="characters"
           autoCorrect={false}
           style={styles.input}
           accessible
-          accessibilityLabel={useBackup ? 'MFA backup code' : 'MFA verification code'}
+          accessibilityLabel={useBackup ? t('MFA backup code') : t('MFA verification code')}
         />
 
         {error ? (
@@ -85,7 +86,7 @@ export default function MFAScreen() {
           disabled={loading}
           style={styles.button}
         >
-          Verify
+          {t('Verify')}
         </Button>
 
         <Button
@@ -94,11 +95,11 @@ export default function MFAScreen() {
           disabled={loading}
           style={styles.linkButton}
         >
-          {useBackup ? 'Use verification code instead' : 'Use a backup code'}
+          {useBackup ? t('Use verification code instead') : t('Use a backup code')}
         </Button>
 
         <Button mode="text" onPress={cancelMFA} disabled={loading}>
-          Back to login
+          {t('Back to login')}
         </Button>
       </View>
     </KeyboardAvoidingView>

@@ -6,6 +6,7 @@ import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { money } from '../../utils/format';
+import { t } from '../../i18n';
 
 export default function GuestListScreen({ navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -32,8 +33,8 @@ export default function GuestListScreen({ navigation }: any) {
     String(guest.phone ?? '').includes(searchQuery)
   );
 
-  if (isLoading) return <Loading message="Loading guests..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load guests" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading guests...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load guests')} onRetry={refetch} />;
 
   const renderGuest = ({ item }: any) => (
     <Card 
@@ -44,7 +45,7 @@ export default function GuestListScreen({ navigation }: any) {
         <View style={styles.cardHeader}>
           <Text variant="titleMedium">{item.full_name || `${item.first_name || ''} ${item.last_name || ''}`}</Text>
           {Number(item.vip_level) > 0 && (
-            <Chip icon="star" style={styles.vipChip}>VIP</Chip>
+            <Chip icon="star" style={styles.vipChip}>{t('VIP')}</Chip>
           )}
         </View>
         
@@ -53,12 +54,12 @@ export default function GuestListScreen({ navigation }: any) {
         
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text variant="labelSmall">Total Stays</Text>
+            <Text variant="labelSmall">{t('Total Stays')}</Text>
             <Text variant="titleMedium">{Number(item.total_stays ?? 0)}</Text>
           </View>
           {Number(item.total_revenue) > 0 && (
             <View style={styles.stat}>
-              <Text variant="labelSmall">Total Revenue</Text>
+              <Text variant="labelSmall">{t('Total Revenue')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
                 {money(item.total_revenue)}
               </Text>
@@ -72,7 +73,7 @@ export default function GuestListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
-        placeholder="Search guests..."
+        placeholder={t('Search guests...')}
         onChangeText={setSearchQuery}
         value={searchQuery}
         style={styles.searchbar}
@@ -85,7 +86,7 @@ export default function GuestListScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No guests found</Text>
+            <Text variant="bodyLarge">{t('No guests found')}</Text>
           </View>
         }
       />

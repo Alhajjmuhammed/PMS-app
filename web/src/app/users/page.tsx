@@ -41,6 +41,9 @@ import {
   btnPrimary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { dateLocale, t, tCode } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
+import { hotelTime } from '@/lib/dates';
 
 const ROLE_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVGElement>>> = {
   ADMIN: ShieldCheckIcon,
@@ -113,7 +116,11 @@ function getInitials(u: User) {
 }
 function formatDate(str: string | null) {
   if (!str) return '—';
-  return new Date(str).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return hotelTime(str).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function roleName(role: string) {
+  return role === 'ADMIN' ? t('Owner (Admin)') : tCode(role);
 }
 
 /* ── Stable module-level components ── */
@@ -121,10 +128,10 @@ function RoleBadge({ role, custom }: { role: string; custom?: string | null }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <span className={clsx('text-[10px] font-bold px-2 py-0.5 rounded-full', ROLE_COLORS[role] ?? 'bg-slate-100 text-slate-600')}>
-        {role === 'ADMIN' ? 'OWNER (ADMIN)' : role.replace(/_/g, ' ')}
+        {roleName(role)}
       </span>
       {custom && (
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700" title="Custom role">
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700" title={t('Custom role')}>
           {custom}
         </span>
       )}
@@ -134,13 +141,13 @@ function RoleBadge({ role, custom }: { role: string; custom?: string | null }) {
 function StatusBadge({ u }: { u: User }) {
   return (
     <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600')}>
-      {u.is_active ? 'Active' : 'Inactive'}
+      {u.is_active ? t('Active') : t('Inactive')}
     </span>
   );
 }
 function ViewBtn({ u, onView }: { u: User; onView: (u: User) => void }) {
   return (
-    <button onClick={() => onView(u)} title="View details"
+    <button onClick={() => onView(u)} title={t('View details')}
       className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors">
       <EyeIcon className="w-4 h-4" />
     </button>
@@ -148,7 +155,7 @@ function ViewBtn({ u, onView }: { u: User; onView: (u: User) => void }) {
 }
 function EditBtn({ u, onEdit }: { u: User; onEdit: (u: User) => void }) {
   return (
-    <button onClick={() => onEdit(u)} title="Edit user"
+    <button onClick={() => onEdit(u)} title={t('Edit user')}
       className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
       <PencilSquareIcon className="w-4 h-4" />
     </button>
@@ -156,7 +163,7 @@ function EditBtn({ u, onEdit }: { u: User; onEdit: (u: User) => void }) {
 }
 function BlockBtn({ u, onToggle }: { u: User; onToggle: (u: User) => void }) {
   return (
-    <button onClick={() => onToggle(u)} title={u.is_active ? 'Block user' : 'Unblock user'}
+    <button onClick={() => onToggle(u)} title={u.is_active ? t('Block user') : t('Unblock user')}
       className={clsx('p-1.5 rounded-lg transition-colors',
         u.is_active ? 'text-amber-500 hover:text-amber-700 hover:bg-amber-50' : 'text-amber-400 hover:text-amber-600 hover:bg-amber-50')}>
       <NoSymbolIcon className="w-4 h-4" />
@@ -165,7 +172,7 @@ function BlockBtn({ u, onToggle }: { u: User; onToggle: (u: User) => void }) {
 }
 function DeleteBtn({ u, onDelete }: { u: User; onDelete: (u: User) => void }) {
   return (
-    <button onClick={() => onDelete(u)} title="Delete user"
+    <button onClick={() => onDelete(u)} title={t('Delete user')}
       className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
       <TrashIcon className="w-4 h-4" />
     </button>
@@ -183,14 +190,14 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
   return (
     <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <span>Rows per page:</span>
+        <span>{t('Rows per page:')}</span>
         <select value={perPage} onChange={(e) => onPerPageChange(Number(e.target.value))}
           className="border border-slate-200 rounded-lg px-2 py-1 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-300">
           {[5, 6, 10, 15, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-slate-500">{start}–{end} of {total}</span>
+        <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
           <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
@@ -311,7 +318,7 @@ export default function UsersPage() {
       setCustomRoles(crs);
       setRoleSets(rs);
     } catch (err) {
-      setLoadError(apiErrorMessage(err, 'Failed to load users'));
+      setLoadError(apiErrorMessage(err, t('Failed to load users')));
     } finally {
       setLoading(false);
     }
@@ -375,7 +382,7 @@ export default function UsersPage() {
         // Only a system admin chooses the property; everybody else creates staff of his own.
         if (isSuperAdmin && form.assigned_property !== '') payload.assigned_property = Number(form.assigned_property);
         await api.post('/api/v1/auth/users/', payload);
-        showToast('User created successfully');
+        showToast(t('User created successfully'));
       } else if (editingUser) {
         // Send only what changed (an unchanged property / role is never re-sent);
         // a move to another property also drops the custom role (lib/userForm.ts).
@@ -384,12 +391,12 @@ export default function UsersPage() {
         if (plan.assignCustomRole !== undefined) {
           await permissionsApi.assignCustomRole(editingUser.id, plan.assignCustomRole);
         }
-        showToast('User updated successfully');
+        showToast(t('User updated successfully'));
       }
       await load();
       closePanel();
     } catch (err: any) {
-      setFormError(apiErrorMessage(err, 'Failed to save user'));
+      setFormError(apiErrorMessage(err, t('Failed to save user')));
     } finally {
       setSaving(false);
     }
@@ -398,10 +405,10 @@ export default function UsersPage() {
   const handleToggleActive = async (u: User) => {
     try {
       await api.patch(`/api/v1/auth/users/${u.id}/`, { is_active: !u.is_active });
-      showToast(`${u.email} ${!u.is_active ? 'activated' : 'blocked'}`);
+      showToast(u.is_active ? t('{email} blocked', { email: u.email }) : t('{email} activated', { email: u.email }));
       await load();
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to update user'), false);
+      showToast(apiErrorMessage(err, t('Failed to update user')), false);
     }
   };
 
@@ -409,12 +416,12 @@ export default function UsersPage() {
     if (!deleteConfirm) return;
     try {
       await api.delete(`/api/v1/auth/users/${deleteConfirm.id}/`);
-      showToast(`${deleteConfirm.email} deleted`);
+      showToast(t('{email} deleted', { email: deleteConfirm.email }));
       setDeleteConfirm(null);
       await load();
     } catch (err) {
       setDeleteConfirm(null);
-      showToast(apiErrorMessage(err, 'Failed to delete user'), false);
+      showToast(apiErrorMessage(err, t('Failed to delete user')), false);
     }
   };
 
@@ -435,7 +442,7 @@ export default function UsersPage() {
       const data = await permissionsApi.preview(u.id, params);
       setPreview({ userId: u.id, data, error: '' });
     } catch (err) {
-      setPreview({ userId: u.id, data: null, error: apiErrorMessage(err, 'Could not load the permissions.') });
+      setPreview({ userId: u.id, data: null, error: apiErrorMessage(err, t('Could not load the permissions.')) });
     }
   };
 
@@ -454,16 +461,19 @@ export default function UsersPage() {
 
         <PageHeader
           icon={UserGroupIcon}
-          title={isSuperAdmin && !actingProperty ? 'System Users' : 'Users'}
-          subtitle={`${filtered.length} user${filtered.length !== 1 ? 's' : ''}${roleFilter ? ` · ${roleFilter.replace(/_/g, ' ')}` : ''}${actingProperty ? ` · ${actingProperty.name}` : ''}${canManage ? '' : ' · view only'}`}
+          title={isSuperAdmin && !actingProperty ? t('System Users') : t('Users')}
+          subtitle={[
+            filtered.length === 1 ? t('1 user') : t('{count} users', { count: filtered.length }),
+            roleFilter && roleName(roleFilter), actingProperty?.name, !canManage && t('view only'),
+          ].filter(Boolean).join(' · ')}
           actions={<>
             <div className="flex items-center bg-slate-100 rounded-xl p-1 gap-0.5">
-              <button onClick={() => setViewMode('card')} title="Card view"
+              <button onClick={() => setViewMode('card')} title={t('Card view')}
                 className={clsx('p-2 rounded-lg transition-colors',
                   viewMode === 'card' ? 'bg-white shadow-sm text-brand-600' : 'text-slate-400 hover:text-slate-600')}>
                 <Squares2X2Icon className="w-4 h-4" />
               </button>
-              <button onClick={() => setViewMode('table')} title="Table view"
+              <button onClick={() => setViewMode('table')} title={t('Table view')}
                 className={clsx('p-2 rounded-lg transition-colors',
                   viewMode === 'table' ? 'bg-white shadow-sm text-brand-600' : 'text-slate-400 hover:text-slate-600')}>
                 <TableCellsIcon className="w-4 h-4" />
@@ -472,16 +482,16 @@ export default function UsersPage() {
             {canManage && assignableRoles.length > 0 && (
               <button onClick={openNew} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />
-                Add User
+                {t('Add User')}
               </button>
             )}
           </>}
         />
 
         <StatGrid cols={3}>
-          <StatCard label="Total Users" value={users.length} />
-          <StatCard label="Owners (Admin)" value={users.filter(u => u.role === 'ADMIN').length} tone="brand" />
-          <StatCard label="Active" value={users.filter(u => u.is_active).length} tone="green" />
+          <StatCard label={t('Total Users')} value={users.length} />
+          <StatCard label={t('Owners (Admin)')} value={users.filter(u => u.role === 'ADMIN').length} tone="brand" />
+          <StatCard label={t('Active')} value={users.filter(u => u.is_active).length} tone="green" />
         </StatGrid>
 
         {loadError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p>}
@@ -491,10 +501,10 @@ export default function UsersPage() {
           active={roleFilter}
           onChange={setRoleFilter}
           tabs={[
-            { key: '', label: 'All Roles', icon: UsersIcon, count: otherUsers.length },
+            { key: '', label: t('All Roles'), icon: UsersIcon, count: otherUsers.length },
             ...tabRoles.map((r) => ({
               key: r,
-              label: r === 'ADMIN' ? 'OWNER' : r.replace(/_/g, ' '),
+              label: r === 'ADMIN' ? t('Owner') : roleName(r),
               icon: ROLE_ICONS[r],
               count: otherUsers.filter((u) => u.role === r).length,
             })),
@@ -505,7 +515,7 @@ export default function UsersPage() {
         {loading ? (
           <LoadingState />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={UserGroupIcon} title="No users found" />
+          <EmptyState icon={UserGroupIcon} title={t('No users found')} />
         ) : viewMode === 'card' ? (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -536,7 +546,7 @@ export default function UsersPage() {
                         <span className="truncate">{u.property_name}</span>
                       </div>
                     )}
-                    <div className="text-xs text-slate-400">Joined {formatDate(u.date_joined)}</div>
+                    <div className="text-xs text-slate-400">{t('Joined {date}', { date: formatDate(u.date_joined) })}</div>
                   </div>
                   <div className="flex items-center justify-between px-4 py-3 border-t border-slate-50 bg-slate-50/50">
                     <StatusBadge u={u} />
@@ -560,13 +570,13 @@ export default function UsersPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    <th className={thClass}>User</th>
-                    <th className={clsx(thClass, 'hidden sm:table-cell')}>Email</th>
-                    <th className={thClass}>Role</th>
-                    {isSuperAdmin && <th className={clsx(thClass, 'hidden md:table-cell')}>Property</th>}
-                    <th className={clsx(thClass, 'hidden lg:table-cell')}>Joined</th>
-                    <th className={thClass}>Status</th>
-                    <th className={clsx(thClass, 'text-right')}>Action</th>
+                    <th className={thClass}>{t('User')}</th>
+                    <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Email')}</th>
+                    <th className={thClass}>{t('Role')}</th>
+                    {isSuperAdmin && <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Property')}</th>}
+                    <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Joined')}</th>
+                    <th className={thClass}>{t('Status')}</th>
+                    <th className={clsx(thClass, 'text-right')}>{t('Action')}</th>
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>
@@ -611,80 +621,81 @@ export default function UsersPage() {
         open={editingId !== null}
         onClose={closePanel}
         icon={UserGroupIcon}
-        title={editingId === 'new' ? 'Add New User' : 'Edit User'}
-        subtitle={editingId === 'new' ? 'Fill in the details below' : 'Update user details'}
+        title={editingId === 'new' ? t('Add New User') : t('Edit User')}
+        subtitle={editingId === 'new' ? t('Fill in the details below') : t('Update user details')}
         onSubmit={handleSave}
-        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? 'Create User' : 'Save Changes'} />}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? t('Create User') : t('Save Changes')} />}
       >
         {formError && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{formError}</p>
         )}
-        <FormSection title="Personal Information">
+        <FormSection title={t('Personal Information')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>First Name</label>
-              <input {...f('first_name')} placeholder="John" className={inputClass} />
+              <label className={labelClass}>{t('First Name')}</label>
+              <input {...f('first_name')} placeholder="Juma" className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Last Name</label>
-              <input {...f('last_name')} placeholder="Doe" className={inputClass} />
+              <label className={labelClass}>{t('Last Name')}</label>
+              <input {...f('last_name')} placeholder="Mushi" className={inputClass} />
             </div>
           </div>
           <div>
-            <label className={labelClass}>Email *</label>
+            <label className={labelClass}>{t('Email *')}</label>
             <input {...f('email')} required type="email" placeholder="john@hotel.com" className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Phone</label>
-            <input {...f('phone')} type="tel" placeholder="+1-555-000-0000" className={inputClass} />
+            <label className={labelClass}>{t('Phone')}</label>
+            <input {...f('phone')} type="tel" placeholder="+255 712 345 678" className={inputClass} />
           </div>
         </FormSection>
-        <FormSection title="Role & Access">
+        <FormSection title={t('Role & Access')}>
           <div>
-            <label className={labelClass}>Role *</label>
+            <label className={labelClass}>{t('Role *')}</label>
             <select {...f('role')} className={inputClass}>
               {editingUser && !assignableRoles.includes(editingUser.role) && (
-                <option value={editingUser.role} disabled>{editingUser.role.replace(/_/g, ' ')} (you cannot give this role)</option>
+                <option value={editingUser.role} disabled>{t('{role} (you cannot give this role)', { role: roleName(editingUser.role) })}</option>
               )}
               {assignableRoles.map((r) => (
-                <option key={r} value={r}>{r === 'ADMIN' ? 'OWNER (ADMIN) - whole property' : r.replace(/_/g, ' ')}</option>
+                <option key={r} value={r}>{r === 'ADMIN' ? t('Owner (Admin) - whole property') : roleName(r)}</option>
               ))}
             </select>
             <p className="mt-1 text-[11px] text-slate-400">
-              Only roles you may give are listed{isSuperAdmin ? '' : '; owner (ADMIN) accounts are created by the system administrator'}.
+              {isSuperAdmin ? t('Only roles you may give are listed.')
+                : t('Only roles you may give are listed; owner (ADMIN) accounts are created by the system administrator.')}
             </p>
           </div>
           {canUseCustomRoles && form.role !== 'ADMIN' && (
             <div>
-              <label className={labelClass}>Custom role</label>
+              <label className={labelClass}>{t('Custom role')}</label>
               <select value={String(form.custom_role)}
                 onChange={(e) => setForm((prev) => ({ ...prev, custom_role: e.target.value ? Number(e.target.value) : '' }))}
                 className={inputClass}>
-                <option value="">— None: the permissions of the role above —</option>
+                <option value="">{t('— None: the permissions of the role above —')}</option>
                 {editingUser?.custom_role && !assignableCustomRoles.some((c) => c.id === editingUser.custom_role) && (
-                  <option value={editingUser.custom_role} disabled>{editingUser.custom_role_name ?? 'Current custom role'}</option>
+                  <option value={editingUser.custom_role} disabled>{editingUser.custom_role_name ?? t('Current custom role')}</option>
                 )}
                 {assignableCustomRoles.map((cr) => <option key={cr.id} value={cr.id}>{cr.name}</option>)}
               </select>
-              <p className="mt-1 text-[11px] text-slate-400">A custom role replaces the permissions of the role.</p>
+              <p className="mt-1 text-[11px] text-slate-400">{t('A custom role replaces the permissions of the role.')}</p>
             </div>
           )}
           {isSuperAdmin && (
             <div>
-              <label className={labelClass}>Property *</label>
+              <label className={labelClass}>{t('Property *')}</label>
               <select value={String(form.assigned_property)} required
                 onChange={(e) => setForm((prev) => ({ ...prev, assigned_property: e.target.value ? Number(e.target.value) : '' }))}
                 className={inputClass}>
-                <option value="" disabled>— Choose a property —</option>
+                <option value="" disabled>{t('— Choose a property —')}</option>
                 {form.assigned_property !== '' && !properties.some((p) => p.id === Number(form.assigned_property)) && (
-                  <option value={form.assigned_property}>{editingUser?.property_name ?? actingProperty?.name ?? `Property ${form.assigned_property}`}</option>
+                  <option value={form.assigned_property}>{editingUser?.property_name ?? actingProperty?.name ?? t('Property {id}', { id: form.assigned_property })}</option>
                 )}
                 {properties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               {editingUser && (editingUser.custom_role != null || form.custom_role !== '')
                 && String(form.assigned_property) !== String(propertyIdOf(editingUser)) && (
                 <p className="mt-1 text-[11px] text-amber-600">
-                  Custom roles belong to one property: moving this account removes its custom role.
+                  {t('Custom roles belong to one property: moving this account removes its custom role.')}
                 </p>
               )}
             </div>
@@ -692,19 +703,19 @@ export default function UsersPage() {
           {(editingId === 'new' || hasProperty) && canManage && (
             <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium text-slate-700">What this person will be able to do</p>
+                <p className="text-sm font-medium text-slate-700">{t('What this person will be able to do')}</p>
                 <button type="button" className="text-xs font-semibold text-brand-600 hover:text-brand-800"
                   onClick={() => loadPreview(editingUser, true)}>
-                  {preview ? 'Refresh' : 'Show'}
+                  {preview ? t('Refresh') : t('Show')}
                 </button>
               </div>
               {preview && (
                 <div className="mt-2 max-h-72 overflow-y-auto">
                   {preview.error && <p className="text-sm text-red-600">{preview.error}</p>}
-                  {!preview.error && !preview.data && <p className="text-xs text-slate-400">Loading…</p>}
+                  {!preview.error && !preview.data && <p className="text-xs text-slate-400">{t('Loading…')}</p>}
                   {preview.data && (
                     form.role === 'ADMIN'
-                      ? <p className="text-sm text-slate-600">Everything of the property (owner).</p>
+                      ? <p className="text-sm text-slate-600">{t('Everything of the property (owner).')}</p>
                       : <PermissionSummary catalogue={catalogue} codes={preview.data.permissions} />
                   )}
                 </div>
@@ -715,13 +726,13 @@ export default function UsersPage() {
             <input id="ua_active" type="checkbox" checked={!!form.is_active}
               onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
               className="w-4 h-4 rounded border-gray-300 text-brand-600 focus:ring-brand-400" />
-            <label htmlFor="ua_active" className="text-sm text-gray-700 font-medium select-none cursor-pointer">Account is active</label>
+            <label htmlFor="ua_active" className="text-sm text-gray-700 font-medium select-none cursor-pointer">{t('Account is active')}</label>
           </div>
         </FormSection>
-        <FormSection title="Password">
+        <FormSection title={t('Password')}>
           <div>
             <label className={labelClass}>
-              {editingId === 'new' ? 'Password *' : 'New Password (leave blank to keep current)'}
+              {editingId === 'new' ? t('Password *') : t('New Password (leave blank to keep current)')}
             </label>
             <input {...f('password')} type="password" required={editingId === 'new'} placeholder="••••••••" className={inputClass} />
           </div>
@@ -739,11 +750,11 @@ export default function UsersPage() {
           {mayManageRow(viewingUser) && (
             <button onClick={() => { setViewingUser(null); openEdit(viewingUser); }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-              <PencilSquareIcon className="w-4 h-4" /> Edit
+              <PencilSquareIcon className="w-4 h-4" /> {t('Edit')}
             </button>
           )}
           <button onClick={() => setViewingUser(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-            Close
+            {t('Close')}
           </button>
         </>}
       >
@@ -752,28 +763,28 @@ export default function UsersPage() {
             <RoleBadge role={viewingUser.role} custom={viewingUser.custom_role_name} />
             <StatusBadge u={viewingUser} />
           </div>
-          <DetailSection title="Account" rows={[
-            ['Email', viewingUser.email],
-            ['Phone', viewingUser.phone],
-            ['Property', viewingUser.property_name ?? '—'],
+          <DetailSection title={t('Account')} rows={[
+            [t('Email'), viewingUser.email],
+            [t('Phone'), viewingUser.phone],
+            [t('Property'), viewingUser.property_name ?? '—'],
           ]} />
-          <DetailSection title="Activity" rows={[
-            ['Joined', formatDate(viewingUser.date_joined)],
-            ['Last Login', formatDate(viewingUser.last_login)],
+          <DetailSection title={t('Activity')} rows={[
+            [t('Joined'), formatDate(viewingUser.date_joined)],
+            [t('Last Login'), formatDate(viewingUser.last_login)],
           ]} />
           {canUseCustomRoles && canManage && (
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Effective permissions</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Effective permissions')}</h3>
                 <button type="button" className="text-xs font-semibold text-brand-600 hover:text-brand-800"
                   onClick={() => loadPreview(viewingUser, false)}>
-                  {preview?.userId === viewingUser.id ? 'Refresh' : 'Show'}
+                  {preview?.userId === viewingUser.id ? t('Refresh') : t('Show')}
                 </button>
               </div>
               {preview?.userId === viewingUser.id && (
                 <>
                   {preview.error && <p className="text-sm text-red-600">{preview.error}</p>}
-                  {!preview.error && !preview.data && <p className="text-xs text-slate-400">Loading…</p>}
+                  {!preview.error && !preview.data && <p className="text-xs text-slate-400">{t('Loading…')}</p>}
                   {preview.data && <PermissionSummary catalogue={catalogue} codes={preview.data.permissions} />}
                 </>
               )}
@@ -785,8 +796,8 @@ export default function UsersPage() {
       {/* Delete confirmation */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="Delete User"
-        message={<>Are you sure you want to delete <span className="font-semibold text-slate-700">{deleteConfirm?.email}</span>? This cannot be undone.</>}
+        title={t('Delete User')}
+        message={tNodes('Delete {name}? This cannot be undone.', { name: <span className="font-semibold text-slate-700">{deleteConfirm?.email}</span> })}
         onConfirm={handleDelete}
         onCancel={() => setDeleteConfirm(null)}
       />

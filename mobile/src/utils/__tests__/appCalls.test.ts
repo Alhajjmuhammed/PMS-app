@@ -374,7 +374,8 @@ describe('buttons that open another screen', () => {
         // FrontDesk shows bookings: reservations screens there need frontdesk.view as well
         // (the tab) - opening them is gated per row (canAccessScreen) - so only check
         // that nothing opens with less than the tab inside the tab's own module.
-        if (!implies(SCREEN_PERMS[name], SCREEN_PERMS[tab]) && !['ReservationDetail', 'ReservationEdit', 'CheckIn', 'CheckOut'].includes(name)) {
+        // PaymentScreen is opened from CheckOut, gated by canAccessScreen too.
+        if (!implies(SCREEN_PERMS[name], SCREEN_PERMS[tab]) && !['ReservationDetail', 'ReservationEdit', 'CheckIn', 'CheckOut', 'PaymentScreen'].includes(name)) {
           wrong.push(`${stack}/${name}`);
         }
       }

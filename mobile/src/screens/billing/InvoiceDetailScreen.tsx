@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { ErrorMessage } from '../../components';
 import { parseLocalDate } from '../../utils/dates';
 import { money, toNumber } from '../../utils/format';
+import { paymentLine } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const safeDate = (value: any, pattern: string) => {
@@ -66,7 +67,8 @@ export default function InvoiceDetailScreen() {
 
   const total = toNumber(invoice.total);
   const paid = toNumber(folio?.total_payments);
-  const balance = Math.max(total - paid, 0);
+  // the folio knows everything that was charged and paid, the invoice only its own total
+  const balance = folio ? toNumber(folio.balance) : total - paid;
   const charges: any[] = Array.isArray(folio?.charges) ? folio.charges : [];
   const payments: any[] = Array.isArray(folio?.payments) ? folio.payments : [];
 
@@ -176,7 +178,7 @@ export default function InvoiceDetailScreen() {
             </Text>
           </View>
 
-          {paid > 0 && (
+          {(paid !== 0 || balance < 0) && (
             <>
               <View style={styles.totalRow}>
                 <Text variant="bodyMedium" style={styles.label}>Paid:</Text>
@@ -185,9 +187,11 @@ export default function InvoiceDetailScreen() {
                 </Text>
               </View>
               <View style={styles.totalRow}>
-                <Text variant="titleMedium" style={styles.label}>Balance Due:</Text>
+                <Text variant="titleMedium" style={styles.label}>
+                  {balance < 0 ? 'Hotel owes the guest:' : 'Balance Due:'}
+                </Text>
                 <Text variant="titleMedium" style={styles.balanceAmount}>
-                  ${money(balance)}
+                  ${money(Math.abs(balance))}
                 </Text>
               </View>
             </>
@@ -202,24 +206,36 @@ export default function InvoiceDetailScreen() {
             <Text variant="titleMedium" style={styles.sectionTitle}>
               Payment History
             </Text>
-            {payments.map((payment: any, index: number) => (
-              <View key={payment.id ?? index} style={styles.paymentItem}>
-                <View style={styles.paymentHeader}>
-                  <Text variant="bodyMedium">{payment.payment_method}</Text>
-                  <Text variant="bodyMedium" style={styles.paymentAmount}>
-                    ${money(payment.amount)}
+            {payments.map((payment: any, index: number) => {
+              const line = paymentLine(payment);
+              const voided = line.kind === 'voided' && styles.voided;
+              return (
+                <View key={payment.id ?? index} style={styles.paymentItem}>
+                  <View style={styles.paymentHeader}>
+                    <Text variant="bodyMedium" style={[styles.paymentTitle, voided]}>{line.title}</Text>
+                    <Text
+                      variant="bodyMedium"
+                      style={[styles.paymentAmount, line.kind === 'back' && styles.refundAmount, voided]}
+                    >
+                      {toNumber(payment.amount) < 0 ? '-' : ''}${money(Math.abs(toNumber(payment.amount)))}
+                    </Text>
+                  </View>
+                  <Text variant="bodySmall" style={styles.paymentDate}>
+                    {safeDate(payment.payment_date, 'MMM dd, yyyy HH:mm')}
                   </Text>
+                  {!!payment.reference && (
+                    <Text variant="bodySmall" style={styles.paymentRef}>
+                      Ref: {payment.reference}
+                    </Text>
+                  )}
+                  {!!line.note && (
+                    <Text variant="bodySmall" style={line.kind === 'voided' ? styles.voidNote : styles.paymentDate}>
+                      {line.note}
+                    </Text>
+                  )}
                 </View>
-                <Text variant="bodySmall" style={styles.paymentDate}>
-                  {safeDate(payment.payment_date, 'MMM dd, yyyy HH:mm')}
-                </Text>
-                {!!payment.reference && (
-                  <Text variant="bodySmall" style={styles.paymentRef}>
-                    Ref: {payment.reference}
-                  </Text>
-                )}
-              </View>
-            ))}
+              );
+            })}
           </Card.Content>
         </Card>
       )}
@@ -234,6 +250,7 @@ export default function InvoiceDetailScreen() {
             onPress={() =>
               (navigation as any).navigate('PaymentScreen', {
                 invoiceId,
+                folioId,
                 balance,
               })
             }
@@ -337,6 +354,20 @@ const styles = StyleSheet.create({
   paymentAmount: {
     color: '#4caf50',
     fontWeight: '600',
+  },
+  paymentTitle: {
+    flexShrink: 1,
+    marginRight: 8,
+  },
+  refundAmount: {
+    color: '#f44336',
+  },
+  voided: {
+    color: '#999',
+    textDecorationLine: 'line-through',
+  },
+  voidNote: {
+    color: '#f44336',
   },
   paymentDate: {
     color: '#666',

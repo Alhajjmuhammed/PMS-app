@@ -158,12 +158,21 @@ export interface Invoice {
 
 export interface Payment {
   id: number;
-  invoice: number;
+  payment_number: string;
+  folio: number;
+  /** Negative for a refund. */
   amount: string;
-  payment_method: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'MOBILE_MONEY' | 'OTHER';
+  payment_method: string;
+  method_label: string;
+  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED' | 'VOIDED';
   payment_date: string;
-  reference_number?: string;
-  notes?: string;
+  reference: string;
+  company_name: string;
+  refund_of: number | null;
+  refund_reason: string;
+  voided_by_name: string;
+  void_reason: string;
+  idempotency_key?: string | null;
 }
 
 // POS

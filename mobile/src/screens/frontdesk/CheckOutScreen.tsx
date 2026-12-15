@@ -1,36 +1,68 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Card, Button, TextInput, HelperText } from 'react-native-paper';
+import { useFocusEffect } from '@react-navigation/native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi, frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
-import { guestName, roomNumber, money } from '../../utils/format';
+import { guestName, roomNumber, money, toNumber } from '../../utils/format';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export default function CheckOutScreen({ route, navigation }: any) {
   const { reservationId } = route.params;
   const queryClient = useQueryClient();
+  const { canAccessScreen } = usePermissions();
   const [keys, setKeys] = useState('0');
+  const [allowing, setAllowing] = useState(false);
+  const [reason, setReason] = useState('');
 
   const resQuery = useQuery({
     queryKey: ['reservations', reservationId],
     queryFn: () => reservationsApi.get(reservationId),
   });
   const res = resQuery.data?.data;
+  const inHouse = res?.status === 'CHECKED_IN';
+
+  // What the guest owes if he leaves now; read again when coming back from the payment
+  const billQuery = useQuery({
+    queryKey: ['checkOutBill', reservationId],
+    queryFn: async () => (await reservationsApi.checkOutBill(reservationId)).data,
+    enabled: inHouse,
+  });
+  const refetchBill = billQuery.refetch;
+  useFocusEffect(useCallback(() => { if (inHouse) refetchBill(); }, [inHouse, refetchBill]));
+  const bill = billQuery.data;
 
   const checkOut = useMutation({
     mutationFn: () =>
       frontdeskApi.checkOutReservation(reservationId, {
         key_cards_returned: Math.max(0, parseInt(keys, 10) || 0),
+        ...(allowing ? { allow_unpaid: true, reason: reason.trim() } : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (resp: any) => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
       queryClient.invalidateQueries({ queryKey: ['departures'] });
       queryClient.invalidateQueries({ queryKey: ['inHouse'] });
-      Alert.alert('Checked out', `${guestName(res)} has been checked out. The room is now marked dirty for housekeeping.`);
+      const warning = resp?.data?.warnings?.[0]?.message;
+      Alert.alert(
+        'Checked out',
+        `${guestName(res)} has been checked out. The room is now marked dirty for housekeeping.${warning ? `\n\n${warning}` : ''}`,
+      );
       navigation.goBack();
     },
-    onError: (e: any) => Alert.alert('Check-out failed', e?.message || 'Please try again.'),
+    onError: (e: any) => {
+      refetchBill();
+      Alert.alert('Check-out failed', e?.message || 'Please try again.');
+    },
+  });
+
+  // Nights that are not on the folio yet are put there first, so the whole bill can be paid
+  const takePayment = useMutation({
+    mutationFn: async () => (await reservationsApi.prepareCheckOut(reservationId)).data,
+    onSuccess: (ready: any) =>
+      navigation.navigate('PaymentScreen', { folioId: ready.folio_id, balance: ready.amount }),
+    onError: (e: any) => Alert.alert('Could not open the bill', e?.message || 'Please try again.'),
   });
 
   const confirm = () =>
@@ -42,12 +74,21 @@ export default function CheckOutScreen({ route, navigation }: any) {
   if (resQuery.isLoading) return <Loading message="Loading reservation..." />;
   if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message="Failed to load reservation" onRetry={resQuery.refetch} />;
 
-  if (res.status !== 'CHECKED_IN') {
+  if (!inHouse) {
     return <ErrorMessage message={`Only checked-in guests can be checked out (this booking is ${res.status}).`} />;
   }
+  if (billQuery.isLoading) return <Loading message="Loading the bill..." />;
+  if (!bill) return <ErrorMessage error={billQuery.error} message="Failed to load the bill" onRetry={refetchBill} />;
+
+  const owes = toNumber(bill.amount) > 0;
+  const orders: any[] = bill.open_orders || [];
+  const nights: any[] = bill.unposted_nights || [];
+  const blocked = owes || orders.length > 0;
+  const canTakePayment = canAccessScreen('PaymentScreen');
+  const busy = checkOut.isPending || takePayment.isPending;
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <Card style={styles.card}>
         <Card.Content>
           <Text variant="titleLarge">{guestName(res)}</Text>
@@ -56,29 +97,102 @@ export default function CheckOutScreen({ route, navigation }: any) {
           <Text variant="bodyMedium">
             {res.check_in_date} → {res.check_out_date} · {res.nights || 0} night(s)
           </Text>
-          <Text variant="titleMedium" style={styles.total}>Booking total: ${money(res.total_amount)}</Text>
         </Card.Content>
       </Card>
 
-      <Card style={styles.card}>
-        <Card.Content>
-          <TextInput
-            label="Key cards returned"
-            value={keys}
-            onChangeText={(t) => setKeys(t.replace(/[^0-9]/g, ''))}
-            keyboardType="number-pad"
-            mode="outlined"
-          />
-          <HelperText type="info" visible>
-            Settle the guest's bill in Billing before checking out. A folio with a zero balance is closed automatically.
-          </HelperText>
-        </Card.Content>
-      </Card>
+      {bill.billing && (
+        <Card style={styles.card}>
+          <Card.Content>
+            <View style={styles.row}>
+              <Text variant="titleMedium">Still to pay</Text>
+              <Text variant="titleMedium" style={owes ? styles.due : styles.paid}>${money(bill.amount)}</Text>
+            </View>
+            {(bill.folios || []).map((f: any) => (
+              <View key={f.id} style={styles.row}>
+                <Text variant="bodySmall" style={styles.muted}>Folio {f.folio_number}</Text>
+                <Text variant="bodySmall" style={styles.muted}>${money(f.balance)}</Text>
+              </View>
+            ))}
+            {nights.length > 0 && <Text variant="bodySmall" style={styles.heading}>Nights not charged yet (counted above)</Text>}
+            {nights.map((n) => (
+              <View key={`${n.date}-${n.room}`} style={styles.row}>
+                <Text variant="bodySmall">{n.date}{n.room ? ` · Room ${n.room}` : ''}</Text>
+                <Text variant="bodySmall">${money(n.amount)}</Text>
+              </View>
+            ))}
+            {orders.length > 0 && <Text variant="bodySmall" style={styles.heading}>Restaurant orders not on the bill</Text>}
+            {orders.map((o) => (
+              <View key={o.id} style={styles.row}>
+                <Text variant="bodySmall">{o.outlet} · {o.order_number}</Text>
+                <Text variant="bodySmall">${money(o.total)}</Text>
+              </View>
+            ))}
+            {orders.length > 0 && (
+              <HelperText type="error" visible>Post these orders to the room or have them paid before the guest leaves.</HelperText>
+            )}
+            {toNumber(bill.credit) > 0 && (
+              <HelperText type="error" visible>
+                The hotel owes the guest ${money(bill.credit)}. Refund it before the guest leaves, or the folio stays open until it is refunded.
+              </HelperText>
+            )}
+            {owes && !canTakePayment && (
+              <HelperText type="info" visible>
+                Ask the cashier to take the payment on folio {bill.folio_number}, then check the guest out.
+              </HelperText>
+            )}
+            {blocked && !bill.can_allow_unpaid && (
+              <HelperText type="info" visible>Only a manager can let the guest leave without paying.</HelperText>
+            )}
+          </Card.Content>
+        </Card>
+      )}
+
+      {(!blocked || allowing) && (
+        <Card style={styles.card}>
+          <Card.Content>
+            <TextInput
+              label="Key cards returned"
+              value={keys}
+              onChangeText={(t) => setKeys(t.replace(/[^0-9]/g, ''))}
+              keyboardType="number-pad"
+              mode="outlined"
+            />
+            {blocked && (
+              <>
+                <TextInput
+                  label="Reason for leaving without paying *"
+                  value={reason}
+                  onChangeText={setReason}
+                  maxLength={255}
+                  multiline
+                  mode="outlined"
+                  style={styles.reason}
+                />
+                <HelperText type="info" visible>
+                  The debt stays open on the folio. Your name and the reason are recorded.
+                </HelperText>
+              </>
+            )}
+          </Card.Content>
+        </Card>
+      )}
 
       <View style={styles.actions}>
-        <Button mode="contained" onPress={confirm} loading={checkOut.isPending} disabled={checkOut.isPending}>
-          Check Out
-        </Button>
+        {owes && !allowing && canTakePayment && (
+          <Button mode="contained" icon="credit-card" onPress={() => takePayment.mutate()} loading={takePayment.isPending} disabled={busy}>
+            Take Payment
+          </Button>
+        )}
+        {blocked && bill.can_allow_unpaid && !allowing && (
+          <Button mode="outlined" onPress={() => setAllowing(true)} disabled={busy}>
+            Check Out Unpaid
+          </Button>
+        )}
+        {(!blocked || allowing) && (
+          <Button mode="contained" onPress={confirm} loading={checkOut.isPending} disabled={busy || (blocked && !reason.trim())}>
+            {blocked ? 'Allow and Check Out' : 'Check Out'}
+          </Button>
+        )}
       </View>
     </ScrollView>
   );
@@ -88,6 +202,10 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   card: { margin: 16, marginBottom: 0 },
   muted: { color: '#666', marginBottom: 4 },
-  total: { marginTop: 8 },
-  actions: { margin: 16 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  heading: { marginTop: 12, fontWeight: '600' },
+  due: { color: '#f44336', fontWeight: '600' },
+  paid: { color: '#4caf50', fontWeight: '600' },
+  reason: { marginTop: 12 },
+  actions: { margin: 16, gap: 8 },
 });

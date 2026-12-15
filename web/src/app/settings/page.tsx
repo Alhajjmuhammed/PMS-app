@@ -200,7 +200,7 @@ export default function SettingsPage() {
             <p className="text-sm text-gray-600 mb-4">
               {t('Scan this QR code with Google Authenticator or Authy')}
             </p>
-            <img src={qrCode} alt={t('QR Code')} className="mx-auto max-w-xs" />
+            <img src={qrCode} alt={t('QR Code')} className="mx-auto w-full max-w-xs" />
           </div>
         )}
 

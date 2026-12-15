@@ -54,7 +54,7 @@ export function PageHeader({
             <IconCmp className="w-5 h-5 text-brand-600" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-slate-900 truncate">{title}</h1>
+            <h1 className="break-words text-2xl font-bold text-slate-900 sm:truncate">{title}</h1>
             {subtitle && <p className="text-slate-500 text-sm mt-0.5">{subtitle}</p>}
           </div>
         </div>
@@ -252,7 +252,7 @@ export function SlideOver({
               {iconContent ?? (IconCmp && <IconCmp className="w-5 h-5 text-white" />)}
             </div>
             <div className="min-w-0">
-              <h2 className="font-semibold text-gray-900 truncate">{title}</h2>
+              <h2 className="break-words font-semibold text-gray-900 sm:truncate">{title}</h2>
               {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
             </div>
           </div>

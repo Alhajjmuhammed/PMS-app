@@ -8,6 +8,7 @@
  * maintenance form falls back to a free-text location.
  */
 import api from './api';
+import { t } from './i18n';
 
 export interface RoomChoice {
   id: number;
@@ -56,5 +57,5 @@ export async function loadRoomChoices(canReadRooms: boolean): Promise<RoomChoice
 /** Label of a room in a picker: "101 · Floor 1 · Deluxe". */
 export function roomChoiceLabel(r: RoomChoice): string {
   const type = typeof r.room_type === 'string' ? r.room_type : (r.room_type?.name ?? '');
-  return [r.room_number, r.floor != null && r.floor !== '' ? `Floor ${r.floor}` : '', type].filter(Boolean).join(' · ');
+  return [r.room_number, r.floor != null && r.floor !== '' ? t('Floor {number}', { number: r.floor }) : '', type].filter(Boolean).join(' · ');
 }

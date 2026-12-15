@@ -696,7 +696,7 @@ class GuestReportView(APIView):
         returning = res_qs.values('guest').annotate(cnt=Count('id')).filter(cnt__gt=1).count()
 
         # Average stay duration (from reservations in period) — computed in the DB
-        from django.db.models import ExpressionWrapper, F, FloatField, Avg as _Avg
+        from django.db.models import DurationField, ExpressionWrapper, F, Avg as _Avg
         avg_stay_result = res_qs.filter(
             status__in=['CHECKED_OUT'],
             check_out_date__isnull=False,
@@ -704,10 +704,11 @@ class GuestReportView(APIView):
         ).annotate(
             stay_days=ExpressionWrapper(
                 F('check_out_date') - F('check_in_date'),
-                output_field=FloatField()
+                output_field=DurationField()
             )
-        ).aggregate(avg=_Avg('stay_days'))['avg'] or 0
-        avg_stay = round(float(avg_stay_result), 1)
+        ).aggregate(avg=_Avg('stay_days'))['avg']
+        # A date difference is a duration, not a number of days
+        avg_stay = round(avg_stay_result.total_seconds() / 86400, 1) if avg_stay_result else 0.0
 
         # Top nationalities
         top_nat = (

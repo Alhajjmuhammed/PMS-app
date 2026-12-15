@@ -25,7 +25,7 @@ from .serializers import (
     CheckInRequestSerializer, CheckOutRequestSerializer, RoomMoveSerializer,
     WalkInSerializer, WalkInCreateSerializer, WalkInUpdateSerializer
 )
-from api.v1.reservations.serializers import ReservationSerializer
+from api.v1.reservations.serializers import ReservationSerializer, with_reservation_details
 
 logger = logging.getLogger(__name__)
 
@@ -392,12 +392,10 @@ class ArrivalsView(APIView):
             target_date = date.today()
         
         property_obj = request.user.assigned_property
-        reservations = Reservation.objects.filter(
+        reservations = with_reservation_details(Reservation.objects.filter(
             check_in_date=target_date,
             status__in=['CONFIRMED', 'PENDING']
-        ).select_related(
-            'guest', 'hotel', 'created_by', 'check_in__check_out'
-        ).prefetch_related('rooms__room__room_type')
+        ))
         
         if property_obj:
             reservations = reservations.filter(hotel=property_obj)
@@ -423,12 +421,10 @@ class DeparturesView(APIView):
             target_date = date.today()
         
         property_obj = request.user.assigned_property
-        reservations = Reservation.objects.filter(
+        reservations = with_reservation_details(Reservation.objects.filter(
             check_out_date=target_date,
             status='CHECKED_IN'
-        ).select_related(
-            'guest', 'hotel', 'created_by', 'check_in__check_out'
-        ).prefetch_related('rooms__room__room_type')
+        ))
         
         if property_obj:
             reservations = reservations.filter(hotel=property_obj)
@@ -442,11 +438,9 @@ class InHouseView(APIView):
     
     def get(self, request):
         property_obj = request.user.assigned_property
-        reservations = Reservation.objects.filter(
+        reservations = with_reservation_details(Reservation.objects.filter(
             status='CHECKED_IN'
-        ).select_related(
-            'guest', 'hotel', 'created_by', 'check_in__check_out'
-        ).prefetch_related('rooms__room__room_type')
+        ))
         
         if property_obj:
             reservations = reservations.filter(hotel=property_obj)

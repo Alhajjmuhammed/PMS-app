@@ -372,7 +372,8 @@ class AvailableRoomsView(generics.ListAPIView):
         check_in = self.request.query_params.get('check_in')
         check_out = self.request.query_params.get('check_out')
 
-        qs = Room.objects.filter(is_active=True, status__in=['VC', 'VD'])
+        qs = Room.objects.filter(is_active=True, status__in=['VC', 'VD']).select_related(
+            'room_type', 'floor__building')
         if self.request.user.assigned_property:
             qs = qs.filter(hotel=self.request.user.assigned_property)
 

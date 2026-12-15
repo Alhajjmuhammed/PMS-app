@@ -46,7 +46,7 @@ class GuestListView(generics.ListCreateAPIView):
         return GuestSerializer
 
     def get_queryset(self):
-        qs = Guest.objects.all()
+        qs = Guest.objects.prefetch_related('preferences')
         prop = self.request.user.assigned_property
         if prop:
             qs = qs.filter(home_property=prop)

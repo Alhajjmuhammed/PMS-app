@@ -38,6 +38,17 @@ class ReservationRoomSerializer(serializers.ModelSerializer):
             return None
 
 
+def with_reservation_details(queryset):
+    """Load everything ReservationSerializer shows in a few queries, not several per booking."""
+    # Separate small queries: joining check-ins and users to every booking of the
+    # hotel before sorting is slow once there are tens of thousands of them.
+    return queryset.select_related('guest', 'hotel').prefetch_related(
+        'channel', 'created_by', 'modified_by', 'cancelled_by',
+        'rooms__room', 'rooms__room_type',
+        'check_in__room', 'check_in__checked_in_by', 'check_in__check_out__checked_out_by',
+    )
+
+
 class ReservationSerializer(serializers.ModelSerializer):
     guest = GuestSerializer(read_only=True)
     rooms = ReservationRoomSerializer(many=True, read_only=True)

@@ -245,12 +245,12 @@ class DateRateByDateView(generics.ListAPIView):
     serializer_class = DateRateSerializer
     
     def get_queryset(self):
-        date_str = self.kwargs.get('date')
+        on_date = parse_date(self.kwargs, 'date', required=True)
         prop = self.request.user.assigned_property
-        qs = DateRate.objects.filter(date=date_str)
+        qs = DateRate.objects.filter(date=on_date)
         if prop:
             qs = qs.filter(room_type__hotel=prop)
-        return qs.select_related('room_type')
+        return qs.select_related('room_type', 'rate_plan')
 
 
 # ===== Yield Rules =====

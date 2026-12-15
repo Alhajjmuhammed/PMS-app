@@ -84,6 +84,34 @@ It installs dependencies, migrates, collects static files, rebuilds the web app 
 
 If the server has a git clone instead (`git clone ... /opt/pms`), `deploy.sh` runs `git pull` first, and the GitHub Actions "Run workflow" button (with *deploy* ticked) can deploy. It needs the `PRODUCTION_HOST`, `PRODUCTION_USER` and `PRODUCTION_SSH_KEY` secrets.
 
+### The December 2026 update (money, notifications, Swahili, payroll)
+
+Before: run `bash /opt/pms/scripts/backup-automated.sh`, and do the update when the desk is quiet. The
+first start after it adds about 30 migrations; they change columns of the folio, payment and invoice
+tables, so the old version cannot simply be put back afterwards: going back means restoring the backup.
+
+Nothing new is required in `.env`. Optional settings, with their defaults:
+
+| Setting | Default | What for |
+|---|---|---|
+| `THROTTLE_USER_RATE` | `5000/hour` | Requests one person may make. It was 500, which a busy reception or bar used up within the hour |
+| `PUSH_NOTIFICATIONS_ENABLED` | `True` | Notifications on staff phones; the worker needs outgoing HTTPS to `exp.host` |
+| `EXPO_ACCESS_TOKEN`, `CHANNEL_PROVIDER` | empty | See `backend/.env.production.template` |
+
+Emails to guests are sent by `pms-celery-worker` and `pms-celery-beat` with the `EMAIL_*` settings. With
+no mail account nothing is sent, and the screens say so. Beat takes over its new jobs at the restart.
+
+Afterwards, check for **every hotel** (Property page): the update does not change hotels that exist.
+
+1. **Time zone.** Hotels made before this version may still say `America/New_York`, the old default. The
+   business date, the night audit and all reports follow it: set `Africa/Dar_es_Salaam` before the first
+   check-in, and outside the hours in which the two dates differ (07:00 to 24:00 in Tanzania is fine).
+2. **Currency**, also an old default (`USD`). Amounts are not converted when it is changed.
+3. **TIN and VRN**, printed on invoices. Numbers start at `INV-<hotel code>-000001`; old invoices keep theirs.
+4. **Payroll** is off until the system admin switches it on (Modules page).
+5. Folios nobody has touched since may show a total that still counts failed or refunded payments of the
+   old version; it is put right by the next charge or payment.
+
 ### Updating the nginx site and systemd units
 
 `setup-server.sh` only installs `deploy/nginx/pms.conf` when `/etc/nginx/sites-available/pms`

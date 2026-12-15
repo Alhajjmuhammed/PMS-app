@@ -319,3 +319,32 @@ class TestCheckOut:
             assert order.is_posted_to_room == bool(posted)
             books_are_right(folio)
             leave(h, res, stay)
+
+
+def test_payroll_steps_pressed_twice():
+    from apps.payroll.models import LoanRepayment, PayRun, Payslip, StaffLoan
+    from tests.test_payroll import B, Hotel
+    h = Hotel('RC')
+    path = B.replace('/api/v1', '')
+    for i in range(max(2, ROUNDS // 3)):
+        month = f'2026-{i % 9 + 1:02d}-01'
+        asha, mistake = h.employee(f'A{i}', start=month), h.employee(f'M{i}', start=month)
+        loan = h.ok('post', 'advances/', {'employee': asha, 'name': 'A', 'amount': '50000', 'instalment': '30000',
+                                          'given_on': month, 'first_month': month})['id']
+        assert codes(together(*[ask(h.owner, 'post', f'{path}runs/', {'month': month})] * 2)) == {201: 1, 409: 1}
+        run = PayRun.objects.get(month=month)
+        # calculated twice, while somebody removes a person and types another salary
+        together(*[ask(h.owner, 'post', f'{path}runs/{run.pk}/calculate/')] * 2,
+                 ask(h.owner, 'delete', f'{path}employees/{mistake}/'))
+        h.calc(run.pk)
+        got = together(*[ask(h.owner, 'post', f'{path}runs/{run.pk}/approve/')] * 2,
+                       ask(h.owner, 'post', f'{path}advances/{loan}/repay/', {'amount': '30000', 'note': 'cash'}))
+        assert codes(got[:2])[200] <= 1
+        run.refresh_from_db()
+        if run.status != 'APPROVED':   # the repayment came first
+            h.calc(run.pk)
+            h.ok('post', f'runs/{run.pk}/approve/')
+        assert codes(together(*[ask(h.owner, 'post', f'{path}runs/{run.pk}/paid/', {'method': 'x'})] * 2)) == {200: 1, 409: 1}
+        assert LoanRepayment.objects.filter(run=run, loan=loan).count() == 1 and StaffLoan.objects.get(pk=loan).balance >= 0
+        run.refresh_from_db()
+        assert D(run.totals['net']) == Payslip.objects.filter(run=run).aggregate(s=Sum('net'))['s']

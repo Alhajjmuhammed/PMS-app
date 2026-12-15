@@ -233,7 +233,7 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
             raise PaymentError(f'This amount is worth less than {format_money(unit_of(rate.base_currency), rate.base_currency)}'
                                '.', 'INVALID_AMOUNT', field='amount')
     received['amount'] = amount
-    if amount >= Decimal('1e10'):
+    if folio.total_payments + amount >= Decimal('1e10'):
         raise PaymentError('This amount is too large.', 'INVALID_AMOUNT', field='amount')
 
     points = 0

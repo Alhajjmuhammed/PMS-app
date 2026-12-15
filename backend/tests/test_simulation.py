@@ -19,6 +19,7 @@ from unittest import mock
 
 import pytest
 from django.apps import apps
+from django.core.cache import cache
 from django.db.models import Count, Sum
 from django.utils import timezone
 
@@ -611,6 +612,7 @@ def run(seed, steps):
         try:
             for step in range(steps):
                 desk = rnd.choice(desks)
+                cache.clear()   # (the limit of requests per hour is not what is looked at)
                 rnd.choices(names, weights)[0](desk)
                 if clock.today() != audited:      # it became midnight: the night audit runs
                     run_night_audit(now=clock.now)

@@ -10,8 +10,10 @@ from apps.billing.reporting import day_bounds
 from apps.core.tasks import run_night_audit
 from apps.frontdesk.models import CheckIn
 from apps.frontdesk.services import check_in_guest
+from apps.guests.models import Company
 from apps.reports.models import DailyStatistics, NightAudit
 from tests.money_helpers import charge, client, make_folio, make_guest, make_hotel, make_res, user_for
+from tests.test_invoice_document import pdf_text
 
 pytestmark = pytest.mark.django_db
 
@@ -133,3 +135,37 @@ def test_the_manual_audit_leaves_a_closed_bill_alone_and_counts_like_the_automat
     assert not FolioCharge.objects.filter(folio=folio).exists()
     audit.refresh_from_db()
     assert left and (audit.rooms_sold, audit.arrivals_count, audit.departures_count) == (1, 2, 0)
+
+
+def test_the_companies_of_another_hotel_cannot_be_named(h, c):
+    """A group booking or folio with a guessed company id showed the name of another hotel's customer."""
+    other = make_hotel('DH')
+    theirs = Company.objects.create(name='Kilimo Siri Ltd', code='KS')
+    make_guest(other['hotel'], company=theirs)
+    ours, new = Company.objects.create(name='Ours', code='OU'), Company.objects.create(name='New', code='NW')
+    make_guest(h['hotel'], company=ours)
+    for company, code in ((theirs, 400), (ours, 201), (new, 201)):
+        for url, body in (
+                ('/api/v1/billing/folios/', {'folio_type': 'COMPANY', 'guest': h['guest'].pk, 'company': company.pk}),
+                ('/api/v1/reservations/groups/', {
+                    'name': 'G', 'code': f'G{company.pk}', 'contact_name': 'A', 'contact_email': 'a@example.com', 'contact_phone': '1',
+                    'company': company.pk, 'check_in_date': str(h['today']), 'check_out_date': str(h['today'] + timedelta(days=1)),
+                    'cutoff_date': str(h['today']), 'rooms_blocked': 1})):
+            resp = c.post(url, body, format='json')
+            assert resp.status_code == code, (url, company.name, resp.data)
+            assert 'Siri' not in str(resp.data)
+
+
+@pytest.mark.parametrize('name,printed', [('Ngũgĩ wa Thiong’o', 'Ngugi wa Thiong'), ('Łukasz Žák', 'Lukasz'), ('José', 'Jos')])
+def test_a_name_is_readable_on_the_printed_bill(h, c, name, printed):
+    """The PDF font printed a black box for every letter outside Western Europe."""
+    folio = make_folio(h, 5000)
+    invoice = c.post('/api/v1/billing/invoices/', {'folio': folio.pk, 'bill_to_name': name}, format='json').data['id']
+    assert printed in pdf_text(c.get(f'/api/v1/billing/invoices/{invoice}/export/').content)
+
+
+def test_payments_that_do_not_fit_are_refused(h, c):
+    folio = make_folio(h, 5000)
+    url = f'/api/v1/billing/folios/{folio.pk}/payments/'
+    body = {'amount': '6000000000', 'payment_method': 'CASH'}
+    assert [c.post(url, body, format='json').status_code for _ in range(2)] == [200, 400]

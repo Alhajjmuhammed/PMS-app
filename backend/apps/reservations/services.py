@@ -3,7 +3,8 @@ Room Availability Service
 Handles availability checking, booking conflicts, and room allocation
 """
 
-from datetime import datetime, timedelta
+from django.utils import timezone
+from datetime import timedelta
 from django.db.models import Q
 from apps.rooms.models import Room
 from apps.reservations.models import Reservation
@@ -222,7 +223,7 @@ class AvailabilityService:
         Returns:
             tuple: (is_valid, error_message)
         """
-        today = datetime.now().date()
+        today = timezone.localdate()
         
         # Check-in must be in the future (or today for same-day bookings)
         if check_in_date < today:

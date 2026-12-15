@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/format';
 import FiscalReceipts from '@/components/FiscalReceipts';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
-import { parseLocalDate } from '@/lib/dates';
+import { parseLocalDate, hotelTime } from '@/lib/dates';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -345,7 +345,7 @@ export default function FolioDetailPage() {
                   <li key={p.id} className="px-5 py-3 flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-slate-800">{PAYMENT_METHODS[p.payment_method] ?? p.payment_method}</p>
-                      <p className="text-xs text-slate-400">{format(new Date(p.payment_date), 'MMM d, yyyy HH:mm')}</p>
+                      <p className="text-xs text-slate-400">{format(hotelTime(p.payment_date), 'MMM d, yyyy HH:mm')}</p>
                       {p.reference && <p className="text-xs text-slate-400">Ref: {p.reference}</p>}
                     </div>
                     <span className="font-bold text-emerald-600">{formatMoney(p.amount)}</span>

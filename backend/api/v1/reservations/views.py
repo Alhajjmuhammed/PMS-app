@@ -611,7 +611,7 @@ class ArrivalsView(generics.ListAPIView):
     serializer_class = ReservationSerializer
 
     def get_queryset(self):
-        arrival_date = parse_date(self.request.query_params, 'date', default=date.today())
+        arrival_date = parse_date(self.request.query_params, 'date', default=timezone.localdate())
         qs = Reservation.objects.filter(
             check_in_date=arrival_date,
             status__in=['CONFIRMED', 'PENDING']
@@ -626,7 +626,7 @@ class DeparturesView(generics.ListAPIView):
     serializer_class = ReservationSerializer
 
     def get_queryset(self):
-        departure_date = parse_date(self.request.query_params, 'date', default=date.today())
+        departure_date = parse_date(self.request.query_params, 'date', default=timezone.localdate())
         qs = Reservation.objects.filter(
             check_out_date=departure_date,
             status='CHECKED_IN'
@@ -723,7 +723,7 @@ class AvailabilityCalendarView(APIView):
             if not hotel_id:
                 return Response({'error': 'hotel_id is required'}, status=status.HTTP_400_BAD_REQUEST)
             room_type_id = request.query_params.get('room_type_id')
-            today = timezone.now().date()
+            today = timezone.localdate()
             start_date = parse_date(request.query_params, 'start_date', default=today)
             end_date = parse_date(request.query_params, 'end_date', default=start_date + timedelta(days=30))
             if end_date < start_date:

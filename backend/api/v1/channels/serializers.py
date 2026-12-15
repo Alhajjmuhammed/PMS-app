@@ -109,7 +109,7 @@ class AvailabilityUpdateCreateSerializer(serializers.ModelSerializer):
     
     def validate_date(self, value):
         from django.utils import timezone
-        if value < timezone.now().date():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Cannot update availability for past dates")
         return value
     
@@ -146,7 +146,7 @@ class RateUpdateCreateSerializer(serializers.ModelSerializer):
     
     def validate_date(self, value):
         from django.utils import timezone
-        if value < timezone.now().date():
+        if value < timezone.localdate():
             raise serializers.ValidationError("Cannot update rates for past dates")
         return value
     

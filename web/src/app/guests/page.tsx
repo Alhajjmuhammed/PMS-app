@@ -19,6 +19,7 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 /* ── Types ── */
 interface Guest {
@@ -80,7 +81,7 @@ const EMPTY_FORM = {
 
 /* ── Auto-generate guest ID ── */
 function generateGuestId(): string {
-  const now = new Date();
+  const now = hotelTime();
   const yr = now.getFullYear();
   const mo = String(now.getMonth() + 1).padStart(2, '0');
   const rand = Math.random().toString(36).substring(2, 6).toUpperCase();

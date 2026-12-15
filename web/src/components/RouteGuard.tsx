@@ -50,7 +50,7 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
     );
   }
   // A new property choice remounts the page so it loads that property's data, and
-  // again if /auth/me then says the property has another currency.
-  const currency = isSystemAdmin ? user?.assigned_property?.currency ?? '' : '';
-  return <Fragment key={`${actingProperty?.id ?? 'none'}:${currency}`}>{children}</Fragment>;
+  // again if /auth/me then says the property has another currency or time zone.
+  const own = isSystemAdmin ? user?.assigned_property : null;
+  return <Fragment key={`${actingProperty?.id ?? 'none'}:${own?.currency ?? ''}:${own?.timezone ?? ''}`}>{children}</Fragment>;
 }

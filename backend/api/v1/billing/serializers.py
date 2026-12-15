@@ -154,7 +154,7 @@ class FolioCreateSerializer(serializers.ModelSerializer):
                 break
         
         validated_data['folio_number'] = folio_number
-        validated_data['open_date'] = timezone.now().date()
+        validated_data['open_date'] = timezone.localdate()
         validated_data['status'] = Folio.Status.OPEN
         
         return Folio.objects.create(**validated_data)

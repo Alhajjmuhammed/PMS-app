@@ -5,7 +5,7 @@ import Layout from '@/components/Layout';
 import { formatMoney } from '@/lib/format';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { parseLocalDate } from '@/lib/dates';
+import { parseLocalDate, hotelTime } from '@/lib/dates';
 import { format, subMonths } from 'date-fns';
 import clsx from 'clsx';
 import { ChartBarIcon } from '@heroicons/react/24/outline';
@@ -27,8 +27,8 @@ export default function BillingReportsPage() {
   const [rows, setRows] = useState<RevenueDay[]>([]);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
-    start: format(subMonths(new Date(), 1), 'yyyy-MM-dd'),
-    end: format(new Date(), 'yyyy-MM-dd'),
+    start: format(subMonths(hotelTime(), 1), 'yyyy-MM-dd'),
+    end: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {

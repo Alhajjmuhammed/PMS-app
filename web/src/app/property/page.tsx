@@ -30,6 +30,7 @@ import {
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
+import { timeZoneChoices } from '@/lib/dates';
 
 interface Property {
   id: number;
@@ -49,6 +50,7 @@ interface Property {
   check_in_time: string;
   check_out_time: string;
   currency: string;
+  timezone: string;
   tax_id: string;
   vrn: string;
   is_active: boolean;
@@ -59,10 +61,11 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   address: '', city: '', state: '', country: '', postal_code: '',
   phone: '', email: '', website: '',
   star_rating: 3, check_in_time: '14:00', check_out_time: '12:00',
-  currency: 'TZS', tax_id: '', vrn: '', is_active: true,
+  currency: 'TZS', timezone: 'Africa/Dar_es_Salaam', tax_id: '', vrn: '', is_active: true,
 };
 
 const TAX_HINT = 'Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.';
+const TIME_ZONE_HINT = 'The hotel\'s clock: "today", payment times and daily reports follow it. Best changed right after a night audit: payments taken near midnight may then be counted on another day in reports.';
 const CURRENCY_HINT = 'The currency all prices and bills are shown in. Changing it does not convert amounts already entered.';
 
 const TYPE_COLORS: Record<string, string> = {
@@ -285,7 +288,7 @@ function PropertiesManager() {
       } else {
         await api.patch(`/api/v1/properties/${editingId}/`, form);
         showToast('Property updated successfully');
-        refreshUser();   // the currency may have changed
+        refreshUser();   // the currency or time zone may have changed
       }
       await load();
       closePanel();
@@ -599,6 +602,13 @@ function PropertiesManager() {
               </select>
             </div>
           </div>
+          <div>
+            <label className={labelClass} htmlFor="new-property-timezone">Time Zone</label>
+            <select {...f('timezone')} id="new-property-timezone" className={inputClass}>
+              {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+            </select>
+            <p className="mt-1 text-xs text-gray-500">{TIME_ZONE_HINT}</p>
+          </div>
           <div className="flex items-center gap-2 pt-1">
             <input
               id="is_active"
@@ -646,6 +656,7 @@ function PropertiesManager() {
               ['Code', viewingProp.code],
               ['Total Rooms', String(viewingProp.total_rooms)],
               ['Currency', viewingProp.currency],
+              ['Time Zone', viewingProp.timezone],
             ]},
             { label: 'Location', rows: [
               ['Address', viewingProp.address],
@@ -721,7 +732,7 @@ function SinglePropertySettings() {
     try {
       await api.patch(`/api/v1/properties/${property.id}/`, form);
       showToast('Settings saved successfully');
-      refreshUser();   // the currency may have changed
+      refreshUser();   // the currency or time zone may have changed
     } catch (err) {
       showToast(apiErrorMessage(err, 'Failed to save settings'), false);
     } finally {
@@ -848,6 +859,13 @@ function SinglePropertySettings() {
                       ))}
                     </select>
                     <p className="mt-1 text-xs text-gray-500">{CURRENCY_HINT}</p>
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="property-timezone">Time Zone</label>
+                    <select {...f('timezone')} id="property-timezone" className={inputClass}>
+                      {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500">{TIME_ZONE_HINT}</p>
                   </div>
                 </FormSection>
               </div>

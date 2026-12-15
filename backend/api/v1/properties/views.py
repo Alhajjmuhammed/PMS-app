@@ -123,10 +123,12 @@ class SystemSettingView(APIView):
             serializer.validated_data.pop('property', None)
             changed = sorted(serializer.validated_data)
             saved = serializer.save(property_id=property_id)
-            currency = serializer.validated_data.get('currency')
-            if currency and saved.property_id and saved.property.currency != currency:
-                saved.property.currency = currency
-                saved.property.save(update_fields=['currency', 'updated_at'])
+            # these two belong to the property itself
+            own = [f for f in ('currency', 'timezone') if f in serializer.validated_data]
+            if own and saved.property_id:
+                for field in own:
+                    setattr(saved.property, field, serializer.validated_data[field])
+                saved.property.save(update_fields=[*own, 'updated_at'])
             audit(request, 'UPDATE', 'Property settings changed: ' + ', '.join(changed), target=saved,
                   extra={'fields': changed})
             return Response(serializer.data)

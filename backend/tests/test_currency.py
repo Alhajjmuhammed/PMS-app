@@ -57,7 +57,7 @@ def test_me_gives_the_currency_of_the_property_worked_on():
     Property.objects.filter(pk=other['hotel'].pk).update(currency='USD')
     c, _ = client_for(h['hotel'], 'm@cua.test')
     assert c.get('/api/v1/auth/me/').data['assigned_property'] == {
-        'id': h['hotel'].pk, 'name': 'Hotel CUA', 'currency': 'TZS'}
+        'id': h['hotel'].pk, 'name': 'Hotel CUA', 'currency': 'TZS', 'timezone': 'Africa/Dar_es_Salaam'}
 
     # a system admin sees the chosen property's currency, and none without a choice
     c, admin = client_for(None, 'root@cu.test', 'ADMIN')

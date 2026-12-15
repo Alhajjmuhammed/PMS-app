@@ -11,6 +11,7 @@ import { FormSection, SlideOver, SlideOverActions, btnSecondary, inputClass, lab
 import { usePermissions } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { hotelTime } from '@/lib/dates';
 
 type Details = Record<'receipt_number' | 'verification_code' | 'receipt_date' | 'receipt_time' | 'verification_url', string>;
 
@@ -147,7 +148,7 @@ export default function FiscalReceipts({ folioId }: { folioId: string | number }
             </div>
             {r.changes.map((c, i) => (
               <p key={i} className="text-xs text-slate-400">
-                {c.action} by {c.by_name}, {new Date(c.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                {c.action} by {c.by_name}, {hotelTime(c.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
                 {c.reason && ` · ${c.reason}`}
                 {c.action === 'Corrected' && ` · ${changedText(c.before, c.after)}`}
               </p>

@@ -13,6 +13,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
+import { hotelTime } from '../../utils/dates';
 
 type TaskPriority = 'high' | 'normal' | 'low';
 type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -49,7 +50,7 @@ export default function TaskListScreen() {
   });
 
   const formatTime = (value?: string | null) =>
-    value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    value ? hotelTime(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 
   const toPriority = (priority: string): TaskPriority => {
     if (priority === 'HIGH' || priority === 'URGENT') return 'high';

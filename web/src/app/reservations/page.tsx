@@ -13,7 +13,7 @@ import { formatMoney } from '@/lib/format';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { format, parseISO } from 'date-fns';
-import { toLocalDateString } from '@/lib/dates';
+import { toLocalDateString, hotelTime } from '@/lib/dates';
 import {
   PlusIcon, EyeIcon, PencilSquareIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
@@ -719,7 +719,7 @@ export default function ReservationsPage() {
           )}
 
           <DetailSection title="Booking" rows={[
-            ['Booked on', format(parseISO(selected.created_at), 'dd MMM yyyy, HH:mm')],
+            ['Booked on', format(hotelTime(selected.created_at), 'dd MMM yyyy, HH:mm')],
           ]} />
         </>}
       </SlideOver>

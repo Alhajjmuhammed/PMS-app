@@ -20,9 +20,9 @@ class SystemSetting(models.Model):
     
     # Regional Settings
     language = models.CharField(_('language'), max_length=10, default='en')
-    timezone = models.CharField(_('timezone'), max_length=50, default='UTC')
-    # Not used for a property's amounts: Property.currency is. The settings API shows and
-    # changes Property.currency, so there is one answer (api/v1/properties/views.py).
+    timezone = models.CharField(_('timezone'), max_length=50, default='Africa/Dar_es_Salaam')
+    # timezone and currency are not read from here: the property's own are. The settings API
+    # shows and changes those, so there is one answer (api/v1/properties/views.py).
     currency = models.CharField(_('currency'), max_length=3, default='TZS')
     date_format = models.CharField(_('date format'), max_length=20, default='YYYY-MM-DD')
     time_format = models.CharField(_('time format'), max_length=20, default='HH:mm')

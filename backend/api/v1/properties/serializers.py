@@ -9,6 +9,16 @@ def clean_currency(value):
     return value
 
 
+def clean_timezone(value):
+    from zoneinfo import ZoneInfo
+    value = (value or '').strip()
+    try:
+        ZoneInfo(value)
+    except Exception:
+        raise serializers.ValidationError('Choose a time zone from the list, for example Africa/Dar_es_Salaam.')
+    return value
+
+
 def _effective_property(serializer, data):
     """
     The property an object will actually belong to: its current property on
@@ -154,6 +164,9 @@ class PropertySerializer(serializers.ModelSerializer):
     def validate_currency(self, value):
         return clean_currency(value)
 
+    def validate_timezone(self, value):
+        return clean_timezone(value)
+
     def validate_code(self, value):
         # The explicit field above drops the model's UniqueValidator: without this a
         # taken code ended in an IntegrityError (500).
@@ -183,11 +196,15 @@ class SystemSettingSerializer(serializers.ModelSerializer):
     def validate_currency(self, value):
         return clean_currency(value)
 
+    def validate_timezone(self, value):
+        return clean_timezone(value)
+
     def to_representation(self, instance):
-        # The property's currency, not a second copy that could differ from it.
+        # The property's currency and time zone, not a second copy that could differ.
         data = super().to_representation(instance)
         if instance.property_id:
             data['currency'] = instance.property.currency
+            data['timezone'] = instance.property.timezone
         return data
 
 

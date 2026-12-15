@@ -6,7 +6,7 @@ import Layout from '@/components/Layout';
 import { formatMoney } from '@/lib/format';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { parseLocalDate } from '@/lib/dates';
+import { parseLocalDate, hotelTime } from '@/lib/dates';
 import { format, subDays } from 'date-fns';
 import clsx from 'clsx';
 import { CurrencyDollarIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
@@ -37,8 +37,8 @@ export default function RevenueReportPage() {
   const [totals, setTotals] = useState<RevenueTotals | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
-    start: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    end: format(new Date(), 'yyyy-MM-dd'),
+    start: format(subDays(hotelTime(), 30), 'yyyy-MM-dd'),
+    end: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {

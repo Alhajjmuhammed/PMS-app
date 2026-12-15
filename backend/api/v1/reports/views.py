@@ -32,7 +32,7 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Get today's stats
@@ -96,8 +96,8 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        start = request.query_params.get('start', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end', date.today().isoformat())
+        start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end', timezone.localdate().isoformat())
         
         try:
             start_date = date.fromisoformat(start)
@@ -228,8 +228,8 @@ class RevenueReportView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
-        start = request.query_params.get('start', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end', date.today().isoformat())
+        start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end', timezone.localdate().isoformat())
         
         try:
             start_date = date.fromisoformat(start)
@@ -347,7 +347,7 @@ class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
         
         # Default to last 30 days
         if not end_date:
-            end_date = date.today()
+            end_date = timezone.localdate()
         else:
             try:
                 end_date = datetime.strptime(end_date, '%Y-%m-%d').date()
@@ -441,7 +441,7 @@ class RevenueForecastView(APIView):
     
     def get(self, request):
         property_obj = request.user.assigned_property
-        today = date.today()
+        today = timezone.localdate()
         
         # Get last 30 days revenue
         last_30_days = DailyStatistics.objects.filter(
@@ -496,7 +496,7 @@ class DailyReportView(FinancialRedactionMixin, APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
         else:
-            target_date = date.today()
+            target_date = timezone.localdate()
         
         property_obj = request.user.assigned_property
         
@@ -591,8 +591,8 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
 
     def get(self, request):
         from django.db.models import Q
-        start = request.query_params.get('start', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end', date.today().isoformat())
+        start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end', timezone.localdate().isoformat())
         try:
             start_date = date.fromisoformat(start)
             end_date = date.fromisoformat(end)
@@ -603,7 +603,7 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
             )
 
         prop = request.user.assigned_property
-        today = date.today()
+        today = timezone.localdate()
 
         # Live room/reservation counts
         rooms_qs = Room.objects.filter(is_active=True)
@@ -670,8 +670,8 @@ class GuestReportView(APIView):
         from apps.guests.models import Guest
         from django.db.models import Count
 
-        start = request.query_params.get('start_date', (date.today() - timedelta(days=30)).isoformat())
-        end = request.query_params.get('end_date', date.today().isoformat())
+        start = request.query_params.get('start_date', (timezone.localdate() - timedelta(days=30)).isoformat())
+        end = request.query_params.get('end_date', timezone.localdate().isoformat())
         try:
             start_date = date.fromisoformat(start)
             end_date = date.fromisoformat(end)

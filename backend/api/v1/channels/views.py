@@ -391,7 +391,7 @@ class SyncChannelRatesView(APIView):
         end_date_str = request.data.get('end_date')
         
         try:
-            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date() if start_date_str else timezone.now().date()
+            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date() if start_date_str else timezone.localdate()
             end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date() if end_date_str else start_date + timedelta(days=30)
         except (ValueError, TypeError):
             return Response({'error': 'Invalid date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -427,7 +427,7 @@ class SyncChannelAvailabilityView(APIView):
         end_date_str = request.data.get('end_date')
         
         try:
-            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date() if start_date_str else timezone.now().date()
+            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date() if start_date_str else timezone.localdate()
             end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date() if end_date_str else start_date + timedelta(days=30)
         except (ValueError, TypeError):
             return Response({'error': 'Invalid date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)

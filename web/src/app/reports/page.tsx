@@ -14,6 +14,7 @@ import {
   ChartBarIcon, CurrencyDollarIcon, UsersIcon, BuildingOfficeIcon, TableCellsIcon,
 } from '@heroicons/react/24/outline';
 import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 
 export default function ReportsPage() {
   const router = useRouter();
@@ -23,8 +24,8 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dateRange, setDateRange] = useState({
-    start: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    end: format(new Date(), 'yyyy-MM-dd'),
+    start: format(subDays(hotelTime(), 30), 'yyyy-MM-dd'),
+    end: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {
@@ -90,7 +91,7 @@ export default function ReportsPage() {
           <>
             {/* Today snapshot */}
             <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Today — {format(new Date(), 'MMMM d, yyyy')}</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Today — {format(hotelTime(), 'MMMM d, yyyy')}</p>
               <StatGrid>
                 <StatCard label="Total Rooms" value={today.total_rooms ?? '—'} />
                 <StatCard label="Occupied" value={today.occupied ?? '—'} tone="brand" />

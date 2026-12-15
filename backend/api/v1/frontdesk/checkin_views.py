@@ -11,7 +11,6 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q, Count, Sum
 from django.core.exceptions import ObjectDoesNotExist
-from datetime import date
 import logging
 
 from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
@@ -181,7 +180,7 @@ class TodayCheckInsView(generics.ListAPIView):
     serializer_class = CheckInSerializer
     
     def get_queryset(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return CheckIn.objects.select_related(
             'reservation', 'room', 'guest', 'checked_in_by'
         ).filter(
@@ -308,7 +307,7 @@ class TodayCheckOutsView(generics.ListAPIView):
     serializer_class = CheckOutSerializer
     
     def get_queryset(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return CheckOut.objects.select_related(
             'check_in__reservation',
             'check_in__room',
@@ -551,7 +550,7 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Get statistics

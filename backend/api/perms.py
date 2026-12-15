@@ -512,7 +512,13 @@ def apply_acting_property(request):
 
 
 def install():
-    """Hook the acting-property header into every DRF view (idempotent)."""
+    """
+    Hook the acting-property header into every DRF view (idempotent). The request then
+    runs in the time zone of the property: timezone.localdate() and the __date lookups
+    mean the hotel's day (api/middleware.py puts the server's zone back afterwards).
+    """
+    from django.utils import timezone
+    from apps.core.business_date import property_tz
     from rest_framework.views import APIView
 
     if getattr(APIView.perform_authentication, '_acting_property', False):
@@ -522,6 +528,7 @@ def install():
     def perform_authentication(self, request):
         original(self, request)
         apply_acting_property(request)
+        timezone.activate(property_tz(getattr(request.user, 'assigned_property', None)))
 
     perform_authentication._acting_property = True
     APIView.perform_authentication = perform_authentication

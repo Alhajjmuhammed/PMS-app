@@ -315,6 +315,7 @@ const styles = StyleSheet.create({
   categories: {
     marginBottom: 8,
     flexGrow: 0,
+    flexShrink: 0,   // (a long menu below would squash the row)
   },
   categoryChip: {
     marginRight: 8,

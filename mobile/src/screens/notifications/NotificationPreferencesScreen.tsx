@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, List, Snackbar, Switch, Text } from 'react-native-paper';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
@@ -55,9 +55,14 @@ export default function NotificationPreferencesScreen() {
                     description={description}
                     titleNumberOfLines={2}
                     descriptionNumberOfLines={4}
+                    // The whole row is the switch, for a finger and for a screen reader
+                    onPress={() => save.mutate({ kind, on: !on })}
+                    disabled={save.isPending}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: shown, disabled: save.isPending }}
+                    accessibilityLabel={`${name}. ${description}`}
                     right={() => (
-                      <Switch value={shown} disabled={save.isPending} accessibilityLabel={name} style={styles.switch}
-                        onValueChange={(next) => save.mutate({ kind, on: next })} />
+                      <View pointerEvents="none" style={styles.switch}><Switch value={shown} disabled={save.isPending} /></View>
                     )}
                   />
                 );

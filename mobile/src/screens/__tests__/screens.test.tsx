@@ -213,18 +213,18 @@ describe('notification preferences', () => {
   const answer = (on: boolean, push = true) => ({
     data: { push_ready: push, phones: 1, kinds: [{ kind: 'NEW_BOOKING', name: 'New booking', description: 'A booking comes in', on }] },
   });
-  const choice = () => tree.root.findAll((n: any) => typeof n.props?.onValueChange === 'function')[0];
-  const change = async (on: boolean) => { await act(async () => { choice().props.onValueChange(on); }); await settle(400); };
+  const isRow = (n: any) => n.props.accessibilityRole === 'switch';
+  const isOn = () => tree.root.findAll(isRow)[0].props.accessibilityState.checked;
 
   it('saves the choice on the server', async () => {
     mockApi.preferences.mockResolvedValue(answer(true));
     mockApi.savePreferences.mockResolvedValue(answer(false));
     await show(<NotificationPreferencesScreen />);
     expect(texts()).toContain('New booking');
-    expect(choice().props.value).toBe(true);
-    await change(false);
+    expect(isOn()).toBe(true);
+    await press(isRow);
     expect(mockApi.savePreferences).toHaveBeenCalledWith({ NEW_BOOKING: false });
-    expect(choice().props.value).toBe(false);
+    expect(isOn()).toBe(false);
   });
 
   it('a choice that was not saved goes back, with the reason', async () => {
@@ -232,8 +232,8 @@ describe('notification preferences', () => {
     mockApi.savePreferences.mockRejectedValue({ message: 'No connection' });
     await show(<NotificationPreferencesScreen />);
     expect(texts()).toContain('does not send notifications to phones');
-    await change(false);
-    expect(choice().props.value).toBe(true);
+    await press(isRow);
+    expect(isOn()).toBe(true);
     expect(texts()).toContain('No connection');
   });
 });

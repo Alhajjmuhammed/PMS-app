@@ -226,6 +226,34 @@ class FolioDiscount(models.Model):
         return f"{self.folio_id}: -{self.amount}"
 
 
+class CompanyAccount(models.Model):
+    """
+    A company that may pay this hotel later ("city ledger"). Bills put on the account
+    are Payments with method CITY_LEDGER; what the company pays is a
+    CompanySettlement. The balance is worked out from those (apps/billing/company_accounts.py).
+    """
+    property = models.ForeignKey('properties.Property', on_delete=models.CASCADE, related_name='company_accounts')
+    company = models.ForeignKey('guests.Company', on_delete=models.PROTECT, related_name='accounts')
+    credit_limit = models.DecimalField(_('credit limit'), max_digits=14, decimal_places=2, null=True, blank=True,
+                                       help_text=_('The most the company may owe. Empty: no limit.'))
+    is_active = models.BooleanField(_('active'), default=True)
+    notes = models.TextField(_('notes'), blank=True)
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('company account')
+        verbose_name_plural = _('company accounts')
+        ordering = ['company__name']
+        constraints = [
+            models.UniqueConstraint(fields=['property', 'company'], name='uniq_company_account'),
+        ]
+
+    def __str__(self):
+        return f"{self.company} ({self.property_id})"
+
+
 class Payment(models.Model):
     """
     Payments on a folio. Take, void and refund them through apps/billing/payments.py.
@@ -285,6 +313,12 @@ class Payment(models.Model):
     # connection, so that the payment is recorded once. Empty for older apps.
     idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
 
+    # CITY_LEDGER: the company account that owes the amount. LOYALTY: the points taken
+    # from the guest (negative on a refund: points given back).
+    company_account = models.ForeignKey('billing.CompanyAccount', on_delete=models.RESTRICT, null=True, blank=True,
+                                        related_name='bills')
+    loyalty_points = models.IntegerField(_('loyalty points used'), default=0)
+
     refund_of = models.ForeignKey('self', on_delete=models.RESTRICT, null=True, blank=True, related_name='refunds')
     refund_reason = models.CharField(_('refund reason'), max_length=255, blank=True)
     voided_at = models.DateTimeField(_('voided at'), null=True, blank=True)
@@ -308,6 +342,35 @@ class Payment(models.Model):
             self.payment_number = f"PAY-{uuid.uuid4().hex[:8].upper()}"
         super().save(*args, **kwargs)
         self.folio.recalculate_totals()
+
+
+class CompanySettlement(models.Model):
+    """Money a company paid for what it owes on its account."""
+    account = models.ForeignKey(CompanyAccount, on_delete=models.CASCADE, related_name='settlements')
+    amount = models.DecimalField(_('amount'), max_digits=12, decimal_places=2)
+    payment_method = models.CharField(_('method'), max_length=20, choices=Payment.PaymentMethod.choices)
+    reference = models.CharField(_('reference'), max_length=100, blank=True)
+    notes = models.CharField(_('notes'), max_length=500, blank=True)
+    status = models.CharField(_('status'), max_length=20, choices=Payment.Status.choices,
+                              default=Payment.Status.COMPLETED)
+    payment_date = models.DateTimeField(_('payment date'), default=timezone.now)
+    received_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    voided_at = models.DateTimeField(_('voided at'), null=True, blank=True)
+    voided_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='+')
+    void_reason = models.CharField(_('void reason'), max_length=255, blank=True)
+    idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = _('company settlement')
+        verbose_name_plural = _('company settlements')
+        ordering = ['-payment_date', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['account', 'idempotency_key'], name='uniq_settlement_idempotency_key'),
+        ]
+
+    def __str__(self):
+        return f"{self.account}: {self.amount}"
 
 
 class Invoice(models.Model):

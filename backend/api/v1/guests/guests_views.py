@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
-from django.db.models import Sum, F
+from django.db.models import F, Q, Sum
 
 from apps.guests.models import (
     GuestPreference, GuestDocument, Company,
@@ -116,6 +116,11 @@ class GuestDocumentsByGuestView(GuestDocumentAccessMixin, generics.ListAPIView):
 
 # ===== Companies =====
 
+def company_of(prop):
+    """Filter: companies this hotel knows - through a guest or an account it opened for them."""
+    return Q(guests__home_property=prop) | Q(accounts__property=prop)
+
+
 class CompanyListCreateView(generics.ListCreateAPIView):
     """List all companies or create new company."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
@@ -129,7 +134,7 @@ class CompanyListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         qs = Company.objects.all().prefetch_related('guests')
         if self.request.user.assigned_property:
-            qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
+            qs = qs.filter(company_of(self.request.user.assigned_property)).distinct()
         return qs
 
 
@@ -161,7 +166,7 @@ class CompanyDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         qs = Company.objects.all()
         if self.request.user.assigned_property:
-            qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
+            qs = qs.filter(company_of(self.request.user.assigned_property)).distinct()
         return qs
 
     def _check_exclusive(self, company):
@@ -195,7 +200,7 @@ class ActiveCompaniesView(generics.ListAPIView):
     def get_queryset(self):
         qs = Company.objects.filter(is_active=True).order_by('name')
         if self.request.user.assigned_property:
-            qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
+            qs = qs.filter(company_of(self.request.user.assigned_property)).distinct()
         return qs
 
 

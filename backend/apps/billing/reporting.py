@@ -5,7 +5,8 @@ that they all count the same way:
   revenue         charge lines of the day (discounts are negative lines)
   money received  completed payments of the day in money: refunds count as less,
                   voided payments not at all, and bills put on a company account,
-                  vouchers and loyalty points are not money.
+                  vouchers and loyalty points are not money. What a company pays on its
+                  account is money received the day it pays.
 """
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -15,7 +16,7 @@ from django.db.models.functions import TruncDate
 
 from apps.core.business_date import property_tz
 
-from .models import FolioCharge, Payment
+from .models import CompanySettlement, FolioCharge, Payment
 
 
 def _of_property(prop, prefix='folio__'):
@@ -40,11 +41,19 @@ def money_payments(prop, start, end):
     ).exclude(payment_method__in=Payment.NOT_MONEY)
 
 
+def company_money(prop, start, end):
+    """What companies paid on their accounts between two dates (both included)."""
+    first, after = day_bounds(prop, start, end)
+    found = CompanySettlement.objects.filter(
+        status=Payment.Status.COMPLETED, payment_date__gte=first, payment_date__lt=after)
+    return found if prop is None else found.filter(account__property=prop)
+
+
 def received_by_date(prop, start, end):
     """{date: money received that day}."""
     out = {}
     tz = property_tz(prop)
-    for source in (money_payments(prop, start, end),):
+    for source in (money_payments(prop, start, end), company_money(prop, start, end)):
         rows = source.order_by().annotate(day=TruncDate('payment_date', tzinfo=tz)).values('day').annotate(
             total=Sum('amount'))
         for row in rows:

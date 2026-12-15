@@ -141,12 +141,22 @@ def clean_reason(reason):
     return reason[:255]
 
 
+def _check_not_more_than_balance(folio, amount, what):
+    """Points and company debt pay what is owed, never a deposit."""
+    if amount > folio.balance:
+        owed = max(folio.balance, Decimal('0'))
+        raise PaymentError(f'{what} can only pay what is owed on the folio ({owed:,.2f}).', 'MORE_THAN_BALANCE',
+                           field='amount', balance=str(folio.balance))
+
+
 @transaction.atomic
-def take_payment(folio, *, amount, method, reference='', card_last_four='', notes='', user=None, key=None):
+def take_payment(folio, *, amount, method, reference='', card_last_four='', notes='', user=None, key=None,
+                 company_account=None):
     """
     Record a payment staff received. Returns the Payment.
     ``key``: idempotency key; a second call with it returns the first payment
     (``payment.replayed`` is True) and records nothing.
+    ``company_account``: the CompanyAccount that owes a CITY_LEDGER payment.
     Raises PaymentError (a ValueError) or FolioClosedError.
     """
     from .services import FolioClosedError
@@ -167,11 +177,25 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
         raise PaymentError('Payment amount must be greater than zero', 'INVALID_AMOUNT')
     check_reference(method, reference)
 
+    points = 0
+    if method == Payment.PaymentMethod.CITY_LEDGER:
+        from .company_accounts import check_may_owe
+        check_may_owe(company_account, folio, amount)
+        _check_not_more_than_balance(folio, amount, 'A company account')
+    else:
+        company_account = None
+    if method == Payment.PaymentMethod.LOYALTY_POINTS:
+        from .loyalty import points_for, take_points
+        _check_not_more_than_balance(folio, amount, 'Loyalty points')
+        points = points_for(folio, amount)
+
     payment = Payment.objects.create(
         folio=folio, payment_method=method, amount=amount, reference=reference,
         card_last_four=card_last_four or '', notes=notes or '', received_by=user,
-        idempotency_key=key or None,
+        idempotency_key=key or None, company_account=company_account, loyalty_points=points,
     )
+    if points:
+        take_points(folio, points, f'Paid on bill {folio.folio_number}', payment)
     _after_change(folio, user)
     return payment
 
@@ -202,6 +226,13 @@ def void_payment(payment, *, reason, user=None):
         raise PaymentError('Only a completed payment can be voided.', 'NOT_VOIDABLE')
     if payment.refunds.filter(status=Payment.Status.COMPLETED).exists():
         raise PaymentError('Money of this payment was already refunded. Void the refund first.', 'HAS_REFUNDS')
+    if payment.loyalty_points:
+        from .loyalty import give_back_points, take_points
+        text = f'Payment {payment.payment_number} voided'
+        if payment.loyalty_points > 0:
+            give_back_points(folio, payment.loyalty_points, text, payment)
+        else:   # a refund that was a mistake: the points are used again
+            take_points(folio, -payment.loyalty_points, text, payment)
     payment.status = Payment.Status.VOIDED
     payment.voided_at = timezone.now()
     payment.voided_by = user
@@ -249,9 +280,19 @@ def refund_payment(payment, *, amount, reason, method=None, reference='', user=N
                            field='amount', refundable=str(left))
     check_reference(method, reference)
 
+    points = 0
+    if payment.loyalty_points:
+        # the same share of the points; the last refund gives back all that is left
+        given = -sum(r.loyalty_points for r in payment.refunds.filter(status=Payment.Status.COMPLETED))
+        points = int(payment.loyalty_points * (payment.amount - left + amount) / payment.amount) - given
+
     refund = Payment.objects.create(
         folio=folio, payment_method=method, amount=-amount, reference=reference, refund_of=payment,
         refund_reason=reason, received_by=user, idempotency_key=key or None,
+        company_account=payment.company_account, loyalty_points=-points,
     )
+    if points:
+        from .loyalty import give_back_points
+        give_back_points(folio, points, f'Payment {payment.payment_number} refunded', refund)
     _after_change(folio, user)
     return refund

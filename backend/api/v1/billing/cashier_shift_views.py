@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.db.models import Q, Sum
 from decimal import Decimal
 
-from apps.billing.models import CashierShift, Payment
+from apps.billing.models import CashierShift, CompanySettlement, Payment
 from .cashier_shift_serializers import (
     CashierShiftSerializer,
     CashierShiftOpenSerializer,
@@ -40,13 +40,24 @@ def shift_payments(shift, end_time=None):
     )
 
 
+def shift_settlements(shift, end_time=None):
+    """What companies paid on their accounts to this cashier during the shift."""
+    end_time = end_time or shift.shift_end or timezone.now()
+    return CompanySettlement.objects.filter(
+        account__property_id=shift.property_id, received_by_id=shift.user_id, status=Payment.Status.COMPLETED,
+        payment_date__gte=shift.shift_start, payment_date__lte=end_time,
+    )
+
+
 def shift_totals(shift, end_time=None):
     """(cash received, card received, mobile money received) for the shift."""
-    payments = shift_payments(shift, end_time)
-    cash = payments.filter(payment_method='CASH').aggregate(total=Sum('amount'))['total'] or Decimal('0')
-    card = payments.filter(payment_method__in=CARD_METHODS).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-    mobile = payments.filter(payment_method__in=Payment.MOBILE_MONEY).aggregate(
-        total=Sum('amount'))['total'] or Decimal('0')
+    sources = (shift_payments(shift, end_time), shift_settlements(shift, end_time))
+
+    def received(*methods):
+        return sum((source.filter(payment_method__in=methods).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+                    for source in sources), Decimal('0'))
+
+    cash, card, mobile = received('CASH'), received(*CARD_METHODS), received(*Payment.MOBILE_MONEY)
     return cash, card, mobile
 
 
@@ -276,17 +287,18 @@ class CashierShiftSummaryView(APIView):
         end_time = shift.shift_end if shift.shift_end else timezone.now()
         
         payments = shift_payments(shift, end_time)
+        settlements = shift_settlements(shift, end_time)
         
-        total_payments = payments.count()
-        total_amount = payments.aggregate(total=Sum('amount'))['total'] or 0
+        total_payments = payments.count() + settlements.count()
+        total_amount = sum(qs.aggregate(total=Sum('amount'))['total'] or 0 for qs in (payments, settlements))
         
         by_method = {}
         for method, label in Payment.PaymentMethod.choices:
-            method_payments = payments.filter(payment_method=method)
+            found = [qs.filter(payment_method=method) for qs in (payments, settlements)]
             by_method[method] = {
                 'label': label,
-                'count': method_payments.count(),
-                'amount': float(method_payments.aggregate(total=Sum('amount'))['total'] or 0)
+                'count': sum(qs.count() for qs in found),
+                'amount': float(sum(qs.aggregate(total=Sum('amount'))['total'] or 0 for qs in found))
             }
         
         return Response({

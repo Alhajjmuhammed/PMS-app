@@ -228,7 +228,8 @@ class InvoiceService:
         payment_method: str,
         reference_number: str = '',
         received_by = None,
-        key: Optional[str] = None
+        key: Optional[str] = None,
+        company_account=None
     ):
         """
         Process a payment for an invoice.
@@ -240,6 +241,7 @@ class InvoiceService:
             reference_number: Optional reference number
             received_by: User receiving payment
             key: Idempotency key of the app; a retry returns the first payment
+            company_account: The CompanyAccount that owes a CITY_LEDGER payment
             
         Returns:
             Tuple of (Payment, updated Invoice)
@@ -249,7 +251,8 @@ class InvoiceService:
         """
         from .payments import take_payment
         payment = take_payment(invoice.folio, amount=amount, method=payment_method,
-                               reference=reference_number, user=received_by, key=key)
+                               reference=reference_number, user=received_by, key=key,
+                               company_account=company_account)
         invoice.refresh_from_db(fields=['status'])
         if invoice.status == Invoice.Status.DRAFT and payment.status == Payment.Status.COMPLETED:
             invoice.status = Invoice.Status.ISSUED

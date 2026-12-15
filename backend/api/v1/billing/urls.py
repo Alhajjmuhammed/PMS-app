@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import cashier_shift_views
+from . import company_views
 
 app_name = 'billing'
 
@@ -11,6 +12,7 @@ urlpatterns = [
     path('folios/<int:pk>/charges/', views.FolioChargesView.as_view(), name='folio_charges'),
     path('folios/<int:pk>/add-charge/', views.AddChargeView.as_view(), name='add_charge'),
     path('folios/<int:pk>/payments/', views.AddPaymentView.as_view(), name='add_payment'),
+    path('folios/<int:pk>/payment-options/', views.PaymentOptionsView.as_view(), name='payment_options'),
     path('folios/<int:pk>/discounts/', views.FolioDiscountView.as_view(), name='folio_discount'),
     path('discounts/<int:pk>/cancel/', views.CancelDiscountView.as_view(), name='discount_cancel'),
     path('folios/<int:pk>/close/', views.CloseFolioView.as_view(), name='close_folio'),
@@ -31,6 +33,14 @@ urlpatterns = [
     path('payments/<int:pk>/void/', views.VoidPaymentView.as_view(), name='payment_void'),
     path('payments/<int:pk>/refund/', views.RefundPaymentView.as_view(), name='payment_refund'),
     
+    # Companies that pay later (city ledger)
+    path('company-accounts/', company_views.CompanyAccountListCreateView.as_view(), name='company_accounts'),
+    path('company-accounts/<int:pk>/', company_views.CompanyAccountDetailView.as_view(), name='company_account'),
+    path('company-accounts/<int:pk>/settle/', company_views.SettleCompanyAccountView.as_view(),
+         name='company_account_settle'),
+    path('company-settlements/<int:pk>/void/', company_views.VoidSettlementView.as_view(),
+         name='company_settlement_void'),
+
     # Folio Charge endpoints  
     path('folio-charges/', views.FolioChargeListView.as_view(), name='folio_charge_list'),
     

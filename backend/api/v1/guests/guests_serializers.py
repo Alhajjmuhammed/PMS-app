@@ -165,6 +165,7 @@ class LoyaltyProgramSerializer(serializers.ModelSerializer):
             'name',
             'description',
             'points_per_currency',
+            'point_value',
             'is_active',
             'tiers_count'
         
@@ -172,6 +173,12 @@ class LoyaltyProgramSerializer(serializers.ModelSerializer):
         
         read_only_fields = ['id']
     
+    def validate_point_value(self, value):
+        """Empty (points cannot pay a bill) or more than zero."""
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("The value of a point must be greater than zero.")
+        return value
+
     def validate_points_per_currency(self, value):
         """Validate points per currency is positive."""
         if value <= 0:

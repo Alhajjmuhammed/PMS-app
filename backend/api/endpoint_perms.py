@@ -273,6 +273,12 @@ VIEW_PERMS = {
     'billing.views.FolioChargesView': {'GET': 'billing.view'},
     'billing.views.AddChargeView': {'POST': 'billing.charge'},
     'billing.views.AddPaymentView': {'POST': 'billing.payment'},
+    'billing.views.PaymentOptionsView': {'GET': 'billing.payment'},
+    # companies that pay later: opening an account / its credit limit is for who manages companies
+    'billing.company_views.CompanyAccountListCreateView': _crud('billing.view', 'guests.companies'),
+    'billing.company_views.CompanyAccountDetailView': _crud('billing.view', None, 'guests.companies'),
+    'billing.company_views.SettleCompanyAccountView': {'POST': 'billing.payment'},
+    'billing.company_views.VoidSettlementView': {'POST': 'billing.void'},
     'billing.views.VoidPaymentView': {'POST': 'billing.void'},
     'billing.views.RefundPaymentView': {'POST': 'billing.refund'},
     'billing.views.FolioDiscountView': {'POST': 'billing.discount'},

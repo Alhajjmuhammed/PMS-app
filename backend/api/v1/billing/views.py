@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
@@ -9,7 +10,9 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
 from django.db.models import Prefetch, Q
-from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
+from apps.billing.company_accounts import why_not, with_balances
+from apps.billing.loyalty import points_info
+from apps.billing.models import CompanyAccount, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
     InsufficientBalanceError
@@ -20,7 +23,8 @@ from apps.billing.payments import (
 )
 from api.audit import audit
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
-from api.perms import HasPerm
+from api.params import parse_id
+from api.perms import HasPerm, PermissionDenied, has_perm
 from api.endpoint_perms import SUPERUSER
 
 
@@ -56,7 +60,7 @@ from .serializers import (
 
 
 def payments_with_details():
-    return Payment.objects.select_related('received_by', 'voided_by').prefetch_related('refunds')
+    return Payment.objects.select_related('received_by', 'voided_by', 'company_account__company').prefetch_related('refunds')
 
 
 def of_property(user, prefix=''):
@@ -238,6 +242,63 @@ class AddChargeView(APIView):
         return Response(FolioSerializer(folio).data)
 
 
+def chosen_account(request, folio, raw):
+    """The company account named in the request, only of the folio's hotel (else None)."""
+    pk = parse_id(raw, 'company_account')
+    if pk is None:
+        return None
+    account = CompanyAccount.objects.filter(pk=pk, property=folio_property(folio)).first()
+    if account is None:
+        raise ValidationError({'company_account': ['This company has no account at this hotel.']})
+    return account
+
+
+def check_may_use_method(user, method):
+    """Paying with points spends the guest's points: that is a permission of its own."""
+    if method == Payment.PaymentMethod.LOYALTY_POINTS and not has_perm(user, 'loyalty.redeem'):
+        raise PermissionDenied('loyalty.redeem')
+
+
+class PaymentOptionsView(APIView):
+    """
+    How this folio can be paid: every payment method with whether it can be used now
+    (and if not, why), the guest's points and the company accounts.
+    """
+    permission_classes = [IsAuthenticated, HasPerm]
+
+    def get(self, request, pk):
+        folio = get_object_or_404(
+            Folio.objects.filter(of_property(request.user)).select_related('guest', 'reservation__hotel'), pk=pk)
+        prop = folio_property(folio)
+        loyalty = points_info(folio)
+        if loyalty['available'] and not has_perm(request.user, 'loyalty.redeem'):
+            loyalty.update(available=False, reason='You may not redeem loyalty points.')
+        accounts = []
+        for account in with_balances(CompanyAccount.objects.filter(property=prop).select_related(
+                'company', 'property')):
+            if why_not(account):
+                continue
+            left = None if account.credit_limit is None else max(account.credit_limit - account.owed, Decimal('0'))
+            accounts.append({'id': account.pk, 'name': account.company.name, 'owed': f'{account.owed:.2f}',
+                             'credit_limit': None if account.credit_limit is None else f'{account.credit_limit:.2f}',
+                             'credit_left': None if left is None else f'{left:.2f}'})
+        blocked = {}
+        if not loyalty['available']:
+            blocked['LOYALTY'] = loyalty['reason']
+        if not accounts:
+            blocked['CITY_LEDGER'] = 'No company has an active account at this hotel.'
+        return Response({
+            'folio': folio.pk,
+            'balance': f'{folio.balance:.2f}',
+            'methods': [{
+                'value': value, 'label': str(label), 'available': value not in blocked,
+                'reason': blocked.get(value, ''), 'reference_required': value in Payment.REFERENCE_REQUIRED,
+            } for value, label in Payment.PaymentMethod.choices],
+            'loyalty': loyalty,
+            'company_accounts': accounts,
+        })
+
+
 class AddPaymentView(APIView):
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     
@@ -257,6 +318,8 @@ class AddPaymentView(APIView):
         serializer = AddPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        check_may_use_method(request.user, data['payment_method'])
+        account = chosen_account(request, folio, data.get('company_account'))
         
         try:
             payment = take_payment(
@@ -268,6 +331,7 @@ class AddPaymentView(APIView):
                 notes=data.get('notes', ''),
                 user=request.user,
                 key=idempotency_key(request),
+                company_account=account,
             )
         except PaymentError as e:
             return Response(e.body(), status=e.status)
@@ -610,6 +674,9 @@ class InvoicePayView(APIView):
             return Response({'error': 'The reference may have at most 100 characters.'},
                             status=status.HTTP_400_BAD_REQUEST)
 
+        check_may_use_method(request.user, payment_method)
+        account = chosen_account(request, invoice.folio, request.data.get('company_account'))
+
         # Use service layer
         try:
             payment, invoice = InvoiceService.process_invoice_payment(
@@ -619,6 +686,7 @@ class InvoicePayView(APIView):
                 reference_number=str(reference),
                 received_by=request.user,
                 key=key,
+                company_account=account,
             )
         except PaymentError as e:
             return Response(e.body(), status=e.status)

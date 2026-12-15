@@ -66,6 +66,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     method_label = serializers.CharField(source='get_payment_method_display', read_only=True)
     received_by_name = serializers.SerializerMethodField()
     voided_by_name = serializers.SerializerMethodField()
+    company_name = serializers.CharField(source='company_account.company.name', read_only=True, default='')
     refundable_amount = serializers.SerializerMethodField()
 
     class Meta:
@@ -74,6 +75,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'payment_number', 'folio', 'payment_method', 'method_label', 'amount', 'status', 'reference',
             'card_last_four', 'payment_date', 'notes', 'received_by_name',
+            'company_account', 'company_name', 'loyalty_points',
             'refund_of', 'refund_reason', 'refundable_amount', 'voided_at', 'voided_by_name', 'void_reason',
         ]
 
@@ -216,6 +218,8 @@ class AddPaymentSerializer(serializers.Serializer):
     reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     card_last_four = serializers.CharField(required=False, allow_blank=True, max_length=4)
+    # CITY_LEDGER: the CompanyAccount that will pay (checked against the folio's hotel)
+    company_account = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
 
 class InvoiceSerializer(serializers.ModelSerializer):

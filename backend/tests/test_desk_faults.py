@@ -94,10 +94,10 @@ def test_reconciling_a_closed_shift_keeps_what_was_signed(h, c):
     acc = client(shift.user)
     assert acc.post(f'/api/v1/billing/cashier-shifts/{shift.pk}/close/', {'closing_balance': '90'}, format='json').status_code == 200
     shift.refresh_from_db()
-    signed = (shift.closing_balance, shift.variance, shift.shift_end, shift.cash_receipts)
+    signed = (shift.closing_balance, shift.variance, shift.shift_end, shift.total_cash_received)
     resp = c.post(f'/api/v1/billing/cashier-shifts/{shift.pk}/reconcile/',
                   {'actual_cash': '100', 'actual_card': '0', 'notes': 'ten found'}, format='json')
     assert resp.status_code == 200, resp.data
     shift.refresh_from_db()
-    assert (shift.closing_balance, shift.variance, shift.shift_end, shift.cash_receipts) == signed
+    assert (shift.closing_balance, shift.variance, shift.shift_end, shift.total_cash_received) == signed
     assert 'ten found' in shift.notes

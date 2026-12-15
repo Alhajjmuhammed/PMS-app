@@ -19,7 +19,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     last_name: '',
     email: '',
     phone: '',
-    language: 'en',
+    language: '',
     date_of_birth: '',
     gender: '',
     nationality: '',
@@ -184,7 +184,7 @@ export default function CreateGuestScreen({ navigation }: any) {
           <SegmentedButtons
             value={formData.language}
             onValueChange={(language) => setFormData({ ...formData, language })}
-            buttons={[{ value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
+            buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
             style={styles.input}
           />
         </Card.Content>

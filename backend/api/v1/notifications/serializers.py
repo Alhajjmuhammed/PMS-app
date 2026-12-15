@@ -29,7 +29,7 @@ class PushDeviceTokenSerializer(serializers.ModelSerializer):
 class GuestEmailSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = GuestEmailSettings
-        fields = ['on_confirmed', 'on_changed', 'on_cancelled', 'reminder', 'channel_guests']
+        fields = ['on_confirmed', 'on_changed', 'on_cancelled', 'reminder', 'channel_guests', 'language']
 
 
 class ReservationEmailSerializer(serializers.ModelSerializer):

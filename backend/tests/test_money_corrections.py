@@ -296,10 +296,31 @@ def test_both_night_audits_and_dashboards_count_the_same(h, c, monkeypatch):
     post(c, f'payments/{good}/refund/', amount='10000', reason='x')
     pay(c, folio, 7000, 'VOUCHER', reference_number='V1')
 
-    assert c.get('/api/v1/frontdesk/dashboard/').data.get('revenue_today') in (50000, None)
-    assert c.get('/api/v1/reports/dashboard/').data['revenue'] == 50000.0
-    from apps.reports.models import NightAudit
+    from apps.reports.models import DailyStatistics, NightAudit
+    day = h['today'].isoformat()
+
+    def shown():
+        """(revenue, money received) everywhere a person can read it."""
+        get = lambda path, **q: c.get(f'/api/v1/{path}', q).data
+        desk, board = get('frontdesk/dashboard-stats/'), get('reports/dashboard/')
+        daily, summary = get('reports/daily/', date=day), get('reports/summary/', start=day, end=day)
+        report = get('reports/revenue/', start=day, end=day)
+        assert [x['amount'] for x in daily['received_by_currency']] == ['50000.00']
+        parts = [(x['room_revenue'], x['fb_revenue'], x['other_revenue'])
+                 for x in (daily, summary['period'], report['data'][0], report['totals'])]
+        assert parts == [(90000, 18000, 0)] * 4
+        return {(desk['revenue_today'], desk['money_received_today']), (board['revenue'], board['money_received']),
+                (board['total_revenue'], board['money_received']), (daily['total_revenue'], daily['money_received']),
+                (summary['today']['revenue'], summary['today']['money_received']),
+                (summary['period']['total_revenue'], summary['period']['money_received']),
+                (report['totals']['total'], report['totals']['money_received']),
+                (report['data'][0]['total'], report['data'][0]['money_received'])}, daily['adr'], daily['revpar']
+
+    before = shown()
+    assert before[0] == {(108000, 50000)}
     _audit_property_date(h['hotel'], h['today'])
+    assert DailyStatistics.objects.filter(property=h['hotel'], date=h['today']).exists()
+    assert shown() == before   # the audit changes none of the figures
     auto = NightAudit.objects.get(business_date=h['today'])
     got = (auto.room_revenue, auto.fb_revenue, auto.total_revenue, auto.payments_collected)
     assert got == (90000, 18000, 108000, 50000)
@@ -315,3 +336,27 @@ def test_pdf_of_a_folio_with_a_discount(h, c):
     r = c.get(f'{B}/folios/{folio.pk}/export/')
     assert r.status_code == 200 and r['Content-Type'] == 'application/pdf'
     assert not Folio.objects.get(pk=folio.pk).charges.filter(description__contains='internal').exists()
+
+
+def test_a_guest_shows_the_stays_and_charges(h, c):
+    """Both were always 0: nothing filled them in."""
+    from apps.reservations.models import Reservation
+    folio = make_folio(h, res=make_res(h))
+    charge(folio, 100000)
+    folio.refresh_from_db()
+    guest = folio.guest
+    Reservation.objects.filter(pk=folio.reservation_id).update(status='CHECKED_OUT')
+    expected = (Reservation.objects.filter(guest=guest, status='CHECKED_OUT').count(), f'{folio.total_charges:.2f}')
+    rows = c.get('/api/v1/guests/').data
+    row = next(x for x in rows.get('results', rows) if x['id'] == guest.pk)
+    one = c.get(f'/api/v1/guests/{guest.pk}/').data
+    assert (row['total_stays'], row['total_revenue']) == (one['total_stays'], one['total_revenue']) == expected
+    assert expected[0] == 1 and Decimal(expected[1]) >= 100000
+
+
+def test_rooms_to_clean_are_known_for_today_only(h, c):
+    from apps.rooms.models import Room
+    room = Room.objects.filter(hotel=h['hotel']).first()
+    Room.objects.filter(pk=room.pk).update(status='VD')
+    assert c.get('/api/v1/reports/daily/', {'date': h['today'].isoformat()}).data['dirty_rooms'] == 1
+    assert 'dirty_rooms' not in c.get('/api/v1/reports/daily/', {'date': '2026-01-01'}).data

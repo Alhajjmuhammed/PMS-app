@@ -12,12 +12,12 @@ from apps.properties.models import Property
 
 @pytest.fixture
 def hotel(db):
-    return Property.objects.create(name='Engine Hotel', code='ENG1')
+    return Property.objects.create(name='Engine Hotel', code='ENG1', disabled_modules=[])   # payroll on too
 
 
 @pytest.fixture
 def other(db):
-    return Property.objects.create(name='Other Hotel', code='ENG2')
+    return Property.objects.create(name='Other Hotel', code='ENG2', disabled_modules=[])
 
 
 def mk(prop, email, role, **extra):
@@ -191,7 +191,13 @@ def test_may_manage_user(hotel, other):
     assert P.may_manage_user(owner, mgr)
     assert not P.may_manage_user(owner, foreign)        # other property
     assert P.may_manage_user(mgr, fd)
-    assert P.may_manage_user(mgr, acc)
+    # the accountant sees salaries, the manager does not: with his account he would
+    assert not P.may_manage_user(mgr, acc)
+    hotel.disabled_modules = ['payroll']
+    hotel.save()
+    assert P.may_manage_user(*(User.objects.get(pk=u.pk) for u in (mgr, acc)))
+    hotel.disabled_modules = []
+    hotel.save()
     assert not P.may_manage_user(mgr, mgr2)             # peers who manage people
     assert not P.may_manage_user(mgr, owner)
     assert not P.may_manage_user(fd, acc)               # no users.manage

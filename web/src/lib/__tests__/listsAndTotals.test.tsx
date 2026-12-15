@@ -105,7 +105,7 @@ describe('night audit', () => {
       ? Promise.resolve({ data: { room_revenue: 2528000, fb_revenue: 237000, other_revenue: 0, total_revenue: 17341300, in_house: 8 } })
       : list([])));
     render(<NightAuditPage />);
-    await waitFor(() => expect(text()).toContain('TotalTZS 2,765,000'));
+    await waitFor(() => expect(text()).toContain('Total RevenueTZS 2,765,000Money received'));
     expect(text()).not.toContain('17,341,300');
     expect(text()).not.toContain('Dirty');   // not sent by the server: no "Dirty 0"
   });

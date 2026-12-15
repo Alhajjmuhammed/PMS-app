@@ -294,6 +294,9 @@ class GuestEmailSettings(models.Model):
     on_cancelled = models.BooleanField(_('when a booking is cancelled'), default=True)
     reminder = models.BooleanField(_('the day before arrival'), default=False)
     channel_guests = models.BooleanField(_('also guests from booking sites'), default=True)
+    # for guests without a language of their own (Guest.language)
+    language = models.CharField(_('language'), max_length=5, default='en',
+                                choices=[('en', 'English'), ('sw', 'Kiswahili')])
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

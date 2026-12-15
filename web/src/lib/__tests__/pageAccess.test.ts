@@ -44,7 +44,9 @@ const EXPECTED_EXTRA: Record<string, string[]> = {
     '/maintenance/new', '/maintenance/[id]'],
   ACCOUNTANT: ['/reservations', '/reservations/calendar', '/reservations/[id]', '/guests', '/guests/[id]',
     '/billing', '/billing/new', '/billing/[id]', '/billing/[id]/invoice', '/billing/fiscal-receipts', '/billing/payments', '/billing/companies', '/billing/reports', '/cashier', '/reports',
-    '/reports/revenue', '/reports/occupancy', '/reports/guests', '/reports/export', '/night-audit'],
+    '/reports/revenue', '/reports/occupancy', '/reports/guests', '/reports/export', '/night-audit',
+    '/payroll', '/payroll/runs/[id]', '/payroll/employees', '/payroll/rates', '/payroll/reports', '/payroll/payslips/[id]',
+    '/my-payslips', '/my-payslips/[id]'],
   POS_STAFF: ['/pos', '/cashier'],
   GUEST: [],
 };
@@ -88,6 +90,14 @@ const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/billing/companies': ['billing.view'],                     // billing/company-accounts/
   '/billing/reports': ['reports.financial'],
   '/cashier': ['cashier.shift'],                              // billing/cashier-shifts/
+  '/payroll': ['payroll.view'],
+  '/payroll/runs/[id]': ['payroll.view'],
+  '/payroll/employees': ['payroll.view'],
+  '/payroll/rates': ['payroll.view'],
+  '/payroll/reports': ['payroll.view'],
+  '/payroll/payslips/[id]': ['payroll.view'],
+  '/my-payslips': ['payroll.own'],
+  '/my-payslips/[id]': ['payroll.own'],
   '/reports': ['reports.view'],
   '/reports/revenue': ['reports.financial'],
   '/reports/occupancy': ['reports.view'],
@@ -136,11 +146,11 @@ describe('pages per built-in role', () => {
     });
   }
 
-  it('the owner opens every property page; a manager all but Roles & Permissions', () => {
+  it('the owner opens every property page; a manager all but Roles & Permissions and the salaries', () => {
     const all = Object.keys(ROUTE_PERMISSIONS)
       .filter((r) => !['public', 'superuser'].includes(ROUTE_PERMISSIONS[r].kind)).sort();
     expect(openPages(rolePerms('ADMIN'))).toEqual(all);
-    expect(openPages(rolePerms('MANAGER'))).toEqual(all.filter((r) => r !== '/roles'));
+    expect(openPages(rolePerms('MANAGER'))).toEqual(all.filter((r) => r !== '/roles' && !/^\/(payroll|my-payslips)/.test(r)));
   });
 
   it('the Modules page is for the system admin only', () => {

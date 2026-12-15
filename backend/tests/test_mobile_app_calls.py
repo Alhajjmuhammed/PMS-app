@@ -34,6 +34,7 @@ from apps.guests.models import Guest
 from apps.housekeeping.models import HousekeepingTask
 from apps.maintenance.models import MaintenanceRequest
 from apps.notifications.models import Notification
+from apps.payroll.models import Employee, PayRun, Payslip
 from apps.pos.models import MenuCategory, MenuItem, Outlet, POSOrder
 from apps.properties.models import Property
 from apps.reservations.models import Reservation, ReservationRoom
@@ -98,7 +99,7 @@ def _user(prop, email, role, **kw):
 
 def _person(kind):
     """(user, property his data lives in, extra request headers)"""
-    home = Property.objects.create(name='Home', code='HOME', total_rooms=3)
+    home = Property.objects.create(name='Home', code='HOME', total_rooms=3, disabled_modules=[])
     if kind == 'SUPERUSER':
         root = User.objects.create_superuser(email='root@home.test', password='old-pass-123')
         return root, home, {'HTTP_X_PROPERTY_ID': str(home.pk)}
@@ -166,6 +167,10 @@ def _records(prop, me):
     cat = MenuCategory.objects.create(outlet=outlet, name='Drinks')
     item = MenuItem.objects.create(category=cat, name='Juice', price=Decimal('5'))
     order = POSOrder.objects.create(order_number=f'POS-{prop.code}-1', outlet=outlet, status='OPEN')
+    run = PayRun.objects.create(property=prop, month=date(2026, 11, 1), currency='TZS')
+    mine = Employee.objects.create(property=prop, user=me, number='001', name='Me', start_date=date(2026, 1, 1))
+    slip = Payslip.objects.create(run=run, employee=mine, person={'name': 'Me'}, lines=[], gross=10, net=10)
+    PayRun.objects.filter(pk=run.pk).update(status='PAID', paid_on=today)
     note = Notification.objects.create(user=me, title='Hello', message='Welcome')
 
     return {
@@ -181,7 +186,7 @@ def _records(prop, me):
         'mt_pool': mt('PENDING').pk, 'mt_pool2': mt('PENDING').pk, 'mt_assign': mt('PENDING').pk,
         'mt_other_assigned': mt('ASSIGNED', tech).pk, 'mt_mine_progress': mt('IN_PROGRESS', me).pk,
         'mt_other_progress': mt('IN_PROGRESS', tech).pk, 'tech': tech.pk,
-        'outlet': outlet.pk, 'menu_item': item.pk, 'pos_order': order.pk, 'notification': note.pk,
+        'outlet': outlet.pk, 'menu_item': item.pk, 'pos_order': order.pk, 'notification': note.pk, 'payslip': slip.pk,
         'today': today.isoformat(), 'in_2_days': d(2).isoformat(), 'in_10_days': d(10).isoformat(),
         'in_12_days': d(12).isoformat(), 'month_ago': d(-29).isoformat(),
     }

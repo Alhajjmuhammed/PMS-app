@@ -102,6 +102,7 @@ function serverPatterns() {
 /** A value inside a server text that is itself words: a status, a payment method, a reason. */
 function serverValue(name: string, value: string): string {
   if (name === 'status') return tCode(value.replace(/ /g, '_'));
+  if (name === 'month') return value.split(' ').map((word) => t(word)).join(' ');   // "December 2026"
   return ['method', 'reason', 'kind'].includes(name) ? tServer(value) : value;
 }
 

@@ -47,6 +47,9 @@ DEFAULTS_MATRIX = {
     'billing.view': 'SAMFC', 'billing.edit': 'SAMC', 'billing.charge': 'SAMC', 'billing.payment': 'SAMC',
     'billing.close': 'SAMFC', 'billing.fiscal_correct': 'SAM',
     'cashier.shift': 'SAMCP', 'cashier.reconcile': 'SAMC', 'cashier.close_others': 'SA',
+    # salaries: the owner, and the accountant who prepares them; managers only when the owner says so
+    'payroll.own': 'SAC', 'payroll.view': 'SAC', 'payroll.employees': 'SAC', 'payroll.run': 'SAC',
+    'payroll.pay': 'SAC', 'payroll.approve': 'SA', 'payroll.rates': 'SA',
     'pos.view': 'SAMFP', 'pos.order': 'SAMP', 'pos.discount': 'SAM', 'pos.void': 'SAM', 'pos.menu': 'SAM',
     'rates.view': 'SAMF', 'rates.manage': 'SAM',
     'channels.updates': 'SAMF', 'channels.view': 'SAM', 'channels.manage': 'SAM',
@@ -158,7 +161,7 @@ def routed_views():
 
 
 def _probe_users():
-    prop = Property(name='probe')
+    prop = Property(name='probe', disabled_modules=[])   # (payroll is off at first)
     users = {}
     for r in ROLES:
         u = User(email=f'{r.lower()}@probe.test', role='ADMIN' if r == 'SUPERUSER' else r,

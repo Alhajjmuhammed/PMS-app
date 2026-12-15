@@ -624,7 +624,7 @@ class TestPOSTax:
 # ---------------------------------------------------------------------------
 # Finding 10 - dashboard revenue_today
 # ---------------------------------------------------------------------------
-def test_dashboard_revenue_today_counts_todays_payments(h):
+def test_dashboard_money_received_today_counts_todays_payments(h):
     today = date.today()
     res = make_res(h, today, today + timedelta(days=1))
     folio = folio_for(res, 'F-REV')
@@ -638,7 +638,8 @@ def test_dashboard_revenue_today_counts_todays_payments(h):
     c, _ = client_for(h['hotel'], 'mgr@a.example.com', 'MANAGER')
     resp = c.get('/api/v1/frontdesk/dashboard-stats/')
     assert resp.status_code == 200
-    assert resp.data['revenue_today'] == 120
+    assert resp.data['money_received_today'] == 120.4
+    assert resp.data['revenue_today'] == 0   # nothing was charged
 
 
 # ---------------------------------------------------------------------------

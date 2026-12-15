@@ -458,13 +458,20 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
             status__in=['CONFIRMED', 'CHECKED_IN', 'PENDING']
         ).count()
 
-        # Revenue today = payments received today (property local date) on
-        # this property's folios, net of refunded/failed ones.
-        from apps.billing.reporting import received_total
+        # Revenue today = the charge lines of the day (property local date), as in the
+        # reports. The money received, refunds taken off, is a figure of its own.
+        from apps.billing.reporting import NO_REVENUE, received_total, revenue_by_date
         from apps.core.business_date import property_today
-        revenue_today = Decimal('0')
+        revenue_today = money_received_today = Decimal('0')
         if property_obj is not None:
-            revenue_today = received_total(property_obj, property_today(property_obj))
+            day = property_today(property_obj)
+            revenue_today = revenue_by_date(property_obj, day, day).get(day, NO_REVENUE)['total']
+            money_received_today = received_total(property_obj, day)
+
+        from apps.maintenance.models import MaintenanceRequest
+        open_repairs = MaintenanceRequest.objects.filter(
+            property=property_obj, status__in=['PENDING', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD'],
+        ).count()
 
         data = {
             'total_check_ins_today': total_check_ins_today,
@@ -483,10 +490,10 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
             'check_outs_today': total_check_outs_today,
             'total_reservations_today': total_reservations_today,
             'occupancy_rate': occupancy_rate,
-            # Integer (whole currency units) - the field has always been an int
-            'revenue_today': int(revenue_today.quantize(Decimal('1'))),
-            'pending_maintenance': 0,
-            'housekeeping_pending': 0,
+            'revenue_today': revenue_today,
+            'money_received_today': money_received_today,
+            'pending_maintenance': open_repairs,
+            'housekeeping_pending': room_stats['dirty'] or 0,
         }
         
         serializer = CheckInDashboardSerializer(data)

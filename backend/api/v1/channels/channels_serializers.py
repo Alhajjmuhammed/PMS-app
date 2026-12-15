@@ -4,8 +4,27 @@ Serializers for Channels Module
 from rest_framework import serializers
 from apps.channels.models import (
     PropertyChannel, RoomTypeMapping, RatePlanMapping,
-    AvailabilityUpdate, RateUpdate, ChannelReservation, Channel
+    AvailabilityUpdate, RateUpdate, ChannelReservation, Channel, SyncLog
 )
+from apps.channels.providers import NOT_CONNECTED_TEXT, get_provider
+
+
+class OwnConnection:
+    """The connection must be one of the caller's own hotel (not another hotel's id)."""
+
+    def validate_property_channel(self, value):
+        request = self.context.get('request')
+        prop = getattr(getattr(request, 'user', None), 'assigned_property', None)
+        if request is not None and (prop is None or value.property_id != prop.pk):
+            raise serializers.ValidationError('Property channel not found')
+        return value
+
+
+class NotSentUpdate(OwnConnection):
+    """An entry made by hand is a note: nothing is sent to the booking site for it."""
+
+    def create(self, validated_data):
+        return super().create({**validated_data, 'status': 'NOT_SENT', 'error_message': NOT_CONNECTED_TEXT})
 
 
 class ChannelSerializer(serializers.ModelSerializer):
@@ -37,6 +56,13 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
     rate_mappings_count = serializers.IntegerField(
         source='rate_mappings.count', read_only=True
     )
+    commission_percent = serializers.DecimalField(
+        source='channel.commission_percent', max_digits=5, decimal_places=2, read_only=True)
+    reservations_count = serializers.IntegerField(source='reservations.count', read_only=True)
+    # Are rooms and prices really sent? (see apps/channels/providers.py)
+    sending_connected = serializers.SerializerMethodField()
+    # Can bookings come in? Only signed messages are taken, so a secret must be set.
+    incoming_ready = serializers.SerializerMethodField()
     
     class Meta:
         ref_name = 'PropertyChannelSerializerExtended'
@@ -55,12 +81,19 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
             'sync_restrictions',
             'last_sync',
             'is_active',
-            'channel_name', 'channel_code', 'channel_type', 'rate_plan_name', 'room_mappings_count', 'rate_mappings_count'
+            'channel_name', 'channel_code', 'channel_type', 'rate_plan_name', 'room_mappings_count', 'rate_mappings_count',
+            'commission_percent', 'reservations_count', 'sending_connected', 'incoming_ready',
         
         ]
         
         read_only_fields = ['id', 'last_sync']
     
+    def get_sending_connected(self, obj):
+        return obj.is_active and get_provider(obj) is not None
+
+    def get_incoming_ready(self, obj):
+        return obj.is_active and bool(obj.webhook_secret)
+
     def validate_rate_markup(self, value):
         """Validate rate markup percentage."""
         if value < -100 or value > 100:
@@ -70,7 +103,7 @@ class PropertyChannelSerializer(serializers.ModelSerializer):
         return value
 
 
-class RoomTypeMappingSerializer(serializers.ModelSerializer):
+class RoomTypeMappingSerializer(OwnConnection, serializers.ModelSerializer):
     """Serializer for room type mappings."""
     room_type_name = serializers.CharField(source='room_type.name', read_only=True)
     room_type_code = serializers.CharField(source='room_type.code', read_only=True)
@@ -109,7 +142,7 @@ class RoomTypeMappingSerializer(serializers.ModelSerializer):
         return data
 
 
-class RatePlanMappingSerializer(serializers.ModelSerializer):
+class RatePlanMappingSerializer(OwnConnection, serializers.ModelSerializer):
     """Serializer for rate plan mappings."""
     rate_plan_name = serializers.CharField(source='rate_plan.name', read_only=True)
     rate_plan_code = serializers.CharField(source='rate_plan.code', read_only=True)
@@ -148,7 +181,7 @@ class RatePlanMappingSerializer(serializers.ModelSerializer):
         return data
 
 
-class AvailabilityUpdateSerializer(serializers.ModelSerializer):
+class AvailabilityUpdateSerializer(NotSentUpdate, serializers.ModelSerializer):
     """Serializer for availability updates."""
     channel_name = serializers.CharField(
         source='property_channel.channel.name', read_only=True
@@ -189,7 +222,7 @@ class AvailabilityUpdateSerializer(serializers.ModelSerializer):
         return value
 
 
-class RateUpdateSerializer(serializers.ModelSerializer):
+class RateUpdateSerializer(NotSentUpdate, serializers.ModelSerializer):
     """Serializer for rate updates."""
     channel_name = serializers.CharField(
         source='property_channel.channel.name', read_only=True
@@ -259,6 +292,7 @@ class ChannelReservationSerializer(serializers.ModelSerializer):
             'room_type_code',
             'rate_amount',
             'total_amount',
+            'currency',
             'status',
             'error_message',
             'received_at',
@@ -298,6 +332,21 @@ class ChannelDashboardSerializer(serializers.Serializer):
     unprocessed_reservations = serializers.IntegerField()
     reservations_today = serializers.IntegerField()
     last_sync_time = serializers.DateTimeField(allow_null=True)
+    sending_connected = serializers.BooleanField()
+    sending_message = serializers.CharField()
+    needs_attention = serializers.IntegerField()
+
+
+class SyncLogSerializer(serializers.ModelSerializer):
+    channel_name = serializers.CharField(source='channel.name', read_only=True)
+    type_display = serializers.CharField(source='get_type_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+
+    class Meta:
+        model = SyncLog
+        fields = ['id', 'property_channel', 'channel_name', 'type', 'type_display', 'status', 'status_display',
+                  'message', 'records_synced', 'created_at']
+        read_only_fields = fields
 
 
 class BulkAvailabilityUpdateSerializer(serializers.Serializer):

@@ -1,327 +1,35 @@
 """
-Channel Manager Integration Services
-Handles rate sync, availability sync, and OTA reservation webhooks
+Bookings that come in from booking sites (webhook). Sending rooms and prices out is in
+sync.py / payloads.py / providers.py.
 """
 
-from typing import Dict, List, Any, Optional
-from decimal import Decimal
-from datetime import datetime, date, timedelta
+import hashlib
+import json
 import logging
+import re
+from datetime import datetime
+from decimal import Decimal
+from typing import Any, Dict
+
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.channels.models import (
-    PropertyChannel, RoomTypeMapping, AvailabilityUpdate, RateUpdate,
-    ChannelReservation, SyncLog
-)
-from apps.rates.models import DateRate
-from apps.rooms.models import Room, RoomType
-from apps.reservations.models import Reservation, ReservationRoom
+from apps.billing.exchange import as_text, convert, currency_of, current_rate
+from apps.channels.models import ChannelReservation, PropertyChannel, RoomTypeMapping
 from apps.guests.models import Guest
+from apps.rates.services import PricingError, PricingService
+from apps.reservations.models import Reservation, ReservationRoom
+from apps.rooms.models import RoomType
+
+from .sync import log_sync
 
 logger = logging.getLogger(__name__)
 
 
 class ChannelSyncError(Exception):
     """Custom exception for channel sync errors"""
-
-
-class BaseChannelService:
-    """Base service for channel integrations"""
-    
-    def __init__(self, property_channel: PropertyChannel):
-        self.property_channel = property_channel
-        self.channel = property_channel.channel
-        self.property = property_channel.property
-        self.api_key = self.channel.api_key
-        self.api_secret = self.channel.api_secret
-        self.property_code = property_channel.property_code
-        self.base_url = self._get_base_url()
-    
-    def _get_base_url(self) -> str:
-        """Get API base URL based on channel type"""
-        urls = {
-            'booking.com': 'https://supply-xml.booking.com/hotels/ota',
-            'expedia': 'https://services.expediapartnercentral.com/eqc/ar',
-            'airbnb': 'https://api.airbnb.com/v2',
-            'agoda': 'https://partnerapi.agoda.com/xml',
-        }
-        # Channel has no `type` attribute (it is `channel_type`); use the code
-        return urls.get(str(getattr(self.channel, 'code', '') or '').lower(), '')
-    
-    def _create_headers(self) -> Dict[str, str]:
-        """Create API request headers"""
-        return {
-            'Authorization': f'Bearer {self.api_key}',
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-        }
-    
-    def _log_sync(
-        self,
-        sync_type: str,
-        status: str,
-        message: str,
-        records_synced: int = 0,
-        error_details: Optional[str] = None
-    ):
-        """Create sync log entry"""
-        SyncLog.objects.create(
-            channel=self.channel,
-            type=sync_type,
-            status=status,
-            message=message,
-            records_synced=records_synced,
-            error_details=error_details or ''
-        )
-
-
-class RateSyncService(BaseChannelService):
-    """Service for syncing rates to channel managers"""
-    
-    def sync_rates(
-        self,
-        start_date: date,
-        end_date: date,
-        room_types: Optional[List[int]] = None
-    ) -> Dict[str, Any]:
-        """
-        Sync rates for specified date range and room types
-        """
-        try:
-            # Get room types to sync
-            room_type_qs = RoomType.objects.filter(hotel=self.property)
-            if room_types:
-                room_type_qs = room_type_qs.filter(id__in=room_types)
-            
-            total_synced = 0
-            errors = []
-            
-            for room_type in room_type_qs:
-                try:
-                    # Get channel mapping for this room type
-                    mapping = RoomTypeMapping.objects.filter(
-                        property_channel=self.property_channel,
-                        room_type=room_type
-                    ).first()
-                    
-                    if not mapping:
-                        logger.warning(f"No mapping found for {room_type.name} on {self.channel.name}")
-                        continue
-                    
-                    # Get date-specific rate overrides for the date range
-                    rates = DateRate.objects.filter(
-                        room_type=room_type,
-                        date__gte=start_date,
-                        date__lte=end_date
-                    )
-                    
-                    # Build rate sync payload
-                    rate_data = self._build_rate_payload(mapping, rates)
-                    
-                    # Send to channel API
-                    response = self._push_rates(rate_data)
-                    
-                    # Record sync
-                    rate_plan = self.property_channel.rate_plan
-                    for rate in rates:
-                        RateUpdate.objects.update_or_create(
-                            property_channel=self.property_channel,
-                            room_type=room_type,
-                            date=rate.date,
-                            rate_plan=rate.rate_plan or rate_plan,
-                            defaults={
-                                'rate': rate.rate,
-                                'status': 'SENT' if response.get('success') else 'FAILED',
-                                'sent_at': timezone.now()
-                            }
-                        )
-                    
-                    total_synced += rates.count()
-                    
-                except Exception as e:
-                    error_msg = f"Error syncing {room_type.name}: {str(e)}"
-                    errors.append(error_msg)
-                    logger.error(error_msg)
-            
-            status = 'success' if not errors else 'partial'
-            self._log_sync(
-                'rates',
-                status,
-                f'Synced {total_synced} rates',
-                records_synced=total_synced,
-                error_details='\n'.join(errors) if errors else None
-            )
-            
-            return {
-                'success': status == 'success',
-                'total_synced': total_synced,
-                'errors': errors
-            }
-            
-        except Exception as e:
-            error_msg = f"Rate sync failed: {str(e)}"
-            self._log_sync('rates', 'failed', error_msg, error_details=str(e))
-            raise ChannelSyncError(error_msg)
-    
-    def _build_rate_payload(
-        self,
-        mapping: RoomTypeMapping,
-        rates: List[DateRate]
-    ) -> Dict[str, Any]:
-        """Build API payload for rate sync"""
-        return {
-            'property_code': self.property_code,
-            'room_type_code': mapping.channel_room_code,
-            'rates': [
-                {
-                    'date': rate.date.isoformat(),
-                    'rate': float(rate.rate),
-                    'currency': 'USD',
-                }
-                for rate in rates
-            ]
-        }
-    
-    def _push_rates(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """Push rates to channel API"""
-        # This is a mock implementation
-        # Real implementation would use channel-specific API
-        logger.info(f"Pushing rates to {self.channel.name}: {payload}")
-        return {'success': True}
-
-
-class AvailabilitySyncService(BaseChannelService):
-    """Service for syncing availability to channel managers"""
-    
-    def sync_availability(
-        self,
-        start_date: date,
-        end_date: date,
-        room_types: Optional[List[int]] = None
-    ) -> Dict[str, Any]:
-        """
-        Sync availability for specified date range and room types
-        """
-        try:
-            room_type_qs = RoomType.objects.filter(hotel=self.property)
-            if room_types:
-                room_type_qs = room_type_qs.filter(id__in=room_types)
-            
-            total_synced = 0
-            errors = []
-            
-            for room_type in room_type_qs:
-                try:
-                    mapping = RoomTypeMapping.objects.filter(
-                        property_channel=self.property_channel,
-                        room_type=room_type
-                    ).first()
-                    
-                    if not mapping:
-                        continue
-                    
-                    # total_rooms is static for the room_type (not date-dependent) — compute once
-                    total_rooms = Room.objects.filter(
-                        room_type=room_type,
-                        status__in=['VC', 'VD']
-                    ).count()
-
-                    # Pre-fetch all overlapping reservations for the date range in one query
-                    res_rooms = list(ReservationRoom.objects.filter(
-                        room__room_type=room_type,
-                        reservation__check_in_date__lte=end_date,
-                        reservation__check_out_date__gt=start_date,
-                        reservation__status__in=['CONFIRMED', 'CHECKED_IN']
-                    ).values('reservation__check_in_date', 'reservation__check_out_date'))
-
-                    # Calculate availability for each date
-                    current_date = start_date
-                    availability_data = []
-
-                    while current_date <= end_date:
-                        # Count occupied rooms in Python from pre-fetched data
-                        occupied = sum(
-                            1 for rr in res_rooms
-                            if rr['reservation__check_in_date'] <= current_date
-                            and rr['reservation__check_out_date'] > current_date
-                        )
-
-                        available = total_rooms - occupied
-
-                        availability_data.append({
-                            'date': current_date,
-                            'available': max(0, available),
-                            'total': total_rooms
-                        })
-
-                        # Create/update sync record
-                        AvailabilityUpdate.objects.update_or_create(
-                            property_channel=self.property_channel,
-                            room_type=room_type,
-                            date=current_date,
-                            defaults={
-                                'availability': available,
-                                'status': 'SENT',
-                                'sent_at': timezone.now()
-                            }
-                        )
-
-                        current_date += timedelta(days=1)
-                    
-                    # Push to channel
-                    payload = self._build_availability_payload(mapping, availability_data)
-                    self._push_availability(payload)
-                    
-                    total_synced += len(availability_data)
-                    
-                except Exception as e:
-                    error_msg = f"Error syncing availability for {room_type.name}: {str(e)}"
-                    errors.append(error_msg)
-                    logger.error(error_msg)
-            
-            status = 'success' if not errors else 'partial'
-            self._log_sync(
-                'availability',
-                status,
-                f'Synced {total_synced} availability records',
-                records_synced=total_synced,
-                error_details='\n'.join(errors) if errors else None
-            )
-            
-            return {
-                'success': status == 'success',
-                'total_synced': total_synced,
-                'errors': errors
-            }
-            
-        except Exception as e:
-            error_msg = f"Availability sync failed: {str(e)}"
-            self._log_sync('availability', 'failed', error_msg, error_details=str(e))
-            raise ChannelSyncError(error_msg)
-    
-    def _build_availability_payload(
-        self,
-        mapping: RoomTypeMapping,
-        availability_data: List[Dict]
-    ) -> Dict[str, Any]:
-        """Build API payload for availability sync"""
-        return {
-            'property_code': self.property_code,
-            'room_type_code': mapping.channel_room_code,
-            'availability': [
-                {
-                    'date': item['date'].isoformat(),
-                    'available': item['available'],
-                }
-                for item in availability_data
-            ]
-        }
-    
-    def _push_availability(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """Push availability to channel API"""
-        logger.info(f"Pushing availability to {self.channel.name}")
-        return {'success': True}
 
 
 class ChannelBookingRejected(ChannelSyncError):
@@ -334,9 +42,17 @@ class ChannelBookingRejected(ChannelSyncError):
 
 
 CANCEL_STATUSES = {'cancelled', 'canceled', 'cancel', 'cancellation'}
+OVERBOOKED = 'OVERBOOKED'
+CENT = Decimal('0.01')
+MAX_RATE = Decimal('99999999.99')   # ReservationRoom.rate_per_night
 
 
-class ReservationWebhookService(BaseChannelService):
+def _text(value, limit):
+    """Short plain text from a message of another system."""
+    return '' if value is None or isinstance(value, (dict, list)) else str(value).replace('\x00', '').strip()[:limit]
+
+
+class ReservationWebhookService:
     """Service for processing OTA reservation webhooks.
 
     Payload (JSON)::
@@ -344,14 +60,26 @@ class ReservationWebhookService(BaseChannelService):
         {"guest": {"first_name", "last_name", "email", "phone", ...},
          "reservation": {"id", "room_type_code", "check_in", "check_out",
                          "adults", "children", "rate_per_night",
-                         "total_amount", "special_requests",
+                         "total_amount", "currency", "special_requests",
+                         "updated_at": optional, when the site changed the booking,
                          "status": optional - "cancelled" cancels the booking}}
 
     The same booking id sent again is idempotent (the existing reservation is
     returned); with different dates / room type it is applied as a
-    modification. Rooms are not assigned here - like direct bookings, the
-    booking holds room-type inventory and a room is picked at check-in.
+    modification. An earlier message that comes in again after a later one (a
+    late retry, or somebody replaying it) is not applied. Rooms are not assigned
+    here - like direct bookings, the booking holds room-type inventory and a room
+    is picked at check-in.
+
+    Whatever staff have to look at (no free room, unknown room type, a currency
+    the hotel has no rate for) is written to the log of the connection and told
+    to them (notification "Booking needs attention").
     """
+
+    def __init__(self, property_channel: PropertyChannel):
+        self.property_channel = property_channel
+        self.channel = property_channel.channel
+        self.property = property_channel.property
 
     def process_reservation(self, webhook_data: Dict[str, Any]) -> Reservation:
         """Process incoming reservation from OTA (kept for existing callers)."""
@@ -361,70 +89,106 @@ class ReservationWebhookService(BaseChannelService):
     def process(self, webhook_data: Dict[str, Any]):
         """
         Returns (reservation, outcome) with outcome one of 'created',
-        'duplicate', 'modified', 'cancelled', 'overbooked'.
+        'duplicate', 'modified', 'cancelled', 'overbooked', 'ignored'.
         Raises ChannelBookingRejected (4xx) after writing a failed SyncLog.
         """
+        self.problem = ''   # what staff have to look at
         try:
             with transaction.atomic():
-                reservation, outcome, message = self._apply(webhook_data or {})
+                reservation, outcome, message = self._apply(webhook_data)
         except ChannelBookingRejected as e:
             # The atomic block above was rolled back; the log is written outside it
-            self._log_sync('reservations', 'failed',
-                           f'Rejected reservation webhook: {e}', error_details=str(e))
+            self._rejected(webhook_data, str(e))
             raise
         except (KeyError, ValueError, TypeError, ArithmeticError) as e:
-            msg = f'Invalid reservation data: {e}'
-            self._log_sync('reservations', 'failed', msg, error_details=str(e))
-            raise ChannelBookingRejected(msg)
+            logger.warning('Booking message of connection %s cannot be read: %s', self.property_channel.pk, e)
+            text = 'The message of the booking site cannot be read.'
+            self._rejected(webhook_data, text)
+            raise ChannelBookingRejected(text)
         except IntegrityError:
             # The same booking id arrived twice at the same moment and the
             # other request stored it first: answer like a retry.
-            data = (webhook_data or {}).get('reservation') or {}
             existing = ChannelReservation.objects.filter(
                 property_channel=self.property_channel,
-                channel_booking_id=str(data.get('id') or '').strip()[:100],
+                channel_booking_id=self._booking_id(webhook_data),
             ).select_related('reservation').first()
             if existing is None or existing.reservation is None:
                 raise
             return existing.reservation, 'duplicate'
 
-        status_label = 'partial' if outcome == 'overbooked' else 'success'
-        self._log_sync('reservations', status_label, message,
-                       records_synced=0 if outcome == 'duplicate' else 1,
-                       error_details=message if outcome == 'overbooked' else '')
+        self._log('partial' if self.problem else 'success', f'{message} {self.problem}'.strip(),
+                  0 if outcome in ('duplicate', 'ignored') else 1)
+        if self.problem:
+            self._tell(f'{self.channel.name}, {reservation.confirmation_number}: {self.problem}',
+                       f'/reservations/{reservation.pk}', f'{reservation.pk}:{self.digest[:12]}')
         return reservation, outcome
 
-    # -- helpers ------------------------------------------------------------
+    # -- telling the hotel --------------------------------------------------
+
+    def _log(self, status, message, records=0):
+        log_sync(self.property_channel, 'reservations', status, message, records)
+
+    def _tell(self, message, link, key):
+        from apps.core.background import after_commit
+        from apps.notifications.events import tell_staff
+        after_commit(lambda: tell_staff('booking_problem', self.property.pk, message, link, key))
 
     @staticmethod
-    def _money(value, default=Decimal('0')):
+    def _booking_id(webhook_data):
+        data = webhook_data.get('reservation') if isinstance(webhook_data, dict) else None
+        return _text(data.get('id'), 100) if isinstance(data, dict) else ''
+
+    def _rejected(self, webhook_data, reason):
+        """A booking (change) of the site that is not in the PMS now: somebody has to act."""
+        booking_id = self._booking_id(webhook_data)
+        self._log('failed', f'Booking {booking_id or "without number"} was not taken over: {reason}')
+        if booking_id:
+            # told once per booking and reason, however often the site tries again
+            mark = hashlib.sha256(reason.encode()).hexdigest()[:12]
+            self._tell(f'{self.channel.name}, booking {booking_id} was not taken over: {reason}',
+                       '/channels', f'{self.property_channel.pk}:{booking_id[:60]}:{mark}')
+
+    # -- reading the message ------------------------------------------------
+
+    @staticmethod
+    def _money(value, limit, default=None):
         if value in (None, ''):
             return default
-        from api.params import MAX_AMOUNT
         amount = Decimal(str(value))
-        if not amount.is_finite() or amount < 0 or amount > MAX_AMOUNT:
-            raise ChannelBookingRejected(f'Invalid amount: {value}')
-        return amount
+        if not amount.is_finite() or amount < 0 or amount > limit:
+            raise ChannelBookingRejected(f'Invalid amount: {_text(value, 40)}')
+        return amount.quantize(CENT)
+
+    @staticmethod
+    def _people(value, default):
+        number = default if value in (None, '') else int(value)
+        if not 0 <= number <= 99:
+            raise ChannelBookingRejected('Invalid number of guests')
+        return number
 
     def _parse(self, webhook_data):
+        if not isinstance(webhook_data, dict):
+            raise ChannelBookingRejected('The message must be a JSON object')
         guest_data = webhook_data.get('guest') or {}
         data = webhook_data.get('reservation') or {}
         if not isinstance(guest_data, dict) or not isinstance(data, dict):
             raise ChannelBookingRejected('guest and reservation must be objects')
-        booking_id = str(data.get('id') or '').strip()
+        booking_id = self._booking_id(webhook_data)
         if not booking_id:
             raise ChannelBookingRejected('reservation.id is required')
         status_value = str(data.get('status') or webhook_data.get('status') or '').strip().lower()
-        return guest_data, data, booking_id[:100], status_value
+        self.digest = hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+        return guest_data, data, booking_id, status_value
 
     def _mapping(self, channel_room_code):
         mapping = RoomTypeMapping.objects.filter(
             property_channel=self.property_channel,
-            channel_room_code=channel_room_code,
+            channel_room_code=_text(channel_room_code, 100),
             room_type__hotel=self.property,
         ).select_related('room_type').first()
         if not mapping:
-            raise ChannelBookingRejected(f'No mapping found for room code: {channel_room_code}')
+            raise ChannelBookingRejected(
+                f'No mapping found for room code: {_text(channel_room_code, 100) or "(empty)"}')
         return mapping
 
     def _stay(self, data):
@@ -438,13 +202,51 @@ class ReservationWebhookService(BaseChannelService):
         if check_out <= check_in:
             raise ChannelBookingRejected('check_out must be after check_in')
         nights = (check_out - check_in).days
-        rate = self._money(data.get('rate_per_night'), None)
-        total = self._money(data.get('total_amount'), None)
+        rate = self._money(data.get('rate_per_night'), MAX_RATE)
+        total = self._money(data.get('total_amount'), MAX_RATE * 100)
         if rate is None:
-            rate = (total / nights).quantize(Decimal('0.01')) if total is not None else Decimal('0')
+            rate = (total / nights).quantize(CENT) if total is not None else Decimal('0')
         if total is None:
             total = rate * nights
         return check_in, check_out, nights, rate, total
+
+    def _currency(self, data):
+        """The currency of the booking, '' when it is the hotel's own (or not said)."""
+        currency = _text(data.get('currency'), 10).upper()
+        if currency and not re.fullmatch('[A-Z]{3}', currency):
+            raise ChannelBookingRejected(f'Unknown currency: {currency}')
+        return '' if currency == currency_of(self.property) else currency
+
+    def _hotel_price(self, sent, room_type, adults, children):
+        """
+        (rate, total, note) in the hotel's currency. Another currency is converted at the
+        hotel's own rate; without one the hotel's own price counts and staff have to look.
+        """
+        check_in, check_out, nights, rate, total, currency = sent
+        if not currency:
+            return rate, total, ''
+        own = currency_of(self.property)
+        said = f'The booking site sent {as_text(total, currency)}'
+        exchange = current_rate(self.property)
+        if exchange is not None and exchange.second_currency == currency:
+            total = convert(total, exchange.rate, exchange.unit_currency, own)
+            note = f'{said}, counted as {as_text(total, own)} ({exchange}).'
+        else:
+            try:
+                priced, _plan = PricingService.price_stay(
+                    room_type, check_in, check_out, adults, children, ignore_closed=True)
+                total = sum((night['rate'] for night in priced), Decimal('0'))
+                note = (f'{said}, and the hotel has no exchange rate for {currency}. The hotel\'s own price '
+                        f'{as_text(total, own)} was used: please check it.')
+            except PricingError:
+                total = Decimal('0')
+                note = (f'{said}, and the hotel has neither an exchange rate for {currency} nor a price for '
+                        f'this room: the booking has no price yet.')
+            self.problem = note
+        rate = (total / nights).quantize(CENT)
+        if rate > MAX_RATE:
+            raise ChannelBookingRejected('Invalid amount')
+        return rate, total, note
 
     def _free(self, room_type, check_in, check_out, exclude_reservation_id=None):
         from apps.reservations.services import AvailabilityService
@@ -452,6 +254,8 @@ class ReservationWebhookService(BaseChannelService):
             self.property.id, room_type.id, check_in, check_out,
             exclude_reservation_id=exclude_reservation_id,
         )
+
+    # -- applying it --------------------------------------------------------
 
     def _apply(self, webhook_data):
         guest_data, data, booking_id, status_value = self._parse(webhook_data)
@@ -467,38 +271,45 @@ class ReservationWebhookService(BaseChannelService):
 
         mapping = self._mapping(data.get('room_type_code'))
         check_in, check_out, nights, rate, total = self._stay(data)
+        sent = (check_in, check_out, nights, rate, total, self._currency(data))
+        adults, children = self._people(data.get('adults'), 1) or 1, self._people(data.get('children'), 0)
         # Same lock as direct bookings: one booking per room type at a time
         room_type = RoomType.objects.select_for_update().get(pk=mapping.room_type_id)
 
         if existing and existing.reservation_id:
-            return self._modify(existing, room_type, data, check_in, check_out, nights, rate, total)
+            return self._modify(existing, room_type, data, sent)
         if existing:
             raise ChannelBookingRejected(
                 f'Booking {booking_id} was already received but has no reservation '
                 f'(status {existing.status}); resolve it in the PMS.', status_code=409)
 
+        rate, total, price_note = self._hotel_price(sent, room_type, adults, children)
         guest = self._find_or_create_guest(guest_data)
         overbooked = self._free(room_type, check_in, check_out) < 1
-        notes = f'Booked via {self.channel.name} (ref {booking_id})'
+        notes = [f'Booked via {self.channel.name} (ref {booking_id})']
+        if price_note:
+            notes.append(price_note)
         if overbooked:
             # The OTA has already sold it: keep the booking (it still holds
             # inventory so nothing else is sold) but leave it PENDING for staff.
-            notes += f' - OVERBOOKED: no {room_type.name} room free for these dates'
+            text = f'{OVERBOOKED}: no {room_type.name} room free for these dates.'
+            notes.append(text)
+            self.problem = f'{text} {self.problem}'.strip()
 
         reservation = Reservation.objects.create(
             hotel=self.property,
             guest=guest,
             check_in_date=check_in,
             check_out_date=check_out,
-            adults=int(data.get('adults') or 1),
-            children=int(data.get('children') or 0),
+            adults=adults,
+            children=children,
             status='PENDING' if overbooked else 'CONFIRMED',
             source=Reservation.Source.OTA,
             channel=self.channel,
             external_id=booking_id,
-            internal_notes=notes,
+            internal_notes=' - '.join(notes),
             total_amount=total,
-            special_requests=data.get('special_requests', '') or '',
+            special_requests=_text(data.get('special_requests'), 5000),
         )
         ReservationRoom.objects.create(
             reservation=reservation,
@@ -507,63 +318,75 @@ class ReservationWebhookService(BaseChannelService):
             total_rate=total,
             adults=reservation.adults,
             children=reservation.children,
-            guest_name=guest.full_name,
+            guest_name=guest.full_name[:200],
         )
         ChannelReservation.objects.create(
             property_channel=self.property_channel,
             reservation=reservation,
             channel_booking_id=booking_id,
-            guest_name=guest.full_name,
-            check_in_date=check_in,
-            check_out_date=check_out,
-            room_type_code=data.get('room_type_code') or '',
-            rate_amount=rate,
-            total_amount=total,
+            guest_name=guest.full_name[:200],
             status='PROCESSED',
-            processed_at=timezone.now(),
-            error_message=notes if overbooked else '',
-            raw_data=data,
+            **self._received(sent, data, []),
         )
+        dates = f'{check_in} to {check_out}'
         if overbooked:
             return reservation, 'overbooked', (
-                f'OVERBOOKED reservation from {self.channel.name}: {reservation.confirmation_number} '
-                f'stored as PENDING - no {room_type.name} room free {check_in} to {check_out}'
-            )
-        return reservation, 'created', (
-            f'Created reservation from {self.channel.name}: {reservation.confirmation_number}'
-        )
+                f'Booking {reservation.confirmation_number} ({room_type.name}, {dates}) is kept as PENDING.')
+        return reservation, 'created', f'New booking {reservation.confirmation_number} ({room_type.name}, {dates}).'
 
-    def _modify(self, existing, room_type, data, check_in, check_out, nights, rate, total):
+    def _received(self, sent, data, seen):
+        """The fields of ChannelReservation that keep what the site sent last."""
+        check_in, check_out, _nights, rate, total, currency = sent
+        return {
+            'check_in_date': check_in, 'check_out_date': check_out, 'rate_amount': rate, 'total_amount': total,
+            'currency': currency, 'room_type_code': _text(data.get('room_type_code'), 100), 'raw_data': data,
+            'seen_messages': [*seen, self.digest][-50:], 'processed_at': timezone.now(),
+            'error_message': self.problem,
+        }
+
+    def _modify(self, existing, room_type, data, sent):
+        check_in, check_out, _nights, _rate, total, currency = sent
         reservation = Reservation.objects.select_for_update().get(pk=existing.reservation_id)
+        number = reservation.confirmation_number
         res_room = reservation.rooms.order_by('id').first()
-        unchanged = (
+        unchanged = existing.raw_data == data or (
             reservation.check_in_date == check_in
             and reservation.check_out_date == check_out
             and res_room is not None and res_room.room_type_id == room_type.id
-            and reservation.total_amount == total
+            # what was sent, not what it was worth: the hotel's exchange rate may be another one today
+            and (existing.total_amount, existing.currency) == (total, currency)
         )
         if unchanged or reservation.status == 'CANCELLED':
             # Retry of a booking we already have (or of one cancelled since)
-            return reservation, 'duplicate', (
-                f'Duplicate reservation webhook {existing.channel_booking_id} from '
-                f'{self.channel.name}: {reservation.confirmation_number}'
-            )
+            return reservation, 'duplicate', f'Booking {number} was sent again; nothing changed.'
+        seen = existing.seen_messages or []
+        if self.digest in seen[:-1]:
+            # It was applied once and something newer came after it.
+            self.problem = (f'An old message about this booking came in again and was ignored. If {self.channel.name} '
+                            f'shows other dates than this booking, change them here by hand.')
+            return reservation, 'ignored', f'Booking {number}:'
         if reservation.status not in ('PENDING', 'CONFIRMED'):
             raise ChannelBookingRejected(
-                f'Reservation {reservation.confirmation_number} is {reservation.status} '
+                f'Reservation {number} is {reservation.status} '
                 f'and can no longer be modified by the channel.', status_code=409)
         if self._free(room_type, check_in, check_out, exclude_reservation_id=reservation.id) < 1:
             raise ChannelBookingRejected(
                 f'No {room_type.name} room free {check_in} to {check_out} for the '
-                f'modification of {reservation.confirmation_number}.', status_code=409)
+                f'modification of {number}.', status_code=409)
 
+        if data.get('adults') not in (None, ''):
+            reservation.adults = self._people(data.get('adults'), 1) or 1
+        if data.get('children') not in (None, ''):
+            reservation.children = self._people(data.get('children'), 0)
+        rate, total, note = self._hotel_price(sent, room_type, reservation.adults, reservation.children)
+        if note:
+            reservation.internal_notes = f'{reservation.internal_notes} - {note}'.strip(' -')
+        if reservation.status == 'PENDING' and OVERBOOKED in existing.error_message:
+            reservation.status = 'CONFIRMED'   # the new dates have a room
+            reservation.internal_notes += ' - Dates changed by the booking site: a room is free now.'
         reservation.check_in_date = check_in
         reservation.check_out_date = check_out
         reservation.total_amount = total
-        if 'adults' in data:
-            reservation.adults = int(data.get('adults') or 1)
-        if 'children' in data:
-            reservation.children = int(data.get('children') or 0)
         reservation.save()
         if res_room is not None:
             if res_room.room_type_id != room_type.id:
@@ -578,17 +401,11 @@ class ReservationWebhookService(BaseChannelService):
                 reservation=reservation, room_type=room_type, rate_per_night=rate,
                 total_rate=total, adults=reservation.adults, children=reservation.children,
             )
-        existing.check_in_date = check_in
-        existing.check_out_date = check_out
-        existing.room_type_code = data.get('room_type_code') or ''
-        existing.rate_amount = rate
-        existing.total_amount = total
-        existing.raw_data = data
-        existing.processed_at = timezone.now()
+        for field, value in self._received(sent, data, seen).items():
+            setattr(existing, field, value)
         existing.save()
         return reservation, 'modified', (
-            f'Modified reservation from {self.channel.name}: {reservation.confirmation_number}'
-        )
+            f'Booking {number} was changed: {room_type.name}, {check_in} to {check_out}.')
 
     def _cancel(self, existing, booking_id, data):
         if existing is None or not existing.reservation_id:
@@ -597,27 +414,28 @@ class ReservationWebhookService(BaseChannelService):
         reservation = Reservation.objects.select_for_update().get(pk=existing.reservation_id)
         if reservation.status == 'CANCELLED':
             return reservation, 'duplicate', (
-                f'Duplicate cancellation {booking_id} from {self.channel.name}'
-            )
+                f'Booking {reservation.confirmation_number} was cancelled already.')
         if reservation.status in ('CHECKED_IN', 'CHECKED_OUT'):
             raise ChannelBookingRejected(
                 f'Reservation {reservation.confirmation_number} is {reservation.status}; '
                 f'it cannot be cancelled by the channel.', status_code=409)
         reservation.status = 'CANCELLED'
         reservation.cancelled_at = timezone.now()
-        reservation.cancellation_reason = str(
-            data.get('cancellation_reason') or f'Cancelled via {self.channel.name}')[:1000]
+        reservation.cancellation_reason = (
+            _text(data.get('cancellation_reason'), 1000) or f'Cancelled via {self.channel.name}')
         reservation.save()
         existing.status = 'CANCELLED'
         existing.processed_at = timezone.now()
         existing.save(update_fields=['status', 'processed_at'])
-        return reservation, 'cancelled', (
-            f'Cancelled reservation from {self.channel.name}: {reservation.confirmation_number}'
-        )
+        return reservation, 'cancelled', f'Booking {reservation.confirmation_number} was cancelled.'
 
     def _find_or_create_guest(self, guest_data: Dict[str, Any]) -> Guest:
         """Find this property's guest by email, or create one for this property."""
-        email = (guest_data.get('email') or '').strip()
+        email = _text(guest_data.get('email'), 254)
+        try:
+            validate_email(email)
+        except ValidationError:
+            email = ''
 
         if email:
             guest = Guest.objects.filter(email__iexact=email, home_property=self.property).first()
@@ -625,31 +443,11 @@ class ReservationWebhookService(BaseChannelService):
                 return guest
 
         # Create new guest
+        limits = {'first_name': 100, 'last_name': 100, 'phone': 20, 'country': 100, 'address': 1000, 'city': 100,
+                  'postal_code': 20}
         return Guest.objects.create(
-            first_name=guest_data.get('first_name', '') or '',
-            last_name=guest_data.get('last_name', '') or '',
-            email=email,
-            phone=guest_data.get('phone', '') or '',
-            country=guest_data.get('country', '') or '',
-            address=guest_data.get('address', '') or '',
-            city=guest_data.get('city', '') or '',
-            postal_code=guest_data.get('postal_code', '') or '',
-            home_property=self.property,
-        )
-
-
-def sync_channel_rates(property_channel_id: int, start_date: date, end_date: date) -> Dict[str, Any]:
-    """Convenience function to sync rates for a channel"""
-    property_channel = PropertyChannel.objects.get(id=property_channel_id)
-    service = RateSyncService(property_channel)
-    return service.sync_rates(start_date, end_date)
-
-
-def sync_channel_availability(property_channel_id: int, start_date: date, end_date: date) -> Dict[str, Any]:
-    """Convenience function to sync availability for a channel"""
-    property_channel = PropertyChannel.objects.get(id=property_channel_id)
-    service = AvailabilitySyncService(property_channel)
-    return service.sync_availability(start_date, end_date)
+            email=email, home_property=self.property,
+            **{name: _text(guest_data.get(name), limit) for name, limit in limits.items()})
 
 
 def process_channel_webhook(property_channel_id: int, webhook_data: Dict[str, Any]) -> Reservation:

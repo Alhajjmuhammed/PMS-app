@@ -8,16 +8,13 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
-from django.utils import timezone
-from django.core.exceptions import ValidationError
 from datetime import date, timedelta
-import logging
 
 from apps.channels.models import (
     PropertyChannel, RoomTypeMapping, RatePlanMapping,
-    AvailabilityUpdate, RateUpdate, ChannelReservation, Channel
+    AvailabilityUpdate, RateUpdate, ChannelReservation, Channel, SyncLog
 )
-from apps.channels.services import sync_channel_rates, sync_channel_availability
+from apps.channels.providers import AVAILABILITY, NOT_CONNECTED_TEXT, RATES, get_provider
 from .channels_serializers import (
     PropertyChannelSerializer,
     RoomTypeMappingSerializer,
@@ -28,15 +25,14 @@ from .channels_serializers import (
     ChannelDashboardSerializer,
     BulkAvailabilityUpdateSerializer,
     BulkRateUpdateSerializer,
-    ChannelSerializer
+    ChannelSerializer,
+    SyncLogSerializer,
 )
+from .views import _SendToChannelView
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove, IsAdminForWrite
 from apps.rooms.models import RoomType
 from apps.rates.models import RatePlan
 from api.params import parse_date
-
-logger = logging.getLogger(__name__)
-
 
 # ===== Property Channels =====
 
@@ -84,6 +80,10 @@ class PropertyChannelDetailView(generics.RetrieveUpdateDestroyAPIView):
             property=self.request.user.assigned_property
         ).select_related('channel', 'rate_plan')
 
+    def perform_update(self, serializer):
+        # A connection stays with its hotel, whatever property the client sends
+        serializer.save(property=self.request.user.assigned_property)
+
 
 class ActivePropertyChannelsView(generics.ListAPIView):
     """List active property channels."""
@@ -97,58 +97,22 @@ class ActivePropertyChannelsView(generics.ListAPIView):
         ).select_related('channel')
 
 
-class SyncPropertyChannelView(APIView):
-    """Trigger sync for a property channel."""
+class SyncPropertyChannelView(_SendToChannelView):
+    """Send free rooms and prices of a property channel."""
+    kinds = (AVAILABILITY, RATES)
+
+
+class SyncLogListView(generics.ListAPIView):
+    """What happened with the booking sites of this property, newest first."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
-    def post(self, request, pk):
-        try:
-            property_channel = PropertyChannel.objects.get(
-                pk=pk,
-                property=request.user.assigned_property
-            )
-            
-            if not property_channel.is_active:
-                return Response(
-                    {'error': 'Channel is not active'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            
-            # Update last sync time
-            property_channel.last_sync = timezone.now()
-            property_channel.save()
+    serializer_class = SyncLogSerializer
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['property_channel', 'type', 'status']
 
-            # Sync rates and availability for the next 30 days
-            sync_start = date.today()
-            sync_end = sync_start + timedelta(days=30)
-            results = {}
-            try:
-                results['rates'] = sync_channel_rates(
-                    property_channel.id, sync_start, sync_end
-                )
-            except (ValidationError, ValueError, ConnectionError) as exc:
-                logger.error(f"Rate sync failed for PropertyChannel {property_channel.id}: {str(exc)}")
-                results['rates_error'] = str(exc)
-            try:
-                results['availability'] = sync_channel_availability(
-                    property_channel.id, sync_start, sync_end
-                )
-            except (ValidationError, ValueError, ConnectionError) as exc:
-                logger.error(f"Availability sync failed for PropertyChannel {property_channel.id}: {str(exc)}")
-                results['availability_error'] = str(exc)
-
-            serializer = PropertyChannelSerializer(property_channel)
-            return Response({
-                'message': 'Sync initiated successfully',
-                'channel': serializer.data,
-                'sync_results': results,
-            })
-            
-        except PropertyChannel.DoesNotExist:
-            return Response(
-                {'error': 'Property channel not found'},
-                status=status.HTTP_404_NOT_FOUND
-            )
+    def get_queryset(self):
+        return SyncLog.objects.filter(
+            property_channel__property=self.request.user.assigned_property
+        ).select_related('channel').order_by('-created_at', '-id')
 
 
 # ===== Room Type Mappings =====
@@ -310,14 +274,17 @@ class BulkAvailabilityUpdateView(APIView):
                     property_channel=property_channel,
                     room_type_id=data['room_type'],
                     date=current_date,
-                    availability=data['availability']
+                    availability=data['availability'],
+                    status='NOT_SENT',
+                    error_message=NOT_CONNECTED_TEXT,
                 )
                 updates.append(update)
                 current_date += timedelta(days=1)
         
         return Response({
-            'message': f'Created {len(updates)} availability updates',
-            'count': len(updates)
+            'message': f'{len(updates)} days noted. {NOT_CONNECTED_TEXT}',
+            'count': len(updates),
+            'sent': False,
         }, status=status.HTTP_201_CREATED)
 
 
@@ -399,14 +366,17 @@ class BulkRateUpdateView(APIView):
                     room_type_id=data['room_type'],
                     rate_plan_id=data['rate_plan'],
                     date=current_date,
-                    rate=data['rate']
+                    rate=data['rate'],
+                    status='NOT_SENT',
+                    error_message=NOT_CONNECTED_TEXT,
                 )
                 updates.append(update)
                 current_date += timedelta(days=1)
         
         return Response({
-            'message': f'Created {len(updates)} rate updates',
-            'count': len(updates)
+            'message': f'{len(updates)} days noted. {NOT_CONNECTED_TEXT}',
+            'count': len(updates),
+            'sent': False,
         }, status=status.HTTP_201_CREATED)
 
 
@@ -474,10 +444,11 @@ class ChannelDashboardView(APIView):
         property_obj = request.user.assigned_property
         
         # Channel statistics
-        active_channels = PropertyChannel.objects.filter(
+        connections = list(PropertyChannel.objects.filter(
             property=property_obj,
             is_active=True
-        ).count()
+        ).select_related('channel', 'property'))
+        active_channels = len(connections)
         
         # Mapping statistics
         total_mappings = (
@@ -536,7 +507,12 @@ class ChannelDashboardView(APIView):
             'failed_updates': failed_updates,
             'unprocessed_reservations': unprocessed_reservations,
             'reservations_today': reservations_today,
-            'last_sync_time': last_sync
+            'last_sync_time': last_sync,
+            'sending_connected': any(get_provider(pc) is not None for pc in connections),
+            'sending_message': NOT_CONNECTED_TEXT,
+            'needs_attention': ChannelReservation.objects.filter(
+                property_channel__property=property_obj, reservation__status='PENDING',
+            ).exclude(error_message='').count(),
         }
         
         serializer = ChannelDashboardSerializer(data)

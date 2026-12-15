@@ -47,6 +47,7 @@ urlpatterns = [
     path('dashboard/', channels_views.ChannelDashboardView.as_view(), name='dashboard'),
     
     # ===== Sync Actions =====
+    path('sync-logs/', channels_views.SyncLogListView.as_view(), name='sync_logs'),
     path('property-channels/<int:pk>/sync-rates/', views.SyncChannelRatesView.as_view(), name='sync_rates'),
     # (the old 'rates/' alias of sync-rates had no channel id and always failed with a 500: removed)
     path('property-channels/<int:pk>/sync-availability/', views.SyncChannelAvailabilityView.as_view(), name='sync_availability'),

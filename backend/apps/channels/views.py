@@ -1,9 +1,7 @@
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib import messages
 from django.views import View
 from django.views.generic import ListView, DetailView
-from django.utils import timezone
 from .models import (
     Channel, PropertyChannel, AvailabilityUpdate, RateUpdate,
     ChannelReservation
@@ -64,18 +62,6 @@ class ConnectionDetailView(LoginRequiredMixin, DetailView):
     model = PropertyChannel
     template_name = 'channels/connection_detail.html'
     context_object_name = 'connection'
-
-
-class SyncChannelView(LoginRequiredMixin, View):
-    def post(self, request, pk):
-        connection = get_object_or_404(PropertyChannel, pk=pk)
-        
-        # Trigger sync (stub for actual implementation)
-        connection.last_sync = timezone.now()
-        connection.save()
-        
-        messages.success(request, f'Sync initiated for {connection.channel.name}')
-        return redirect('channels:connection_detail', pk=pk)
 
 
 class ChannelReservationListView(LoginRequiredMixin, ListView):

@@ -9,7 +9,8 @@ import clsx from 'clsx';
 import { GlobeAltIcon, PlusIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, LoadingState, EmptyState,
-  SlideOver, SlideOverActions, FormSection, Toast, btnPrimary, labelClass, inputClass,
+  SlideOver, SlideOverActions, FormSection, Toast, TableCard, btnPrimary, labelClass, inputClass,
+  thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 
 const CHANNEL_TYPES = [
@@ -23,6 +24,37 @@ const PRESET_CHANNELS = [
   'Agoda', 'TripAdvisor', 'Google Hotel Ads', 'direct.com',
 ];
 
+interface Connection {
+  id: number;
+  channel: number;
+  channel_name: string;
+  channel_type: string;
+  property_code: string;
+  is_active: boolean;
+  last_sync: string | null;
+  commission_percent: string;
+  reservations_count: number;
+  room_mappings_count: number;
+  sending_connected: boolean;
+  incoming_ready: boolean;
+}
+
+interface SyncLog {
+  id: number;
+  channel_name: string;
+  type_display: string;
+  status: string;
+  status_display: string;
+  message: string;
+  created_at: string;
+}
+
+const LOG_COLOURS: Record<string, string> = {
+  success: 'bg-emerald-100 text-emerald-700',
+  partial: 'bg-amber-100 text-amber-800',
+  failed: 'bg-red-100 text-red-700',
+};
+
 export default function ChannelManagerPage() {
   const { can, isSystemAdmin, actingProperty } = useAuth();
   const canManage = can('channels.manage');
@@ -32,7 +64,10 @@ export default function ChannelManagerPage() {
   const [showConnect, setShowConnect] = useState(false);
   const [channelTypes, setChannelTypes] = useState<any[]>([]);
   const [connectForm, setConnectForm] = useState({ channel: '', property_code: '' });
-  const [channels, setChannels] = useState<any[]>([]);
+  const [channels, setChannels] = useState<Connection[]>([]);
+  const [logs, setLogs] = useState<SyncLog[]>([]);
+  const [needsAttention, setNeedsAttention] = useState(0);
+  const [syncing, setSyncing] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
@@ -48,7 +83,21 @@ export default function ChannelManagerPage() {
 
   useEffect(() => {
     loadChannels();
+    loadActivity();
   }, []);
+
+  const loadActivity = async () => {
+    try {
+      const [log, board] = await Promise.all([
+        api.get('/api/v1/channels/sync-logs/', { params: { page: 1, page_size: 15 } }),
+        api.get('/api/v1/channels/dashboard/'),
+      ]);
+      setLogs(log.data.results ?? log.data);
+      setNeedsAttention(board.data.needs_attention ?? 0);
+    } catch (error) {
+      showToast(apiErrorMessage(error, 'Failed to load the activity'), false);
+    }
+  };
 
   const loadChannels = async () => {
     try {
@@ -71,11 +120,16 @@ export default function ChannelManagerPage() {
   };
 
   const syncChannel = async (channelId: number) => {
+    setSyncing(channelId);
     try {
-      await api.post(`/api/v1/channels/property-channels/${channelId}/sync/`);
-      showToast('Sync initiated successfully!');
+      const response = await api.post(`/api/v1/channels/property-channels/${channelId}/sync/`);
+      showToast(response.data.message);
+      await loadChannels();
     } catch (error) {
-      showToast(apiErrorMessage(error, 'Failed to sync channel'), false);
+      showToast(apiErrorMessage(error, 'Rooms and prices were not sent'), false);
+    } finally {
+      setSyncing(null);
+      loadActivity();
     }
   };
 
@@ -124,11 +178,11 @@ export default function ChannelManagerPage() {
         channel: Number(connectForm.channel),
         property_code: connectForm.property_code,
       });
-      showToast('Channel connected');
+      showToast('Booking site added');
       setShowConnect(false);
       await loadChannels();
     } catch (error) {
-      showToast(apiErrorMessage(error, 'Failed to connect the channel'), false);
+      showToast(apiErrorMessage(error, 'Failed to add the booking site'), false);
     } finally {
       setSaving(false);
     }
@@ -146,15 +200,11 @@ export default function ChannelManagerPage() {
     setShowAddModal(true);
   };
 
-  const getStatusBadge = (isActive: boolean, connected: boolean) => {
-    if (!isActive) {
-      return <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">Inactive</span>;
-    }
-    if (connected) {
-      return <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700">Connected</span>;
-    }
-    return <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">Disconnected</span>;
-  };
+  const badge = (text: string, colours: string) => (
+    <span className={clsx('px-2.5 py-0.5 text-xs font-semibold rounded-full whitespace-nowrap', colours)}>{text}</span>
+  );
+  const notSent = channels.filter((c) => c.is_active && !c.sending_connected);
+  const anySent = channels.some((c) => c.sending_connected);
 
   return (
     <Layout>
@@ -164,12 +214,12 @@ export default function ChannelManagerPage() {
         <PageHeader
           icon={GlobeAltIcon}
           title="Channel Manager"
-          subtitle={`${channels.length} channel${channels.length !== 1 ? 's' : ''} configured`}
+          subtitle={`Booking sites of this property: ${channels.length}`}
           actions={(canManage || canAddChannel) ? (
             <div className="flex gap-2">
               {canManage && (
                 <button onClick={openConnect} className={btnPrimary}>
-                  <PlusIcon className="w-4 h-4" /> Connect Channel
+                  <PlusIcon className="w-4 h-4" /> Add Booking Site
                 </button>
               )}
               {canAddChannel && (
@@ -182,17 +232,34 @@ export default function ChannelManagerPage() {
           ) : undefined}
         />
 
-        <StatGrid cols={3}>
-          <StatCard label="Total Channels" value={channels.length} />
+        {!loading && (notSent.length > 0 || channels.length === 0) && (
+          <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="font-semibold">
+              {anySent
+                ? `Rooms and prices are NOT sent to: ${notSent.map((c) => c.channel_name).join(', ')}.`
+                : 'Rooms and prices are NOT sent to booking sites.'}
+            </p>
+            <p className="mt-1">
+              When a room is sold here or a price changes, staff must also change it by hand on each booking site
+              (Booking.com, Expedia, Airbnb and others). Otherwise the same room can be sold twice. To have this done
+              automatically, the hotel needs a contract with a channel manager company, which Easyfix then connects.
+            </p>
+          </div>
+        )}
+
+        <StatGrid cols={4}>
+          <StatCard label="Booking sites" value={channels.length} />
           <StatCard label="Active" value={channels.filter((c) => c.is_active).length} tone="green" />
-          <StatCard label="Connected" value={channels.filter((c) => c.is_active && c.is_connected).length} tone="brand" />
+          <StatCard label="Get rooms and prices" value={channels.filter((c) => c.sending_connected).length} />
+          <StatCard label="Need attention" value={needsAttention} tone={needsAttention ? 'red' : 'default'}
+            hint={needsAttention ? 'Bookings without a free room or a sure price: see the activity below' : undefined} />
         </StatGrid>
 
         {loading ? (
           <LoadingState />
         ) : channels.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
-            <EmptyState icon={GlobeAltIcon} title="No channels configured" text={canManage ? 'Use "Connect Channel" to connect this property to a channel.' : undefined} />
+            <EmptyState icon={GlobeAltIcon} title="No booking sites added" text={canManage ? 'Use "Add Booking Site" to take bookings from a site into this system.' : undefined} />
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -204,37 +271,43 @@ export default function ChannelManagerPage() {
                       <GlobeAltIcon className="w-5 h-5 text-brand-600" />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-semibold text-slate-800 truncate">{channel.name}</h3>
-                      <p className="text-xs text-slate-500">{channel.type}</p>
+                      <h3 className="font-semibold text-slate-800 truncate">{channel.channel_name}</h3>
+                      <p className="text-xs text-slate-500">{CHANNEL_TYPES.find((t) => t.value === channel.channel_type)?.label ?? channel.channel_type}</p>
                     </div>
                   </div>
-                  {getStatusBadge(channel.is_active, channel.is_connected)}
+                  {channel.is_active
+                    ? badge('Active', 'bg-emerald-100 text-emerald-700')
+                    : badge('Switched off', 'bg-slate-100 text-slate-600')}
                 </div>
 
                 <dl className="bg-slate-50 rounded-xl divide-y divide-slate-100">
-                  <div className="flex justify-between px-4 py-2.5 text-xs">
-                    <dt className="text-slate-500">Reservations</dt>
-                    <dd className="font-semibold text-slate-700">{channel.total_reservations || 0}</dd>
-                  </div>
-                  <div className="flex justify-between px-4 py-2.5 text-xs">
-                    <dt className="text-slate-500">Last Sync</dt>
-                    <dd className="font-semibold text-slate-700">
-                      {channel.last_sync ? new Date(channel.last_sync).toLocaleString() : 'Never'}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between px-4 py-2.5 text-xs">
-                    <dt className="text-slate-500">Commission</dt>
-                    <dd className="font-semibold text-slate-700">{channel.commission_rate || 0}%</dd>
-                  </div>
+                  {([
+                    ['Rooms and prices', channel.sending_connected
+                      ? (channel.last_sync ? `Last sent ${new Date(channel.last_sync).toLocaleString()}` : 'Not sent yet')
+                      : 'Not sent: change them by hand'],
+                    ['Bookings from the site', !channel.is_active ? 'Switched off'
+                      : channel.incoming_ready ? 'Can come in' : 'Cannot come in: no key set'],
+                    ['Room types linked', channel.room_mappings_count],
+                    ['Bookings received', channel.reservations_count],
+                    ['Commission', `${Number(channel.commission_percent) || 0}%`],
+                  ] as [string, React.ReactNode][]).map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-3 px-4 py-2.5 text-xs">
+                      <dt className="text-slate-500">{label}</dt>
+                      <dd className="text-right font-semibold text-slate-700">{value}</dd>
+                    </div>
+                  ))}
                 </dl>
 
                 {canManage && <div className="flex gap-2">
-                  <button
-                    onClick={() => syncChannel(channel.id)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors"
-                  >
-                    <ArrowPathIcon className="w-4 h-4" /> Sync Now
-                  </button>
+                  {channel.sending_connected && (
+                    <button
+                      onClick={() => syncChannel(channel.id)}
+                      disabled={syncing !== null}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors disabled:opacity-60"
+                    >
+                      <ArrowPathIcon className="w-4 h-4" /> {syncing === channel.id ? 'Sending…' : 'Send now'}
+                    </button>
+                  )}
                   <button
                     onClick={() => toggleChannel(channel.id, channel.is_active)}
                     className={clsx(
@@ -250,6 +323,31 @@ export default function ChannelManagerPage() {
               </div>
             ))}
           </div>
+        )}
+
+        {logs.length > 0 && (
+          <TableCard>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className={theadRowClass}>
+                  <th className={thClass}>Date</th>
+                  <th className={thClass}>Booking site</th>
+                  <th className={thClass}>Result</th>
+                  <th className={thClass}>What happened</th>
+                </tr>
+              </thead>
+              <tbody className={tbodyClass}>
+                {logs.map((log) => (
+                  <tr key={log.id} className={trClass}>
+                    <td className={`${tdClass} whitespace-nowrap text-xs text-slate-600`}>{new Date(log.created_at).toLocaleString()}</td>
+                    <td className={tdClass}>{log.channel_name}<span className="block text-xs text-slate-400">{log.type_display}</span></td>
+                    <td className={tdClass}>{badge(log.status_display, LOG_COLOURS[log.status] ?? 'bg-slate-100 text-slate-600')}</td>
+                    <td className={`${tdClass} text-xs text-slate-600`}>{log.message}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableCard>
         )}
 
         {canAddChannel && <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
@@ -336,10 +434,10 @@ export default function ChannelManagerPage() {
         open={showConnect}
         onClose={() => setShowConnect(false)}
         icon={GlobeAltIcon}
-        title="Connect Channel"
-        subtitle={actingProperty ? `Connect ${actingProperty.name} to a channel` : 'Connect this property to a channel'}
+        title="Add Booking Site"
+        subtitle="Take bookings from this site into the system. Rooms and prices are not sent to it."
         onSubmit={handleConnect}
-        footer={<SlideOverActions onCancel={() => setShowConnect(false)} saving={saving} saveLabel="Connect" savingLabel="Connecting…" />}
+        footer={<SlideOverActions onCancel={() => setShowConnect(false)} saving={saving} saveLabel="Add" savingLabel="Adding…" />}
       >
         <FormSection title="Channel">
           <div>
@@ -350,7 +448,7 @@ export default function ChannelManagerPage() {
               {connectable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             {channelTypes.length > 0 && connectable.length === 0 && (
-              <p className="mt-1 text-xs text-slate-500">This property is connected to every available channel.</p>
+              <p className="mt-1 text-xs text-slate-500">Every available booking site is added already.</p>
             )}
           </div>
           <div>

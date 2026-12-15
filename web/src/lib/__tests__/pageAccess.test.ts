@@ -56,6 +56,8 @@ const EXPECTED_EXTRA: Record<string, string[]> = {
  */
 const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/settings/email-templates': ['notifications.templates'],
+  // Each part of the page asks only for what the person may see.
+  '/settings/guest-emails': [],
   '/quick-actions': ['frontdesk.view'],                       // frontdesk/dashboard-stats/
   '/checkin': ['reservations.view', 'frontdesk.checkin'],     // -> /reservations?status=CONFIRMED
   '/checkout': ['reservations.view', 'frontdesk.checkout'],   // -> /reservations?status=CHECKED_IN

@@ -21,8 +21,9 @@ export default function SettingsPage() {
   const moreLinks = [
     { href: '/settings/password', label: 'Change password', desc: 'Set a new password for your account', icon: KeyIcon },
     { href: '/settings/preferences', label: 'Display preferences', desc: 'Language, date format and look (this browser only)', icon: AdjustmentsHorizontalIcon },
-    { href: '/settings/notifications', label: 'Notification preferences', desc: 'Which alerts this browser shows (this browser only)', icon: BellIcon },
-    { href: '/settings/email-templates', label: 'Email templates', desc: 'Emails sent to guests by the property', icon: EnvelopeIcon },
+    { href: '/settings/notifications', label: 'Notification preferences', desc: 'What you want to be told about, on the web and on your phone', icon: BellIcon },
+    { href: '/settings/guest-emails', label: 'Emails to guests', desc: 'Which emails guests get about their booking, and what was sent', icon: EnvelopeIcon },
+    { href: '/settings/email-templates', label: 'Email templates', desc: 'Your own words for the emails to guests', icon: EnvelopeIcon },
   ].filter((l) => isRouteAllowed(l.href, user, permissions));
   const [showMFASetup, setShowMFASetup] = useState(false);
   const [mfaMethod, setMfaMethod] = useState<'TOTP' | 'EMAIL' | 'SMS'>('TOTP');

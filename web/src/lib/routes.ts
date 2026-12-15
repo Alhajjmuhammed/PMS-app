@@ -44,6 +44,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/settings/preferences': auth(),
   '/settings/notifications': auth(),
   '/settings/email-templates': any('notifications.templates'),
+  '/settings/guest-emails': any('property.settings', 'notifications.logs', 'notifications.templates'),
 
   '/quick-actions': any('frontdesk.view'),
   // Redirects to /reservations?status=CONFIRMED: needs that page too.

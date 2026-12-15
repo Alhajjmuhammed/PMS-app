@@ -103,9 +103,9 @@ no mail account nothing is sent, and the screens say so. Beat takes over its new
 
 Afterwards, check for **every hotel** (Property page): the update does not change hotels that exist.
 
-1. **Time zone.** Hotels made before this version may still say `America/New_York`, the old default. The
-   business date, the night audit and all reports follow it: set `Africa/Dar_es_Salaam` before the first
-   check-in, and outside the hours in which the two dates differ (07:00 to 24:00 in Tanzania is fine).
+1. **Time zone.** Hotels made before this version may still say `UTC`, the old default (the demo hotels:
+   `America/New_York`). The business date, the night audit and all reports follow it: set
+   `Africa/Dar_es_Salaam` during the day, not between midnight and 08:00, when the two dates can differ.
 2. **Currency**, also an old default (`USD`). Amounts are not converted when it is changed.
 3. **TIN and VRN**, printed on invoices. Numbers start at `INV-<hotel code>-000001`; old invoices keep theirs.
 4. **Payroll** is off until the system admin switches it on (Modules page).

@@ -90,6 +90,15 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/cashier': any('cashier.shift'),
   '/billing/reports': any('reports.financial'),
 
+  '/payroll': any('payroll.view'),
+  '/payroll/runs/[id]': any('payroll.view'),
+  '/payroll/employees': any('payroll.view'),
+  '/payroll/rates': any('payroll.view'),
+  '/payroll/reports': any('payroll.view'),
+  '/payroll/payslips/[id]': any('payroll.view'),
+  '/my-payslips': any('payroll.own'),
+  '/my-payslips/[id]': any('payroll.own'),
+
   '/reports': any('reports.view'),
   '/reports/revenue': any('reports.financial'),
   '/reports/occupancy': any('reports.view'),

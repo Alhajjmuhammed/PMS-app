@@ -91,7 +91,7 @@ def test_a_month_from_start_to_paid(h):
     for field in Payslip.FIGURES:
         assert D(data['totals'][field]) == sum(D(s[field]) for s in data['slips'])
     data = h.ok('post', f'runs/{run}/approve/')
-    assert (data['status'], data['approved_by_name']) == ('APPROVED', 'A B')
+    assert (data['status'], data['approved_by_name'], data['may_reopen']) == ('APPROVED', 'A B', True)
     data = h.ok('post', f'runs/{run}/paid/', {'method': 'CRDB', 'reference': 'B-77', 'paid_on': '2026-11-30'})
     assert (data['status'], data['paid_reference'], data['paid_on']) == ('PAID', 'B-77', '2026-11-30')
     assert [e['action'] for e in data['events']] == ['CREATED', 'CALCULATED', 'APPROVED', 'PAID']

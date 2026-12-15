@@ -262,8 +262,10 @@ NO_PERMISSION_ROLES = ('GUEST',)
 #   cashier.close_others  - closing somebody else's cashier shift (was ADMIN-only)
 #   night_audit.force     - running today's night audit before the cutoff (was ADMIN-only)
 #   payroll.*             - salaries; the accountant has some of them (below), managers none
-OWNER_ONLY_BY_DEFAULT = frozenset({'roles.manage', 'cashier.close_others', 'night_audit.force'}) | {
-    p[0] for p in PERMISSIONS if module_of(p[0]) == 'payroll'}
+OWNER_ONLY_BY_DEFAULT = frozenset({
+    'roles.manage', 'cashier.close_others', 'night_audit.force',
+    'payroll.own', 'payroll.view', 'payroll.employees', 'payroll.run', 'payroll.approve', 'payroll.pay', 'payroll.rates',
+})
 
 ROLE_DEFAULTS = {
     # Everything except the owner-only codes above.

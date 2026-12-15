@@ -283,7 +283,7 @@ class RepayView(PayrollView):
 
 # ── pay runs ──────────────────────────────────────────────────────────────────
 
-def run_data(run, prop):
+def run_data(run, prop, user):
     """A run with everybody in it: what was typed, and the figures once calculated."""
     run.property = prop
     people = [] if run.is_final else services.employees_of(run)
@@ -296,6 +296,7 @@ def run_data(run, prop):
         **s.RunSerializer(run).data,
         'outdated': run.status == 'CALCULATED' and services.is_outdated(run),
         'blockers': blockers,
+        'may_reopen': run.status == PayRun.Status.APPROVED and is_full_editor(user, prop.pk) and has_perm(user, 'payroll.approve'),
         'people': [{'employee': e.pk, 'name': e.name, 'number': e.number,
                     'basis': (services._salaries(e, max(first_day(run.month), e.start_date), services.last_day(run.month))[0]
                               or 'MONTHLY')} for e in people],
@@ -314,7 +315,7 @@ class RunsView(PayrollView):
     def post(self, request):
         run = services.create_run(self.prop, self.read(s.NewRunSerializer).validated_data['month'], request.user)
         self.log('CREATE', f'pay run {month_name(run.month)} started', run)
-        return Response(run_data(run, self.prop), status=201)
+        return Response(run_data(run, self.prop, request.user), status=201)
 
 
 class _RunView(PayrollView):
@@ -322,7 +323,7 @@ class _RunView(PayrollView):
         return self.one(PayRun.objects.filter(property=self.prop), pk)
 
     def answer(self, run):
-        return Response(run_data(self.found(run.pk), self.prop))
+        return Response(run_data(self.found(run.pk), self.prop, self.request.user))
 
 
 class RunView(_RunView):

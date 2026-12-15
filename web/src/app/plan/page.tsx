@@ -113,9 +113,9 @@ export default function PlanPage() {
             </section>
           )}
         </>}
-        <ConfirmDialog open={!!asking} title="Change the plan?" message={asking?.message} confirmLabel="Change plan" danger={false}
-          busy={saving} onCancel={() => setAsking(null)} onConfirm={() => asking && choose(asking.plan, true)} />
       </PageBody>
+      <ConfirmDialog open={!!asking} title="Change the plan?" message={asking?.message} confirmLabel="Change plan" danger={false}
+        busy={saving} onCancel={() => setAsking(null)} onConfirm={() => asking && choose(asking.plan, true)} />
     </Layout>
   );
 }

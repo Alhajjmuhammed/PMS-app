@@ -81,6 +81,11 @@ function Settings({ data, onSaved }: { data: Overview; onSaved: (o: Overview, ms
 
   return (
     <form onSubmit={save} className="space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+      {!data.settings.enabled && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Room charges are switched off. The restaurant cannot charge orders to rooms until you switch them on here and save.
+        </p>
+      )}
       <label className="flex cursor-pointer items-start gap-3">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)}
           className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-400" />
@@ -265,21 +270,21 @@ export default function RestaurantPage() {
             <Settings data={data} onSaved={(next, msg) => { setData(next); say(msg); }} />
           )}
         </>}
-        {code && <CodePanel code={code.code} until={code.valid_until} onClose={() => setCode(null)} />}
-        <ConfirmDialog open={!!ending} title={ending?.confirm ? 'Disconnect anyway?' : 'Disconnect this restaurant?'}
-          confirmLabel={ending?.confirm ? 'Disconnect anyway' : 'Disconnect'} busy={busy === 'end'}
-          message={ending && <>
-            {ending.message}
-            {ending.waiting.length > 0 && (
-              <span className="mt-2 block">
-                {ending.waiting.map((w) => (
-                  <span key={w.key} className="block">Order {w.order_number}: {formatMoney(w.amount, w.currency)}</span>
-                ))}
-              </span>
-            )}
-          </>}
-          onCancel={() => setEnding(null)} onConfirm={disconnect} />
       </PageBody>
+      {code && <CodePanel code={code.code} until={code.valid_until} onClose={() => setCode(null)} />}
+      <ConfirmDialog open={!!ending} title={ending?.confirm ? 'Disconnect anyway?' : 'Disconnect this restaurant?'}
+        confirmLabel={ending?.confirm ? 'Disconnect anyway' : 'Disconnect'} busy={busy === 'end'}
+        message={ending && <>
+          {ending.message}
+          {ending.waiting.length > 0 && (
+            <span className="mt-2 block">
+              {ending.waiting.map((w) => (
+                <span key={w.key} className="block">Order {w.order_number}: {formatMoney(w.amount, w.currency)}</span>
+              ))}
+            </span>
+          )}
+        </>}
+        onCancel={() => setEnding(null)} onConfirm={disconnect} />
     </Layout>
   );
 }

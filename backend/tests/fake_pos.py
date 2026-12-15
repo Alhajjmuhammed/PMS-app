@@ -205,6 +205,9 @@ def main():
     args = parser.parse_args()
     with FakePos(currency=args.currency, port=args.port) as pos:
         print('connect', pos.connect(args.code), flush=True)
+        while (args.charge or args.open) and not pos.ping()[1].get('enabled'):
+            print('waiting until the hotel switches room charges on', flush=True)
+            time.sleep(5)
         for number, (room, amount) in enumerate(args.charge, 1):
             found = pos.rooms(room)
             print('rooms', found, flush=True)

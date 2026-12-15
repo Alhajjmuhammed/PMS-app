@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
@@ -8,6 +8,10 @@ import { formatMoney } from '@/lib/format';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
 import { parseLocalDate } from '@/lib/dates';
+import { isRefund, isVoided, type FolioDiscount, type FolioPayment } from '@/lib/payments';
+import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
+import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
+import FolioCorrections, { type Correction } from '@/components/billing/FolioCorrections';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
@@ -30,15 +34,7 @@ interface Charge {
   unit_price: string;
   amount: string;
   charge_date: string;
-}
-interface Payment {
-  id: number;
-  payment_method: string;
-  amount: string;
-  reference: string;
-  card_last_four: string;
-  payment_date: string;
-  status: string;
+  discount: number | null;
 }
 interface Folio {
   id: number;
@@ -54,14 +50,10 @@ interface Folio {
   open_date: string;
   close_date: string | null;
   charges: Charge[];
-  payments: Payment[];
+  payments: FolioPayment[];
+  discounts: FolioDiscount[];
+  left_unpaid: { amount: string; reason: string; allowed_by: string | null; date: string } | null;
 }
-
-const PAYMENT_METHODS: Record<string, string> = {
-  CASH: 'Cash', CREDIT_CARD: 'Credit Card', DEBIT_CARD: 'Debit Card',
-  BANK_TRANSFER: 'Bank Transfer', CITY_LEDGER: 'City Ledger',
-  VOUCHER: 'Voucher', LOYALTY: 'Loyalty Points',
-};
 
 export default function FolioDetailPage() {
   const params = useParams();
@@ -70,6 +62,9 @@ export default function FolioDetailPage() {
   const canCharge = can('billing.charge');
   const canPay = can('billing.payment');
   const canClose = can('billing.close');
+  const canVoid = can('billing.void');
+  const canRefund = can('billing.refund');
+  const canDiscount = can('billing.discount');
   const [folio, setFolio] = useState<Folio | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -82,8 +77,13 @@ export default function FolioDetailPage() {
 
   // Add Payment state
   const [showPayForm, setShowPayForm] = useState(false);
-  const [payForm, setPayForm] = useState({ amount: '', payment_method: 'CASH', reference_number: '' });
+  const [payForm, setPayForm] = useState(EMPTY_PAYMENT);
   const [savingPay, setSavingPay] = useState(false);
+  const [payError, setPayError] = useState('');
+  const payingRef = useRef(false);
+
+  // Void, refund, discount
+  const [correction, setCorrection] = useState<Correction | null>(null);
 
   // Close folio confirm
   const [confirmClose, setConfirmClose] = useState(false);
@@ -99,6 +99,12 @@ export default function FolioDetailPage() {
       setLoading(true);
       const resp = await api.get(`/api/v1/billing/folios/${params.id}/`);
       setFolio(resp.data);
+      // an earlier try was recorded although its answer got lost
+      forgetRecordedKey(`pay:${params.id}`, resp.data.payments);
+      forgetRecordedKey(`discount:${params.id}`, resp.data.discounts);
+      for (const p of resp.data.payments ?? []) {
+        if (p.refund_of) forgetRecordedKey(`refund:${p.refund_of}`, [p]);
+      }
     } catch (err) {
       showToast(apiErrorMessage(err, 'Failed to load folio'), false);
     } finally {
@@ -118,6 +124,8 @@ export default function FolioDetailPage() {
   useEffect(() => {
     // charge codes are only needed (and loaded) by people who can post charges
     if (params.id) { load(); if (canCharge) loadCodes(); }
+    // ?pay=1 (from check-out) opens the payment form
+    if (canPay && new URLSearchParams(window.location.search).get('pay') === '1') setShowPayForm(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
@@ -143,23 +151,30 @@ export default function FolioDetailPage() {
     }
   };
 
+  const openPayForm = () => { setPayForm(EMPTY_PAYMENT); setPayError(''); setShowPayForm(true); };
+
   const handleAddPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payForm.amount) return;
+    if (!payForm.amount || payingRef.current) return;
+    payingRef.current = true;
     setSavingPay(true);
+    setPayError('');
     try {
-      await api.post(`/api/v1/billing/folios/${params.id}/payments/`, {
-        amount: payForm.amount,
-        payment_method: payForm.payment_method,
-        reference_number: payForm.reference_number || '',
-      });
-      showToast('Payment recorded');
-      setPayForm({ amount: '', payment_method: 'CASH', reference_number: '' });
+      const resp = await sendOnce(`pay:${params.id}`, (key) =>
+        api.post(`/api/v1/billing/folios/${params.id}/payments/`, { ...paymentBody(payForm), idempotency_key: key }));
+      showToast(resp.data.replayed ? 'This payment was already recorded' : 'Payment recorded');
       setShowPayForm(false);
+      setPayForm(EMPTY_PAYMENT);
       await load();
-    } catch (e: any) {
-      showToast(apiErrorMessage(e, 'Failed to record payment'), false);
+    } catch (err: any) {
+      if (isDefiniteAnswer(err)) {
+        setPayError(apiErrorMessage(err, 'Failed to record payment'));
+        if (err.response.status === 409) load();
+      } else {
+        setPayError(NO_ANSWER_TEXT);
+      }
     } finally {
+      payingRef.current = false;
       setSavingPay(false);
     }
   };
@@ -168,6 +183,10 @@ export default function FolioDetailPage() {
     if (!folio) return;
     if (Number(folio.balance) > 0) {
       showToast(`Cannot close — outstanding balance ${formatMoney(folio.balance)}`, false);
+      return;
+    }
+    if (Number(folio.balance) < 0) {
+      showToast(`The hotel owes the guest ${formatMoney(-Number(folio.balance))}. Refund it first.`, false);
       return;
     }
     setConfirmClose(true);
@@ -265,13 +284,18 @@ export default function FolioDetailPage() {
                     <PlusIcon className="w-4 h-4" /> Add Charge
                   </button>
                 )}
+                {canDiscount && folio.charges.length > 0 && (
+                  <button onClick={() => setCorrection({ kind: 'discount' })} className={btnSecondary}>
+                    <ReceiptPercentIcon className="w-4 h-4" /> Give Discount
+                  </button>
+                )}
                 {canClose && (
                   <button onClick={handleCloseFolio} className={btnSecondary}>
                     <LockClosedIcon className="w-4 h-4" /> Close Folio
                   </button>
                 )}
                 {canPay && (
-                  <button onClick={() => setShowPayForm(true)} className={btnPrimary}>
+                  <button onClick={openPayForm} className={btnPrimary}>
                     <CreditCardIcon className="w-4 h-4" /> Add Payment
                   </button>
                 )}
@@ -285,8 +309,17 @@ export default function FolioDetailPage() {
           <StatCard label="Charges" value={`${formatMoney(folio.total_charges)}`} />
           <StatCard label="Taxes" value={`${formatMoney(folio.total_taxes)}`} />
           <StatCard label="Payments" value={`${formatMoney(folio.total_payments)}`} tone="green" />
-          <StatCard label="Balance" value={`${formatMoney(balance)}`} tone={balance > 0 ? 'red' : 'green'} />
+          <StatCard label="Balance" value={`${formatMoney(balance)}`} tone={balance > 0 ? 'red' : balance < 0 ? 'amber' : 'green'}
+            hint={balance < 0 ? 'The hotel owes this to the guest' : undefined} />
         </StatGrid>
+
+        {folio.left_unpaid && (
+          <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+            The guest was checked out on {format(new Date(folio.left_unpaid.date), 'MMM d, yyyy')} with{' '}
+            <span className="font-semibold">{formatMoney(folio.left_unpaid.amount)}</span> unpaid
+            {folio.left_unpaid.allowed_by ? `, allowed by ${folio.left_unpaid.allowed_by}` : ''}. Reason: {folio.left_unpaid.reason}
+          </p>
+        )}
 
         {/* Two-column: charges + payments */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -312,7 +345,7 @@ export default function FolioDetailPage() {
                   {folio.charges.map(c => (
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
-                      <td className={clsx(tdClass, 'text-slate-700')}>{c.description}</td>
+                      <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>{c.description}</td>
                       <td className={clsx(tdClass, 'text-right text-slate-500')}>{Number(c.quantity)}</td>
                       <td className={clsx(tdClass, 'text-right font-medium text-slate-800')}>{formatMoney(c.amount)}</td>
                     </tr>
@@ -328,7 +361,8 @@ export default function FolioDetailPage() {
             )}
           </TableCard>
 
-          {/* Payments (1/3) */}
+          {/* Payments and discounts (1/3) */}
+          <div className="space-y-5">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100">
               <h2 className="font-semibold text-slate-800">Payments <span className="text-slate-400 text-sm font-normal">({folio.payments.length})</span></h2>
@@ -337,22 +371,85 @@ export default function FolioDetailPage() {
               <div className="py-12 text-center text-slate-400 text-sm">No payments recorded</div>
             ) : (
               <ul className="divide-y divide-slate-50">
-                {folio.payments.map(p => (
-                  <li key={p.id} className="px-5 py-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-slate-800">{PAYMENT_METHODS[p.payment_method] ?? p.payment_method}</p>
-                      <p className="text-xs text-slate-400">{format(new Date(p.payment_date), 'MMM d, yyyy HH:mm')}</p>
-                      {p.reference && <p className="text-xs text-slate-400">Ref: {p.reference}</p>}
-                    </div>
-                    <span className="font-bold text-emerald-600">{formatMoney(p.amount)}</span>
-                  </li>
-                ))}
+                {folio.payments.map(p => {
+                  const voided = isVoided(p);
+                  const refund = isRefund(p);
+                  return (
+                    <li key={p.id} className="px-5 py-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className={clsx('text-sm font-medium', voided ? 'text-slate-400 line-through' : 'text-slate-800')}>
+                            {refund ? 'Refund · ' : ''}{p.method_label}{p.company_name ? ` · ${p.company_name}` : ''}
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            {format(new Date(p.payment_date), 'MMM d, yyyy HH:mm')}{p.received_by_name ? ` · ${p.received_by_name}` : ''}
+                          </p>
+                          {p.reference && <p className="text-xs text-slate-400 break-all">Ref: {p.reference}</p>}
+                          {p.loyalty_points !== 0 && <p className="text-xs text-slate-400">{Math.abs(p.loyalty_points)} points</p>}
+                          {refund && p.refund_reason && <p className="text-xs text-slate-500">Reason: {p.refund_reason}</p>}
+                          {voided && (
+                            <p className="text-xs text-red-600">
+                              Voided{p.voided_by_name ? ` by ${p.voided_by_name}` : ''}: {p.void_reason}
+                            </p>
+                          )}
+                        </div>
+                        <span className={clsx('font-bold whitespace-nowrap',
+                          voided ? 'text-slate-400 line-through' : refund ? 'text-red-600' : 'text-emerald-600')}>
+                          {formatMoney(p.amount)}
+                        </span>
+                      </div>
+                      {p.status === 'COMPLETED' && (
+                        <div className="flex gap-3 mt-1">
+                          {canRefund && Number(p.refundable_amount) > 0 && (
+                            <button onClick={() => setCorrection({ kind: 'refund', payment: p })}
+                              className="text-xs font-semibold text-brand-600 hover:text-brand-700">Refund</button>
+                          )}
+                          {canVoid && (refund || Number(p.refundable_amount) === Number(p.amount)) && (
+                            <button onClick={() => setCorrection({ kind: 'void', payment: p })}
+                              className="text-xs font-semibold text-red-600 hover:text-red-700">Void</button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex justify-between items-center">
               <span className="text-sm font-bold text-slate-700">Total Paid</span>
               <span className="font-bold text-emerald-600">{formatMoney(folio.total_payments)}</span>
             </div>
+          </div>
+
+          {folio.discounts.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100">
+                <h2 className="font-semibold text-slate-800">Discounts <span className="text-slate-400 text-sm font-normal">({folio.discounts.length})</span></h2>
+              </div>
+              <ul className="divide-y divide-slate-50">
+                {folio.discounts.map(d => (
+                  <li key={d.id} className="px-5 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className={clsx('text-sm font-medium', d.cancelled_at ? 'text-slate-400 line-through' : 'text-slate-800')}>
+                          {d.discount_type === 'PERCENT' ? `${Number(d.value)}%` : 'Amount'} · {d.reason}
+                        </p>
+                        <p className="text-xs text-slate-400">{format(new Date(d.created_at), 'MMM d, yyyy HH:mm')} · {d.created_by_name}</p>
+                        {d.cancelled_at && <p className="text-xs text-red-600">Cancelled by {d.cancelled_by_name}: {d.cancel_reason}</p>}
+                      </div>
+                      <span className={clsx('font-bold whitespace-nowrap', d.cancelled_at ? 'text-slate-400 line-through' : 'text-amber-600')}>
+                        {formatMoney(-(Number(d.amount) + Number(d.tax_amount)))}
+                      </span>
+                    </div>
+                    {canDiscount && !d.cancelled_at && (
+                      <button onClick={() => setCorrection({ kind: 'cancel-discount', discount: d })}
+                        className="mt-1 text-xs font-semibold text-red-600 hover:text-red-700">Cancel discount</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           </div>
 
         </div>
@@ -415,30 +512,20 @@ export default function FolioDetailPage() {
         onSubmit={handleAddPayment}
         footer={<SlideOverActions onCancel={() => setShowPayForm(false)} saving={savingPay} saveLabel="Record Payment" />}
       >
-        <FormSection title="Payment Details">
-          <div>
-            <label className={labelClass}>Amount *</label>
-            <input type="number" min="0.01" step="0.01" placeholder={`Amount (balance: $${balance})`}
-              value={payForm.amount}
-              onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))}
-              className={inputClass} required />
-          </div>
-          <div>
-            <label className={labelClass}>Payment Method</label>
-            <select value={payForm.payment_method}
-              onChange={e => setPayForm(f => ({ ...f, payment_method: e.target.value }))}
-              className={inputClass}>
-              {Object.entries(PAYMENT_METHODS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Reference # <span className="text-gray-400 font-normal">(optional)</span></label>
-            <input placeholder="Reference # (optional)" value={payForm.reference_number}
-              onChange={e => setPayForm(f => ({ ...f, reference_number: e.target.value }))}
-              className={inputClass} />
-          </div>
-        </FormSection>
+        {payError && <p className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{payError}</p>}
+        <PaymentFields folioId={folio.id} form={payForm} onChange={(patch) => setPayForm((f) => ({ ...f, ...patch }))} />
       </SlideOver>
+
+      {/* ── Void, refund, discount ── */}
+      {correction && (
+        <FolioCorrections
+          key={`${correction.kind}-${'payment' in correction ? correction.payment.id : 'discount' in correction ? correction.discount.id : ''}`}
+          folioId={folio.id}
+          correction={correction}
+          onClose={() => setCorrection(null)}
+          onDone={(changed, message) => { setFolio(changed); setCorrection(null); showToast(message); }}
+        />
+      )}
 
       {/* ── Close folio confirm ── */}
       <ConfirmDialog

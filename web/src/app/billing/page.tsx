@@ -12,6 +12,7 @@ import { parseLocalDate } from '@/lib/dates';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import {
+  BuildingOffice2Icon,
   ChevronRightIcon,
   CreditCardIcon,
   PlusIcon,
@@ -116,6 +117,9 @@ export default function BillingPage() {
                 <ChartBarIcon className="w-4 h-4" /> Reports
               </Link>
             )}
+            <Link href="/billing/companies" className={btnSecondary}>
+              <BuildingOffice2Icon className="w-4 h-4" /> Company Accounts
+            </Link>
             {/* creating a folio needs billing.edit, and picking its guest guests.view */}
             {can('billing.edit') && can('guests.view') && (
               <Link href="/billing/new" className={btnPrimary}>

@@ -52,6 +52,28 @@ export interface Guest {
   total_reservations?: number;
 }
 
+export interface CheckOutBill {
+  billing: boolean;
+  amount: string;
+  credit: string;
+  folio_id: number | null;
+  folio_number: string | null;
+  folios: { id: number; folio_number: string; balance: string }[];
+  unposted_nights: { date: string; room: string; amount: string }[];
+  open_orders: { id: number; order_number: string; outlet: string; total: string }[];
+  open_orders_total: string;
+  can_allow_unpaid: boolean;
+}
+
+export interface Quote {
+  nights: number;
+  rate_plan_name: string | null;
+  daily_rates: { date: string; rate: number; season: string }[];
+  subtotal: number;
+  tax_amount: number;
+  total_amount: number;
+}
+
 export const reservationService = {
   async getAll(params?: any) {
     const response = await api.get('/api/v1/reservations/', { params });
@@ -86,8 +108,29 @@ export const reservationService = {
     return response.data;
   },
 
-  async checkOut(id: number) {
-    const response = await api.post(`/api/v1/reservations/${id}/checkout/`);
+  /** What the guest owes if he leaves now (changes nothing). */
+  async checkOutBill(id: number): Promise<CheckOutBill> {
+    const response = await api.get(`/api/v1/reservations/${id}/checkout/`);
+    return response.data;
+  },
+
+  /** Put the nights that are not charged yet on the folio, so that it can be paid. */
+  async prepareCheckOut(id: number): Promise<CheckOutBill> {
+    const response = await api.post(`/api/v1/reservations/${id}/checkout/`, { prepare: true });
+    return response.data;
+  },
+
+  /** 409 UNPAID_BALANCE / OPEN_ORDERS while money is open, unless someone who may allows it. */
+  async checkOut(id: number, data: { allow_unpaid?: boolean; reason?: string } = {}) {
+    const response = await api.post(`/api/v1/reservations/${id}/checkout/`, data);
+    return response.data;
+  },
+
+  /** Price of a stay: the same that the booking will get. */
+  async quote(data: {
+    room_type_id: number; check_in_date: string; check_out_date: string; adults: number; children: number;
+  }): Promise<Quote> {
+    const response = await api.post('/api/v1/reservations/calculate-price/', data);
     return response.data;
   },
 

@@ -294,7 +294,7 @@ class ReservationCreateView(APIView):
                     ignore_closed=channel is not None)
             except PricingError as e:
                 if channel is None:
-                    hint = '' if e.code == 'CLOSED' else ' Set a price for the room type or type the room rate.'
+                    hint = '' if e.code == 'CLOSED' else ' Set a price for this room type first.'
                     return Response({'error': f'{e}.{hint}', 'code': e.code}, status=status.HTTP_400_BAD_REQUEST)
                 nightly_rate = 0   # the channel has sold it already: keep the booking
 

@@ -101,7 +101,7 @@ export default function ReportsPage() {
                 <StatCard label={t('Occupancy')} value={numberOrDash(today.occupancy_percent, 1, '%')} tone="violet" />
                 <StatCard label={t('Arrivals')} value={today.arrivals ?? 0} tone="amber" />
                 <StatCard label={t('Departures')} value={today.departures ?? 0} tone="red" />
-                {financial && <StatCard label={t("Today's Rev")} value={moneyOrDash(today.revenue)} tone="violet" />}
+                {financial && <StatCard label={t("Today's Rev")} value={moneyOrDash(today.revenue)} hint={t('Money received: {amount}', { amount: moneyOrDash(today.money_received) })} tone="violet" />}
               </StatGrid>
             </section>
 
@@ -116,6 +116,7 @@ export default function ReportsPage() {
                   <StatCard label={t('Room Revenue')} value={moneyOrDash(period.room_revenue)} tone="brand" />
                   <StatCard label={t('F&B Revenue')} value={moneyOrDash(period.fb_revenue)} tone="amber" />
                   <StatCard label={t('Other Revenue')} value={moneyOrDash(period.other_revenue)} />
+                  <StatCard label={t('Money received')} value={moneyOrDash(period.money_received)} tone="green" />
                 </>}
                 <StatCard label={t('Reservations')} value={period.total_reservations ?? 0} tone="green" />
                 <StatCard label={t('Avg Occupancy')} value={numberOrDash(period.avg_occupancy, 1, '%')} tone="violet" />

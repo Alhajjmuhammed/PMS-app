@@ -18,6 +18,7 @@ FINANCIAL_KEYS = frozenset({
     'total_room_revenue', 'adr', 'revpar', 'avg_adr', 'avg_revpar', 'payments_collected',
     'total_payments', 'total_amount', 'tax_amount', 'base_avg_revenue', 'forecasted_revenue',
     'total_forecasted', 'total_revenue_this_month', 'payments_by_currency', 'received_by_currency',
+    'money_received', 'money_received_today',
 })
 
 

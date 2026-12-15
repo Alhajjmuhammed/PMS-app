@@ -296,10 +296,31 @@ def test_both_night_audits_and_dashboards_count_the_same(h, c, monkeypatch):
     post(c, f'payments/{good}/refund/', amount='10000', reason='x')
     pay(c, folio, 7000, 'VOUCHER', reference_number='V1')
 
-    assert c.get('/api/v1/frontdesk/dashboard/').data.get('revenue_today') in (50000, None)
-    assert c.get('/api/v1/reports/dashboard/').data['revenue'] == 50000.0
-    from apps.reports.models import NightAudit
+    from apps.reports.models import DailyStatistics, NightAudit
+    day = h['today'].isoformat()
+
+    def shown():
+        """(revenue, money received) everywhere a person can read it."""
+        get = lambda path, **q: c.get(f'/api/v1/{path}', q).data
+        desk, board = get('frontdesk/dashboard-stats/'), get('reports/dashboard/')
+        daily, summary = get('reports/daily/', date=day), get('reports/summary/', start=day, end=day)
+        report = get('reports/revenue/', start=day, end=day)
+        assert [x['amount'] for x in daily['received_by_currency']] == ['50000.00']
+        parts = [(x['room_revenue'], x['fb_revenue'], x['other_revenue'])
+                 for x in (daily, summary['period'], report['data'][0], report['totals'])]
+        assert parts == [(90000, 18000, 0)] * 4
+        return {(desk['revenue_today'], desk['money_received_today']), (board['revenue'], board['money_received']),
+                (board['total_revenue'], board['money_received']), (daily['total_revenue'], daily['money_received']),
+                (summary['today']['revenue'], summary['today']['money_received']),
+                (summary['period']['total_revenue'], summary['period']['money_received']),
+                (report['totals']['total'], report['totals']['money_received']),
+                (report['data'][0]['total'], report['data'][0]['money_received'])}, daily['adr'], daily['revpar']
+
+    before = shown()
+    assert before[0] == {(108000, 50000)}
     _audit_property_date(h['hotel'], h['today'])
+    assert DailyStatistics.objects.filter(property=h['hotel'], date=h['today']).exists()
+    assert shown() == before   # the audit changes none of the figures
     auto = NightAudit.objects.get(business_date=h['today'])
     got = (auto.room_revenue, auto.fb_revenue, auto.total_revenue, auto.payments_collected)
     assert got == (90000, 18000, 108000, 50000)

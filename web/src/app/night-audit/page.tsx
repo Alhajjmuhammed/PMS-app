@@ -267,15 +267,19 @@ export default function NightAuditPage() {
                   </div>
                 ))}
                 <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                  <span className="text-sm font-bold text-slate-900">{t('Total')}</span>
+                  <span className="text-sm font-bold text-slate-900">{t('Total Revenue')}</span>
                   <span className="text-base font-bold text-indigo-600">
                     {moneyOrDash(summary?.total_revenue)}
                   </span>
                 </div>
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <span className="text-sm text-slate-500">{t('Money received')}</span>
+                  <span className="text-sm font-semibold text-slate-800">{moneyOrDash(summary?.money_received)}</span>
+                </div>
               </div>
             </div>}
 
-            {financial && <ReceivedByCurrency rows={existingAudit?.payments_by_currency} />}
+            {financial && <ReceivedByCurrency rows={summary?.received_by_currency ?? existingAudit?.payments_by_currency} />}
 
           </div>
 

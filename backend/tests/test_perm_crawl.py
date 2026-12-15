@@ -448,6 +448,7 @@ def _payroll_states(prop, fd, owner):
     from apps.payroll import services
     from apps.payroll.models import Employee, RateSet
     prop.currency = 'TZS'   # payroll works only in shillings
+    prop.disabled_modules = []   # and is off at a new hotel
     prop.save()
     Employee.objects.filter(property=prop).update(user=None)   # the row of _fill, started yesterday
     e = Employee.objects.create(property=prop, user=fd, number='P1', name='Pay Person', start_date=date(2026, 7, 1))

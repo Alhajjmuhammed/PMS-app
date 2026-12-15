@@ -32,7 +32,7 @@ class Hotel:
     def __init__(self, code, rates=True, **kw):
         self.prop = Property.objects.create(**{
             'name': f'Hotel {code}', 'code': code, 'address': 'Plot 1', 'city': 'Moshi', 'country': 'Tanzania',
-            'currency': 'TZS', **kw})
+            'currency': 'TZS', 'disabled_modules': [], **kw})
         self.c, self.owner = client_for(self.prop, f'owner@{code.lower()}.test', 'ADMIN')
         if rates:
             services.confirm_rates(self.prop, self.owner)
@@ -403,7 +403,7 @@ def test_managers_and_staff_see_nothing(h):
     for role in ('MANAGER', 'FRONT_DESK', 'POS_STAFF'):
         c, _u = h.person(role)
         for path in ('employees/', f'employees/{e}/', 'runs/', f'runs/{run}/', f'payslips/{slip}/', f'payslips/{slip}/pdf/',
-                     'reports/summary/', 'rates/', 'settings/', 'items/', 'advances/', 'my-payslips/', f'runs/{run}/payments/'):
+                     f'runs/{run}/payslips/', 'reports/summary/', 'rates/', 'settings/', 'items/', 'advances/', 'my-payslips/', f'runs/{run}/payments/'):
             assert c.get(B + path).status_code == 403, (role, path)
 
 
@@ -432,7 +432,7 @@ def test_own_payslips_only(h):
     assert c.get(f'{B}my-payslips/{mine}/pdf/').content.startswith(b'%PDF')
     for path in (f'my-payslips/{other}/', f'my-payslips/{other}/pdf/'):
         assert c.get(B + path).status_code == 404
-    for path in (f'payslips/{mine}/', 'employees/', 'runs/'):
+    for path in (f'payslips/{mine}/', f'runs/{run}/payslips/', 'employees/', 'runs/'):
         assert c.get(B + path).status_code == 403
     # moved to another hotel with his account: the payslips stay with the first one
     elsewhere = Hotel('ELS')
@@ -459,7 +459,7 @@ def test_hotels_are_apart(h):
             ('delete', f'runs/{run}/', None), ('post', f'runs/{run}/calculate/', None), ('post', f'runs/{run}/approve/', None),
             ('put', f'runs/{run}/inputs/', {'rows': []}), ('post', f'runs/{run}/service-charge/', {'total': '1'}),
             ('post', f'runs/{run}/paid/', {'method': 'x'}), ('post', f'runs/{run}/reopen/', {'reason': 'x'}),
-            ('get', f'runs/{run}/payments/', None), ('get', f'payslips/{slip}/', None), ('get', f'payslips/{slip}/pdf/', None),
+            ('get', f'runs/{run}/payments/', None), ('get', f'runs/{run}/payslips/', None), ('get', f'payslips/{slip}/', None), ('get', f'payslips/{slip}/pdf/', None),
             ('post', f'rates/{rates}/confirm/', None)):
         o.refused(method, path, body, status=404)
     for path in ('items/', 'advances/'):
@@ -521,6 +521,56 @@ def test_payslip_shows_everything_in_two_languages(h):
     for text in ('HATI YA MSHAHARA', 'Novemba 2026', 'Mshahara wa msingi', 'saa 3 x 1.5', 'Malipo halisi', 'Michango ya mwajiri'):
         assert text in swahili, text
     assert 'Net pay' not in swahili and 'not approved' not in english
+
+
+def test_all_payslips_on_a_page_each(h):
+    for name in ('Zawadi', 'asha', 'Juma'):
+        h.employee(name)
+    run = h.run()
+    h.refused('get', f'runs/{run}/payslips/', code='not_calculated')
+    h.calc(run)
+    pdf = h.c.get(f'{B}runs/{run}/payslips/', {'lang': 'sw'}).content
+    pages = [text for text in (pdf_text(b'stream' + s.split(b'stream', 1)[1] + b'endstream') for s in pdf.split(b'endstream')[:-1]) if text]
+    assert pdf.count(b'/Type /Page\n') == 3
+    assert len(pages) == 3 and all('HATI YA MSHAHARA' in p and 'Malipo halisi' in p for p in pages)
+    assert [name in page for name, page in zip(('asha', 'Juma', 'Zawadi'), pages)] == [True] * 3
+
+
+def test_payroll_is_off_until_the_system_admin_switches_it_on():
+    from rest_framework.test import APIClient
+
+    from apps.accounts.models import User
+    hotel = Property.objects.create(name='Fresh', code='FRS', currency='TZS')
+    owner, owner_user = client_for(hotel, 'o@frs.test', 'ADMIN')
+    manager, _m = client_for(hotel, 'm@frs.test', 'MANAGER')
+    _c, accountant = client_for(hotel, 'a@frs.test', 'ACCOUNTANT')
+    root = APIClient()
+    root.force_authenticate(User.objects.create_superuser(email='root@frs.test', password='x'))
+    here = {'HTTP_X_PROPERTY_ID': str(hotel.pk)}
+
+    def rename():
+        return manager.patch(f'/api/v1/auth/users/{accountant.pk}/', {'first_name': 'New'}, format='json').status_code
+    modules = '/api/v1/permissions/modules/'
+    assert owner.get(B + 'runs/').status_code == 403 and 'payroll' not in owner.get('/api/v1/auth/me/').data['modules']
+    assert rename() == 200                                                # nothing changes for the manager
+    assert owner.put(modules, {'disabled_modules': []}, format='json').status_code == 403
+    off = root.get(modules, **here).data['disabled_modules']
+    assert off == ['payroll']
+    assert root.put(modules, {'disabled_modules': []}, format='json', **here).status_code == 200
+    owner.force_authenticate(User.objects.get(pk=owner_user.pk))
+    assert owner.get(B + 'runs/').status_code == 200 and 'payroll' in owner.get('/api/v1/auth/me/').data['modules']
+    manager.force_authenticate(User.objects.get(pk=_m.pk))
+    assert rename() == 403                                                # the accountant sees salaries now
+
+
+def test_the_update_switches_payroll_off_for_hotels_that_exist():
+    from importlib import import_module
+
+    from django.apps import apps
+    Property.objects.create(name='A', code='OLD1', disabled_modules=[])
+    Property.objects.create(name='B', code='OLD2', disabled_modules=['pos'])
+    import_module('apps.properties.migrations.0008_payroll_off_at_first').switch_off(apps, None)
+    assert [list(p.disabled_modules) for p in Property.objects.order_by('code')] == [['payroll'], ['payroll', 'pos']]
 
 
 def test_payslip_words_are_those_of_the_web_page():

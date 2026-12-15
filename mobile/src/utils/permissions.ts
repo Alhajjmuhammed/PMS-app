@@ -271,6 +271,7 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   Billing: 'billing.view',
   POS: 'pos.view',
   Reports: 'reports.view',
+  Payslips: 'payroll.own',
   Notifications: AUTH,
   Profile: AUTH,
   // properties
@@ -315,6 +316,9 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   OrderHistory: 'pos.view',
   OrderDetailScreen: 'pos.view',
   POSScreen: 'pos.order',
+  // own payslips
+  PayslipList: 'payroll.own',
+  PayslipDetail: 'payroll.own',
   // notifications
   NotificationList: AUTH,
   NotificationDetail: AUTH,
@@ -403,7 +407,7 @@ export function needsPropertyChoice(user: PermUser | null | undefined, screenNam
 /** Bottom tabs in display order. */
 export const TAB_ORDER = [
   'Dashboard', 'Properties', 'Reservations', 'Guests', 'FrontDesk', 'Rooms', 'Housekeeping',
-  'Maintenance', 'Billing', 'POS', 'Reports', 'Notifications', 'Profile',
+  'Maintenance', 'Billing', 'POS', 'Reports', 'Payslips', 'Notifications', 'Profile',
 ] as const;
 
 export type TabName = (typeof TAB_ORDER)[number];

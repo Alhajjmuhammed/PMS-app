@@ -14,7 +14,7 @@ from api.perms import HasPerm, PermissionDenied, has_perm, is_full_editor
 from apps.accounts.models import User
 from apps.core.business_date import property_today
 from apps.payroll import reports, services
-from apps.payroll.documents import build_payslip, render_payslip
+from apps.payroll.documents import build_payslip, render_payslips
 from apps.payroll.models import Employee, PayItem, PayrollSettings, PayRun, Payslip, RateSet, StaffLoan
 from apps.payroll.services import PayrollError, first_day, month_name
 from apps.properties.models import Department
@@ -424,6 +424,26 @@ class PaymentsView(_RunView):
 
 # ── payslips ──────────────────────────────────────────────────────────────────
 
+def _pdf(docs, request, name):
+    response = HttpResponse(render_payslips(docs, request.query_params.get('lang', 'en')), content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{name}.pdf"'
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+class AllPayslipsView(_RunView):
+    """Every payslip of a run as one PDF to print and hand out, one per page."""
+    required_perms = {'GET': 'payroll.view'}
+
+    def get(self, request, pk):
+        run = self.found(pk)
+        slips = sorted(run.slips.select_related('run__property'), key=lambda x: x.person.get('name', '').lower())
+        if not slips:
+            raise PayrollError('Calculate the pay run first.', 'not_calculated', 409)
+        self.log('EXPORT', f'payslips {month_name(run.month)} downloaded', run)
+        return _pdf([build_payslip(x) for x in slips], request, f'payslips_{run.month:%Y_%m}')
+
+
 class PayslipView(PayrollView):
     required_perms = {'GET': 'payroll.view'}
     pdf = False
@@ -435,10 +455,7 @@ class PayslipView(PayrollView):
         doc = build_payslip(self.one(self.slips(), pk))
         if not self.pdf:
             return Response(doc)
-        response = HttpResponse(render_payslip(doc, request.query_params.get('lang', 'en')), content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="payslip_{doc["year"]}_{doc["month"]}_{doc["id"]}.pdf"'
-        response['Cache-Control'] = 'no-store'
-        return response
+        return _pdf([doc], request, f'payslip_{doc["year"]}_{doc["month"]}_{doc["id"]}')
 
 
 def own_slips(user):

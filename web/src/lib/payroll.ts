@@ -1,4 +1,6 @@
 /** Payroll: what the server sends (backend/api/v1/payroll) and a few words for it. */
+import { msg, t } from './i18n';
+
 export const PAYROLL = '/api/v1/payroll/';
 
 export type Basis = 'MONTHLY' | 'DAILY' | 'HOURLY';
@@ -58,21 +60,23 @@ export interface PayrollSettings {
   working_days: string; working_hours: string; overtime_multiplier: string; minimum_wage: string | null; sdl: string;
 }
 
-export const MONTHS = [
+export const MONTHS = [   // (their Swahili names are those of the payslip)
   'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 /** "2026-11-01" -> "November 2026" */
-export const monthName = (value: string): string => `${MONTHS[Number(value.slice(5, 7)) - 1] ?? ''} ${value.slice(0, 4)}`;
+export const monthName = (value: string): string => `${t(MONTHS[Number(value.slice(5, 7)) - 1] ?? '')} ${value.slice(0, 4)}`;
 
 /** "7.50" -> "7.5", for a rate or a number of hours. */
 export const plain = (value: string | number | null | undefined): string =>
   (value === null || value === undefined || value === '' ? '' : String(Number(value)));
 
-export const fill = (text: string, values: Record<string, string> = {}): string =>
-  text.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
+/** A warning of a payslip; "what" is a list of missing things: "NSSF number, bank account". */
+export const warning = (w: Warning): string => t(w.text, {
+  ...w.values, ...(w.values.what && { what: w.values.what.split(', ').map((x) => t(x)).join(', ') }),
+});
 
-export const PER: Record<Basis, string> = { MONTHLY: 'per month', DAILY: 'per day', HOURLY: 'per hour' };
+export const PER: Record<Basis, string> = { MONTHLY: msg('per month'), DAILY: msg('per day'), HOURLY: msg('per hour') };
 
 /** Days or hours worked, typed as text: "" for nothing. */
 export const sumOf = (values: (string | undefined)[]): number => values.reduce((a, b) => a + Number(b || 0), 0);

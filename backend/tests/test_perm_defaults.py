@@ -161,7 +161,7 @@ def routed_views():
 
 
 def _probe_users():
-    prop = Property(name='probe')
+    prop = Property(name='probe', disabled_modules=[])   # (payroll is off at first)
     users = {}
     for r in ROLES:
         u = User(email=f'{r.lower()}@probe.test', role='ADMIN' if r == 'SUPERUSER' else r,

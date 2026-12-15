@@ -21,7 +21,8 @@ import EmployeesPage from '@/app/payroll/employees/page';
 import RatesPage from '@/app/payroll/rates/page';
 import PayslipDocument, { PayslipDoc } from '@/components/payroll/PayslipDocument';
 import realApi from '@/lib/api';
-import { fill, monthName } from '@/lib/payroll';
+import { setLanguage } from '@/lib/i18n';
+import { monthName, warning } from '@/lib/payroll';
 
 const api = realApi as unknown as Record<'get' | 'post' | 'put' | 'patch' | 'delete', jest.Mock>;
 const body = () => (document.body.textContent || '').replace(/ /g, ' ');
@@ -45,11 +46,15 @@ const serveRun = (data: any) => api.get.mockImplementation((url: string) => Prom
     ? { results: [{ number: '001', name: 'Asha Juma', method: 'Bank transfer', bank_name: 'CRDB', account: '0150', amount: '516000.00' }] } : data,
 }));
 
-beforeEach(() => { jest.clearAllMocks(); mockCodes = [...ALL]; });
+beforeEach(() => { jest.clearAllMocks(); mockCodes = [...ALL]; setLanguage('en'); });
 
 it('names months and fills in the values of a warning', () => {
   expect(monthName('2026-11-01')).toBe('November 2026');
-  expect(fill('Missing: {what}.', { what: 'TIN' })).toBe('Missing: TIN.');
+  const missing = { level: 'check' as const, text: 'Missing: {what}.', values: { what: 'TIN, bank account' } };
+  expect(warning(missing)).toBe('Missing: TIN, bank account.');
+  setLanguage('sw');
+  expect(monthName('2026-11-01')).toBe('Novemba 2026');
+  expect(warning(missing)).toBe('Hakuna: TIN, akaunti ya benki.');
 });
 
 it('sends only what was typed, then calculates', async () => {
@@ -106,6 +111,28 @@ it('says that a payment list moves no money', async () => {
   expect(await screen.findByText(/This list does not move any money/)).toBeTruthy();
   expect(body()).toContain('Bank transfer · CRDB · 0150');
   expect(button('Reopen')).toBeNull();     // only the owner
+});
+
+it('prints all payslips as one PDF, also before the approval and in the chosen language', async () => {
+  serveRun(run());
+  (URL as any).createObjectURL = jest.fn(() => 'blob:x');
+  (URL as any).revokeObjectURL = jest.fn();
+  render(<RunPage />);
+  fireEvent.change(await screen.findByLabelText('Language'), { target: { value: 'sw' } });
+  fireEvent.click(button('Print all payslips')!);
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/v1/payroll/runs/7/payslips/', { params: { lang: 'sw' }, responseType: 'blob' }));
+});
+
+it('is in Swahili for people who use Swahili, also the refusal of the server', async () => {
+  setLanguage('sw');
+  serveRun(run({ slips: [{ ...run().slips[0], warnings: [{ level: 'check', text: 'There is nothing to pay.', values: {} }] }] }));
+  api.post.mockRejectedValue({ response: { status: 409, data: { error: 'The pay run of November 2026 is already approved.' } } });
+  render(<RunPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Idhinisha' }));
+  expect(body()).toContain('Novemba 2026');
+  expect(body()).toContain('Hakuna cha kulipa.');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Idhinisha' })[1]);
+  expect(await screen.findByText('Malipo ya Novemba 2026 tayari yameidhinishwa.')).toBeTruthy();
 });
 
 it('adds an employee with the first salary', async () => {

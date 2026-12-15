@@ -13,6 +13,7 @@ import {
 import { usePermissions } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { t } from '@/lib/i18n';
 import { toLocalDateString } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { PAYROLL, Run, monthName, sumOf } from '@/lib/payroll';
@@ -36,33 +37,33 @@ export default function PayRunsPage() {
       setRuns((await api.get<Run[]>(`${PAYROLL}runs/`)).data);
       setError('');
     } catch (err) {
-      setError(apiErrorMessage(err, 'The pay runs could not be loaded.'));
+      setError(apiErrorMessage(err, t('The pay runs could not be loaded.')));
     }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const start = can('payroll.run') && (
-    <button onClick={() => setStarting(true)} className={btnPrimary}><PlusIcon className="h-4 w-4" /> Start a pay run</button>
+    <button onClick={() => setStarting(true)} className={btnPrimary}><PlusIcon className="h-4 w-4" />{' '}{t('Start a pay run')}</button>
   );
 
   return (
-    <PayrollPage title="Payroll" subtitle="Salaries, deductions and payslips, month by month" actions={runs?.length ? start : undefined}>
+    <PayrollPage title={t('Payroll')} subtitle={t('Salaries, deductions and payslips, month by month')} actions={runs?.length ? start : undefined}>
       {error && <Notice tone="red">{error}</Notice>}
       {!runs && !error && <LoadingState />}
       {runs && (
         <TableCard>
           {runs.length === 0 ? (
-            <EmptyState icon={BanknotesIcon} title="No pay runs yet."
-              text="Add your employees, check the rates, then start the first month." action={start} />
+            <EmptyState icon={BanknotesIcon} title={t('No pay runs yet.')}
+              text={t('Add your employees, check the rates, then start the first month.')} action={start} />
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className={theadRowClass}>
-                  <th className={thClass}>Month</th>
-                  <th className={clsx(thClass, 'max-sm:hidden')}>Status</th>
-                  <th className={clsx(thClass, 'text-right max-sm:hidden')}>Gross pay</th>
-                  <th className={clsx(thClass, 'whitespace-nowrap text-right')}>Net pay</th>
-                  <th className={clsx(thClass, 'text-right max-md:hidden')}>Paid by the employer on top</th>
+                  <th className={thClass}>{t('Month')}</th>
+                  <th className={clsx(thClass, 'max-sm:hidden')}>{t('Status')}</th>
+                  <th className={clsx(thClass, 'text-right max-sm:hidden')}>{t('Gross pay')}</th>
+                  <th className={clsx(thClass, 'whitespace-nowrap text-right')}>{t('Net pay')}</th>
+                  <th className={clsx(thClass, 'text-right max-md:hidden')}>{t('Paid by the employer on top')}</th>
                 </tr>
               </thead>
               <tbody className={tbodyClass}>
@@ -90,9 +91,9 @@ export default function PayRunsPage() {
       )}
       {starting && (
         <FormPanel onClose={() => setStarting(false)} spec={{
-          title: 'Start a pay run', subtitle: 'One pay run per month', saveLabel: 'Start',
-          intro: <p className="text-sm text-slate-600">Everybody employed in the month is included. You can still change everything until the pay run is approved.</p>,
-          sections: [{ title: 'Month', fields: [{ name: 'month', label: 'Month', type: 'month', required: true }] }],
+          title: t('Start a pay run'), subtitle: t('One pay run per month'), saveLabel: t('Start'),
+          intro: <p className="text-sm text-slate-600">{t('Everybody employed in the month is included. You can still change everything until the pay run is approved.')}</p>,
+          sections: [{ title: t('Month'), fields: [{ name: 'month', label: t('Month'), type: 'month', required: true }] }],
           initial: { month: nextMonth(runs ?? []) },
           save: async (v) => { router.push(`/payroll/runs/${(await api.post(`${PAYROLL}runs/`, v)).data.id}`); },
         }} />

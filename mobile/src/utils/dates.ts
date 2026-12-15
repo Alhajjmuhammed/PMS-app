@@ -1,4 +1,4 @@
-import { dateLocale } from '../i18n';
+import { dateLocale, t } from '../i18n';
 
 /**
  * Business dates ("YYYY-MM-DD") are calendar days in local time.
@@ -50,6 +50,13 @@ export function hotelTime(value: string | number | Date = new Date()): Date {
   } catch {
     return moment;   // a zone this device does not know
   }
+}
+
+/** "2026-11-01" -> "November 2026" ("Novemba 2026"). */
+export function monthLabel(value: string): string {
+  const d = parseLocalDate(value);
+  return `${t(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+    'November', 'December'][d.getMonth()] ?? '')} ${d.getFullYear()}`;
 }
 
 /** A date (or, withTime, a moment on the hotel's clock) as people read it: "15 Dec 2026", "15 Des 2026, 20:40". */

@@ -12,13 +12,14 @@ import {
 } from '@/components/ui';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { msg, t } from '@/lib/i18n';
 import { MONTHS, RunStatus } from '@/lib/payroll';
 
 const MENU = [
-  { label: 'Pay runs', href: '/payroll' },
-  { label: 'Employees', href: '/payroll/employees' },
-  { label: 'Rates', href: '/payroll/rates' },
-  { label: 'Reports', href: '/payroll/reports' },
+  { label: msg('Pay runs'), href: '/payroll' },
+  { label: msg('Employees'), href: '/payroll/employees' },
+  { label: msg('Rates'), href: '/payroll/rates' },
+  { label: msg('Reports'), href: '/payroll/reports' },
 ];
 
 export type ToastState = { msg: string; ok: boolean } | null;
@@ -44,7 +45,7 @@ export function PayrollPage({ title, subtitle, actions, toast, children }: {
       <PageBody>
         <Toast toast={toast ?? null} />
         <PageHeader icon={BanknotesIcon} title={title} subtitle={subtitle} actions={actions}
-          crumbs={path === '/payroll' ? undefined : [{ label: 'Payroll', href: '/payroll' }]} />
+          crumbs={path === '/payroll' ? undefined : [{ label: t('Payroll'), href: '/payroll' }]} />
         <div className="overflow-x-auto border-b border-gray-200">
           <nav className="-mb-px flex gap-4 sm:gap-6">
             {MENU.map((m) => {
@@ -53,7 +54,7 @@ export function PayrollPage({ title, subtitle, actions, toast, children }: {
                 <Link key={m.href} href={m.href} className={clsx(
                   'whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors',
                   active ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700',
-                )}>{m.label}</Link>
+                )}>{t(m.label)}</Link>
               );
             })}
           </nav>
@@ -75,14 +76,14 @@ export function Notice({ tone = 'amber', children }: { tone?: 'amber' | 'red' | 
 }
 
 const STATUS: Record<RunStatus, [string, string]> = {
-  DRAFT: ['Draft', 'bg-slate-100 text-slate-600'],
-  CALCULATED: ['Calculated', 'bg-blue-100 text-blue-700'],
-  APPROVED: ['Approved', 'bg-violet-100 text-violet-700'],
-  PAID: ['Paid', 'bg-emerald-100 text-emerald-700'],
+  DRAFT: [msg('Draft'), 'bg-slate-100 text-slate-600'],
+  CALCULATED: [msg('Calculated'), 'bg-blue-100 text-blue-700'],
+  APPROVED: [msg('Approved'), 'bg-violet-100 text-violet-700'],
+  PAID: [msg('Paid'), 'bg-emerald-100 text-emerald-700'],
 };
 
 export function StatusBadge({ status }: { status: RunStatus }) {
-  return <span className={clsx('inline-block rounded-full px-2.5 py-1 text-xs font-semibold', STATUS[status][1])}>{STATUS[status][0]}</span>;
+  return <span className={clsx('inline-block rounded-full px-2.5 py-1 text-xs font-semibold', STATUS[status][1])}>{t(STATUS[status][0])}</span>;
 }
 
 /** Month and year as two lists: every browser has them. value "2026-11-01" or "". */
@@ -101,10 +102,10 @@ export function MonthSelect({ id, value, onChange, empty }: {
     <div className="flex gap-2">
       <select id={id} value={month} onChange={(e) => set(year, Number(e.target.value))} className={inputClass}>
         {empty !== undefined && <option value={0}>{empty}</option>}
-        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+        {MONTHS.map((m, i) => <option key={m} value={i + 1}>{t(m)}</option>)}
       </select>
       {month > 0 && (
-        <select aria-label="Year" value={year} onChange={(e) => set(Number(e.target.value), month)} className={clsx(inputClass, '!w-28')}>
+        <select aria-label={t('Year')} value={year} onChange={(e) => set(Number(e.target.value), month)} className={clsx(inputClass, '!w-28')}>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
       )}
@@ -156,7 +157,7 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
       await spec.save(values);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err, 'This could not be saved.'));
+      setError(apiErrorMessage(err, t('This could not be saved.')));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -169,7 +170,7 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
     if (f.type === 'select') {
       return (
         <select id={id} value={value} required={f.required} onChange={(e) => set(f.name, e.target.value)} className={inputClass}>
-          {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {f.options?.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
         </select>
       );
     }
@@ -186,7 +187,7 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
 
   return (
     <SlideOver open onClose={onClose} icon={BanknotesIcon} title={spec.title} subtitle={spec.subtitle} onSubmit={submit}
-      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={spec.saveLabel ?? 'Save'} />}>
+      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={spec.saveLabel ?? t('Save')} />}>
       {error && <Notice tone="red">{error}</Notice>}
       {spec.intro}
       {spec.sections.map((s) => (

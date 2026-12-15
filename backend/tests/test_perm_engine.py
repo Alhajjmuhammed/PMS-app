@@ -12,7 +12,7 @@ from apps.properties.models import Property
 
 @pytest.fixture
 def hotel(db):
-    return Property.objects.create(name='Engine Hotel', code='ENG1')
+    return Property.objects.create(name='Engine Hotel', code='ENG1', disabled_modules=[])   # payroll on too
 
 
 @pytest.fixture

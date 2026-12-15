@@ -60,7 +60,7 @@ def check_currency(prop):
     """
     if property_currency(prop) != CURRENCY:
         raise PayrollError(
-            f'Payroll works only in {CURRENCY}, because tax and contributions are in {CURRENCY}. '
+            'Payroll works only in TZS, because tax and contributions are in TZS. '
             f'The currency of this property is {property_currency(prop) or "not set"}.', 'currency')
 
 
@@ -375,7 +375,8 @@ def approve(prop, pk, user):
     slips = list(run.slips.all())
     stopped = [s.person['name'] for s in slips if any(w['level'] == 'stop' for w in s.warnings)]
     if stopped:
-        raise PayrollError('First put right: ' + ', '.join(stopped[:5]) + ('…' if len(stopped) > 5 else '') + '.', 'stopped', 409)
+        names = ', '.join(stopped[:5]) + ('…' if len(stopped) > 5 else '')
+        raise PayrollError(f'First put right: {names}.', 'stopped', 409)
     if run.rate_set.confirmed_at is None:
         raise PayrollError('The owner must check and confirm the statutory rates before this pay run can be approved.',
                            'rates_not_confirmed', 409)

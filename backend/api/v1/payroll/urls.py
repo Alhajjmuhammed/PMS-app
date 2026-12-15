@@ -25,6 +25,7 @@ urlpatterns = [
     path('runs/<int:pk>/paid/', v.PaidView.as_view()),
     path('runs/<int:pk>/reopen/', v.ReopenView.as_view()),
     path('runs/<int:pk>/payments/', v.PaymentsView.as_view()),
+    path('runs/<int:pk>/payslips/', v.AllPayslipsView.as_view()),
     path('payslips/<int:pk>/', v.PayslipView.as_view()),
     path('payslips/<int:pk>/pdf/', v.PayslipView.as_view(pdf=True)),
     path('my-payslips/', v.MyPayslipsView.as_view()),

@@ -59,6 +59,10 @@ import POSScreen from '../screens/POSScreen';
 // Reports
 import ReportsScreen from '../screens/reports/ReportsScreen';
 
+// Own payslips
+import PayslipListScreen from '../screens/payroll/PayslipListScreen';
+import PayslipDetailScreen from '../screens/payroll/PayslipDetailScreen';
+
 // Notifications
 import NotificationListScreen from '../screens/notifications/NotificationListScreen';
 import NotificationDetailScreen from '../screens/notifications/NotificationDetailScreen';
@@ -104,6 +108,8 @@ const G = {
   OrderHistory: guarded('OrderHistory', OrderHistoryScreen),
   OrderDetailScreen: guarded('OrderDetailScreen', OrderDetailScreen),
   POSScreen: guarded('POSScreen', POSScreen),
+  PayslipList: guarded('PayslipList', PayslipListScreen),
+  PayslipDetail: guarded('PayslipDetail', PayslipDetailScreen),
   NotificationList: guarded('NotificationList', NotificationListScreen),
   NotificationDetail: guarded('NotificationDetail', NotificationDetailScreen),
   NotificationPreferences: guarded('NotificationPreferences', NotificationPreferencesScreen),
@@ -123,6 +129,7 @@ const HousekeepingStack = createNativeStackNavigator();
 const MaintenanceStack = createNativeStackNavigator();
 const BillingStack = createNativeStackNavigator();
 const POSStack = createNativeStackNavigator();
+const PayslipsStack = createNativeStackNavigator();
 const NotificationsStack = createNativeStackNavigator();
 const PropertiesStack = createNativeStackNavigator();
 
@@ -354,6 +361,23 @@ function POSNavigator() {
   );
 }
 
+function PayslipsNavigator() {
+  return (
+    <PayslipsStack.Navigator>
+      <PayslipsStack.Screen
+        name="PayslipList"
+        component={G.PayslipList}
+        options={{ title: t('My Payslips') }}
+      />
+      <PayslipsStack.Screen
+        name="PayslipDetail"
+        component={G.PayslipDetail}
+        options={{ title: t('Payslip') }}
+      />
+    </PayslipsStack.Navigator>
+  );
+}
+
 function NotificationsNavigator() {
   return (
     <NotificationsStack.Navigator>
@@ -405,6 +429,7 @@ const TAB_ICONS: Record<TabName, [keyof typeof Ionicons.glyphMap, keyof typeof I
   Billing: ['card', 'card-outline'],
   POS: ['restaurant', 'restaurant-outline'],
   Reports: ['bar-chart', 'bar-chart-outline'],
+  Payslips: ['document-text', 'document-text-outline'],
   Notifications: ['notifications', 'notifications-outline'],
   Profile: ['person', 'person-outline'],
 };
@@ -424,6 +449,7 @@ const TABS: Record<TabName, { component: React.ComponentType<any>; options: { ti
   Billing: { component: BillingNavigator, options: { headerShown: false, title: msg('Billing') } },
   POS: { component: POSNavigator, options: { headerShown: false, title: msg('POS') } },
   Reports: { component: GuardedReports, options: { title: msg('Reports') } },
+  Payslips: { component: PayslipsNavigator, options: { headerShown: false, title: msg('My Payslips') } },
   Notifications: { component: NotificationsNavigator, options: { headerShown: false, title: msg('Notifications') } },
   Profile: { component: GuardedProfile, options: { title: msg('Profile') } },
 };

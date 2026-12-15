@@ -8,7 +8,7 @@ import ApiNotices from '@/components/ApiNotices';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'EasyFix PMS - Property Management System',
+  title: 'Easyfix PMS - Property Management System',
   description: 'Complete hotel management solution',
   icons: { icon: '/easyfix-icon.png', apple: '/easyfix-icon.png' },
 };

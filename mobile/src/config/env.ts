@@ -1,9 +1,9 @@
 // Environment configuration
 // Optional: set EXPO_PUBLIC_API_BASE_URL in .env to point at another server,
 // e.g. a local backend: EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:8000
-// Without it the app uses the live EasyFix PMS API.
+// Without it the app uses the live Easyfix PMS API.
 
-// Live EasyFix PMS API, used when EXPO_PUBLIC_API_BASE_URL is not set
+// Live Easyfix PMS API, used when EXPO_PUBLIC_API_BASE_URL is not set
 const DEFAULT_API_BASE_URL = 'https://pmsapi.easyfixsoft.com';
 
 const getApiBaseUrl = (): string => {

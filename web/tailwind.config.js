@@ -1,9 +1,9 @@
 /** @type {import('tailwindcss').Config} */
 
-// EasyFix design system - same palette as EasyFix EMS (ems.easyfixsoft.com),
+// Easyfix design system - same palette as Easyfix EMS (ems.easyfixsoft.com),
 // converted from its OKLCH values so the products look like one family.
-//   brand  - deep EasyFix green/teal (sidebar, primary buttons, focus)
-//   accent - the lime from the EasyFix logo (highlights, active markers)
+//   brand  - deep Easyfix green/teal (sidebar, primary buttons, focus)
+//   accent - the lime from the Easyfix logo (highlights, active markers)
 //   ink    - neutral greys for text, borders and backgrounds
 const brand = {
   50: '#edfbf9',

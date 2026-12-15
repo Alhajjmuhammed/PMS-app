@@ -101,7 +101,7 @@ export default function ReportsPage() {
                 <StatCard label={t('Occupancy')} value={numberOrDash(today.occupancy_percent, 1, '%')} tone="violet" />
                 <StatCard label={t('Arrivals')} value={today.arrivals ?? 0} tone="amber" />
                 <StatCard label={t('Departures')} value={today.departures ?? 0} tone="red" />
-                {financial && <StatCard label={t("Today's Rev")} value={moneyOrDash(today.revenue)} tone="violet" />}
+                {financial && <StatCard label={t("Today's Rev")} value={moneyOrDash(today.revenue)} tone="violet" hint={t("Today's payments")} />}
               </StatGrid>
             </section>
 
@@ -110,6 +110,7 @@ export default function ReportsPage() {
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
                 {t('Period — {start} → {end}', { start: showDate(parseLocalDate(period.start)), end: showDate(parseLocalDate(period.end)) })}
               </p>
+              <p className="text-xs text-slate-500 -mt-2 mb-3">{t('Revenue and occupancy count only the days closed by the night audit.')}</p>
               <StatGrid>
                 {financial && <>
                   <StatCard label={t('Total Revenue')} value={moneyOrDash(period.total_revenue)} tone="violet" />

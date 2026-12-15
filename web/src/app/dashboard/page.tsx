@@ -108,7 +108,7 @@ function FrontOfficeOverview({
         <StatCard label={t('Check-ins Today')}  value={stats?.check_ins_today ?? 0}          hint={t('{total_reservations_today} total reservations', { total_reservations_today: stats?.total_reservations_today ?? 0 })} tone="green" />
         <StatCard label={t('Check-outs Today')} value={stats?.check_outs_today ?? 0}         hint={t('Scheduled departures')} tone="amber" />
         {showRevenue
-          ? <StatCard label={t('Revenue Today')} value={formatMoney(stats?.revenue_today ?? 0)} hint={t('Today\'s earnings')} tone="violet" />
+          ? <StatCard label={t('Revenue Today')} value={formatMoney(stats?.revenue_today ?? 0)} hint={t('Today\'s payments')} tone="violet" />
           : <StatCard label={t('Reservations')}  value={stats?.total_reservations_today ?? 0} hint={t('Today\'s bookings')} tone="violet" />}
       </StatGrid>
 

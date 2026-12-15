@@ -14,9 +14,13 @@ import {
   SlideOver, SlideOverActions, FormSection, ConfirmDialog, Toast,
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
-import { t, tCode } from '@/lib/i18n';
+import { msg, t, tCode } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
+const RATE_TYPES: Record<string, string> = {
+  RACK: msg('Rack Rate'), BAR: msg('Best Available Rate'), CORPORATE: msg('Corporate Rate'), GOVERNMENT: msg('Government Rate'),
+  AAA: msg('AAA Rate'), SENIOR: msg('Senior Rate'), PACKAGE: msg('Package Rate'), PROMOTIONAL: msg('Promotional Rate'), OTA: msg('OTA Rate'),
+};
 const EMPTY_FORM = { name: '', code: '', rate_type: 'BAR', description: '' };
 
 export default function RatesPage() {
@@ -27,6 +31,7 @@ export default function RatesPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -53,6 +58,7 @@ export default function RatesPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
       if (editing) {
         await api.patch(`/api/v1/rates/plans/${editing}/`, formData);
@@ -67,6 +73,8 @@ export default function RatesPage() {
       await loadRates();
     } catch (err) {
       showToast(apiErrorMessage(err, t('Failed to save rate plan')), false);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -150,7 +158,7 @@ export default function RatesPage() {
                   <tr key={rate.id} className={trClass}>
                     <td className={`${tdClass} font-semibold text-slate-800`}>{rate.name}</td>
                     <td className={`${tdClass} text-xs text-slate-500 font-mono`}>{rate.code}</td>
-                    <td className={`${tdClass} text-xs text-slate-600`}>{tCode(rate.rate_type)}</td>
+                    <td className={`${tdClass} text-xs text-slate-600`}>{t(RATE_TYPES[rate.rate_type] ?? tCode(rate.rate_type))}</td>
                     <td className={`${tdClass} text-xs text-slate-500 hidden md:table-cell`}>{rate.description || '—'}</td>
                     {canManage && <td className={`${tdClass} text-right`}>
                       <div className="flex items-center justify-end gap-0.5">
@@ -185,7 +193,7 @@ export default function RatesPage() {
         title={editing ? t('Edit Rate') : t('Create New Rate')}
         subtitle={editing ? t('Update rate plan details') : t('Fill in the details below')}
         onSubmit={handleSave}
-        footer={<SlideOverActions onCancel={closePanel} saveLabel={editing ? t('Update Rate') : t('Create Rate')} />}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editing ? t('Update Rate') : t('Create Rate')} />}
       >
         <FormSection title={t('Rate Details')}>
           <div>
@@ -216,15 +224,7 @@ export default function RatesPage() {
               onChange={(e) => setFormData({ ...formData, rate_type: e.target.value })}
               className={inputClass}
             >
-              <option value="RACK">{t('Rack Rate')}</option>
-              <option value="BAR">{t('Best Available Rate')}</option>
-              <option value="CORPORATE">{t('Corporate Rate')}</option>
-              <option value="GOVERNMENT">{t('Government Rate')}</option>
-              <option value="AAA">{t('AAA Rate')}</option>
-              <option value="SENIOR">{t('Senior Rate')}</option>
-              <option value="PACKAGE">{t('Package Rate')}</option>
-              <option value="PROMOTIONAL">{t('Promotional Rate')}</option>
-              <option value="OTA">{t('OTA Rate')}</option>
+              {Object.entries(RATE_TYPES).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
             </select>
           </div>
           <div>

@@ -102,7 +102,10 @@ export default function BillingPage() {
   const safePage = Math.min(page, totalPages);
   const paginated = folios.slice((safePage - 1) * perPage, safePage * perPage);
 
-  const totalBalance = folios.reduce((s, f) => s + Number(f.amount_due ?? f.balance), 0);
+  const dueOf = (f: Folio) => Number(f.amount_due ?? f.balance);
+  // What guests owe; a guest the hotel owes money to does not make another one's debt smaller.
+  const totalBalance = folios.reduce((s, f) => s + Math.max(0, dueOf(f)), 0);
+  const totalCredit  = folios.reduce((s, f) => s + Math.max(0, -dueOf(f)), 0);
   const openCount   = folios.filter(f => f.status === 'OPEN').length;
 
   return (
@@ -138,7 +141,8 @@ export default function BillingPage() {
 
         {/* Quick stats */}
         <StatGrid cols={3}>
-          <StatCard label={t('Total Outstanding')} value={`${formatMoney(totalBalance)}`} tone="violet" />
+          <StatCard label={t('Total Outstanding')} value={`${formatMoney(totalBalance)}`} tone="violet"
+            hint={totalCredit > 0 ? t('The hotel owes guests {amount}', { amount: formatMoney(totalCredit) }) : undefined} />
           <StatCard label={t('Open Folios')} value={openCount} tone="brand" />
           <StatCard label={t('Total Folios')} value={folios.length} />
         </StatGrid>
@@ -180,7 +184,7 @@ export default function BillingPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    {[t('Folio #'), t('Guest'), t('Room'), t('Charges'), t('Payments'), t('Balance'), t('Status'), t('Opened')].map(h => (
+                    {[t('Folio #'), t('Guest'), t('Room'), t('Charges with tax'), t('Payments'), t('Balance'), t('Status'), t('Opened')].map(h => (
                       <th key={h} className={thClass}>{h}</th>
                     ))}
                   </tr>
@@ -195,7 +199,7 @@ export default function BillingPage() {
                       </td>
                       <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.guest_name}</td>
                       <td className={clsx(tdClass, 'text-slate-500')}>{f.room_number || '—'}</td>
-                      <td className={clsx(tdClass, 'text-slate-700')}>{formatMoney(f.total_charges)}</td>
+                      <td className={clsx(tdClass, 'text-slate-700')}>{formatMoney(Number(f.balance) + Number(f.total_payments))}</td>
                       <td className={clsx(tdClass, 'text-emerald-700')}>{formatMoney(f.total_payments)}</td>
                       <td className={tdClass}>
                         <span className={clsx('font-bold', Number(f.amount_due ?? f.balance) > 0 ? 'text-red-600' : 'text-emerald-600')}>
@@ -217,18 +221,12 @@ export default function BillingPage() {
                   {t('{start}–{end} of {total}', { start: (safePage - 1) * perPage + 1, end: Math.min(safePage * perPage, folios.length), total: folios.length })}
                 </span>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1}
+                  <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(pg => (
-                    <button key={pg} onClick={() => setPage(pg)}
-                      className={clsx('w-8 h-8 rounded-lg text-sm font-semibold transition-colors',
-                        pg === safePage ? 'bg-brand-600 text-white shadow-sm' : 'border border-slate-200 text-slate-600 hover:bg-slate-100')}>
-                      {pg}
-                    </button>
-                  ))}
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={safePage === totalPages}
+                  <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page: safePage, total: totalPages })}</span>
+                  <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>

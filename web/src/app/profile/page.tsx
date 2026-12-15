@@ -21,6 +21,7 @@ import {
   PageHeader, SlideOver, SlideOverActions, FormSection, Toast,
   btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
 import LanguageSelect from '@/components/LanguageSelect';
 
@@ -46,7 +47,7 @@ const AVATAR_COLORS = [
 
 function formatDate(str?: string | null) {
   if (!str) return '—';
-  return new Date(str).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'long', day: 'numeric' });
+  return hotelTime(str).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 export default function ProfilePage() {

@@ -313,7 +313,7 @@ export default function POSPage() {
                   <div>
                     <label className={labelClass}>{t('Table #')}</label>
                     <input value={tableNumber} onChange={e => setTableNumber(e.target.value)}
-                      placeholder="e.g. T1" className={inputClass} />
+                      placeholder={t('e.g. {example}', { example: 'T1' })} className={inputClass} />
                   </div>
                   <div>
                     <label className={labelClass}>{t('Covers')}</label>

@@ -15,7 +15,7 @@ import {
 } from '@heroicons/react/24/outline';
 import ReceivedByCurrency from '@/components/billing/ReceivedByCurrency';
 import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from '@/components/ui';
-import { hotelTime, showDate } from '@/lib/dates';
+import { hotelTime, parseLocalDate, showDate } from '@/lib/dates';
 import { t } from '@/lib/i18n';
 
 export default function ReportsPage() {
@@ -108,7 +108,7 @@ export default function ReportsPage() {
             {/* Period summary */}
             <section>
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
-                {t('Period — {start} → {end}', { start: period.start, end: period.end })}
+                {t('Period — {start} → {end}', { start: showDate(parseLocalDate(period.start)), end: showDate(parseLocalDate(period.end)) })}
               </p>
               <StatGrid>
                 {financial && <>

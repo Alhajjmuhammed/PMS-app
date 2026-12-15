@@ -11,6 +11,7 @@ import {
   PageHeader, FormSection, Toast, btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { msg, t } from '@/lib/i18n';
+import { parseLocalDate, showDate } from '@/lib/dates';
 
 interface Guest {
   id: number;
@@ -182,7 +183,7 @@ export default function NewFolioPage() {
                   <option value="">{loadingRes ? t('Loading reservations…') : reservations.length === 0 ? t('No open reservations') : t('No reservation (standalone folio)')}</option>
                   {reservations.map(r => (
                     <option key={r.id} value={r.id}>
-                      {r.confirmation_number} · {r.check_in_date} → {r.check_out_date}
+                      {r.confirmation_number} · {showDate(parseLocalDate(r.check_in_date))} → {showDate(parseLocalDate(r.check_out_date))}
                       {(r.assigned_room_number ?? r.rooms?.[0]?.room_number) ? ` · ${t('Room {number}', { number: r.assigned_room_number ?? r.rooms[0].room_number })}` : ''}
                     </option>
                   ))}

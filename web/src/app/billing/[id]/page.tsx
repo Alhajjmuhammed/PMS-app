@@ -360,7 +360,7 @@ export default function FolioDetailPage() {
                 <tbody className={tbodyClass}>
                   {folio.charges.map(c => (
                     <tr key={c.id} className={trClass}>
-                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{c.charge_date}</td>
+                      <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{showDate(parseLocalDate(c.charge_date))}</td>
                       <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
                         {tServer(c.description)}
                         {Number(c.quantity) !== 1 && <span className="sm:hidden"> × {Number(c.quantity)}</span>}

@@ -135,7 +135,7 @@ export default function CreateMaintenanceScreen() {
           value={roomNumber}
           onChangeText={setRoomNumber}
           style={styles.input}
-          placeholder="e.g., 101"
+          placeholder={t('e.g. {example}', { example: '101' })}
           keyboardType="number-pad"
         />
         {roomChoices?.source === 'none' && (

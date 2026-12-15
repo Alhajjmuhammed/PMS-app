@@ -9,6 +9,7 @@ import { usePermissions } from '@/contexts/AuthContext';
 import { ArrowLeftCircleIcon } from '@heroicons/react/24/outline';
 import { DetailSection, FormSection, SlideOver, btnPrimary, btnSecondary, inputClass, labelClass } from '@/components/ui';
 import { t, tServer } from '@/lib/i18n';
+import { parseLocalDate, showDate } from '@/lib/dates';
 
 /** Check a guest out: shows what is still open, and lets only those who may allow it leave a debt. */
 export default function CheckOutPanel({ reservationId, guestName, onClose, onDone }: {
@@ -102,7 +103,7 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
         )}
         {bill.unposted_nights.length > 0 && (
           <DetailSection title={t('Nights not charged yet (counted above)')}
-            rows={bill.unposted_nights.map((n) => [`${n.date}${n.room ? ` · ${t('Room {number}', { number: n.room })}` : ''}`, formatMoney(n.amount)] as [string, string])} />
+            rows={bill.unposted_nights.map((n) => [`${showDate(parseLocalDate(n.date))}${n.room ? ` · ${t('Room {number}', { number: n.room })}` : ''}`, formatMoney(n.amount)] as [string, string])} />
         )}
         {orders.length > 0 && (
           <>

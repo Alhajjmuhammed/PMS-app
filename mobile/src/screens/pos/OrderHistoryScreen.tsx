@@ -139,15 +139,6 @@ const styles = StyleSheet.create({
     margin: 16,
     marginBottom: 8,
   },
-  filters: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  filterChip: {
-    marginRight: 4,
-  },
   listContent: {
     padding: 16,
     paddingTop: 8,

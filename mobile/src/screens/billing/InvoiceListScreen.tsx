@@ -117,15 +117,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   filters: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  filterChip: {
-    marginRight: 4,
   },
   listContent: {
     padding: 16,
@@ -151,7 +143,9 @@ const styles = StyleSheet.create({
   details: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-end',
+    flexWrap: 'wrap',
+    columnGap: 8,
     marginTop: 12,
   },
   totalAmount: {

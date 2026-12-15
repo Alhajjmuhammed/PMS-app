@@ -125,18 +125,21 @@ class BillingService:
             InsufficientBalanceError: If money is open on either side
             FolioClosedError: If folio is already closed
         """
+        from .exchange import as_text, currency_of, folio_due, folio_property
         from .payments import lock_folio, mark_closed
         lock_folio(folio)
         if folio.status == 'CLOSED':
             raise FolioClosedError(f"Folio {folio.folio_number} is already closed")
         
-        if folio.balance > 0:
+        due = folio_due(folio)   # a leftover too small to pay does not keep the folio open
+        currency = currency_of(folio_property(folio))
+        if due > 0:
             raise InsufficientBalanceError(
-                f"Cannot close folio {folio.folio_number} with outstanding balance ${folio.balance}"
+                f"Cannot close folio {folio.folio_number} with outstanding balance {as_text(due, currency)}"
             )
-        if folio.balance < 0:
+        if due < 0:
             raise InsufficientBalanceError(
-                f"The hotel owes the guest {-folio.balance:,.2f} on folio {folio.folio_number}. "
+                f"The hotel owes the guest {as_text(-due, currency)} on folio {folio.folio_number}. "
                 "Refund it before closing the folio."
             )
         
@@ -231,7 +234,9 @@ class InvoiceService:
         reference_number: str = '',
         received_by = None,
         key: Optional[str] = None,
-        company_account=None
+        company_account=None,
+        currency: str = '',
+        rate_id: Optional[int] = None
     ):
         """
         Process a payment for an invoice.
@@ -244,6 +249,7 @@ class InvoiceService:
             received_by: User receiving payment
             key: Idempotency key of the app; a retry returns the first payment
             company_account: The CompanyAccount that owes a CITY_LEDGER payment
+            currency, rate_id: for an amount in the hotel's second currency (take_payment)
             
         Returns:
             Tuple of (Payment, updated Invoice)
@@ -254,7 +260,7 @@ class InvoiceService:
         from .payments import take_payment
         payment = take_payment(invoice.folio, amount=amount, method=payment_method,
                                reference=reference_number, user=received_by, key=key,
-                               company_account=company_account)
+                               company_account=company_account, currency=currency, rate_id=rate_id)
         invoice.refresh_from_db(fields=['status'])
         if invoice.status == Invoice.Status.DRAFT and payment.status == Payment.Status.COMPLETED:
             invoice.status = Invoice.Status.ISSUED

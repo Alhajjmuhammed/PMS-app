@@ -94,6 +94,7 @@ VIEW_PERMS = {
     # create / delete / deactivate: system admin only (checked again in the view)
     'properties.views.PropertyListView': {'GET': 'property.view', 'POST': SUPERUSER},
     'properties.views.PropertyDetailView': _crud('property.view', None, 'property.settings', SUPERUSER),
+    'billing.exchange_views.ExchangeRateView': {'GET': ('property.view', 'billing.view'), 'POST': 'property.settings'},
     'properties.views.SystemSettingView': {'GET': 'property.view', 'POST': 'property.settings'},
     'properties.views.BuildingListCreateView': _crud('property.view', 'property.settings'),
     'properties.views.BuildingDetailView': _crud('property.view', None, 'property.settings', 'property.settings'),

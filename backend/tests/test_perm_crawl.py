@@ -179,6 +179,7 @@ ACTION_BODIES = {
     'billing/company-settlements/<int:pk>/void/': {'reason': 'crawl'},
     'billing/payments/<int:pk>/void/': {'reason': 'crawl'},
     'billing/payments/<int:pk>/refund/': {'amount': '1.00', 'reason': 'crawl'},
+    'properties/<int:pk>/exchange-rate/': {'second_currency': 'TZS', 'unit_currency': 'USD', 'rate': '2500'},
     'billing/folios/': {'guest': '$guest', 'reservation': '$res_confirmed', 'folio_type': 'GUEST'},
     'billing/invoices/<int:pk>/pay/': {'amount': '5.00', 'payment_method': 'CASH'},
     'billing/cashier-shifts/open/': {'opening_balance': '100.00'},

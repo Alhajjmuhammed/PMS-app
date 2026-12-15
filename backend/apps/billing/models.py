@@ -254,6 +254,40 @@ class CompanyAccount(models.Model):
         return f"{self.company} ({self.property_id})"
 
 
+class ExchangeRate(models.Model):
+    """
+    The rate at which a hotel takes payments in a second currency: "1 unit_currency =
+    rate of the other one". Entries are only added, never changed: the last one is in
+    force and the ones before are the history. second_currency '' = switched off.
+    See apps/billing/exchange.py.
+    """
+    property = models.ForeignKey('properties.Property', on_delete=models.CASCADE, related_name='exchange_rates')
+    base_currency = models.CharField(_('property currency'), max_length=3)
+    second_currency = models.CharField(_('second currency'), max_length=3, blank=True)
+    unit_currency = models.CharField(_('currency of the 1'), max_length=3, blank=True)
+    rate = models.DecimalField(_('rate'), max_digits=18, decimal_places=6, null=True, blank=True)
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('exchange rate')
+        verbose_name_plural = _('exchange rates')
+        ordering = ['-id']
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(second_currency='', rate__isnull=True)
+                | (~models.Q(second_currency='') & models.Q(rate__gt=0)),
+                name='exchange_rate_positive'),
+        ]
+
+    def __str__(self):
+        if not self.second_currency:
+            return 'off'
+        from .exchange import rate_text
+        other = self.second_currency if self.unit_currency == self.base_currency else self.base_currency
+        return rate_text(self.rate, self.unit_currency, other)
+
+
 class Payment(models.Model):
     """
     Payments on a folio. Take, void and refund them through apps/billing/payments.py.
@@ -319,6 +353,15 @@ class Payment(models.Model):
                                         related_name='bills')
     loyalty_points = models.IntegerField(_('loyalty points used'), default=0)
 
+    # Received in the hotel's second currency: what was handed over and the rate used
+    # ("1 exchange_rate_unit = exchange_rate"). ``amount`` is always in the property's
+    # currency. Empty for a payment in the property's currency.
+    received_currency = models.CharField(_('received currency'), max_length=3, blank=True, default='')
+    received_amount = models.DecimalField(_('received amount'), max_digits=14, decimal_places=2, null=True, blank=True)
+    exchange_rate = models.DecimalField(_('exchange rate'), max_digits=18, decimal_places=6, null=True, blank=True)
+    exchange_rate_unit = models.CharField(_('currency of the 1'), max_length=3, blank=True, default='')
+    exchange_rate_text = models.CharField(_('exchange rate text'), max_length=60, blank=True, default='')
+
     refund_of = models.ForeignKey('self', on_delete=models.RESTRICT, null=True, blank=True, related_name='refunds')
     refund_reason = models.CharField(_('refund reason'), max_length=255, blank=True)
     voided_at = models.DateTimeField(_('voided at'), null=True, blank=True)
@@ -332,6 +375,10 @@ class Payment(models.Model):
         ordering = ['-payment_date']
         constraints = [
             models.UniqueConstraint(fields=['folio', 'idempotency_key'], name='uniq_payment_idempotency_key'),
+            models.CheckConstraint(
+                check=models.Q(received_currency='', received_amount__isnull=True, exchange_rate__isnull=True)
+                | (~models.Q(received_currency='') & models.Q(received_amount__isnull=False, exchange_rate__gt=0)),
+                name='payment_received_complete'),
         ]
     
     def __str__(self):
@@ -427,6 +474,11 @@ class CashierShift(models.Model):
     total_mobile_received = models.DecimalField(_('mobile money received'), max_digits=12, decimal_places=2,
                                                 default=0)
     
+    # The totals above are in the property's currency and include what was received in
+    # another one. That money itself, as counted: {"TZS": {"opening", "cash", "card",
+    # "mobile", "cash_base", "card_base", "mobile_base", "closing", "variance"}}.
+    other_currencies = models.JSONField(_('other currencies'), default=dict, blank=True)
+
     is_balanced = models.BooleanField(_('balanced'), null=True)
     variance = models.DecimalField(_('variance'), max_digits=10, decimal_places=2, default=0)
     
@@ -437,5 +489,10 @@ class CashierShift(models.Model):
         verbose_name_plural = _('cashier shifts')
         ordering = ['-shift_start']
     
+    def expected_cash(self):
+        """What the drawer must hold in the property's currency (cash in others is counted apart)."""
+        others = sum((Decimal(d.get('cash_base', '0')) for d in self.other_currencies.values()), Decimal('0'))
+        return self.opening_balance + self.total_cash_received - others
+
     def __str__(self):
         return f"{self.user} - {self.shift_start.date()}"

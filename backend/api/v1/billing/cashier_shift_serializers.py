@@ -1,6 +1,21 @@
+import re
+from decimal import Decimal
+
 from rest_framework import serializers
+from apps.billing.exchange import current_rate
 from apps.billing.models import CashierShift
 from django.utils import timezone
+
+
+class CurrencyAmounts(serializers.DictField):
+    """{"TZS": "250000"}: counted cash per currency other than the hotel's own."""
+    child = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0'))
+
+    def to_internal_value(self, data):
+        counted = super().to_internal_value(data)
+        if any(not re.fullmatch(r'[A-Z]{3}', code) for code in counted):
+            raise serializers.ValidationError('Use currency codes like "TZS".')
+        return counted
 
 
 class CashierShiftSerializer(serializers.ModelSerializer):
@@ -25,6 +40,7 @@ class CashierShiftSerializer(serializers.ModelSerializer):
             'total_cash_received',
             'total_card_received',
             'total_mobile_received',
+            'other_currencies',
             'is_balanced',
             'variance',
             'notes',
@@ -32,7 +48,7 @@ class CashierShiftSerializer(serializers.ModelSerializer):
         
         ]
         
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'other_currencies']
     
     def get_user_name(self, obj):
         return obj.user.get_full_name()
@@ -45,8 +61,9 @@ class CashierShiftSerializer(serializers.ModelSerializer):
     
     def get_expected_closing(self, obj):
         # Card money never enters the drawer: expected cash = float + cash taken
-        # (same rule CloseCashierShiftView uses for variance / is_balanced).
-        return obj.opening_balance + obj.total_cash_received
+        # (same rule CloseCashierShiftView uses for variance / is_balanced), only in
+        # the property's currency: see other_currencies for the rest of the drawer.
+        return obj.expected_cash()
     
     def get_is_open(self, obj):
         return obj.shift_end is None
@@ -57,10 +74,19 @@ class CashierShiftSerializer(serializers.ModelSerializer):
 
 class CashierShiftOpenSerializer(serializers.ModelSerializer):
     """Serializer for opening a cashier shift."""
+    # The float in the hotel's second currency
+    opening_other = CurrencyAmounts(required=False, write_only=True)
     
     class Meta:
         model = CashierShift
-        fields = ['opening_balance', 'notes']
+        fields = ['opening_balance', 'opening_other', 'notes']
+
+    def validate_opening_other(self, counted):
+        rate = current_rate(self.context['request'].user.assigned_property)
+        unknown = sorted(set(counted) - ({rate.second_currency} if rate else set()))
+        if unknown:
+            raise serializers.ValidationError(f'This hotel does not take payments in {", ".join(unknown)}.')
+        return counted
     
     def validate_opening_balance(self, value):
         if value < 0:
@@ -73,12 +99,15 @@ class CashierShiftOpenSerializer(serializers.ModelSerializer):
         validated_data['user'] = request.user
         validated_data['property'] = request.user.assigned_property
         validated_data['shift_start'] = timezone.now()
+        validated_data['other_currencies'] = {
+            code: {'opening': f'{amount:.2f}'} for code, amount in validated_data.pop('opening_other', {}).items()}
         return super().create(validated_data)
 
 
 class CashierShiftCloseSerializer(serializers.Serializer):
     """Serializer for closing a cashier shift."""
     closing_balance = serializers.DecimalField(max_digits=12, decimal_places=2)
+    other_balances = CurrencyAmounts(required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
     
     def validate_closing_balance(self, value):
@@ -92,6 +121,7 @@ class CashierShiftReconcileSerializer(serializers.Serializer):
     actual_cash = serializers.DecimalField(max_digits=12, decimal_places=2)
     actual_card = serializers.DecimalField(max_digits=12, decimal_places=2)
     actual_mobile = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    actual_other_cash = CurrencyAmounts(required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
     
     def validate(self, data):

@@ -8,7 +8,9 @@ from django.utils import timezone
 from django.db.models import Q, Sum
 from decimal import Decimal
 
+from apps.billing.exchange import currency_of, current_rate
 from apps.billing.models import CashierShift, CompanySettlement, Payment
+from apps.billing.reporting import count_by_currency
 from .cashier_shift_serializers import (
     CashierShiftSerializer,
     CashierShiftOpenSerializer,
@@ -18,9 +20,6 @@ from .cashier_shift_serializers import (
 from api.permissions import IsAccountantOrAbove, IsAccountantOrPOS
 from api.perms import PermissionDenied, has_perm
 from api.params import parse_date
-
-
-CARD_METHODS = ['CREDIT_CARD', 'DEBIT_CARD']
 
 
 def shift_payments(shift, end_time=None):
@@ -49,16 +48,50 @@ def shift_settlements(shift, end_time=None):
     )
 
 
-def shift_totals(shift, end_time=None):
-    """(cash received, card received, mobile money received) for the shift."""
-    sources = (shift_payments(shift, end_time), shift_settlements(shift, end_time))
+def shift_by_currency(shift, end_time=None):
+    """One row per currency received (apps/billing/reporting.count_by_currency), the hotel's own first."""
+    return count_by_currency(currency_of(shift.property), shift_payments(shift, end_time),
+                             shift_settlements(shift, end_time))
 
-    def received(*methods):
-        return sum((source.filter(payment_method__in=methods).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-                    for source in sources), Decimal('0'))
 
-    cash, card, mobile = received('CASH'), received(*CARD_METHODS), received(*Payment.MOBILE_MONEY)
-    return cash, card, mobile
+def set_shift_totals(shift, end_time=None):
+    """
+    Fill in what the shift received: the totals in the property's currency, and for
+    every other currency the money itself. Returns the rows.
+    """
+    rows = shift_by_currency(shift, end_time)
+    shift.total_cash_received, shift.total_card_received, shift.total_mobile_received = (
+        sum((Decimal(row[f'{kind}_base']) for row in rows), Decimal('0')) for kind in ('cash', 'card', 'mobile'))
+    keys = [f'{kind}{base}' for kind in ('cash', 'card', 'mobile') for base in ('', '_base')]
+    others = {code: {**data, **dict.fromkeys(keys, '0.00')} for code, data in shift.other_currencies.items()}
+    for row in rows[1:]:
+        others.setdefault(row['currency'], {'opening': '0.00'}).update({k: row[k] for k in keys})
+    shift.other_currencies = others
+    return rows
+
+
+def count_other_drawers(shift, counted):
+    """
+    The counted cash of every other currency in the drawer. Returns the currencies that
+    were not counted although there must be money of them.
+    """
+    missing = []
+    for code in sorted(set(shift.other_currencies) | set(counted)):
+        data = shift.other_currencies.setdefault(code, {'opening': '0.00'})
+        expected = Decimal(data['opening']) + Decimal(data.get('cash', '0'))
+        if code not in counted:
+            if expected:
+                missing.append(code)
+                continue
+            counted = {**counted, code: Decimal('0')}
+        data.update(closing=f'{counted[code]:.2f}', variance=f'{counted[code] - expected:.2f}')
+    return missing
+
+
+def accepted_currencies(prop):
+    """Other currencies the hotel takes now."""
+    rate = current_rate(prop)
+    return {rate.second_currency} if rate else set()
 
 
 class CashierShiftListView(generics.ListAPIView):
@@ -170,13 +203,22 @@ class CloseCashierShiftView(APIView):
 
         # Totals come from the cashier's own payments during the shift. Card
         # and mobile money never enters the drawer, so the counted cash is compared with
-        # opening float + cash taken only. (Refunded payments are excluded;
-        # there is no separate cash payout record.)
-        (shift.total_cash_received, shift.total_card_received,
-         shift.total_mobile_received) = shift_totals(shift)
-        expected_closing = shift.opening_balance + shift.total_cash_received
-        shift.variance = shift.closing_balance - expected_closing
-        shift.is_balanced = abs(shift.variance) < 1  # Within $1 tolerance
+        # opening float + cash taken only. Every currency is counted on its own: the
+        # second one is not part of what the drawer must hold in the hotel's currency.
+        counted = serializer.validated_data.get('other_balances', {})
+        set_shift_totals(shift)
+        unknown = sorted(set(counted) - set(shift.other_currencies) - accepted_currencies(shift.property))
+        if unknown:
+            return Response({'error': f'No money was taken in {", ".join(unknown)}.', 'code': 'UNKNOWN_CURRENCY'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        missing = count_other_drawers(shift, counted)
+        if missing:
+            return Response(
+                {'error': f'Count the cash in {" and ".join(missing)} too, and enter it before closing the shift.',
+                 'code': 'COUNT_REQUIRED', 'currencies': missing}, status=status.HTTP_400_BAD_REQUEST)
+        shift.variance = shift.closing_balance - shift.expected_cash()
+        variances = [shift.variance] + [Decimal(d['variance']) for d in shift.other_currencies.values()]
+        shift.is_balanced = all(abs(v) < 1 for v in variances)  # within 1 of the currency
         
         if serializer.validated_data.get('notes'):
             shift.notes = serializer.validated_data['notes']
@@ -206,11 +248,9 @@ class ReconcileCashierShiftView(APIView):
         serializer.is_valid(raise_exception=True)
         
         # Calculate actual totals from this cashier's payments in the shift
-        cash_payments, card_payments, mobile_payments = shift_totals(shift)
-        
-        shift.total_cash_received = cash_payments
-        shift.total_card_received = card_payments
-        shift.total_mobile_received = mobile_payments
+        rows = set_shift_totals(shift)
+        # What must be there in the hotel's currency; the other currencies have their own lines.
+        cash_payments, card_payments, mobile_payments = (Decimal(rows[0][k]) for k in ('cash', 'card', 'mobile'))
         
         # Compare with actual counts
         actual_cash = serializer.validated_data['actual_cash']
@@ -224,6 +264,15 @@ class ReconcileCashierShiftView(APIView):
         mobile_variance = actual_mobile - mobile_payments if actual_mobile is not None else None
         if mobile_variance is not None:
             total_variance += mobile_variance
+        
+        counted = serializer.validated_data.get('actual_other_cash', {})
+        other_cash = {}
+        for row in rows[1:]:
+            actual = counted.get(row['currency'])
+            other_cash[row['currency']] = {
+                'expected_cash': float(row['cash']), 'actual_cash': None if actual is None else float(actual),
+                'cash_variance': None if actual is None else float(actual - Decimal(row['cash'])),
+            }
         
         if serializer.validated_data.get('notes'):
             shift.notes += f"\n\nReconciliation: {serializer.validated_data['notes']}"
@@ -242,7 +291,8 @@ class ReconcileCashierShiftView(APIView):
                 'expected_mobile': float(mobile_payments),
                 'actual_mobile': float(actual_mobile) if actual_mobile is not None else None,
                 'mobile_variance': float(mobile_variance) if mobile_variance is not None else None,
-                'total_variance': float(total_variance)
+                'total_variance': float(total_variance),
+                'other_currencies': other_cash,
             }
         })
 
@@ -306,6 +356,7 @@ class CashierShiftSummaryView(APIView):
             'summary': {
                 'total_payments': total_payments,
                 'total_amount': float(total_amount),
-                'by_method': by_method
+                'by_method': by_method,
+                'by_currency': shift_by_currency(shift, end_time),
             }
         })

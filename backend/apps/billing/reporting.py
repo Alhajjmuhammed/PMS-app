@@ -16,6 +16,7 @@ from django.db.models.functions import TruncDate
 
 from apps.core.business_date import property_tz
 
+from .exchange import currency_of
 from .models import CompanySettlement, FolioCharge, Payment
 
 
@@ -63,6 +64,49 @@ def received_by_date(prop, start, end):
 
 def received_total(prop, start, end=None):
     return sum(received_by_date(prop, start, end or start).values(), Decimal('0'))
+
+
+KINDS = {'CASH': 'cash', 'CREDIT_CARD': 'card', 'DEBIT_CARD': 'card', 'BANK_TRANSFER': 'bank',
+         **dict.fromkeys(Payment.MOBILE_MONEY, 'mobile')}
+
+
+def count_by_currency(base, payments, settlements):
+    """
+    Money as it was received, one row per currency, the property's own (``base``) first:
+      {'currency', 'cash', 'card', 'bank', 'mobile', 'amount', 'base_amount', 'cash_base', ...}
+    ``amount`` is in the row's currency, the ``..base`` figures are what it paid in the
+    property's currency: the base_amount of all rows together is the money received.
+    """
+    rows = {}
+
+    def add(currency, method, received, value):
+        row = rows.setdefault(currency, {
+            k: Decimal('0') for kind in ('cash', 'card', 'bank', 'mobile') for k in (kind, f'{kind}_base')})
+        kind = KINDS.get(method, 'bank')
+        row[kind] += received or Decimal('0')
+        row[f'{kind}_base'] += value or Decimal('0')
+
+    add(base, 'CASH', None, None)   # there is always a row for the hotel's own currency
+    sums = payments.exclude(payment_method__in=Payment.NOT_MONEY).order_by().values(
+        'payment_method', 'received_currency').annotate(value=Sum('amount'), received=Sum('received_amount'))
+    for s in sums:
+        own = not s['received_currency'] or s['received_currency'] == base
+        add(s['received_currency'] or base, s['payment_method'], s['value'] if own else s['received'], s['value'])
+    for s in settlements.order_by().values('payment_method').annotate(value=Sum('amount')):
+        add(base, s['payment_method'], s['value'], s['value'])
+    return [{
+        'currency': currency, **{k: f'{v:.2f}' for k, v in row.items()},
+        'amount': f"{row['cash'] + row['card'] + row['bank'] + row['mobile']:.2f}",
+        'base_amount': f"{sum(v for k, v in row.items() if k.endswith('_base')):.2f}",
+    } for currency, row in sorted(rows.items(), key=lambda item: (item[0] != base, item[0]))]
+
+
+def received_by_currency(prop, start, end=None):
+    """count_by_currency of a hotel between two dates ([] without a hotel: no common currency)."""
+    if prop is None:
+        return []
+    return count_by_currency(currency_of(prop), money_payments(prop, start, end or start),
+                             company_money(prop, start, end or start))
 
 
 def day_revenue(prop, day):

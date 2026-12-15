@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Prefetch, Q
 from apps.billing.company_accounts import why_not, with_balances
 from apps.billing.loyalty import points_info
+from apps.billing.exchange import currency_of, folio_due, payment_received, second_currency
 from apps.billing.models import CompanyAccount, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
@@ -55,8 +56,21 @@ from .serializers import (
     FolioSerializer, FolioListSerializer, FolioCreateSerializer,
     ChargeCodeSerializer, ChargeCodeCreateSerializer,
     AddChargeSerializer, AddPaymentSerializer, PaymentSerializer,
-    DiscountSerializer, FolioDiscountSerializer, ReasonSerializer, RefundSerializer,
+    DiscountSerializer, FolioDiscountSerializer, ReasonSerializer, RefundSerializer, SecondCurrencySerializer,
 )
+
+
+def both_amounts(payment):
+    """'TZS 250,000 (100.00)' for the audit log; just the amount in the hotel's own currency."""
+    amount = abs(payment.amount)
+    if not payment.received_currency:
+        return f'{amount}'
+    return f'{payment.received_currency} {abs(payment.received_amount):,} ({amount}, {payment.exchange_rate_text})'
+
+
+def received_extra(payment):
+    """The same for the details of the audit log."""
+    return {'received': payment_received(payment)} if payment.received_currency else {}
 
 
 def payments_with_details():
@@ -82,7 +96,7 @@ class FolioListCreateView(generics.ListCreateAPIView):
     ordering = ['-open_date']
     
     def get_queryset(self):
-        qs = Folio.objects.select_related('guest', 'reservation', 'company') \
+        qs = Folio.objects.select_related('guest__home_property', 'reservation__hotel', 'company') \
                           .prefetch_related('reservation__rooms__room')
         prop = self.request.user.assigned_property
         if prop:
@@ -290,9 +304,14 @@ class PaymentOptionsView(APIView):
         return Response({
             'folio': folio.pk,
             'balance': f'{folio.balance:.2f}',
+            'currency': currency_of(prop),
+            'amount_due': f'{folio_due(folio):.2f}',
+            # the other currency this hotel takes, with the rate to send back (null: none)
+            'second_currency': second_currency(prop, balance=folio_due(folio)),
             'methods': [{
                 'value': value, 'label': str(label), 'available': value not in blocked,
                 'reason': blocked.get(value, ''), 'reference_required': value in Payment.REFERENCE_REQUIRED,
+                'second_currency': value not in Payment.NOT_MONEY,
             } for value, label in Payment.PaymentMethod.choices],
             'loyalty': loyalty,
             'company_accounts': accounts,
@@ -332,6 +351,8 @@ class AddPaymentView(APIView):
                 user=request.user,
                 key=idempotency_key(request),
                 company_account=account,
+                currency=data.get('currency', ''),
+                rate_id=data.get('rate_id'),
             )
         except PaymentError as e:
             return Response(e.body(), status=e.status)
@@ -381,8 +402,8 @@ class VoidPaymentView(FolioMoneyView):
 
     def change(self, request, payment, data):
         void_payment(payment, reason=data['reason'], user=request.user)
-        return payment, (f'payment {payment.payment_number} of {payment.amount} voided: {payment.void_reason}'), {
-            'amount': payment.amount, 'method': payment.payment_method, 'reason': payment.void_reason}
+        return payment, (f'payment {payment.payment_number} of {both_amounts(payment)} voided: {payment.void_reason}'), {
+            **received_extra(payment), 'amount': payment.amount, 'method': payment.payment_method, 'reason': payment.void_reason}
 
 
 class RefundPaymentView(FolioMoneyView):
@@ -393,11 +414,12 @@ class RefundPaymentView(FolioMoneyView):
     def change(self, request, payment, data):
         refund = refund_payment(
             payment, amount=data['amount'], reason=data['reason'], method=data.get('payment_method'),
-            reference=data.get('reference_number', ''), user=request.user, key=idempotency_key(request))
-        return refund, (f'{-refund.amount} of payment {payment.payment_number} refunded by '
+            reference=data.get('reference_number', ''), user=request.user, key=idempotency_key(request),
+            currency=data.get('currency', ''))
+        return refund, (f'{both_amounts(refund)} of payment {payment.payment_number} refunded by '
                         f'{refund.get_payment_method_display()}: {refund.refund_reason}'), {
             'amount': -refund.amount, 'method': refund.payment_method, 'reason': refund.refund_reason,
-            'refund_of': payment.pk}
+            'refund_of': payment.pk, **received_extra(refund)}
 
 
 class FolioDiscountView(FolioMoneyView):
@@ -674,6 +696,8 @@ class InvoicePayView(APIView):
             return Response({'error': 'The reference may have at most 100 characters.'},
                             status=status.HTTP_400_BAD_REQUEST)
 
+        foreign = SecondCurrencySerializer(data=request.data)
+        foreign.is_valid(raise_exception=True)
         check_may_use_method(request.user, payment_method)
         account = chosen_account(request, invoice.folio, request.data.get('company_account'))
 
@@ -687,6 +711,8 @@ class InvoicePayView(APIView):
                 received_by=request.user,
                 key=key,
                 company_account=account,
+                currency=foreign.validated_data.get('currency', ''),
+                rate_id=foreign.validated_data.get('rate_id'),
             )
         except PaymentError as e:
             return Response(e.body(), status=e.status)

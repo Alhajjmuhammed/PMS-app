@@ -319,11 +319,14 @@ def _amount(value):
 
 def _bill(reservation, check_in, folio, nights=()):
     """What is open on both sides. ``nights``: [(line, night, rate, tax)] not posted yet."""
+    from apps.billing.exchange import amount_due, currency_of, second_currency
     folios = _stay_folios(reservation, check_in, folio)
     unposted = sum((rate + tax for _line, _night, rate, tax in nights), ZERO)
-    balances = [(f, f.balance + (unposted if f is folio else ZERO)) for f in folios]
+    currency = currency_of(reservation.hotel)
+    # A leftover smaller than the currency can pay (TZS 0.44) is neither debt nor credit.
+    balances = [(f, amount_due(f.balance + (unposted if f is folio else ZERO), currency)) for f in folios]
     if folio is None:   # not made yet: the nights will be its first charges
-        balances.insert(0, (None, unposted))
+        balances.insert(0, (None, amount_due(unposted, currency)))
     due = sum((b for _f, b in balances if b > 0), ZERO)
     credit = -sum((b for _f, b in balances if b < 0), ZERO)
     orders = _open_orders(reservation, check_in)
@@ -334,6 +337,8 @@ def _bill(reservation, check_in, folio, nights=()):
         'folios': folios, 'due': due, 'credit': credit, 'orders': orders, 'orders_total': orders_total,
         'body': {
             'amount': _amount(due),
+            'currency': currency,
+            'second_currency': second_currency(reservation.hotel, balance=due),
             'credit': _amount(credit),
             'folio_id': main.pk if main else None,
             'folio_number': main.folio_number if main else None,
@@ -368,7 +373,8 @@ def check_out_bill(reservation):
 
     check_in = _in_house(reservation)
     if not module_on(reservation.hotel, 'billing'):
-        return {'billing': False, 'amount': '0.00', 'credit': '0.00', 'folio_id': None, 'folio_number': None,
+        return {'billing': False, 'amount': '0.00', 'credit': '0.00', 'currency': '',
+                'second_currency': None, 'folio_id': None, 'folio_number': None,
                 'folios': [], 'unposted_nights': [], 'open_orders': [], 'open_orders_total': '0.00'}
     folio = Folio.objects.filter(reservation=reservation).first()
     nights = []
@@ -448,12 +454,13 @@ def _settle_bill(reservation, check_in, folio, unpaid_reason):
 
 def _finish_bill(bill, check_in, user):
     """Close what is settled; a debt, a credit or a restaurant order keeps the folio open."""
+    from apps.billing.exchange import folio_due
     from apps.billing.models import Invoice
     from apps.billing.payments import mark_closed, sync_invoices
 
     for folio in bill['folios']:
         folio.refresh_from_db()
-        if folio.balance == 0 and folio.status == Folio.Status.OPEN and not bill['orders']:
+        if folio_due(folio) == 0 and folio.status == Folio.Status.OPEN and not bill['orders']:
             mark_closed(folio, user)
         if folio.reservation_id != check_in.reservation_id:
             continue

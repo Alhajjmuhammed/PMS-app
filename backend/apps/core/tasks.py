@@ -180,7 +180,8 @@ def _audit_property_date(prop, audit_date):
     from apps.reports.models import NightAudit, DailyStatistics
     from apps.reservations.models import Reservation
     from apps.rooms.models import Room
-    from apps.billing.reporting import day_revenue, received_total
+    from apps.billing.exchange import folio_due
+    from apps.billing.reporting import day_revenue, received_by_currency, received_total
     from apps.billing.services import get_room_charge_code, post_room_night
 
     audit = None
@@ -303,7 +304,7 @@ def _audit_property_date(prop, audit_date):
                 status='CHECKED_OUT',
             ):
                 try:
-                    if res.folio.balance > 0:
+                    if folio_due(res.folio) > 0:
                         unsettled_count += 1
                 except Exception:
                     pass
@@ -339,6 +340,7 @@ def _audit_property_date(prop, audit_date):
             audit.other_revenue = revenue['other']
             audit.total_revenue = revenue['total']
             audit.payments_collected = received_total(prop, audit_date)
+            audit.payments_by_currency = received_by_currency(prop, audit_date)
             audit.completed_at = timezone.now()
             audit.notes = ' '.join(notes_parts)
             audit.save()

@@ -1,7 +1,8 @@
 from decimal import Decimal
 from rest_framework import serializers
 from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
-from apps.billing.payments import refundable_amount
+from apps.billing.exchange import folio_currencies, folio_due, payment_received
+from apps.billing.payments import refundable_amount, refundable_received
 from django.utils import timezone
 import uuid
 
@@ -68,6 +69,10 @@ class PaymentSerializer(serializers.ModelSerializer):
     voided_by_name = serializers.SerializerMethodField()
     company_name = serializers.CharField(source='company_account.company.name', read_only=True, default='')
     refundable_amount = serializers.SerializerMethodField()
+    # What was handed over when that was not the property's currency: {currency, amount,
+    # rate, unit_currency, rate_text}, else null. ``amount`` is always what it paid of the bill.
+    received = serializers.SerializerMethodField()
+    refundable_received = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -76,7 +81,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             'id', 'payment_number', 'folio', 'payment_method', 'method_label', 'amount', 'status', 'reference',
             'card_last_four', 'payment_date', 'notes', 'received_by_name',
             'company_account', 'company_name', 'loyalty_points',
-            'refund_of', 'refund_reason', 'refundable_amount', 'voided_at', 'voided_by_name', 'void_reason',
+            'refund_of', 'refund_reason', 'refundable_amount', 'received', 'refundable_received', 'voided_at', 'voided_by_name', 'void_reason',
             'idempotency_key',
         ]
 
@@ -88,6 +93,13 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     def get_refundable_amount(self, obj):
         return str(refundable_amount(obj))
+
+    def get_received(self, obj):
+        return payment_received(obj)
+
+    def get_refundable_received(self, obj):
+        left = refundable_received(obj)
+        return None if left is None else f'{left:.2f}'
 
 
 class FolioDiscountSerializer(serializers.ModelSerializer):
@@ -126,13 +138,16 @@ class FolioSerializer(serializers.ModelSerializer):
     room_number = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     left_unpaid = serializers.SerializerMethodField()
+    # The balance without a leftover too small to pay (TZS 0.44 is nothing)
+    amount_due = serializers.SerializerMethodField()
+    second_currency = serializers.SerializerMethodField()
     
     class Meta:
         model = Folio
         fields = [
             'id', 'folio_number', 'folio_type', 'status', 'guest', 'guest_name',
             'room_number', 'total_charges', 'total_taxes', 'total_payments',
-            'balance', 'charges', 'payments', 'discounts', 'left_unpaid', 'open_date', 'close_date',
+            'balance', 'amount_due', 'second_currency', 'charges', 'payments', 'discounts', 'left_unpaid', 'open_date', 'close_date',
             'created_at', 'updated_at'
         ]
         # Totals are computed from charges/payments; status changes only via
@@ -144,6 +159,12 @@ class FolioSerializer(serializers.ModelSerializer):
     
     def get_room_number(self, obj):
         return first_room_number(obj)
+
+    def get_amount_due(self, obj):
+        return f'{folio_due(obj):.2f}'
+
+    def get_second_currency(self, obj):
+        return folio_currencies(obj)['second']
 
     def get_left_unpaid(self, obj):
         """The guest was checked out with money open: how much, why, who allowed it (else null)."""
@@ -162,17 +183,21 @@ class FolioListSerializer(serializers.ModelSerializer):
     guest_name = serializers.CharField(source='guest.full_name', read_only=True)
     room_number = serializers.SerializerMethodField()
     balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    amount_due = serializers.SerializerMethodField()
     
     class Meta:
         model = Folio
         fields = [
             'id', 'folio_number', 'folio_type', 'status', 'guest_name',
-            'room_number', 'total_charges', 'total_payments', 'balance',
+            'room_number', 'total_charges', 'total_payments', 'balance', 'amount_due',
             'open_date', 'close_date'
         ]
     
     def get_room_number(self, obj):
         return first_room_number(obj)
+
+    def get_amount_due(self, obj):
+        return f'{folio_due(obj):.2f}'
 
 
 class FolioCreateSerializer(serializers.ModelSerializer):
@@ -226,9 +251,18 @@ class AddChargeSerializer(serializers.Serializer):
     unit_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0'))
 
 
-class AddPaymentSerializer(serializers.Serializer):
+class SecondCurrencySerializer(serializers.Serializer):
+    """
+    For a payment in the hotel's second currency: ``amount`` is then what was received
+    in ``currency``, and ``rate_id`` the rate shown to the user (from payment-options).
+    """
+    currency = serializers.CharField(required=False, allow_blank=True, max_length=3)
+    rate_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+
+
+class AddPaymentSerializer(SecondCurrencySerializer):
     payment_method = serializers.ChoiceField(choices=Payment.PaymentMethod.choices)
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
     reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
     notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     card_last_four = serializers.CharField(required=False, allow_blank=True, max_length=4)
@@ -281,7 +315,9 @@ class ReasonSerializer(serializers.Serializer):
 
 
 class RefundSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
+    # must name the currency the payment was received in when that was the second one
+    currency = serializers.CharField(required=False, allow_blank=True, max_length=3)
     payment_method = serializers.ChoiceField(choices=Payment.PaymentMethod.choices, required=False)
     reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
     reason = serializers.CharField(max_length=255)

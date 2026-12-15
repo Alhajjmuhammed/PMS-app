@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.core.business_date import property_today
 
+from .exchange import amount_due, currency_of, unit_of
 from .models import CompanyAccount, CompanySettlement, Payment
 from .payments import PaymentError, check_reference, clean_reason, folio_property, money, replay_of
 
@@ -94,8 +95,9 @@ def settle(account, *, amount, method, reference='', notes='', user=None, key=No
         raise PaymentError('The amount must be greater than zero.', 'INVALID_AMOUNT', field='amount')
     check_reference(method, reference)
     debt = owed(account)
-    if amount > debt:
-        raise PaymentError(f'{account.company.name} owes {max(debt, Decimal("0")):,.2f}; the payment cannot be more.',
+    currency = currency_of(account.property)
+    if amount - debt >= unit_of(currency):   # up to the debt as it is shown
+        raise PaymentError(f'{account.company.name} owes {max(amount_due(debt, currency), Decimal("0")):,.2f}; the payment cannot be more.',
                            'SETTLEMENT_TOO_HIGH', field='amount', owed=str(debt))
     return CompanySettlement.objects.create(
         account=account, amount=amount, payment_method=method, reference=reference, notes=notes or '',

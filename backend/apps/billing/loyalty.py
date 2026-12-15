@@ -9,7 +9,8 @@ from decimal import ROUND_CEILING, Decimal
 
 from apps.guests.models import Guest, LoyaltyProgram, LoyaltyTransaction
 
-from .payments import PaymentError, folio_property
+from .exchange import folio_due, folio_property
+from .payments import PaymentError
 
 
 def paying_program(prop):
@@ -36,7 +37,7 @@ def points_info(folio):
         info['reason'] = 'This guest has no loyalty points.'
     else:
         info['available'] = True
-        info['max_amount'] = f"{min(points * program.point_value, max(folio.balance, Decimal('0'))):.2f}"
+        info['max_amount'] = f"{min(points * program.point_value, max(folio_due(folio), Decimal('0'))):.2f}"
     return info
 
 

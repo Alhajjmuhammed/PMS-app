@@ -16,7 +16,8 @@ from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, 
 from apps.reservations.models import Reservation
 from apps.rooms.models import Room
 from apps.billing.models import Folio
-from apps.billing.reporting import day_revenue, received_by_date, received_total
+from apps.billing.exchange import amount_due, currency_of
+from apps.billing.reporting import day_revenue, received_by_currency, received_by_date, received_total
 from apps.core.business_date import property_today
 from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
 from api.permissions import IsAdminOrManager
@@ -571,6 +572,9 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
         # Today revenue from payments
         revenue_today = float(received_total(prop, property_today(prop)))
 
+        # Money received per currency (a drawer holds each one separately)
+        received = received_by_currency(prop, start_date, end_date)
+
         # Period stats from DailyStatistics
         period_stats = DailyStatistics.objects.filter(date__range=[start_date, end_date])
         if prop:
@@ -598,6 +602,7 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
                 'start': start,
                 'end': end,
                 'total_reservations': period_res.count(),
+                'received_by_currency': received,
                 'total_revenue': float(pt['total'] or 0),
                 'room_revenue': float(pt['room'] or 0),
                 'fb_revenue': float(pt['fb'] or 0),
@@ -1020,9 +1025,10 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             total_outstanding = Decimal('0')
             folio_count = 0
             for folio in active_folios:
-                if folio.balance != 0:
+                due = amount_due(folio.balance, currency_of(property_obj))
+                if due != 0:
                     folio_count += 1
-                    total_outstanding += folio.balance
+                    total_outstanding += due
             
             night_audit.folios_settled = (folio_count == 0)
             night_audit.save()
@@ -1055,6 +1061,7 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
             night_audit.other_revenue = revenue['other']
             night_audit.total_revenue = revenue['total']
             night_audit.payments_collected = received_total(property_obj, business_date)
+            night_audit.payments_by_currency = received_by_currency(property_obj, business_date)
             
             # Get room counts
             reservations = Reservation.objects.filter(

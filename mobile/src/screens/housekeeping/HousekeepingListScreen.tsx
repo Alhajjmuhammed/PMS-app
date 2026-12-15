@@ -1,12 +1,15 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Card, Text, Chip, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function HousekeepingListScreen() {
   const { canAccessScreen } = usePermissions();
@@ -19,35 +22,13 @@ export default function HousekeepingListScreen() {
     queryFn: () => housekeepingApi.getTasks({ status }),
   });
 
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
+
   const tasks: any[] = Array.isArray(data?.data) ? data.data : [];
 
   const filteredTasks = tasks.filter((task: any) =>
     String(task.room_number ?? '').toLowerCase().includes(search.toLowerCase())
   );
-
-  const getStatusColor = (taskStatus: string) => {
-    switch (taskStatus) {
-      case 'PENDING':
-        return '#ff9800';
-      case 'IN_PROGRESS':
-        return '#2196f3';
-      case 'COMPLETED':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'HIGH':
-        return '#f44336';
-      case 'URGENT':
-        return '#ff5722';
-      default:
-        return undefined;
-    }
-  };
 
   const renderTask = ({ item }: { item: any }) => (
     <Card
@@ -57,29 +38,21 @@ export default function HousekeepingListScreen() {
       <Card.Content>
         <View style={styles.cardHeader}>
           <Text variant="titleLarge">{t('Room {room_number}', { room_number: item.room_number })}</Text>
-          <Chip
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: '#fff' }}
-          >
+          <StatusBadge code={item.status}>
             {tCode(item.status)}
-          </Chip>
+          </StatusBadge>
         </View>
         <Text variant="bodyMedium" style={styles.roomType}>
           {item.room_type || ''}
         </Text>
         <View style={styles.cardFooter}>
-          <Chip icon="broom" compact>
+          <StatusBadge tone="neutral" icon="broom">
             {tCode(item.task_type)}
-          </Chip>
+          </StatusBadge>
           {!!item.priority && item.priority !== 'NORMAL' && item.priority !== 'LOW' && (
-            <Chip
-              icon="alert"
-              compact
-              style={{ backgroundColor: getPriorityColor(item.priority) }}
-              textStyle={{ color: '#fff' }}
-            >
+            <StatusBadge code={item.priority} icon="alert">
               {tCode(item.priority)}
-            </Chip>
+            </StatusBadge>
           )}
         </View>
         {!!item.special_instructions && (
@@ -118,7 +91,7 @@ export default function HousekeepingListScreen() {
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.list}
         refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={refetch} />
+          <RefreshControl refreshing={refreshing || isLoading} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
           error ? (
@@ -158,13 +131,14 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   filters: {
     padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   searchbar: {
+    backgroundColor: C.fill,
     marginBottom: 12,
   },
   segments: {
@@ -182,7 +156,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   roomType: {
-    color: '#666',
+    color: C.muted,
     marginVertical: 4,
   },
   cardFooter: {
@@ -192,7 +166,7 @@ const styles = StyleSheet.create({
   },
   instructions: {
     marginTop: 8,
-    color: '#ff9800',
+    color: C.warn,
     fontStyle: 'italic',
   },
   empty: {

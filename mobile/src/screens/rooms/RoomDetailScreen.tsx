@@ -1,11 +1,13 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Button, Chip } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { roomsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function RoomDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -46,30 +48,15 @@ export default function RoomDetailScreen({ route, navigation }: any) {
   };
   const occupied = r.fo_status === 'OCCUPIED' || r.status === 'OC' || r.status === 'OD';
   
-  const getStatusColor = (status: string) => {
-    const colors: any = {
-      VC: '#4caf50',
-      VD: '#ff9800',
-      OC: '#2196f3',
-      OD: '#9c27b0',
-      OOO: '#f44336',
-      OOS: '#e91e63',
-    };
-    return colors[status] || '#9e9e9e';
-  };
-
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
             <Text variant="headlineLarge">{r.room_number}</Text>
-            <Chip 
-              style={{ backgroundColor: getStatusColor(r.status) }}
-              textStyle={{ color: 'white', fontSize: 16 }}
-            >
+            <StatusBadge code={r.status}>
               {STATUS_LABELS[r.status] || r.status || ''}
-            </Chip>
+            </StatusBadge>
           </View>
         </Card.Content>
       </Card>
@@ -108,9 +95,9 @@ export default function RoomDetailScreen({ route, navigation }: any) {
           <Card.Content>
             <View style={styles.featureContainer}>
               {r.features.map((feature: string, index: number) => (
-                <Chip key={index} icon="check" style={styles.featureChip}>
+                <StatusBadge key={index} tone="brand" icon="check">
                   {String(feature)}
-                </Chip>
+                </StatusBadge>
               ))}
             </View>
           </Card.Content>
@@ -136,7 +123,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
               mode="contained" 
               icon="broom"
               onPress={() => updateStatusMutation.mutate(occupied ? 'OC' : 'VC')}
-              style={[styles.button, { backgroundColor: '#4caf50' }]}
+              style={[styles.button, { backgroundColor: C.ok }]}
             >
               {t('Mark Clean')}
             </Button>
@@ -144,7 +131,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
               mode="contained" 
               icon="alert"
               onPress={() => updateStatusMutation.mutate(occupied ? 'OD' : 'VD')}
-              style={[styles.button, { backgroundColor: '#ff9800' }]}
+              style={[styles.button, { backgroundColor: C.warn }]}
             >
               {t('Mark Dirty')}
             </Button>
@@ -152,7 +139,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
               mode="contained" 
               icon="wrench"
               onPress={() => updateStatusMutation.mutate('OOO')}
-              style={[styles.button, { backgroundColor: '#f44336' }]}
+              style={[styles.button, { backgroundColor: C.err }]}
             >
               {t('Out of Order')}
             </Button>
@@ -178,7 +165,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -201,9 +188,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  featureChip: {
-    marginBottom: 4,
   },
   actions: {
     gap: 12,

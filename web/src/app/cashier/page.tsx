@@ -6,7 +6,6 @@
  * payment; a hotel that does not use shifts can leave this page alone.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { format } from 'date-fns';
 import clsx from 'clsx';
 import { ArrowPathIcon, CalculatorIcon, PlusIcon } from '@heroicons/react/24/outline';
 import Layout from '@/components/Layout';
@@ -17,16 +16,17 @@ import {
 import { useAuth, usePermissions } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { hotelTime } from '@/lib/dates';
+import { hotelTime, showDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { stepFor } from '@/lib/secondCurrency';
 import { Drawer, Shift, differenceText, toCents } from '@/lib/shifts';
+import { t } from '@/lib/i18n';
 
 interface Method { label: string; count: number; amount: number }
 
 const BASE = '/api/v1/billing/cashier-shifts/';
 const PAGE_SIZE = 20;
-const when = (value: string) => format(hotelTime(value), 'MMM d, yyyy HH:mm');
+const when = (value: string) => showDate(hotelTime(value), true);
 
 function Difference({ value: exact, currency }: { value: number; currency: string }) {
   const value = toCents(exact);
@@ -43,17 +43,17 @@ function DrawerCards({ rows, stacked }: { rows: Drawer[]; stacked?: boolean }) {
     <div className={clsx('grid gap-4', rows.length > 1 && !stacked && 'sm:grid-cols-2')}>
       {rows.map((d) => (
         <div key={d.currency} className="rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Cash in {d.currency}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Cash in {currency}', { currency: d.currency })}</p>
           <p className="mt-1 text-2xl font-bold text-slate-800">{formatMoney(d.expected, d.currency)}</p>
-          <p className="text-xs text-slate-400">{d.counted === null ? 'must be in the drawer now' : 'had to be in the drawer'}</p>
+          <p className="text-xs text-slate-400">{d.counted === null ? t('must be in the drawer now') : t('had to be in the drawer')}</p>
           <dl className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm text-slate-600">
-            <div className="flex justify-between gap-3"><dt>At the start</dt><dd>{formatMoney(d.opening, d.currency)}</dd></div>
-            <div className="flex justify-between gap-3"><dt>Received, refunds taken off</dt><dd>{formatMoney(d.received, d.currency)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{t('At the start')}</dt><dd>{formatMoney(d.opening, d.currency)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{t('Received, refunds taken off')}</dt><dd>{formatMoney(d.received, d.currency)}</dd></div>
             {d.counted !== null && (
               <>
-                <div className="flex justify-between gap-3"><dt>Counted</dt><dd>{formatMoney(d.counted, d.currency)}</dd></div>
+                <div className="flex justify-between gap-3"><dt>{t('Counted')}</dt><dd>{formatMoney(d.counted, d.currency)}</dd></div>
                 <div className="flex justify-between gap-3">
-                  <dt>Difference</dt><dd><Difference value={Number(d.difference)} currency={d.currency} /></dd>
+                  <dt>{t('Difference')}</dt><dd><Difference value={Number(d.difference)} currency={d.currency} /></dd>
                 </div>
               </>
             )}
@@ -100,7 +100,7 @@ export default function CashierPage() {
       setHistory({ count: all.count ?? 0, results: all.results ?? [] });
       setLoadError('');
     } catch (err) {
-      setLoadError(apiErrorMessage(err, 'Failed to load the shifts'));
+      setLoadError(apiErrorMessage(err, t('Failed to load the shifts')));
     }
   }, [page]);
 
@@ -125,7 +125,7 @@ export default function CashierPage() {
       setCurrencies((await api.get<{ currencies: string[] }>(`${BASE}open/`)).data.currencies);
       begin('open');
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load the currencies'), false);
+      showToast(apiErrorMessage(err, t('Failed to load the currencies')), false);
     }
   };
 
@@ -135,7 +135,7 @@ export default function CashierPage() {
       setViewing(null);
       begin('close');
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load the shift'), false);
+      showToast(apiErrorMessage(err, t('Failed to load the shift')), false);
     }
   };
 
@@ -147,7 +147,7 @@ export default function CashierPage() {
       const methods = (Object.values(data.summary.by_method) as Method[]).filter((m) => m.count > 0);
       setViewing((v) => (v?.shift.id === s.id ? { ...v, methods } : v));
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load the summary'), false);
+      showToast(apiErrorMessage(err, t('Failed to load the summary')), false);
     }
   };
 
@@ -162,15 +162,15 @@ export default function CashierPage() {
       const rest = Object.fromEntries(others.filter((c) => amounts[c]).map((c) => [c, amounts[c]]));
       if (panel === 'open') {
         await api.post(`${BASE}open/`, { opening_balance: amounts[own] || '0', opening_other: rest, notes });
-        showToast('Shift opened');
+        showToast(t('Shift opened'));
       } else {
         await api.post(`${BASE}${closing!.id}/close/`, { closing_balance: amounts[own], other_balances: rest, notes });
-        showToast('Shift closed');
+        showToast(t('Shift closed'));
       }
       setPanel('none');
       await load();
     } catch (err) {
-      setError(apiErrorMessage(err, 'Failed to save the shift'));
+      setError(apiErrorMessage(err, t('Failed to save the shift')));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -209,14 +209,14 @@ export default function CashierPage() {
         <Toast toast={toast} />
         <PageHeader
           icon={CalculatorIcon}
-          title="Cashier Shifts"
-          subtitle="Count the cash you take from start to end of your work"
+          title={t('Cashier Shifts')}
+          subtitle={t('Count the cash you take from start to end of your work')}
           actions={<>
-            <button onClick={load} className={btnSecondary}><ArrowPathIcon className="h-4 w-4" /> Refresh</button>
+            <button onClick={load} className={btnSecondary}><ArrowPathIcon className="h-4 w-4" /> {t('Refresh')}</button>
             {shift === null && (
-              <button onClick={startOpen} className={btnPrimary}><PlusIcon className="h-4 w-4" /> Open Shift</button>
+              <button onClick={startOpen} className={btnPrimary}><PlusIcon className="h-4 w-4" /> {t('Open Shift')}</button>
             )}
-            {shift && <button onClick={() => startClose(shift.id)} className={btnPrimary}>Count and Close</button>}
+            {shift && <button onClick={() => startClose(shift.id)} className={btnPrimary}>{t('Count and Close')}</button>}
           </>}
         />
 
@@ -226,32 +226,30 @@ export default function CashierPage() {
         {shift === undefined && !loadError && <LoadingState />}
         {shift === null && (
           <div className="rounded-2xl border border-slate-100 bg-white px-5 py-4 text-sm text-slate-600 shadow-sm">
-            <p className="font-semibold text-slate-800">You have no open shift.</p>
+            <p className="font-semibold text-slate-800">{t('You have no open shift.')}</p>
             <p className="mt-1">
-              Shifts are optional: payments can be taken without one. With an open shift, the cash you record is added up
-              here and compared with what you count at the end.
+              {t('Shifts are optional: payments can be taken without one. With an open shift, the cash you record is added up here and compared with what you count at the end.')}
             </p>
           </div>
         )}
         {shift && (
           <section className="space-y-3">
-            <p className="text-sm text-slate-500">Your shift is open since {when(shift.shift_start)}.</p>
+            <p className="text-sm text-slate-500">{t('Your shift is open since {date}.', { date: when(shift.shift_start) })}</p>
             <DrawerCards rows={shift.cash} />
             <p className="text-xs text-slate-500">
-              Not in the drawer: mobile money {formatMoney(shift.total_mobile_received)}, cards {formatMoney(shift.total_card_received)}.
-              Only payments you recorded on folios and company accounts are counted, not restaurant orders paid at the till.
+              {t('Not in the drawer: mobile money {mobile}, cards {cards}. Only payments you recorded on folios and company accounts are counted, not restaurant orders paid at the till.', { mobile: formatMoney(shift.total_mobile_received), cards: formatMoney(shift.total_card_received) })}
             </p>
           </section>
         )}
 
         <TableCard>
           {history.results.length === 0 ? (
-            <EmptyState icon={CalculatorIcon} title="No shifts yet." />
+            <EmptyState icon={CalculatorIcon} title={t('No shifts yet.')} />
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className={theadRowClass}>
-                  {['Cashier', 'Opened', 'Closed', 'Had to be there', 'Counted', 'Difference'].map((h, i) => (
+                  {[t('Cashier'), t('Opened'), t('Closed'), t('Had to be there'), t('Counted'), t('Difference')].map((h, i) => (
                     <th key={h} className={clsx(thClass, i > 2 && 'text-right')}>{h}</th>
                   ))}
                 </tr>
@@ -263,12 +261,12 @@ export default function CashierPage() {
                     <tr key={s.id} className={clsx(trClass, 'align-top')}>
                       <td className={tdClass}>
                         <button onClick={() => view(s)} className="text-left font-semibold text-brand-600 hover:text-brand-700">
-                          {s.user_name || 'Cashier'}
+                          {s.user_name || t('Cashier')}
                         </button>
                       </td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-slate-500')}>{when(s.shift_start)}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-slate-500')}>
-                        {s.shift_end ? when(s.shift_end) : <span className="font-semibold text-emerald-600">Open</span>}
+                        {s.shift_end ? when(s.shift_end) : <span className="font-semibold text-emerald-600">{t('Open')}</span>}
                       </td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right')}>{each((d) => formatMoney(d.expected, d.currency))}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right')}>
@@ -286,60 +284,60 @@ export default function CashierPage() {
         </TableCard>
         {pages > 1 && (
           <div className="flex items-center justify-end gap-3 text-sm text-slate-500">
-            <button disabled={page <= 1} onClick={() => setPage(page - 1)} className={btnSecondary}>Newer</button>
-            Page {page} of {pages}
-            <button disabled={page >= pages} onClick={() => setPage(page + 1)} className={btnSecondary}>Older</button>
+            <button disabled={page <= 1} onClick={() => setPage(page - 1)} className={btnSecondary}>{t('Newer')}</button>
+            {t('Page {page} of {total}', { page, total: pages })}
+            <button disabled={page >= pages} onClick={() => setPage(page + 1)} className={btnSecondary}>{t('Older')}</button>
           </div>
         )}
       </div>
 
-      <SlideOver open={panel === 'open'} onClose={closePanel} icon={CalculatorIcon} title="Open Shift"
-        subtitle="Count the cash in the drawer first" onSubmit={submit}
-        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Open Shift" />}>
+      <SlideOver open={panel === 'open'} onClose={closePanel} icon={CalculatorIcon} title={t('Open Shift')}
+        subtitle={t('Count the cash in the drawer first')} onSubmit={submit}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={t('Open Shift')} />}>
         {errorBox}
-        <FormSection title="Cash at the Start">
-          {currencies.map((c, i) => amountField(c, `Cash in ${c}`, i === 0))}
+        <FormSection title={t('Cash at the Start')}>
+          {currencies.map((c, i) => amountField(c, t('Cash in {currency}', { currency: c }), i === 0))}
         </FormSection>
-        <FormSection title="Note">{notesField('Note (optional)', false)}</FormSection>
+        <FormSection title={t('Note')}>{notesField(t('Note (optional)'), false)}</FormSection>
       </SlideOver>
 
-      <SlideOver open={panel === 'close' && !!closing} onClose={closePanel} icon={CalculatorIcon} title="Count and Close"
-        subtitle={closing ? `${closing.user_name} · since ${when(closing.shift_start)}` : undefined} onSubmit={submit}
-        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Close Shift" />}>
+      <SlideOver open={panel === 'close' && !!closing} onClose={closePanel} icon={CalculatorIcon} title={t('Count and Close')}
+        subtitle={closing ? `${closing.user_name} · ${t('since {date}', { date: when(closing.shift_start) })}` : undefined} onSubmit={submit}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={t('Close Shift')} />}>
         {errorBox}
-        <p className="text-sm text-slate-600">Count the cash in the drawer and enter each currency on its own. A closed shift cannot be changed.</p>
-        <FormSection title="Cash Counted">
+        <p className="text-sm text-slate-600">{t('Count the cash in the drawer and enter each currency on its own. A closed shift cannot be changed.')}</p>
+        <FormSection title={t('Cash Counted')}>
           {closing?.cash.map((d, i) => (
             <div key={d.currency}>
-              {amountField(d.currency, `Cash in ${d.currency}`, i === 0 || Number(d.expected) !== 0)}
+              {amountField(d.currency, t('Cash in {currency}', { currency: d.currency }), i === 0 || Number(d.expected) !== 0)}
               <p className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-slate-500">
-                <span>Must be there: {formatMoney(d.expected, d.currency)}</span>
+                <span>{t('Must be there: {amount}', { amount: formatMoney(d.expected, d.currency) })}</span>
                 {amounts[d.currency] && <Difference value={Number(amounts[d.currency]) - Number(d.expected)} currency={d.currency} />}
               </p>
             </div>
           ))}
         </FormSection>
-        <FormSection title="Note">{notesField(off ? 'What explains the difference?' : 'Note (optional)', off)}</FormSection>
+        <FormSection title={t('Note')}>{notesField(off ? t('What explains the difference?') : t('Note (optional)'), off)}</FormSection>
       </SlideOver>
 
-      <SlideOver open={!!viewing} onClose={closeView} icon={CalculatorIcon} title={viewing?.shift.user_name || 'Cashier'}
-        subtitle={viewing ? `${when(viewing.shift.shift_start)} – ${viewing.shift.shift_end ? when(viewing.shift.shift_end) : 'open'}` : undefined}
+      <SlideOver open={!!viewing} onClose={closeView} icon={CalculatorIcon} title={viewing?.shift.user_name || t('Cashier')}
+        subtitle={viewing ? `${when(viewing.shift.shift_start)} – ${viewing.shift.shift_end ? when(viewing.shift.shift_end) : t('open')}` : undefined}
         footer={viewing && mayClose(viewing.shift) && (
-          <button onClick={() => startClose(viewing.shift.id)} className={btnPrimary}>Count and Close</button>
+          <button onClick={() => startClose(viewing.shift.id)} className={btnPrimary}>{t('Count and Close')}</button>
         )}>
         {viewing && <>
           <DrawerCards rows={viewing.shift.cash} stacked />
-          <DetailSection title="Not in the Drawer" rows={[
-            ['Mobile money', formatMoney(viewing.shift.total_mobile_received)],
-            ['Cards', formatMoney(viewing.shift.total_card_received)],
+          <DetailSection title={t('Not in the Drawer')} rows={[
+            [t('Mobile money'), formatMoney(viewing.shift.total_mobile_received)],
+            [t('Cards'), formatMoney(viewing.shift.total_card_received)],
           ]} />
           {viewing.methods && viewing.methods.length > 0 && (
-            <DetailSection title="Payments by Method"
-              rows={viewing.methods.map((m): [string, string] => [`${m.label} (${m.count})`, formatMoney(m.amount)])} />
+            <DetailSection title={t('Payments by Method')}
+              rows={viewing.methods.map((m): [string, string] => [`${t(m.label)} (${m.count})`, formatMoney(m.amount)])} />
           )}
           {viewing.shift.notes && (
             <section>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Note</p>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{t('Note')}</p>
               <p className="whitespace-pre-line text-sm text-slate-700">{viewing.shift.notes}</p>
             </section>
           )}

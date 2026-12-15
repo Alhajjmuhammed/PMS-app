@@ -137,6 +137,7 @@ PK_MODELS = {
     'channels/reservations/': 'channels.ChannelReservation',
     'reports/daily-stats/': 'reports.DailyStatistics', 'reports/monthly-stats/': 'reports.MonthlyStatistics',
     'reports/templates/': 'reports.ReportTemplate', 'reports/night-audits/': 'reports.NightAudit',
+    'notifications/guest-emails/reservations/': 'reservations.Reservation',
     'notifications/': 'notifications.Notification', 'notifications/templates/': 'notifications.NotificationTemplate',
     'notifications/emails/': 'notifications.EmailLog', 'notifications/sms/': 'notifications.SMSLog',
 }

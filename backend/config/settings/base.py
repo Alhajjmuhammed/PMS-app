@@ -445,6 +445,19 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 30 * 60  # 30 minutes hard limit
 CELERY_TASK_SOFT_TIME_LIMIT = 25 * 60  # 25 minutes soft limit
+# Handing a task over must not hold up a page when Redis does not answer.
+CELERY_BROKER_TRANSPORT_OPTIONS = {'socket_connect_timeout': 3}
+
+# Notifications on staff phones (Expo push service, see mobile/PUSH_NOTIFICATIONS.md).
+# On for real servers; nothing goes out until phones with a properly built app sign in.
+PUSH_NOTIFICATIONS_ENABLED = os.getenv(
+    'PUSH_NOTIFICATIONS_ENABLED', 'False' if DEBUG else 'True').lower() in ['true', '1', 'yes']
+# Only needed when "enhanced security for push notifications" is on in the Expo account.
+EXPO_ACCESS_TOKEN = os.getenv('EXPO_ACCESS_TOKEN', '')
+
+# Booking sites: dotted path of the class that really sends rooms and prices (see
+# apps/channels/providers.py). Empty: not connected, and the screens say so.
+CHANNEL_PROVIDER = os.getenv('CHANNEL_PROVIDER', '')
 
 # Email Configuration
 # Use console backend for development, SMTP for production

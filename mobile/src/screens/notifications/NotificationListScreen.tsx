@@ -1,14 +1,21 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Chip, Badge, SegmentedButtons } from 'react-native-paper';
+import { View, StyleSheet, FlatList, RefreshControl, Linking } from 'react-native';
+import { Text, Card, Badge, SegmentedButtons, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
-import { t, tCode } from '../../i18n';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { pushPermission, registerForPushNotifications, rememberAsked, type PushPermission } from '../../services/notifications';
+import { useAuth } from '../../contexts/AuthContext';
+import { isSystemAdmin } from '../../utils/permissions';
+import { t, tCode, tServer } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function NotificationListScreen({ navigation }: any) {
   const [filter, setFilter] = useState('all');
-  const [refreshing, setRefreshing] = useState(false);
+  const { user } = useAuth();
+  const [permission, setPermission] = useState<PushPermission>('unavailable');
   const queryClient = useQueryClient();
 
   const { data: notifications, isLoading, error, refetch } = useQuery({
@@ -16,7 +23,7 @@ export default function NotificationListScreen({ navigation }: any) {
     queryFn: () => notificationsApi.list(),
   });
 
-  const { data: unreadData } = useQuery({
+  const { data: unreadData, refetch: refetchUnread } = useQuery({
     queryKey: ['notifications', 'unread'],
     queryFn: () => notificationsApi.unread(),
   });
@@ -28,32 +35,35 @@ export default function NotificationListScreen({ navigation }: any) {
     },
   });
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
+  const { refreshing, onRefresh } = useAutoRefresh([refetch, refetchUnread]);
+
+  // Are notifications allowed on this phone? (read again after a visit to its settings)
+  const mayRegister = !!user && !isSystemAdmin(user);
+  React.useEffect(() => {
+    let current = true;
+    if (mayRegister) pushPermission().then((p) => { if (current) setPermission(p); });
+    return () => { current = false; };
+  }, [mayRegister, notifications]);
+
+  const turnOn = async () => {
+    if (permission === 'blocked') {
+      Linking.openSettings().catch(() => undefined);
+      return;
+    }
+    rememberAsked();
+    await registerForPushNotifications({ ask: true });
+    setPermission(await pushPermission());
   };
 
   const notificationsList: any[] = Array.isArray(notifications?.data) ? notifications.data : [];
-  const unreadCount = Array.isArray(unreadData?.data)
-    ? unreadData.data.length
+  const unreadList: any[] | null = Array.isArray(unreadData?.data) ? unreadData.data : null;
+  const unreadCount: number = unreadList
+    ? (unreadList as any).count ?? unreadList.length
     : notificationsList.filter((n: any) => !n.is_read).length;
 
-  const filteredNotifications = notificationsList.filter((notif: any) => {
-    if (filter === 'unread') return !notif.is_read;
-    if (filter === 'read') return notif.is_read;
-    return true;
-  });
-
-  const getPriorityColor = (priority: string) => {
-    const colors: any = {
-      URGENT: '#f44336',
-      HIGH: '#ff9800',
-      NORMAL: '#2196f3',
-      LOW: '#9e9e9e',
-    };
-    return colors[priority] || '#2196f3';
-  };
+  const filteredNotifications = filter === 'unread'
+    ? unreadList ?? notificationsList.filter((n: any) => !n.is_read)
+    : filter === 'read' ? notificationsList.filter((n: any) => n.is_read) : notificationsList;
 
   const getTimeSince = (timestamp: string) => {
     if (!timestamp) return '';
@@ -68,7 +78,7 @@ export default function NotificationListScreen({ navigation }: any) {
   };
 
   if (isLoading) return <Loading message={t('Loading notifications...')} />;
-  if (error) return <ErrorMessage error={error} message={t('Failed to load notifications')} onRetry={refetch} />;
+  if (error && !notifications) return <ErrorMessage error={error} message={t('Failed to load notifications')} onRetry={refetch} />;
 
   const renderNotification = ({ item }: any) => (
     <Card 
@@ -84,20 +94,17 @@ export default function NotificationListScreen({ navigation }: any) {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             {!item.is_read && <Badge style={styles.badge} />}
-            <Text variant="titleMedium" numberOfLines={1}>
-              {item.title || t('Notification')}
+            <Text variant="titleMedium" numberOfLines={2} style={styles.title}>
+              {item.title ? tServer(item.title) : t('Notification')}
             </Text>
           </View>
-          <Chip 
-            style={{ backgroundColor: getPriorityColor(item.priority || 'NORMAL') }}
-            textStyle={{ color: 'white', fontSize: 10 }}
-          >
+          <StatusBadge code={item.priority || 'NORMAL'}>
             {tCode(item.priority || 'NORMAL')}
-          </Chip>
+          </StatusBadge>
         </View>
         
         <Text variant="bodyMedium" numberOfLines={2} style={styles.message}>
-          {item.message || ''}
+          {tServer(item.message || '')}
         </Text>
         
         <View style={styles.footer}>
@@ -105,9 +112,9 @@ export default function NotificationListScreen({ navigation }: any) {
             {getTimeSince(item.created_at)}
           </Text>
           {!!item.notification_type && (
-            <Chip icon="label" style={styles.typeChip}>
+            <StatusBadge tone="brand">
               {String(item.notification_type)}
-            </Chip>
+            </StatusBadge>
           )}
         </View>
       </Card.Content>
@@ -120,8 +127,8 @@ export default function NotificationListScreen({ navigation }: any) {
         <Card.Content>
           <View style={styles.summaryRow}>
             <View>
-              <Text variant="headlineSmall">{t('Notifications')}</Text>
-              <Text variant="bodyMedium">{t('{unreadCount} unread', { unreadCount })}</Text>
+              <Text variant="headlineSmall" style={styles.onBrand}>{t('Notifications')}</Text>
+              <Text variant="bodyMedium" style={styles.onBrand}>{t('{unreadCount} unread', { unreadCount })}</Text>
             </View>
             {unreadCount > 0 && (
               <Badge size={32} style={styles.summaryBadge}>{unreadCount}</Badge>
@@ -129,6 +136,19 @@ export default function NotificationListScreen({ navigation }: any) {
           </View>
         </Card.Content>
       </Card>
+
+      {(permission === 'ask' || permission === 'blocked') && (
+        <Card style={styles.permissionCard}>
+          <Card.Content>
+            <Text variant="bodyMedium">
+              {t('This phone does not show notifications while the app is closed.')}
+            </Text>
+          </Card.Content>
+          <Card.Actions>
+            <Button onPress={turnOn}>{permission === 'blocked' ? t('Open phone settings') : t('Turn on')}</Button>
+          </Card.Actions>
+        </Card>
+      )}
 
       <SegmentedButtons
         value={filter}
@@ -157,22 +177,29 @@ export default function NotificationListScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  permissionCard: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   summaryCard: {
     margin: 16,
     marginBottom: 8,
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  onBrand: {
+    color: C.white,
+  },
   summaryBadge: {
-    backgroundColor: '#f44336',
+    backgroundColor: C.err,
   },
   segmented: {
     marginHorizontal: 16,
@@ -184,7 +211,7 @@ const styles = StyleSheet.create({
   },
   unreadCard: {
     borderLeftWidth: 4,
-    borderLeftColor: '#1a73e8',
+    borderLeftColor: C.brand,
   },
   header: {
     flexDirection: 'row',
@@ -199,10 +226,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   badge: {
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
+  },
+  title: {
+    flexShrink: 1,
   },
   message: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   footer: {
@@ -211,11 +241,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   time: {
-    color: '#999',
-  },
-  typeChip: {
-    height: 24,
-    backgroundColor: '#e3f2fd',
+    color: C.muted,
   },
   emptyContainer: {
     flex: 1,

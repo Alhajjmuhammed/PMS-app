@@ -112,14 +112,13 @@ def test_messages_and_channels_use_the_property_currency():
     with pytest.raises(InsufficientBalanceError, match='outstanding balance TZS 150,000$'):
         BillingService.close_folio(folio)
 
-    from types import SimpleNamespace
     from datetime import date
-    from apps.channels.services import RateSyncService
-    service = RateSyncService.__new__(RateSyncService)
-    service.property, service.property_code = h['hotel'], 'X'
-    payload = service._build_rate_payload(SimpleNamespace(channel_room_code='STD'),
-                                          [SimpleNamespace(date=date(2026, 12, 1), rate=Decimal('150000'))])
-    assert payload['rates'][0]['currency'] == 'TZS'
+    from apps.channels.models import Channel, PropertyChannel
+    from apps.channels.payloads import rates_payload
+    site = PropertyChannel.objects.create(
+        property=h['hotel'], property_code='X',
+        channel=Channel.objects.create(name='Site', code='CUG', channel_type='OTA'))
+    assert rates_payload(site, date(2026, 12, 1), date(2026, 12, 1))['currency'] == 'TZS'
 
 
 def test_folio_of_a_guest_without_booking_belongs_to_the_home_property():

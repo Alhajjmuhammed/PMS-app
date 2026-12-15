@@ -1,4 +1,5 @@
-import { addLocalDays, hotelTime, parseLocalDate, setPropertyTimeZone, toLocalDateString } from '../dates';
+import { setUserLanguage } from '../../i18n';
+import { addLocalDays, displayDate, hotelTime, parseLocalDate, setPropertyTimeZone, toLocalDateString } from '../dates';
 
 describe('local business dates', () => {
   it('today is the local day, not the UTC day', () => {
@@ -43,5 +44,18 @@ describe('the hotel\'s clock', () => {
     setPropertyTimeZone('Nowhere/Town');
     expect(hotelTime(moment).getTime()).toBe(moment.getTime());
     expect(Number.isNaN(hotelTime('rubbish').getTime())).toBe(true);
+  });
+});
+
+describe('dates on the screen', () => {
+  afterEach(() => { setUserLanguage(null); setPropertyTimeZone(null); });
+
+  it('names the month, in the language of the user, on the clock of the hotel', () => {
+    setPropertyTimeZone('Africa/Dar_es_Salaam');
+    expect(displayDate('2026-12-15')).toBe('15 Dec 2026');
+    expect(displayDate('2026-12-15T22:30:00Z', true)).toBe('16 Dec 2026, 01:30');
+    setUserLanguage('sw');
+    expect(displayDate('2026-12-15')).toBe('15 Des 2026');
+    expect(displayDate(null)).toBe('-');
   });
 });

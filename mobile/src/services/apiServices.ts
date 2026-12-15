@@ -274,10 +274,13 @@ export const channelsApi = {
 
 // Notifications API
 export const notificationsApi = {
-  list: () => api.get('/notifications/'),
-  unread: () => api.get('/notifications/unread/'),
+  /** The latest ones only (the list is read again every minute). */
+  list: () => api.get('/notifications/', { params: { page: 1, page_size: 50 } }),
+  unread: () => api.get('/notifications/unread/', { params: { page: 1, page_size: 50 } }),
   get: (id: number) => api.get(`/notifications/${id}/`),
   markRead: (id: number) => api.post(`/notifications/${id}/read/`),
+  preferences: () => api.get('/notifications/preferences/'),
+  savePreferences: (kinds: Record<string, boolean>) => api.patch('/notifications/preferences/', { kinds }),
 };
 
 // Reports API

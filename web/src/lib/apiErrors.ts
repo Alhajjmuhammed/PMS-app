@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { t, tServer } from './i18n';
 
 /**
  * Turn an API error into one message for the person: the server's `detail` /
@@ -13,17 +13,17 @@ export function apiErrorMessage(err: any, fallback = t('Something went wrong. Pl
       ? String(err.message)
       : t('Cannot reach the server. Check your connection and try again.');
   }
-  if (typeof data === 'string' && data && !data.trim().startsWith('<')) return t(data);
+  if (typeof data === 'string' && data && !data.trim().startsWith('<')) return tServer(data);
   if (data && typeof data === 'object') {
     for (const key of ['detail', 'error', 'message']) {
       const v = (data as any)[key];
-      if (typeof v === 'string' && v) return t(v);
-      if (Array.isArray(v) && typeof v[0] === 'string') return t(v[0]);
+      if (typeof v === 'string' && v) return tServer(v);
+      if (Array.isArray(v) && typeof v[0] === 'string') return tServer(v[0]);
     }
-    if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) return t(String(data.non_field_errors[0]));
+    if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) return tServer(String(data.non_field_errors[0]));
     for (const [field, v] of Object.entries(data)) {
       const first = Array.isArray(v) ? v[0] : v;
-      if (typeof first === 'string' && first) return `${t(field.replace(/_/g, ' '))}: ${t(first)}`;
+      if (typeof first === 'string' && first) return `${t(field.replace(/_/g, ' '))}: ${tServer(first)}`;
     }
   }
   if (err.response.status === 403) return t('You do not have permission to do this.');

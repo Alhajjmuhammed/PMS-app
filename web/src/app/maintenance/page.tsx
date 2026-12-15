@@ -551,7 +551,7 @@ export default function MaintenancePage() {
                             )}
                             {canWorkOn(req) && !isDone && req.status === 'IN_PROGRESS' && (
                               <>
-                                <button onClick={() => handleOnHold(req)} title={t('Put on hold')}
+                                <button onClick={() => handleOnHold(req)} title={t('Put On Hold')}
                                   className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors">
                                   <PauseIcon className="w-4 h-4" />
                                 </button>

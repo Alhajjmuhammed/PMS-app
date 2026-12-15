@@ -49,12 +49,39 @@ CELERY_BEAT_SCHEDULE = {
         }
     },
     
-    # Send reservation reminders daily at 9 AM
+    # Remind guests who arrive tomorrow, for hotels that switched it on (once per booking)
     'send-reservation-reminders': {
-        'task': 'apps.core.tasks.send_reservation_reminder_task',
+        'task': 'apps.notifications.tasks.send_arrival_reminders',
         'schedule': crontab(hour=9, minute=0),
         'options': {
             'expires': 3600,
+        }
+    },
+
+    # Emails that are waiting: later tries, and those whose own task never ran
+    'send-waiting-emails': {
+        'task': 'apps.notifications.tasks.send_waiting_emails',
+        'schedule': crontab(minute='*/5'),
+        'options': {
+            'expires': 240,
+        }
+    },
+
+    # The same for notifications on staff phones
+    'send-waiting-pushes': {
+        'task': 'apps.notifications.tasks.send_waiting_pushes',
+        'schedule': crontab(minute='*/5'),
+        'options': {
+            'expires': 240,
+        }
+    },
+
+    # Ask the push service what became of them; forget phones without the app
+    'check-push-receipts': {
+        'task': 'apps.notifications.tasks.check_push_receipts',
+        'schedule': crontab(minute='10,40'),
+        'options': {
+            'expires': 1500,
         }
     },
     

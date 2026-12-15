@@ -1,0 +1,13 @@
+{% autoescape off %}{% if greeting %}{{ greeting }}
+
+{% endif %}{{ intro }}
+
+{% for label, value in rows %}{{ label }}: {{ value }}
+{% endfor %}{% if policies %}
+{{ t.policies }}:
+{% for policy in policies %}{{ policy }}
+{% endfor %}{% endif %}
+{{ contact }}
+{{ hotel.name }}
+{% for line in hotel.lines %}{{ line }}
+{% endfor %}{% endautoescape %}

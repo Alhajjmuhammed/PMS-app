@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Button, Chip, Divider, List } from 'react-native-paper';
+import { Text, Card, Button, Divider, List } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
@@ -8,6 +8,9 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
 import { money } from '../../utils/format';
 import { t } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -50,12 +53,12 @@ export default function GuestDetailScreen({ route, navigation }: any) {
           <View style={styles.header}>
             <Text variant="headlineSmall">{g.full_name || `${g.first_name || ''} ${g.last_name || ''}`}</Text>
             {Number(g.vip_level) > 0 && (
-              <Chip icon="star" style={styles.vipChip}>{t('VIP {vip_level}', { vip_level: g.vip_level })}</Chip>
+              <StatusBadge tone="warn" icon="star">{t('VIP {vip_level}', { vip_level: g.vip_level })}</StatusBadge>
             )}
           </View>
           
           {!!g.is_blacklisted && (
-            <Chip icon="alert" style={styles.blacklistChip}>{t('Blacklisted')}</Chip>
+            <StatusBadge tone="err" icon="alert">{t('Blacklisted')}</StatusBadge>
           )}
         </Card.Content>
       </Card>
@@ -82,7 +85,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
           {!!g.date_of_birth && (
             <View style={styles.row}>
               <Text variant="bodyMedium">{t('Date of Birth:')}</Text>
-              <Text variant="bodyMedium" style={styles.value}>{g.date_of_birth}</Text>
+              <Text variant="bodyMedium" style={styles.value}>{displayDate(g.date_of_birth)}</Text>
             </View>
           )}
           {!!g.gender && (
@@ -191,7 +194,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             onPress={askDelete}
             loading={deleteMutation.isPending}
             disabled={deleteMutation.isPending}
-            textColor="#f44336"
+            textColor={C.err}
             style={styles.button}
           >
             {t('Delete Guest')}
@@ -205,7 +208,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -216,13 +219,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
-  },
-  vipChip: {
-    backgroundColor: '#ffd700',
-  },
-  blacklistChip: {
-    backgroundColor: '#f44336',
-    marginTop: 8,
   },
   row: {
     flexDirection: 'row',
@@ -242,7 +238,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   revenue: {
-    color: '#4caf50',
+    color: C.ok,
   },
   actions: {
     padding: 16,

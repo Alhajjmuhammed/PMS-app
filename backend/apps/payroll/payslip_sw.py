@@ -20,7 +20,7 @@ TEXTS = {
     'Paid on:': 'Tarehe ya malipo:',
     'Reference:': 'Kumbukumbu:',
     'Bank transfer': 'Uhamisho wa benki',
-    'Mobile money': 'Pesa kwa simu',
+    'Mobile money': 'Fedha za simu',
     'Cash': 'Fedha taslimu',
     'Earnings': 'Mapato',
     'Deductions': 'Makato',

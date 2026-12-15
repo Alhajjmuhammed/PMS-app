@@ -136,6 +136,7 @@ class AvailabilityUpdate(models.Model):
         SENT = 'SENT', _('Sent')
         CONFIRMED = 'CONFIRMED', _('Confirmed')
         FAILED = 'FAILED', _('Failed')
+        NOT_SENT = 'NOT_SENT', _('Not sent')
     
     property_channel = models.ForeignKey(PropertyChannel, on_delete=models.CASCADE, related_name='availability_updates')
     room_type = models.ForeignKey('rooms.RoomType', on_delete=models.CASCADE)
@@ -166,6 +167,7 @@ class RateUpdate(models.Model):
         SENT = 'SENT', _('Sent')
         CONFIRMED = 'CONFIRMED', _('Confirmed')
         FAILED = 'FAILED', _('Failed')
+        NOT_SENT = 'NOT_SENT', _('Not sent')
     
     property_channel = models.ForeignKey(PropertyChannel, on_delete=models.CASCADE, related_name='rate_updates')
     room_type = models.ForeignKey('rooms.RoomType', on_delete=models.CASCADE)
@@ -212,8 +214,13 @@ class ChannelReservation(models.Model):
     check_in_date = models.DateField(_('check in'))
     check_out_date = models.DateField(_('check out'))
     room_type_code = models.CharField(_('room type'), max_length=100)
-    rate_amount = models.DecimalField(_('rate'), max_digits=10, decimal_places=2)
-    total_amount = models.DecimalField(_('total'), max_digits=10, decimal_places=2)
+    # As the booking site sent them, in its currency ('' = the hotel's own)
+    rate_amount = models.DecimalField(_('rate'), max_digits=12, decimal_places=2)
+    total_amount = models.DecimalField(_('total'), max_digits=12, decimal_places=2)
+    currency = models.CharField(_('currency'), max_length=3, blank=True)
+    # Fingerprints of the messages applied to this booking, oldest first: an old one that
+    # comes in again must not undo a later change.
+    seen_messages = models.JSONField(default=list, blank=True)
     
     status = models.CharField(_('status'), max_length=20, choices=Status.choices, default=Status.RECEIVED)
     error_message = models.TextField(_('error message'), blank=True)
@@ -235,9 +242,10 @@ class SyncLog(models.Model):
     """Log of sync operations."""
     
     class Status(models.TextChoices):
-        SUCCESS = 'SUCCESS', _('Success')
-        FAILED = 'FAILED', _('Failed')
-        PARTIAL = 'PARTIAL', _('Partial Success')
+        SUCCESS = 'success', _('Done')
+        FAILED = 'failed', _('Failed')
+        PARTIAL = 'partial', _('Needs attention')
+        NOT_CONNECTED = 'not_connected', _('Not connected')
     
     class SyncType(models.TextChoices):
         RATES = 'rates', _('Rates')
@@ -246,6 +254,9 @@ class SyncLog(models.Model):
         RESTRICTIONS = 'restrictions', _('Restrictions')
     
     channel = models.ForeignKey(Channel, on_delete=models.CASCADE, related_name='sync_logs')
+    # The hotel's connection it is about. NULL: rows from before this field.
+    property_channel = models.ForeignKey(PropertyChannel, on_delete=models.CASCADE, null=True, blank=True,
+                                         related_name='sync_logs')
     type = models.CharField(_('type'), max_length=20, choices=SyncType.choices)
     status = models.CharField(_('status'), max_length=20, choices=Status.choices)
     message = models.TextField(_('message'))

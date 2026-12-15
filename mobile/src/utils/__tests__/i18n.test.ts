@@ -8,7 +8,7 @@ import * as ts from 'typescript';
 import sw from '../../sw.json';
 import * as SecureStore from 'expo-secure-store';
 import {
-  getLanguage, loadDeviceLanguage, setDeviceLanguage, setUserLanguage, t, tCode, dateLocale,
+  getLanguage, loadDeviceLanguage, setDeviceLanguage, setUserLanguage, t, tCode, dateLocale, tServer,
 } from '../../i18n';
 import { validators } from '../validation';
 
@@ -147,6 +147,16 @@ describe('language', () => {
     expect(tCode('HVAC')).toBe('Viyoyozi (HVAC)');
     expect(dateLocale()).toBe('sw-TZ');
     expect(validators.required('', 'First name').error).toBe('Jina la kwanza: inahitajika');
+  });
+
+  it('translates what the server wrote, with its values', () => {
+    const owes = 'The guest still owes TZS 20,000 (folio F-7). Take the payment before checking out.';
+    expect(tServer(owes)).toBe(owes);
+    setUserLanguage('sw');
+    expect(tServer(owes)).toBe('Mgeni bado anadaiwa TZS 20,000 (folio F-7). Pokea malipo kabla hajatoka.');
+    expect(tServer('Cannot confirm a reservation with status CANCELLED')).toBe('Nafasi yenye hali hii haiwezi kuthibitishwa: Imeghairiwa');
+    expect(tServer('Cancelled: Discount on room (10%)')).toBe('Imefutwa: Punguzo la chumba (10%)');
+    expect(tServer('Extra towels')).toBe('Extra towels');
   });
 
   it('the two apps use the same words', () => {

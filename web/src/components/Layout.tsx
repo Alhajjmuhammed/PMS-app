@@ -4,6 +4,7 @@ import { ReactNode, useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import NotificationBell from './NotificationBell';
 import clsx from 'clsx';
 import { isRouteAllowed } from '@/lib/routes';
 import { PropertySwitcher } from './PropertyPicker';
@@ -278,6 +279,7 @@ export default function Layout({ children, title }: LayoutProps) {
           </div>
 
           <PropertySwitcher className="hidden sm:flex" />
+          <NotificationBell />
 
           <div className="relative">
             <button

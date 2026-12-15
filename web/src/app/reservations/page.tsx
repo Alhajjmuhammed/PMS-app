@@ -10,12 +10,13 @@ import {
 } from '@/lib/objectRules';
 import Layout from '@/components/Layout';
 import QuoteBox from '@/components/QuoteBox';
+import GuestEmails from '@/components/GuestEmails';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
-import { format, parseISO } from 'date-fns';
-import { toLocalDateString, hotelTime } from '@/lib/dates';
+import { parseISO } from 'date-fns';
+import { toLocalDateString, hotelTime, showDate } from '@/lib/dates';
 import {
   PlusIcon, EyeIcon, PencilSquareIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
@@ -27,6 +28,8 @@ import {
   SlideOver, SlideOverActions, FormSection, DetailSection, Toast, ConfirmDialog, btnPrimary, btnSecondary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { msg, t, tCode } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 /* ── Types ─────────────────────────────────────────────────── */
 interface GuestSummary {
@@ -116,14 +119,14 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const SOURCE_OPTIONS = [
-  { value: 'DIRECT',       label: 'Direct Booking' },
-  { value: 'PHONE',        label: 'Phone' },
-  { value: 'EMAIL',        label: 'Email' },
-  { value: 'WALK_IN',      label: 'Walk-in' },
-  { value: 'WEBSITE',      label: 'Website' },
+  { value: 'DIRECT',       label: msg('Direct Booking') },
+  { value: 'PHONE',        label: msg('Phone') },
+  { value: 'EMAIL',        label: msg('Email') },
+  { value: 'WALK_IN',      label: msg('Walk-in') },
+  { value: 'WEBSITE',      label: msg('Website') },
   { value: 'OTA',          label: 'OTA' },
-  { value: 'CORPORATE',    label: 'Corporate' },
-  { value: 'TRAVEL_AGENT', label: 'Travel Agent' },
+  { value: 'CORPORATE',    label: msg('Corporate') },
+  { value: 'TRAVEL_AGENT', label: msg('Travel Agent') },
 ];
 
 const EMPTY_FORM = {
@@ -145,10 +148,15 @@ function paginate<T>(items: T[], page: number): T[] {
 }
 
 /* ── Status badge ──────────────────────────────────────────── */
+/** "Room 12 · Standard · Vacant Clean" in the list of free rooms. */
+const roomLabel = (r: { room_number: string; room_type_name?: string; status: string }) => [
+  t('Room {number}', { number: r.room_number }), r.room_type_name, r.status === 'VC' ? t('Vacant Clean') : t('Vacant Dirty'),
+].filter(Boolean).join(' · ');
+
 function StatusBadge({ status }: { status: string }) {
   return (
     <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', STATUS_COLORS[status] ?? 'bg-gray-100 text-gray-700')}>
-      {status.replace('_', ' ')}
+      {tCode(status)}
     </span>
   );
 }
@@ -226,7 +234,7 @@ export default function ReservationsPage() {
       setRoomTypes(rtData.results ?? rtData);
       setRooms(roomData.results ?? roomData);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load data'), false);
+      showToast(apiErrorMessage(err, t('Failed to load data')), false);
     } finally {
       setLoading(false);
     }
@@ -270,10 +278,10 @@ export default function ReservationsPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setFormError('');
-    if (!form.guest_id) { setFormError('Please select a guest.'); return; }
-    if (!form.room_type_id) { setFormError('Please select a room type.'); return; }
-    if (!form.check_in_date || !form.check_out_date) { setFormError('Check-in and check-out dates are required.'); return; }
-    if (form.check_out_date <= form.check_in_date) { setFormError('Check-out must be after check-in.'); return; }
+    if (!form.guest_id) { setFormError(t('Please select a guest.')); return; }
+    if (!form.room_type_id) { setFormError(t('Please select a room type.')); return; }
+    if (!form.check_in_date || !form.check_out_date) { setFormError(t('Check-in and check-out dates are required.')); return; }
+    if (form.check_out_date <= form.check_in_date) { setFormError(t('Check-out must be after check-in.')); return; }
 
     setSaving(true);
     try {
@@ -287,11 +295,11 @@ export default function ReservationsPage() {
         source: form.source,
         special_requests: form.special_requests,
       });
-      showToast('Reservation created successfully');
+      showToast(t('Reservation created successfully'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      setFormError(apiErrorMessage(err, 'Failed to create reservation'));
+      setFormError(apiErrorMessage(err, t('Failed to create reservation')));
     } finally {
       setSaving(false);
     }
@@ -303,11 +311,11 @@ export default function ReservationsPage() {
     setSaving(true);
     try {
       await reservationService.cancel(selected.id, cancelReason);
-      showToast('Reservation cancelled');
+      showToast(t('Reservation cancelled'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to cancel reservation'), false);
+      showToast(apiErrorMessage(err, t('Failed to cancel reservation')), false);
     } finally {
       setSaving(false);
     }
@@ -318,12 +326,12 @@ export default function ReservationsPage() {
     setSaving(true);
     try {
       await reservationService.confirm(r.id);
-      showToast('Reservation confirmed');
+      showToast(t('Reservation confirmed'));
       loadAll();
       // refresh selected if panel is open
       setSelected(prev => prev?.id === r.id ? { ...prev, status: 'CONFIRMED' } : prev);
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to confirm'), false);
+      showToast(apiErrorMessage(err, t('Failed to confirm')), false);
     } finally {
       setSaving(false);
     }
@@ -335,11 +343,11 @@ export default function ReservationsPage() {
     setSaving(true);
     try {
       await reservationService.checkIn(selected.id, parseInt(checkInRoomId));
-      showToast('Guest checked in successfully');
+      showToast(t('Guest checked in successfully'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to check in'), false);
+      showToast(apiErrorMessage(err, t('Failed to check in')), false);
     } finally {
       setSaving(false);
     }
@@ -350,11 +358,11 @@ export default function ReservationsPage() {
     setSaving(true);
     try {
       await reservationService.reinstate(r.id);
-      showToast('Reservation reinstated');
+      showToast(t('Reservation reinstated'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to reinstate'), false);
+      showToast(apiErrorMessage(err, t('Failed to reinstate')), false);
     } finally {
       setSaving(false);
     }
@@ -366,11 +374,11 @@ export default function ReservationsPage() {
     setSaving(true);
     try {
       await reservationService.noShow(r.id);
-      showToast('Marked as no-show');
+      showToast(t('Marked as no-show'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to mark no-show'), false);
+      showToast(apiErrorMessage(err, t('Failed to mark no-show')), false);
     } finally {
       setSaving(false);
     }
@@ -381,16 +389,16 @@ export default function ReservationsPage() {
   /* ── Render ──────────────────────────────────────────────── */
   const countBy = (s: string) => reservations.filter(r => r.status === s).length;
   const statusTabs: { key: string; label: string; icon: React.ComponentType<React.SVGProps<SVGSVGElement>>; count: number }[] = [
-    { key: 'ALL',         label: 'All',         icon: Squares2X2Icon,       count: reservations.length },
-    { key: 'PENDING',     label: 'Pending',     icon: ClockIcon,            count: countBy('PENDING') },
-    { key: 'CONFIRMED',   label: 'Confirmed',   icon: CheckCircleIcon,      count: countBy('CONFIRMED') },
-    { key: 'CHECKED_IN',  label: 'Checked In',  icon: ArrowRightCircleIcon, count: countBy('CHECKED_IN') },
-    { key: 'CHECKED_OUT', label: 'Checked Out', icon: ArrowLeftCircleIcon,  count: countBy('CHECKED_OUT') },
-    { key: 'CANCELLED',   label: 'Cancelled',   icon: XCircleIcon,          count: countBy('CANCELLED') },
-    { key: 'NO_SHOW',     label: 'No Show',     icon: NoSymbolIcon,         count: countBy('NO_SHOW') },
+    { key: 'ALL',         label: t('All'),         icon: Squares2X2Icon,       count: reservations.length },
+    { key: 'PENDING',     label: t('Pending'),     icon: ClockIcon,            count: countBy('PENDING') },
+    { key: 'CONFIRMED',   label: t('Confirmed'),   icon: CheckCircleIcon,      count: countBy('CONFIRMED') },
+    { key: 'CHECKED_IN',  label: t('Checked In'),  icon: ArrowRightCircleIcon, count: countBy('CHECKED_IN') },
+    { key: 'CHECKED_OUT', label: t('Checked Out'), icon: ArrowLeftCircleIcon,  count: countBy('CHECKED_OUT') },
+    { key: 'CANCELLED',   label: t('Cancelled'),   icon: XCircleIcon,          count: countBy('CANCELLED') },
+    { key: 'NO_SHOW',     label: t('No Show'),     icon: NoSymbolIcon,         count: countBy('NO_SHOW') },
   ];
   // keep STATUS_TABS order as the source of truth for which tabs exist
-  const orderedTabs = STATUS_TABS.map(k => statusTabs.find(t => t.key === k)!).filter(Boolean);
+  const orderedTabs = STATUS_TABS.map(k => statusTabs.find(tab => tab.key === k)!).filter(Boolean);
 
   return (
     <Layout>
@@ -399,25 +407,25 @@ export default function ReservationsPage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={CalendarDaysIcon}
-          title="Reservations"
-          subtitle={`${filtered.length} reservation${filtered.length !== 1 ? 's' : ''}`}
+          title={t('Reservations')}
+          subtitle={filtered.length === 1 ? t('1 reservation') : t('{count} reservations', { count: filtered.length })}
           actions={<>
             <button onClick={() => router.push('/reservations/calendar')} className={btnSecondary}>
-              <CalendarIcon className="w-4 h-4" /> Calendar
+              <CalendarIcon className="w-4 h-4" /> {t('Calendar')}
             </button>
             {canCreate && (
               <button onClick={openCreate} className={btnPrimary}>
-                <PlusIcon className="w-4 h-4" /> New Reservation
+                <PlusIcon className="w-4 h-4" /> {t('New Reservation')}
               </button>
             )}
           </>}
         />
 
         <StatGrid>
-          <StatCard label="Total" value={reservations.length} />
-          <StatCard label="Confirmed" value={countBy('CONFIRMED')} tone="brand" />
-          <StatCard label="Checked In" value={countBy('CHECKED_IN')} tone="green" />
-          <StatCard label="Pending" value={countBy('PENDING')} tone="amber" />
+          <StatCard label={t('Total')} value={reservations.length} />
+          <StatCard label={t('Confirmed')} value={countBy('CONFIRMED')} tone="brand" />
+          <StatCard label={t('Checked In')} value={countBy('CHECKED_IN')} tone="green" />
+          <StatCard label={t('Pending')} value={countBy('PENDING')} tone="amber" />
         </StatGrid>
 
         <Tabs
@@ -431,7 +439,7 @@ export default function ReservationsPage() {
           <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search confirmation #, guest name…"
+            placeholder={t('Search confirmation #, guest name…')}
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
             className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-300"
@@ -442,23 +450,23 @@ export default function ReservationsPage() {
         {loading ? (
           <LoadingState />
         ) : paged.length === 0 ? (
-          <EmptyState icon={CalendarDaysIcon} title="No reservations found" text={search ? 'Try clearing the search' : undefined} />
+          <EmptyState icon={CalendarDaysIcon} title={t('No reservations found')} text={search ? t('Try clearing the search') : undefined} />
         ) : (
           <>
             <TableCard>
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    <th className={thClass}>Confirmation #</th>
-                    <th className={thClass}>Guest</th>
-                    <th className={thClass}>Room Type</th>
-                    <th className={thClass}>Room #</th>
-                    <th className={thClass}>Check-in</th>
-                    <th className={thClass}>Check-out</th>
-                    <th className={thClass}>Nights</th>
-                    <th className={thClass}>Status</th>
-                    <th className={clsx(thClass, 'text-right')}>Total</th>
-                    <th className={clsx(thClass, 'text-right')}>Actions</th>
+                    <th className={thClass}>{t('Confirmation #')}</th>
+                    <th className={thClass}>{t('Guest')}</th>
+                    <th className={thClass}>{t('Room Type')}</th>
+                    <th className={thClass}>{t('Room #')}</th>
+                    <th className={thClass}>{t('Check-in')}</th>
+                    <th className={thClass}>{t('Check-out')}</th>
+                    <th className={thClass}>{t('Nights')}</th>
+                    <th className={thClass}>{t('Status')}</th>
+                    <th className={clsx(thClass, 'text-right')}>{t('Total')}</th>
+                    <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>
@@ -488,10 +496,10 @@ export default function ReservationsPage() {
                           : <span className="text-slate-300">—</span>}
                       </td>
                       <td className={clsx(tdClass, 'text-slate-700 text-xs')}>
-                        {format(parseISO(r.check_in_date), 'dd MMM yyyy')}
+                        {showDate(parseISO(r.check_in_date))}
                       </td>
                       <td className={clsx(tdClass, 'text-slate-700 text-xs')}>
-                        {format(parseISO(r.check_out_date), 'dd MMM yyyy')}
+                        {showDate(parseISO(r.check_out_date))}
                       </td>
                       <td className={clsx(tdClass, 'text-slate-600 text-xs')}>{r.nights ?? '—'}</td>
                       <td className={tdClass}><StatusBadge status={r.status} /></td>
@@ -502,7 +510,7 @@ export default function ReservationsPage() {
                         <div className="flex items-center justify-end gap-0.5" onClick={e => e.stopPropagation()}>
                           <button
                             onClick={() => openView(r)}
-                            title="View"
+                            title={t('View')}
                             className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors"
                           >
                             <EyeIcon className="w-4 h-4" />
@@ -510,7 +518,7 @@ export default function ReservationsPage() {
                           {canEditReservation(permissions, r.status) && (
                             <button
                               onClick={() => router.push(`/reservations/${r.id}/edit`)}
-                              title="Edit"
+                              title={t('Edit')}
                               className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <PencilSquareIcon className="w-4 h-4" />
@@ -519,7 +527,7 @@ export default function ReservationsPage() {
                           {canCancelReservation(permissions, r.status) && (
                             <button
                               onClick={() => openCancel(r)}
-                              title="Cancel"
+                              title={t('Cancel')}
                               className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors"
                             >
                               <XCircleIcon className="w-4 h-4" />
@@ -536,13 +544,13 @@ export default function ReservationsPage() {
             {/* Pagination */}
             {totalPages > 1 && (
               <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
-                <span className="text-sm text-slate-500">{filtered.length} total</span>
+                <span className="text-sm text-slate-500">{t('{count} total', { count: filtered.length })}</span>
                 <div className="flex items-center gap-1">
                   <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
-                  <span className="px-2 text-sm text-slate-600">Page {page} of {totalPages}</span>
+                  <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page, total: totalPages })}</span>
                   <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
@@ -560,52 +568,52 @@ export default function ReservationsPage() {
         onClose={closePanel}
         icon={CalendarDaysIcon}
         title={selected?.confirmation_number ?? ''}
-        subtitle="Reservation Details"
+        subtitle={t('Reservation Details')}
         footer={selected && <>
           {canConfirmReservation(permissions, selected.status) && (
             <button onClick={() => handleConfirm(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
-              <CheckCircleIcon className="w-4 h-4" /> Confirm
+              <CheckCircleIcon className="w-4 h-4" /> {t('Confirm')}
             </button>
           )}
           {canCheckInReservation(permissions, selected.status) && (
             <button onClick={() => openCheckin(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors">
-              <ArrowRightCircleIcon className="w-4 h-4" /> Check In
+              <ArrowRightCircleIcon className="w-4 h-4" /> {t('Check In')}
             </button>
           )}
           {canCheckOutReservation(permissions, selected.status) && (
             <button onClick={() => setPanel('checkout')} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
-              <ArrowLeftCircleIcon className="w-4 h-4" /> Check Out
+              <ArrowLeftCircleIcon className="w-4 h-4" /> {t('Check Out')}
             </button>
           )}
           {canReinstateReservation(permissions, selected.status) && (
             <button onClick={() => handleReinstate(selected)} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
-              <CheckCircleIcon className="w-4 h-4" /> Reinstate
+              <CheckCircleIcon className="w-4 h-4" /> {t('Reinstate')}
             </button>
           )}
           {canMarkNoShow(permissions, selected.status) && (
             <button onClick={() => setPendingAction({ kind: 'noshow', r: selected })} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-orange-600 border border-orange-200 hover:bg-orange-50 disabled:opacity-60 transition-colors">
-              <ClockIcon className="w-4 h-4" /> No-Show
+              <ClockIcon className="w-4 h-4" /> {t('No-Show')}
             </button>
           )}
           {canEditReservation(permissions, selected.status) && (
             <button onClick={() => router.push(`/reservations/${selected.id}/edit`)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 transition-colors">
-              <PencilSquareIcon className="w-4 h-4" /> Edit
+              <PencilSquareIcon className="w-4 h-4" /> {t('Edit')}
             </button>
           )}
           {canCancelReservation(permissions, selected.status) && (
             <button onClick={() => openCancel(selected)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
-              <XCircleIcon className="w-4 h-4" /> Cancel
+              <XCircleIcon className="w-4 h-4" /> {t('Cancel')}
             </button>
           )}
           <button onClick={closePanel} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-            Close
+            {t('Close')}
           </button>
         </>}
       >
@@ -615,56 +623,61 @@ export default function ReservationsPage() {
             <span className="text-sm text-slate-500">{selected.source?.replace('_', ' ')}</span>
             {selected.channel_name && (
               <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-200">
-                via {selected.channel_name}
+                {t('via {name}', { name: selected.channel_name })}
               </span>
             )}
           </div>
           {selected.external_id && (
             <p className="text-xs text-slate-500">
-              {selected.channel_name ?? 'External'} booking ref: <span className="font-mono font-semibold text-slate-700">{selected.external_id}</span>
+              {tNodes('Booking number at {channel}: {number}', {
+                channel: selected.channel_name ?? t('the booking site'),
+                number: <span className="font-mono font-semibold text-slate-700">{selected.external_id}</span>,
+              })}
             </p>
           )}
 
-          <DetailSection title="Guest" rows={[
-            ['Name', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
-            ...(selected.guest?.email ? [['Email', selected.guest.email] as [string, React.ReactNode]] : []),
-            ...(selected.guest?.phone ? [['Phone', selected.guest.phone] as [string, React.ReactNode]] : []),
-            ...(selected.guest?.nationality ? [['Nationality', selected.guest.nationality] as [string, React.ReactNode]] : []),
+          <DetailSection title={t('Guest')} rows={[
+            [t('Name'), `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
+            ...(selected.guest?.email ? [[t('Email'), selected.guest.email] as [string, React.ReactNode]] : []),
+            ...(selected.guest?.phone ? [[t('Phone'), selected.guest.phone] as [string, React.ReactNode]] : []),
+            ...(selected.guest?.nationality ? [[t('Nationality'), selected.guest.nationality] as [string, React.ReactNode]] : []),
           ]} />
 
-          <DetailSection title="Stay" rows={[
-            ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
-            ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
-            ['Nights', selected.nights],
-            ['Adults', selected.adults],
-            ['Children', selected.children],
+          <DetailSection title={t('Stay')} rows={[
+            [t('Check-in'), showDate(parseISO(selected.check_in_date))],
+            [t('Check-out'), showDate(parseISO(selected.check_out_date))],
+            [t('Nights'), selected.nights],
+            [t('Adults'), selected.adults],
+            [t('Children'), selected.children],
           ]} />
 
           {/* Rooms */}
           {(selected.rooms?.length > 0 || selected.assigned_room_number) && (
             <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Rooms</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Rooms')}</p>
               <div className="bg-slate-50 rounded-xl divide-y divide-slate-100">
                 {selected.rooms?.length > 0 ? selected.rooms.map(room => (
                   <div key={room.id} className="px-4 py-2.5 flex justify-between items-center gap-4">
                     <div>
-                      <p className="text-sm font-semibold text-slate-700">{room.room_type_name ?? 'Room'}</p>
+                      <p className="text-sm font-semibold text-slate-700">{room.room_type_name ?? t('Room')}</p>
                       {(room.room_number || selected.assigned_room_number) && (
-                        <p className="text-xs text-emerald-600 font-semibold">Room #{room.room_number ?? selected.assigned_room_number}</p>
+                        <p className="text-xs text-emerald-600 font-semibold">{t('Room {number}', { number: room.room_number ?? selected.assigned_room_number })}</p>
                       )}
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-semibold text-slate-800">{formatMoney(room.total_rate)}</p>
                       <p className="text-xs text-slate-500">
-                        {new Set(room.nightly_rates?.map(n => n.rate)).size > 1 ? 'on average ' : ''}{formatMoney(room.rate_per_night)}/night
+                        {new Set(room.nightly_rates?.map(n => n.rate)).size > 1
+                          ? t('on average {amount} per night', { amount: formatMoney(room.rate_per_night) })
+                          : t('{amount} per night', { amount: formatMoney(room.rate_per_night) })}
                       </p>
                     </div>
                   </div>
                 )) : (
                   /* Fallback: no ReservationRoom records but we know the assigned room */
                   <div className="px-4 py-2.5">
-                    <p className="text-sm font-semibold text-slate-700">Assigned Room</p>
-                    <p className="text-xs text-emerald-600 font-semibold">Room #{selected.assigned_room_number}</p>
+                    <p className="text-sm font-semibold text-slate-700">{t('Assigned Room')}</p>
+                    <p className="text-xs text-emerald-600 font-semibold">{t('Room {number}', { number: selected.assigned_room_number })}</p>
                   </div>
                 )}
               </div>
@@ -673,14 +686,14 @@ export default function ReservationsPage() {
 
           {/* Financial */}
           <div className="bg-brand-50 rounded-xl px-4 py-3 flex justify-between items-center">
-            <span className="text-sm text-slate-600">Total Amount</span>
+            <span className="text-sm text-slate-600">{t('Total Amount')}</span>
             <span className="text-xl font-bold text-slate-900">{formatMoney(selected.total_amount)}</span>
           </div>
 
           {/* Special requests */}
           {selected.special_requests && (
             <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Special Requests</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Special Requests')}</p>
               <p className="text-sm text-slate-600 bg-amber-50 rounded-xl px-4 py-3">{selected.special_requests}</p>
             </section>
           )}
@@ -688,27 +701,29 @@ export default function ReservationsPage() {
           {/* Assigned room (once checked in) */}
           {selected.assigned_room_number && (
             <div className="bg-emerald-50 rounded-xl px-4 py-3 flex justify-between items-center">
-              <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">Assigned Room</span>
-              <span className="font-bold text-emerald-800 text-sm">Room {selected.assigned_room_number}</span>
+              <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wide">{t('Assigned Room')}</span>
+              <span className="font-bold text-emerald-800 text-sm">{t('Room {number}', { number: selected.assigned_room_number })}</span>
             </div>
           )}
 
           {/* Staff activity */}
           {(selected.created_by_name || selected.modified_by_name || selected.cancelled_by_name ||
             selected.checked_in_by_name || selected.checked_out_by_name) && (
-            <DetailSection title="Staff Activity" rows={[
-              ...(selected.created_by_name ? [['Created by', selected.created_by_name] as [string, React.ReactNode]] : []),
+            <DetailSection title={t('Staff Activity')} rows={[
+              ...(selected.created_by_name ? [[t('Created by'), selected.created_by_name] as [string, React.ReactNode]] : []),
               ...(selected.modified_by_name && ['CONFIRMED', 'NO_SHOW'].includes(selected.status)
-                ? [[selected.status === 'CONFIRMED' ? 'Confirmed by' : 'Marked no-show by', selected.modified_by_name] as [string, React.ReactNode]]
+                ? [[selected.status === 'CONFIRMED' ? t('Confirmed by') : t('Marked no-show by'), selected.modified_by_name] as [string, React.ReactNode]]
                 : []),
-              ...(selected.checked_in_by_name ? [['Checked in by', selected.checked_in_by_name] as [string, React.ReactNode]] : []),
-              ...(selected.checked_out_by_name ? [['Checked out by', selected.checked_out_by_name] as [string, React.ReactNode]] : []),
-              ...(selected.cancelled_by_name ? [['Cancelled by', selected.cancelled_by_name] as [string, React.ReactNode]] : []),
+              ...(selected.checked_in_by_name ? [[t('Checked in by'), selected.checked_in_by_name] as [string, React.ReactNode]] : []),
+              ...(selected.checked_out_by_name ? [[t('Checked out by'), selected.checked_out_by_name] as [string, React.ReactNode]] : []),
+              ...(selected.cancelled_by_name ? [[t('Cancelled by'), selected.cancelled_by_name] as [string, React.ReactNode]] : []),
             ]} />
           )}
 
-          <DetailSection title="Booking" rows={[
-            ['Booked on', format(hotelTime(selected.created_at), 'dd MMM yyyy, HH:mm')],
+          <GuestEmails reservationId={selected.id} status={selected.status} canSend={permissions.has('reservations.edit')} />
+
+          <DetailSection title={t('Booking')} rows={[
+            [t('Booked on'), showDate(hotelTime(selected.created_at), true)],
           ]} />
         </>}
       </SlideOver>
@@ -718,24 +733,24 @@ export default function ReservationsPage() {
         open={panel === 'checkin' && !!selected}
         onClose={closePanel}
         icon={ArrowRightCircleIcon}
-        title="Check In Guest"
+        title={t('Check In Guest')}
         subtitle={selected?.confirmation_number}
         footer={<SlideOverActions onCancel={closePanel} saving={saving} onSave={handleCheckin}
-          disabled={!checkInRoomId} saveLabel="Confirm Check-In" savingLabel="Checking in…" />}
+          disabled={!checkInRoomId} saveLabel={t('Confirm Check-In')} savingLabel={t('Checking in…')} />}
       >
         {selected && <>
-          <DetailSection title="Reservation" rows={[
-            ['Guest', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
-            ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
-            ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
-            ['Nights', selected.nights],
-            ['Room type', selected.rooms?.[0]?.room_type_name ?? '—'],
+          <DetailSection title={t('Reservation')} rows={[
+            [t('Guest'), `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
+            [t('Check-in'), showDate(parseISO(selected.check_in_date))],
+            [t('Check-out'), showDate(parseISO(selected.check_out_date))],
+            [t('Nights'), selected.nights],
+            [t('Room type'), selected.rooms?.[0]?.room_type_name ?? '—'],
           ]} />
 
-          <FormSection title="Room Assignment">
+          <FormSection title={t('Room Assignment')}>
             <div>
               <label className={labelClass}>
-                Assign Room <span className="text-red-500">*</span>
+                {t('Assign Room')} <span className="text-red-500">*</span>
               </label>
               {(() => {
                 const reservedTypeId = selected.rooms?.[0]?.room_type ?? null;
@@ -747,20 +762,20 @@ export default function ReservationsPage() {
                 return available.length === 0 ? (
                   <div className="space-y-2">
                     <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                      No vacant rooms of type <strong>{selected.rooms?.[0]?.room_type_name ?? 'reserved type'}</strong> available.
+                      {tNodes('No vacant rooms of type {type}.', { type: <strong>{selected.rooms?.[0]?.room_type_name ?? t('reserved type')}</strong> })}
                     </p>
                     {allAvailable.length > 0 && (
                       <>
-                        <p className="text-xs text-gray-500">You can assign a different room type if needed:</p>
+                        <p className="text-xs text-gray-500">{t('You can assign a different room type if needed:')}</p>
                         <select
                           value={checkInRoomId}
                           onChange={e => setCheckInRoomId(e.target.value)}
                           className={clsx(inputClass, 'border-amber-300')}
                         >
-                          <option value="">— Select a room —</option>
+                          <option value="">{t('— Select a room —')}</option>
                           {allAvailable.map(r => (
                             <option key={r.id} value={r.id}>
-                              Room {r.room_number}{r.room_type_name ? ` · ${r.room_type_name}` : ''} · {r.status === 'VC' ? 'Vacant Clean' : 'Vacant Dirty'}
+                              {roomLabel(r)}
                             </option>
                           ))}
                         </select>
@@ -773,10 +788,10 @@ export default function ReservationsPage() {
                     onChange={e => setCheckInRoomId(e.target.value)}
                     className={inputClass}
                   >
-                    <option value="">— Select a room —</option>
+                    <option value="">{t('— Select a room —')}</option>
                     {available.map(r => (
                       <option key={r.id} value={r.id}>
-                        Room {r.room_number}{r.room_type_name ? ` · ${r.room_type_name}` : ''} · {r.status === 'VC' ? 'Vacant Clean' : 'Vacant Dirty'}
+                        {roomLabel(r)}
                       </option>
                     ))}
                   </select>
@@ -792,11 +807,11 @@ export default function ReservationsPage() {
         open={panel === 'create'}
         onClose={closePanel}
         icon={CalendarDaysIcon}
-        title="New Reservation"
-        subtitle="Fill in the details below"
+        title={t('New Reservation')}
+        subtitle={t('Fill in the details below')}
         onSubmit={handleCreate}
         wide
-        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel="Create Reservation" savingLabel="Creating…" />}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={t('Create Reservation')} savingLabel={t('Creating…')} />}
       >
         {formError && (
           <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
@@ -804,7 +819,7 @@ export default function ReservationsPage() {
           </div>
         )}
 
-        <FormSection title="Guest & Room">
+        <FormSection title={t('Guest & Room')}>
           {createDenied.length > 0 && (
             <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               {deniedLookupMessage(createDenied)}
@@ -812,9 +827,9 @@ export default function ReservationsPage() {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Guest <span className="text-red-500">*</span></label>
+              <label className={labelClass}>{t('Guest')} <span className="text-red-500">*</span></label>
               <select name="guest_id" value={form.guest_id} onChange={fc} className={inputClass}>
-                <option value="">— Select guest —</option>
+                <option value="">{t('— Select guest —')}</option>
                 {guests.map(g => (
                   <option key={g.id} value={g.id}>
                     {g.first_name} {g.last_name}{g.phone ? ` · ${g.phone}` : ''}
@@ -823,9 +838,9 @@ export default function ReservationsPage() {
               </select>
             </div>
             <div>
-              <label className={labelClass}>Room Type <span className="text-red-500">*</span></label>
+              <label className={labelClass}>{t('Room Type')} <span className="text-red-500">*</span></label>
               <select name="room_type_id" value={form.room_type_id} onChange={fc} className={inputClass}>
-                <option value="">— Select room type —</option>
+                <option value="">{t('— Select room type —')}</option>
                 {roomTypes.map(rt => (
                   <option key={rt.id} value={rt.id}>
                     {rt.name}
@@ -836,33 +851,33 @@ export default function ReservationsPage() {
           </div>
         </FormSection>
 
-        <FormSection title="Stay Dates">
+        <FormSection title={t('Stay Dates')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Check-in <span className="text-red-500">*</span></label>
+              <label className={labelClass}>{t('Check-in')} <span className="text-red-500">*</span></label>
               <input type="date" name="check_in_date" value={form.check_in_date} min={today} onChange={fc} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Check-out <span className="text-red-500">*</span></label>
+              <label className={labelClass}>{t('Check-out')} <span className="text-red-500">*</span></label>
               <input type="date" name="check_out_date" value={form.check_out_date} min={form.check_in_date || today} onChange={fc} className={inputClass} />
             </div>
           </div>
         </FormSection>
 
-        <FormSection title="Occupancy & Source">
+        <FormSection title={t('Occupancy & Source')}>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label className={labelClass}>Adults</label>
+              <label className={labelClass}>{t('Adults')}</label>
               <input type="number" name="adults" value={form.adults} min="1" max="10" onChange={fc} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Children</label>
+              <label className={labelClass}>{t('Children')}</label>
               <input type="number" name="children" value={form.children} min="0" max="10" onChange={fc} className={inputClass} />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className={labelClass}>Booking Source</label>
+              <label className={labelClass}>{t('Booking Source')}</label>
               <select name="source" value={form.source} onChange={fc} className={inputClass}>
-                {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
               </select>
             </div>
           </div>
@@ -871,11 +886,11 @@ export default function ReservationsPage() {
         <QuoteBox roomTypeId={form.room_type_id} checkIn={form.check_in_date} checkOut={form.check_out_date}
           adults={form.adults} minors={form.children} />
 
-        <FormSection title="Notes">
+        <FormSection title={t('Notes')}>
           <div>
-            <label className={labelClass}>Special Requests</label>
+            <label className={labelClass}>{t('Special Requests')}</label>
             <textarea name="special_requests" value={form.special_requests} onChange={fc} rows={3}
-              placeholder="Late check-out, extra pillows, accessibility needs…"
+              placeholder={t('Late check-out, extra pillows, accessibility needs…')}
               className={clsx(inputClass, 'resize-none')} />
           </div>
         </FormSection>
@@ -886,39 +901,39 @@ export default function ReservationsPage() {
         open={panel === 'cancel' && !!selected}
         onClose={closePanel}
         icon={XCircleIcon}
-        title="Cancel Reservation"
+        title={t('Cancel Reservation')}
         subtitle={selected?.confirmation_number}
         footer={<>
           <button type="button" onClick={closePanel} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-            Go Back
+            {t('Go Back')}
           </button>
           <button type="button" onClick={handleCancel} disabled={saving}
             className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold transition-colors shadow-sm disabled:opacity-60">
-            {saving ? 'Cancelling…' : 'Confirm Cancellation'}
+            {saving ? t('Cancelling…') : t('Confirm Cancellation')}
           </button>
         </>}
       >
         {selected && <>
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
-            <p className="font-semibold">You are about to cancel this reservation.</p>
-            <p className="mt-1 text-red-600">This action cannot be undone.</p>
+            <p className="font-semibold">{t('You are about to cancel this reservation.')}</p>
+            <p className="mt-1 text-red-600">{t('This action cannot be undone.')}</p>
           </div>
 
-          <DetailSection title="Reservation" rows={[
-            ['Guest', `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
-            ['Check-in', format(parseISO(selected.check_in_date), 'dd MMM yyyy')],
-            ['Check-out', format(parseISO(selected.check_out_date), 'dd MMM yyyy')],
-            ['Total', formatMoney(selected.total_amount)],
+          <DetailSection title={t('Reservation')} rows={[
+            [t('Guest'), `${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()],
+            [t('Check-in'), showDate(parseISO(selected.check_in_date))],
+            [t('Check-out'), showDate(parseISO(selected.check_out_date))],
+            [t('Total'), formatMoney(selected.total_amount)],
           ]} />
 
-          <FormSection title="Reason">
+          <FormSection title={t('Reason')}>
             <div>
-              <label className={labelClass}>Cancellation Reason <span className="text-gray-400 font-normal">(optional)</span></label>
+              <label className={labelClass}>{t('Cancellation Reason')} <span className="text-gray-400 font-normal">{t('(optional)')}</span></label>
               <textarea
                 value={cancelReason}
                 onChange={e => setCancelReason(e.target.value)}
                 rows={3}
-                placeholder="e.g. Guest changed travel plans…"
+                placeholder={t('e.g. Guest changed travel plans…')}
                 className={clsx(inputClass, 'resize-none')}
               />
             </div>
@@ -940,11 +955,11 @@ export default function ReservationsPage() {
       {/* ── No-show confirmation ── */}
       <ConfirmDialog
         open={!!pendingAction}
-        title="Mark as No-Show"
-        confirmLabel="Mark No-Show"
+        title={t('Mark as No-Show')}
+        confirmLabel={t('Mark No-Show')}
         busy={saving}
         message={pendingAction && (
-          <>Mark <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span> as No-Show?</>
+          tNodes('Mark {name} as no-show?', { name: <span className="font-semibold text-slate-700">{pendingAction.r.guest?.first_name} {pendingAction.r.guest?.last_name}</span> })
         )}
         onConfirm={() => { if (pendingAction) handleNoShow(pendingAction.r); }}
         onCancel={() => setPendingAction(null)}

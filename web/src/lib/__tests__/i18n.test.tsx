@@ -9,7 +9,7 @@ import sw from '../sw.json';
 import { act, render, screen } from '@testing-library/react';
 import LanguageBoundary, { LanguageSwitch } from '@/components/LanguageBoundary';
 import {
-  dateLocale, deviceLanguage, getLanguage, setLanguage, t, tCode, translate,
+  dateLocale, deviceLanguage, getLanguage, setLanguage, t, tCode, translate, tServer,
 } from '../i18n';
 import { tNodes } from '../i18nNodes';
 
@@ -130,6 +130,17 @@ describe('language', () => {
     expect(tCode(null)).toBe('—');
     expect(dateLocale()).toBe('sw-TZ');
     expect(translate('en', 'Rooms')).toBe('Rooms');
+  });
+
+  it('translates what the server wrote, with its values', () => {
+    const owes = 'The guest still owes TZS 20,000 (folio F-7). Take the payment before checking out.';
+    expect(tServer(owes)).toBe(owes);
+    setLanguage('sw');
+    expect(tServer(owes)).toBe('Mgeni bado anadaiwa TZS 20,000 (folio F-7). Pokea malipo kabla hajatoka.');
+    expect(tServer('Room rate for 2026-12-15 - Room 101')).toBe('Bei ya chumba kwa 2026-12-15 - Chumba 101');
+    expect(tServer('Cannot confirm a reservation with status CANCELLED')).toBe('Nafasi yenye hali hii haiwezi kuthibitishwa: Imeghairiwa');
+    expect(tServer('Cancelled: Discount on room (10%)')).toBe('Imefutwa: Punguzo la chumba (10%)');
+    expect(tServer('Extra towels')).toBe('Extra towels');
   });
 
   it('puts an element where the Swahili sentence wants it', () => {

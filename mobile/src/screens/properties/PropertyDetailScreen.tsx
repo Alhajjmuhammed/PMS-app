@@ -1,12 +1,14 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Chip, Button } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { msg, t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 const FIELDS: [string, string][] = [
   ['code', msg('Code')],
@@ -51,7 +53,7 @@ export default function PropertyDetailScreen({ route }: any) {
         <Card.Content>
           <View style={styles.header}>
             <Text variant="headlineSmall" style={styles.flex}>{p.name}</Text>
-            <Chip>{p.is_active ? t('Active') : t('Inactive')}</Chip>
+            <StatusBadge tone={p.is_active ? 'ok' : 'neutral'}>{p.is_active ? t('Active') : t('Inactive')}</StatusBadge>
           </View>
           {FIELDS.filter(([key]) => p[key] !== undefined && p[key] !== null && p[key] !== '').map(([key, label]) => (
             <View key={key} style={styles.row}>
@@ -65,7 +67,7 @@ export default function PropertyDetailScreen({ route }: any) {
       {isSystemAdmin && (
         <View style={styles.actions}>
           {acting ? (
-            <Chip icon="check">{t('Working on this property')}</Chip>
+            <StatusBadge tone="brand" icon="check">{t('Working on this property')}</StatusBadge>
           ) : (
             <Button
               mode="contained"
@@ -93,7 +95,7 @@ export default function PropertyDetailScreen({ route }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  container: { flex: 1, backgroundColor: C.page },
   card: { margin: 16 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   flex: { flex: 1 },

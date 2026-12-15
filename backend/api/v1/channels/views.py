@@ -6,19 +6,18 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.core.exceptions import ValidationError
-from datetime import datetime, timedelta
+from datetime import timedelta
 import logging
 
 from apps.channels.models import (
     Channel, PropertyChannel, RoomTypeMapping, RatePlanMapping,
     AvailabilityUpdate, RateUpdate, ChannelReservation
 )
-from apps.channels.services import (
-    sync_channel_rates, sync_channel_availability, process_channel_webhook,
-    handle_channel_webhook, ChannelBookingRejected,
-)
+from apps.channels.providers import AVAILABILITY, RATES
+from apps.channels.services import handle_channel_webhook, ChannelBookingRejected
+from apps.channels.sync import sync
 from apps.channels.webhook_utils import WebhookValidator, log_webhook_attempt
+from api.params import parse_date
 from api.permissions import IsAdminOrManager
 from api.throttling import WebhookThrottle
 from .serializers import (
@@ -182,34 +181,6 @@ class AvailabilityUpdateDetailView(generics.RetrieveUpdateAPIView):
         return AvailabilityUpdateSerializer
 
 
-class ResendAvailabilityUpdateView(APIView):
-    """Resend a failed availability update."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        update_qs = AvailabilityUpdate.objects.filter(property_channel__property=prop) if prop else AvailabilityUpdate.objects.all()
-        availability_update = get_object_or_404(update_qs, pk=pk)
-        
-        # Reset status to pending
-        availability_update.status = AvailabilityUpdate.Status.PENDING
-        availability_update.error_message = ''
-        availability_update.sent_at = None
-        availability_update.save()
-
-        try:
-            sync_channel_availability(
-                availability_update.property_channel_id,
-                availability_update.date,
-                availability_update.date,
-            )
-        except (ValidationError, ValueError, ConnectionError) as exc:
-            logger.warning(f"Availability sync retry failed: {str(exc)}")
-            availability_update.refresh_from_db()
-
-        return Response(AvailabilityUpdateSerializer(availability_update).data)
-
-
 # ============= Rate Update Views =============
 
 class RateUpdateListCreateView(generics.ListCreateAPIView):
@@ -264,26 +235,6 @@ class RateUpdateDetailView(generics.RetrieveUpdateAPIView):
         return RateUpdateSerializer
 
 
-class ResendRateUpdateView(APIView):
-    """Resend a failed rate update."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        update_qs = RateUpdate.objects.filter(property_channel__property=prop) if prop else RateUpdate.objects.all()
-        rate_update = get_object_or_404(update_qs, pk=pk)
-        
-        # Reset status to pending
-        rate_update.status = RateUpdate.Status.PENDING
-        rate_update.error_message = ''
-        rate_update.sent_at = None
-        rate_update.save()
-        
-        # Sync is triggered by the service layer
-        
-        return Response(RateUpdateSerializer(rate_update).data)
-
-
 # ============= Channel Reservation Views =============
 
 class ChannelReservationListCreateView(generics.ListCreateAPIView):
@@ -328,125 +279,55 @@ class ChannelReservationDetailView(generics.RetrieveUpdateAPIView):
         return ChannelReservationSerializer
 
 
-class ProcessChannelReservationView(APIView):
-    """Process a channel reservation (create actual reservation)."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        chanres_qs = ChannelReservation.objects.filter(property_channel__property=prop) if prop else ChannelReservation.objects.all()
-        channel_reservation = get_object_or_404(chanres_qs, pk=pk)
-        
-        # Check if already processed
-        if channel_reservation.status == ChannelReservation.Status.PROCESSED:
-            return Response(
-                {'error': 'This reservation has already been processed'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Process via ReservationWebhookService
-        # The service handles guest creation, room assignment, and reservation creation
-        
-        channel_reservation.status = ChannelReservation.Status.PROCESSED
-        channel_reservation.processed_at = timezone.now()
-        channel_reservation.save()
-        
-        return Response(ChannelReservationSerializer(channel_reservation).data)
-
-
-class CancelChannelReservationView(APIView):
-    """Cancel a channel reservation."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        chanres_qs = ChannelReservation.objects.filter(property_channel__property=prop) if prop else ChannelReservation.objects.all()
-        channel_reservation = get_object_or_404(chanres_qs, pk=pk)
-        
-        # Cancel the reservation
-        channel_reservation.status = ChannelReservation.Status.CANCELLED
-        channel_reservation.save()
-        
-        # If linked to actual reservation, also cancel that reservation
-        if channel_reservation.reservation:
-            # Business logic: decide whether to auto-cancel or require manual intervention
-            pass
-        
-        return Response(ChannelReservationSerializer(channel_reservation).data)
-
-
 # ============= Sync Actions =============
 
-class SyncChannelRatesView(APIView):
-    """Sync rates to a channel for specified date range."""
+class _SendToChannelView(APIView):
+    """
+    Send rooms or prices of one connection for start_date..end_date (default: today and the
+    next 30 days). 200 only when the provider accepted the data; 409 with code and a plain
+    message when it was not sent (NOT_CONNECTED: no channel manager company is set up).
+    """
     permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
+    kinds = ()
+
     def post(self, request, pk):
-        prop = request.user.assigned_property
-        pc_qs = PropertyChannel.objects.filter(property=prop) if prop else PropertyChannel.objects.all()
-        property_channel = get_object_or_404(pc_qs, pk=pk)
-        
-        # Get date range from request (default to next 30 days)
-        start_date_str = request.data.get('start_date')
-        end_date_str = request.data.get('end_date')
-        
-        try:
-            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date() if start_date_str else timezone.localdate()
-            end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date() if end_date_str else start_date + timedelta(days=30)
-        except (ValueError, TypeError):
-            return Response({'error': 'Invalid date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Perform sync
-        try:
-            result = sync_channel_rates(property_channel.id, start_date, end_date)
-            return Response({
-                'success': result['success'],
-                'message': f"Synced {result['total_synced']} rate records",
-                'total_synced': result['total_synced'],
-                'errors': result.get('errors', [])
-            })
-        except (ValidationError, ValueError, ConnectionError) as e:
-            logger.error(f"Rate sync failed for channel {property_channel.id}: {str(e)}")
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+        property_channel = get_object_or_404(
+            PropertyChannel.objects.filter(property=request.user.assigned_property)
+            .select_related('channel', 'property', 'rate_plan'), pk=pk)
+        if not property_channel.is_active:
+            return Response({'error': 'Channel is not active'}, status=status.HTTP_400_BAD_REQUEST)
+        start = parse_date(request.data, 'start_date') or timezone.localdate()
+        end = parse_date(request.data, 'end_date') or start + timedelta(days=30)
+        if start < timezone.localdate() or end < start or (end - start).days > 500:
+            return Response({'error': 'Choose dates from today on, at most 500 days.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        results = {kind: sync(property_channel, kind, start, end) for kind in self.kinds}
+        failed = [result for result in results.values() if not result['success']]
+        shown = failed or list(results.values())
+        message = ' '.join(dict.fromkeys(result['message'] for result in shown))
+        body = {
+            'success': not failed,
+            'connected': all(result['connected'] for result in results.values()),
+            'code': shown[0]['code'],
+            'message': message,
+            'total_synced': sum(result['total_synced'] for result in results.values()),
+            'errors': [error for result in results.values() for error in result['errors']],
+            'results': results,
+        }
+        if failed:
+            body['error'] = message
+        return Response(body, status=status.HTTP_409_CONFLICT if failed else status.HTTP_200_OK)
 
 
-class SyncChannelAvailabilityView(APIView):
-    """Sync availability to a channel for specified date range."""
-    permission_classes = [IsAuthenticated, IsAdminOrManager]
-    
-    def post(self, request, pk):
-        prop = request.user.assigned_property
-        pc_qs = PropertyChannel.objects.filter(property=prop) if prop else PropertyChannel.objects.all()
-        property_channel = get_object_or_404(pc_qs, pk=pk)
-        
-        # Get date range from request (default to next 30 days)
-        start_date_str = request.data.get('start_date')
-        end_date_str = request.data.get('end_date')
-        
-        try:
-            start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date() if start_date_str else timezone.localdate()
-            end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date() if end_date_str else start_date + timedelta(days=30)
-        except (ValueError, TypeError):
-            return Response({'error': 'Invalid date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Perform sync
-        try:
-            result = sync_channel_availability(property_channel.id, start_date, end_date)
-            return Response({
-                'success': result['success'],
-                'message': f"Synced {result['total_synced']} availability records",
-                'total_synced': result['total_synced'],
-                'errors': result.get('errors', [])
-            })
-        except (ValidationError, ValueError, ConnectionError) as e:
-            logger.error(f"Availability sync failed for channel {property_channel.id}: {str(e)}")
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+class SyncChannelRatesView(_SendToChannelView):
+    """Send the prices."""
+    kinds = (RATES,)
+
+
+class SyncChannelAvailabilityView(_SendToChannelView):
+    """Send how many rooms are free."""
+    kinds = (AVAILABILITY,)
 
 
 class ChannelWebhookView(APIView):

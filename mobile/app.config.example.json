@@ -40,7 +40,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "your-project-id"
+        "projectId": "PUT-THE-EXPO-PROJECT-ID-HERE"
       }
     },
     "plugins": [
@@ -59,8 +59,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/notification-icon.png",
-          "color": "#ffffff"
+          "color": "#1a73e8",
+          "defaultChannel": "default"
         }
       ]
     ],

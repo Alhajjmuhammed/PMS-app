@@ -3,12 +3,13 @@
 import { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import Link from 'next/link';
 import Layout from '@/components/Layout';
 import { EnvelopeIcon, PlusIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
   SlideOver, SlideOverActions, FormSection, ConfirmDialog, Toast,
-  btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
+  btnPrimary, thClass, stackCell, stackHead, stackRow, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 import { t, msg } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
@@ -27,21 +28,13 @@ interface EmailTemplate {
   is_active: boolean;
 }
 
+/** The emails that are really sent with the hotel's own words (guest_email.py on the server). */
 const TRIGGER_EVENTS = [
-  { value: 'RESERVATION_CREATED', label: msg('Reservation created') },
-  { value: 'RESERVATION_CONFIRMED', label: msg('Reservation confirmed') },
-  { value: 'RESERVATION_CANCELLED', label: msg('Reservation cancelled') },
-  { value: 'CHECK_IN', label: msg('Check-in') },
-  { value: 'CHECK_OUT', label: msg('Check-out') },
-  { value: 'PRE_ARRIVAL', label: msg('Pre-arrival') },
-  { value: 'POST_STAY', label: msg('Post-stay feedback') },
-  { value: 'PAYMENT_RECEIVED', label: msg('Payment received') },
-  { value: 'INVOICE_GENERATED', label: msg('Invoice generated') },
-  { value: 'HOUSEKEEPING_COMPLETE', label: msg('Housekeeping complete') },
-  { value: 'MAINTENANCE_ASSIGNED', label: msg('Maintenance assigned') },
-  { value: 'MAINTENANCE_COMPLETE', label: msg('Maintenance complete') },
-  { value: 'CUSTOM', label: msg('Custom (sent by hand)') },
+  { value: 'RESERVATION_CONFIRMED', label: msg('Booking confirmed') },
+  { value: 'RESERVATION_CANCELLED', label: msg('Booking cancelled') },
+  { value: 'PRE_ARRIVAL', label: msg('Reminder the day before arrival') },
 ];
+const isUsed = (event: string) => TRIGGER_EVENTS.some((e) => e.value === event);
 
 const EMPTY_FORM = { name: '', subject: '', body: '', trigger_event: 'RESERVATION_CONFIRMED', is_active: true };
 
@@ -85,7 +78,7 @@ export default function EmailTemplatesPage() {
       name: template.name,
       subject: template.subject ?? '',
       body: template.body ?? '',
-      trigger_event: template.trigger_event || 'CUSTOM',
+      trigger_event: template.trigger_event || '',
       is_active: template.is_active,
     });
     setShowModal(true);
@@ -132,7 +125,6 @@ export default function EmailTemplatesPage() {
     '{{reservation_id}}',
     '{{check_in_date}}',
     '{{check_out_date}}',
-    '{{room_number}}',
     '{{room_type}}',
     '{{total_amount}}',
     '{{property_name}}',
@@ -146,7 +138,7 @@ export default function EmailTemplatesPage() {
         <PageHeader
           icon={EnvelopeIcon}
           title={t('Email Templates')}
-          subtitle={t('Emails the property sends to guests (saved on the server)')}
+          subtitle={t('Your own words for the emails to guests')}
           crumbs={[{ label: t('Settings'), href: '/settings' }]}
           actions={
             <button onClick={handleCreate} className={btnPrimary}>
@@ -155,9 +147,10 @@ export default function EmailTemplatesPage() {
           }
         />
 
-        {/* No code sends from these templates yet; the page is left out of the settings menu until it does. */}
-        <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          {t('These templates are not used yet: the system does not send any email from them.')}
+        <div role="note" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+          {tNodes('Without a template the guest gets our standard text. With an active one, your subject and text are used, and the table with dates, rooms and price is added below. Choose which emails are sent in {page}.', {
+            page: <Link href="/settings/guest-emails" className="font-semibold text-brand-600 hover:text-brand-700">{t('Emails to guests')}</Link>,
+          })}
         </div>
 
         <StatGrid cols={3}>
@@ -174,7 +167,7 @@ export default function EmailTemplatesPage() {
         ) : (
           <TableCard>
             <table className="w-full text-sm">
-              <thead>
+              <thead className={stackHead}>
                 <tr className={theadRowClass}>
                   <th className={thClass}>{t('Template Name')}</th>
                   <th className={thClass}>{t('Sent on')}</th>
@@ -185,15 +178,16 @@ export default function EmailTemplatesPage() {
               </thead>
               <tbody className={tbodyClass}>
                 {templates.map((template) => (
-                  <tr key={template.id} className={trClass}>
-                    <td className={`${tdClass} font-semibold text-slate-800`}>{template.name}</td>
-                    <td className={tdClass}>
+                  <tr key={template.id} className={`${trClass} ${stackRow}`}>
+                    <td className={`${tdClass} ${stackCell} font-semibold text-slate-800`}>{template.name}</td>
+                    <td className={`${tdClass} ${stackCell}`}>
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
                         {eventLabel(template)}
                       </span>
+                      {!isUsed(template.trigger_event) && <span className="mt-1 block text-xs text-amber-700">{t('Not used: no such email is sent')}</span>}
                     </td>
                     <td className={`${tdClass} text-xs text-slate-600 hidden md:table-cell`}>{template.subject}</td>
-                    <td className={tdClass}>
+                    <td className={`${tdClass} ${stackCell}`}>
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                           template.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
@@ -202,7 +196,7 @@ export default function EmailTemplatesPage() {
                         {template.is_active ? t('Active') : t('Inactive')}
                       </span>
                     </td>
-                    <td className={`${tdClass} text-right`}>
+                    <td className={`${tdClass} ${stackCell} text-right`}>
                       <div className="flex items-center justify-end gap-0.5">
                         <button onClick={() => handleEdit(template)} title={t('Edit')}
                           className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
@@ -251,6 +245,9 @@ export default function EmailTemplatesPage() {
               value={formData.trigger_event}
               onChange={(e) => setFormData({ ...formData, trigger_event: e.target.value })}
             >
+              {!isUsed(formData.trigger_event) && (
+                <option value={formData.trigger_event}>{t('{event} (not used)', { event: editingTemplate ? eventLabel(editingTemplate) : '' })}</option>
+              )}
               {TRIGGER_EVENTS.map((ev) => (
                 <option key={ev.value} value={ev.value}>
                   {t(ev.label)}

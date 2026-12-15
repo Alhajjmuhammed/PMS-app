@@ -1,10 +1,13 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { Card, Text, Chip, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { ErrorMessage } from '../../components';
 import { t } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C, TONES, toneOf } from '../../theme';
 
 export default function RoomStatusScreen() {
   const [floor, setFloor] = React.useState('all');
@@ -14,26 +17,9 @@ export default function RoomStatusScreen() {
     queryFn: () => housekeepingApi.getRoomStatus(floor !== 'all' ? parseInt(floor) : undefined),
   });
 
-  const rooms = data?.data?.rooms || [];
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'VC':
-        return '#4caf50'; // Vacant Clean - Green
-      case 'VD':
-        return '#ff9800'; // Vacant Dirty - Orange
-      case 'OC':
-        return '#2196f3'; // Occupied Clean - Blue
-      case 'OD':
-        return '#9c27b0'; // Occupied Dirty - Purple
-      case 'OOO':
-        return '#f44336'; // Out of Order - Red
-      case 'OOS':
-        return '#795548'; // Out of Service - Brown
-      default:
-        return '#9e9e9e';
-    }
-  };
+  const rooms = data?.data?.rooms || [];
 
   const getStatusLabel = (status: string) => {
     switch (status) {
@@ -60,27 +46,23 @@ export default function RoomStatusScreen() {
     return acc;
   }, {});
 
-  if (error) return <ErrorMessage error={error} message={t('Failed to load room status')} onRetry={refetch} />;
+  if (error && !data) return <ErrorMessage error={error} message={t('Failed to load room status')} onRetry={refetch} />;
 
   return (
     <ScrollView
       style={styles.container}
       refreshControl={
-        <RefreshControl refreshing={isLoading} onRefresh={refetch} />
+        <RefreshControl refreshing={refreshing || isLoading} onRefresh={onRefresh} />
       }
     >
       {/* Summary */}
       <View style={styles.summary}>
         <Text variant="titleMedium" style={styles.sectionTitle}>{t('Summary')}</Text>
-        <View style={styles.summaryChips}>
+        <View style={styles.summaryList}>
           {Object.entries(statusSummary).map(([status, count]) => (
-            <Chip
-              key={status}
-              style={{ backgroundColor: getStatusColor(status), marginRight: 8, marginBottom: 8 }}
-              textStyle={{ color: '#fff' }}
-            >
+            <StatusBadge key={status} code={status} style={styles.summaryBadge}>
               {status}: {count as number}
-            </Chip>
+            </StatusBadge>
           ))}
         </View>
       </View>
@@ -93,7 +75,7 @@ export default function RoomStatusScreen() {
             {['VC', 'VD', 'OC', 'OD', 'OOO', 'OOS'].map((status) => (
               <View key={status} style={styles.legendItem}>
                 <View
-                  style={[styles.legendDot, { backgroundColor: getStatusColor(status) }]}
+                  style={[styles.legendDot, { backgroundColor: TONES[toneOf(status)].fg }]}
                 />
                 <Text variant="bodySmall">{getStatusLabel(status)}</Text>
               </View>
@@ -107,23 +89,19 @@ export default function RoomStatusScreen() {
         {rooms.map((room: any) => (
           <View
             key={room.id}
-            style={[styles.roomCard, { borderColor: getStatusColor(room.status) }]}
+            style={[styles.roomCard, { borderColor: TONES[toneOf(room.status)].fg }]}
           >
             <Text variant="titleMedium" style={styles.roomNumber}>
               {room.room_number}
             </Text>
-            <View
-              style={[styles.statusBadge, { backgroundColor: getStatusColor(room.status) }]}
-            >
-              <Text style={styles.statusText}>{room.status}</Text>
-            </View>
+            <StatusBadge code={room.status} style={styles.center}>{room.status}</StatusBadge>
             <Text variant="bodySmall" style={styles.roomType}>
               {room.room_type}
             </Text>
             {room.has_pending_task && (
-              <Chip icon="broom" compact style={styles.taskChip}>
+              <StatusBadge tone="brand" icon="broom" style={styles.center}>
                 {t('Task')}
-              </Chip>
+              </StatusBadge>
             )}
           </View>
         ))}
@@ -135,16 +113,24 @@ export default function RoomStatusScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   summary: {
     padding: 16,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   sectionTitle: {
     marginBottom: 12,
   },
-  summaryChips: {
+  summaryBadge: {
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  center: {
+    alignSelf: 'center',
+    marginTop: 4,
+  },
+  summaryList: {
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
@@ -180,7 +166,7 @@ const styles = StyleSheet.create({
     width: '30%',
     margin: '1.5%',
     padding: 12,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
     borderRadius: 8,
     borderWidth: 3,
     alignItems: 'center',
@@ -188,23 +174,9 @@ const styles = StyleSheet.create({
   roomNumber: {
     fontWeight: 'bold',
   },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
-    marginVertical: 4,
-  },
-  statusText: {
-    color: '#fff',
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
   roomType: {
-    color: '#666',
+    color: C.muted,
     fontSize: 10,
     textAlign: 'center',
-  },
-  taskChip: {
-    marginTop: 4,
   },
 });

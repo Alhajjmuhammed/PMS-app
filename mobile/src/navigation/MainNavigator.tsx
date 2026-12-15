@@ -1,10 +1,13 @@
 import React from 'react';
+import { Image, useWindowDimensions } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { visibleTabs, maintenanceStartScreen, type TabName } from '../utils/permissions';
 import { guarded, NoAccess } from './guard';
+import { splitTabs } from './tabs';
+import MoreScreen from './MoreScreen';
 
 // Dashboard
 import DashboardScreen from '../screens/dashboard/DashboardScreen';
@@ -59,6 +62,7 @@ import ReportsScreen from '../screens/reports/ReportsScreen';
 // Notifications
 import NotificationListScreen from '../screens/notifications/NotificationListScreen';
 import NotificationDetailScreen from '../screens/notifications/NotificationDetailScreen';
+import NotificationPreferencesScreen from '../screens/notifications/NotificationPreferencesScreen';
 
 // Properties
 import PropertyListScreen from '../screens/properties/PropertyListScreen';
@@ -67,6 +71,7 @@ import PropertyDetailScreen from '../screens/properties/PropertyDetailScreen';
 // Profile
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import { t, msg } from '../i18n';
+import { C } from '../theme';
 
 
 // Every stack screen is guarded by its permission (utils/permissions.ts SCREEN_PERMS).
@@ -101,6 +106,7 @@ const G = {
   POSScreen: guarded('POSScreen', POSScreen),
   NotificationList: guarded('NotificationList', NotificationListScreen),
   NotificationDetail: guarded('NotificationDetail', NotificationDetailScreen),
+  NotificationPreferences: guarded('NotificationPreferences', NotificationPreferencesScreen),
   PropertyList: guarded('PropertyList', PropertyListScreen),
   PropertyDetail: guarded('PropertyDetail', PropertyDetailScreen),
 };
@@ -156,7 +162,7 @@ function ReservationsNavigator() {
       <ReservationsStack.Screen
         name="PaymentScreen"
         component={G.PaymentScreen}
-        options={{ title: 'Record Payment' }}
+        options={{ title: t('Record Payment') }}
       />
     </ReservationsStack.Navigator>
   );
@@ -230,7 +236,7 @@ function FrontDeskNavigator() {
       <FrontDeskStack.Screen
         name="PaymentScreen"
         component={G.PaymentScreen}
-        options={{ title: 'Record Payment' }}
+        options={{ title: t('Record Payment') }}
       />
     </FrontDeskStack.Navigator>
   );
@@ -361,6 +367,11 @@ function NotificationsNavigator() {
         component={G.NotificationDetail}
         options={{ title: t('Notification Details') }}
       />
+      <NotificationsStack.Screen
+        name="NotificationPreferences"
+        component={G.NotificationPreferences}
+        options={{ title: t('What to tell me') }}
+      />
     </NotificationsStack.Navigator>
   );
 }
@@ -398,9 +409,11 @@ const TAB_ICONS: Record<TabName, [keyof typeof Ionicons.glyphMap, keyof typeof I
   Profile: ['person', 'person-outline'],
 };
 
+const HeaderMark = () => <Image source={require('../../assets/mark.png')} style={{ width: 30, height: 30, marginLeft: 12 }} />;
+
 /** Tab -> component and options. Each tab is shown only with its permission. */
-const TABS: Record<TabName, { component: React.ComponentType<any>; options: { title: string; headerShown?: boolean } }> = {
-  Dashboard: { component: GuardedDashboard, options: { title: msg('Dashboard') } },
+const TABS: Record<TabName, { component: React.ComponentType<any>; options: { title: string; headerShown?: boolean; headerLeft?: () => React.ReactNode } }> = {
+  Dashboard: { component: GuardedDashboard, options: { title: msg('Dashboard'), headerLeft: HeaderMark } },
   Properties: { component: PropertiesNavigator, options: { headerShown: false, title: msg('Properties') } },
   Reservations: { component: ReservationsNavigator, options: { headerShown: false, title: msg('Reservations') } },
   Guests: { component: GuestsNavigator, options: { headerShown: false, title: msg('Guests') } },
@@ -420,6 +433,8 @@ export default function MainNavigator() {
   // Tabs come only from the user's permissions (re-read on app foreground)
   const tabs = visibleTabs(user);
 
+  const { more } = splitTabs(tabs, useWindowDimensions().width);
+
   if (tabs.length === 0) return <NoAccess />;
 
   return (
@@ -427,16 +442,42 @@ export default function MainNavigator() {
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
           const icons = TAB_ICONS[route.name as TabName];
-          const iconName = icons ? icons[focused ? 0 : 1] : 'home';
+          const iconName = icons ? icons[focused ? 0 : 1] : 'menu';
           return <Ionicons name={iconName} size={size} color={color} />;
         },
-        tabBarActiveTintColor: '#1a73e8',
-        tabBarInactiveTintColor: 'gray',
+        tabBarInactiveTintColor: C.muted,
+        tabBarLabelPosition: 'below-icon',
       })}
     >
       {tabs.map((name) => (
-        <Tab.Screen key={name} name={name} component={TABS[name].component} options={{ ...TABS[name].options, title: t(TABS[name].options.title) }} />
+        <Tab.Screen key={name} name={name} component={TABS[name].component} options={{
+          ...TABS[name].options,
+          title: t(TABS[name].options.title),
+          // Every tab stays registered (screens open each other by tab name); only its button moves to "More"
+          ...(more.includes(name) && { tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }),
+        }} />
       ))}
+      {more.length > 0 && (
+        <Tab.Screen name="More" options={({ navigation }) => {
+          // Green while one of its sections is open
+          const { routes, index } = navigation.getState();
+          const inside = more.includes(routes[index].name as TabName);
+          return {
+            title: t('More'),
+            ...(inside && {
+              tabBarIcon: ({ size }) => <Ionicons name="menu" size={size} color={C.brand} />,
+              tabBarLabelStyle: { color: C.brand },
+            }),
+          };
+        }}>
+          {({ navigation }) => (
+            <MoreScreen
+              items={more.map((name) => ({ name, title: t(TABS[name].options.title), icon: TAB_ICONS[name][1] }))}
+              onOpen={(name) => navigation.navigate(name)}
+            />
+          )}
+        </Tab.Screen>
+      )}
     </Tab.Navigator>
   );
 }

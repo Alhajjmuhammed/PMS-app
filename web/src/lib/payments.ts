@@ -1,3 +1,4 @@
+import { msg, t } from './i18n';
 import type { ReceivedMoney, SecondCurrency } from './secondCurrency';
 
 /** Payment methods and what a folio can be paid with. The list itself comes from the server. */
@@ -70,22 +71,22 @@ export const NOT_MONEY = ['CITY_LEDGER', 'VOUCHER', 'LOYALTY'];
 
 /** For money received or given back without a folio (a company pays its account, a refund). */
 export const MONEY_METHODS: { value: string; label: string }[] = [
-  { value: 'CASH', label: 'Cash' },
-  { value: 'M_PESA', label: 'M-Pesa' },
-  { value: 'TIGO_PESA', label: 'Mixx by Yas (Tigo Pesa)' },
-  { value: 'AIRTEL_MONEY', label: 'Airtel Money' },
-  { value: 'HALOPESA', label: 'HaloPesa' },
-  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
-  { value: 'CREDIT_CARD', label: 'Credit Card' },
-  { value: 'DEBIT_CARD', label: 'Debit Card' },
+  { value: 'CASH', label: msg('Cash') },
+  { value: 'M_PESA', label: msg('M-Pesa') },
+  { value: 'TIGO_PESA', label: msg('Mixx by Yas (Tigo Pesa)') },
+  { value: 'AIRTEL_MONEY', label: msg('Airtel Money') },
+  { value: 'HALOPESA', label: msg('HaloPesa') },
+  { value: 'BANK_TRANSFER', label: msg('Bank Transfer') },
+  { value: 'CREDIT_CARD', label: msg('Credit Card') },
+  { value: 'DEBIT_CARD', label: msg('Debit Card') },
 ];
 
 export const needsReference = (method: string) => MOBILE_MONEY_METHODS.includes(method) || method === 'VOUCHER';
 
 export function referenceLabel(method: string): string {
-  if (MOBILE_MONEY_METHODS.includes(method)) return 'Transaction reference (from the SMS)';
-  if (method === 'VOUCHER') return 'Voucher number';
-  return 'Reference number';
+  if (MOBILE_MONEY_METHODS.includes(method)) return t('Transaction reference (from the SMS)');
+  if (method === 'VOUCHER') return t('Voucher number');
+  return t('Reference number');
 }
 
 /** Payments count while they are completed; voided ones are only shown. */

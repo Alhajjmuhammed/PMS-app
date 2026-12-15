@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { msg, t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function CreateMaintenanceScreen() {
   const navigation = useNavigation();
@@ -134,7 +135,7 @@ export default function CreateMaintenanceScreen() {
           value={roomNumber}
           onChangeText={setRoomNumber}
           style={styles.input}
-          placeholder="e.g., 101"
+          placeholder={t('e.g. {example}', { example: '101' })}
           keyboardType="number-pad"
         />
         {roomChoices?.source === 'none' && (
@@ -206,24 +207,24 @@ export default function CreateMaintenanceScreen() {
 
 const styles = StyleSheet.create({
   note: {
-    color: '#8a6d00',
+    color: C.warn,
     marginTop: -8,
     marginBottom: 12,
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   form: {
     padding: 16,
   },
   input: {
     marginBottom: 16,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   label: {
     marginBottom: 8,
-    color: '#666',
+    color: C.muted,
   },
   segments: {
     marginBottom: 16,

@@ -5,11 +5,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { canAccessScreen, needsPropertyChoice } from '../utils/permissions';
 import { t } from '../i18n';
+import { C } from '../theme';
 
 export function NoAccess({ message }: { message?: string }) {
   return (
     <View style={styles.container} accessibilityRole="alert">
-      <Ionicons name="lock-closed-outline" size={48} color="#9e9e9e" />
+      <Ionicons name="lock-closed-outline" size={48} color={C.faint} />
       <Text variant="titleMedium" style={styles.title}>{t('No access')}</Text>
       <Text variant="bodyMedium" style={styles.text}>
         {message || t('You do not have permission to open this screen.')}
@@ -22,7 +23,7 @@ export function NoAccess({ message }: { message?: string }) {
 export function PickPropertyPrompt({ onPick }: { onPick?: () => void }) {
   return (
     <View style={styles.container} accessibilityRole="alert">
-      <Ionicons name="business-outline" size={48} color="#9e9e9e" />
+      <Ionicons name="business-outline" size={48} color={C.faint} />
       <Text variant="titleMedium" style={styles.title}>{t('Choose a property')}</Text>
       <Text variant="bodyMedium" style={styles.text}>
         {t('Hotel data belongs to one property. Choose the property you work on first.')}
@@ -59,8 +60,8 @@ export function guarded<P extends object>(screenName: string, Component: React.C
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#fff' },
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: C.page },
   title: { marginTop: 12 },
-  text: { marginTop: 8, color: '#666', textAlign: 'center' },
+  text: { marginTop: 8, color: C.muted, textAlign: 'center' },
   button: { marginTop: 16 },
 });

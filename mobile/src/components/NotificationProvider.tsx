@@ -1,86 +1,153 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Snackbar } from 'react-native-paper';
-import Constants from 'expo-constants';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button, Dialog, Portal, Snackbar, Text } from 'react-native-paper';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  registerForPushNotifications,
   addNotificationReceivedListener,
   addNotificationResponseListener,
+  addPushTokenListener,
+  pushAvailable,
+  pushData,
+  pushPermission,
+  registerForPushNotifications,
+  rememberAsked,
+  takeLaunchNotification,
+  wasAsked,
+  type PushData,
 } from '../services/notifications';
+import { notificationsApi } from '../services/apiServices';
 import { useAuth } from '../contexts/AuthContext';
-import { t } from '../i18n';
+import { canAccessScreen, isSystemAdmin } from '../utils/permissions';
+import { tapTarget } from '../utils/notificationLinks';
+import { openScreen } from '../navigation/navigationRef';
+import { t, tServer } from '../i18n';
 
-// Check if running in Expo Go
-const isExpoGo = Constants.appOwnership === 'expo';
+/** Lists that may show something new when a notification arrives. */
+const LISTS = [
+  'notifications', 'reservations', 'arrivals', 'housekeepingTasks', 'myHousekeepingTasks', 'maintenanceRequests',
+  'myMaintenanceRequests',
+];
+/** The question comes when the person has seen the app, not on top of the sign-in. */
+const ASK_AFTER_MS = 4000;
 
-interface NotificationProviderProps {
-  children: React.ReactNode;
-}
-
-export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
+/**
+ * Notifications on the phone for the signed-in person: registers the phone, explains and
+ * asks once, shows what arrives while the app is open and opens the right screen on a tap.
+ */
+export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
-  const isAuthenticated = !!user;
-  const [notification, setNotification] = useState<any>(null);
-  const [visible, setVisible] = useState(false);
-  
-  const notificationListener = useRef<any>(null);
-  const responseListener = useRef<any>(null);
-  
-  // Skip notification setup in Expo Go
-  if (isExpoGo) {
-    return <View style={styles.container}>{children}</View>;
-  }
+  const queryClient = useQueryClient();
+  const [arrived, setArrived] = useState<{ title: string; data: PushData } | null>(null);
+  const [explain, setExplain] = useState(false);
+  const userRef = useRef(user);
+  userRef.current = user;
+  const waiting = useRef<PushData | null>(null);   // tapped while nobody was signed in
 
-  useEffect(() => {
-    if (isAuthenticated) {
-      // Register for push notifications (will skip if in Expo Go)
-      registerForPushNotifications().catch((error) => {
-        console.log('Push notification registration skipped:', error?.message || 'Not available in Expo Go');
-      });
-
-      // Handle notifications received while app is foregrounded
-      notificationListener.current = addNotificationReceivedListener((notification) => {
-        setNotification(notification);
-        setVisible(true);
-      });
-
-      // Handle notification responses (user tapped notification)
-      responseListener.current = addNotificationResponseListener((response) => {
-        const data = response.notification.request.content.data;
-        // Navigate based on notification data
-        if (data?.screen) {
-          // You can implement navigation logic here
-          console.log('Navigate to:', data.screen);
-        }
-      });
-
-      return () => {
-        if (notificationListener.current) {
-          notificationListener.current.remove();
-        }
-        if (responseListener.current) {
-          responseListener.current.remove();
-        }
-      };
+  const open = useCallback(async (data: PushData) => {
+    const person = userRef.current;
+    if (!person) {
+      waiting.current = data;
+      return;
     }
-  }, [isAuthenticated]);
+    let own: any;
+    if (data.id) {
+      try {
+        own = (await notificationsApi.get(data.id)).data ?? null;
+        if (own && !own.is_read) {
+          notificationsApi.markRead(data.id)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['notifications'] }))
+            .catch(() => undefined);
+        }
+      } catch (error: any) {
+        own = error?.statusCode === 404 ? null : undefined;
+      }
+    }
+    if (userRef.current?.id !== person.id) return;   // signed out meanwhile
+    const target = tapTarget(data, own, (screen) => canAccessScreen(userRef.current, screen));
+    openScreen(target.tab, target.screen, target.params);
+  }, [queryClient]);
+
+  // A tap, also the one that started the app
+  useEffect(() => {
+    const tapped = addNotificationResponseListener((response) => {
+      takeLaunchNotification();   // (the phone keeps the last tap: do not open it again)
+      open(pushData(response?.notification));
+    });
+    takeLaunchNotification().then((response) => { if (response) open(pushData(response.notification)); });
+    return () => tapped.remove();
+  }, [open]);
+
+  // (the system administrator belongs to no hotel and gets no notifications)
+  const userId = user && !isSystemAdmin(user) ? user.id : null;
+  useEffect(() => {
+    if (!user) {
+      setArrived(null);
+      setExplain(false);
+      return undefined;
+    }
+    if (waiting.current) {
+      const data = waiting.current;
+      waiting.current = null;
+      open(data);
+    }
+    if (userId === null || !pushAvailable()) return undefined;
+
+    let current = true;
+    const stillSignedIn = () => current;
+    const register = () => registerForPushNotifications({ stillSignedIn });
+    register();
+    const renewed = addPushTokenListener(register);
+    const received = addNotificationReceivedListener((notification) => {
+      LISTS.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+      setArrived({
+        title: tServer(String(notification?.request?.content?.title || 'New notification')),
+        data: pushData(notification),
+      });
+    });
+    const timer = setTimeout(async () => {
+      if ((await pushPermission()) === 'ask' && !(await wasAsked()) && current) setExplain(true);
+    }, ASK_AFTER_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      renewed.remove();
+      received.remove();
+    };
+  }, [!!user, userId, open, queryClient]);
+
+  const answer = (yes: boolean) => {
+    setExplain(false);
+    rememberAsked();
+    if (yes) {
+      const person = userRef.current?.id;
+      registerForPushNotifications({ ask: true, stillSignedIn: () => userRef.current?.id === person });
+    }
+  };
 
   return (
     <View style={styles.container}>
       {children}
+      <Portal>
+        <Dialog visible={explain} onDismiss={() => answer(false)}>
+          <Dialog.Title>{t('Get notifications on this phone?')}</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">
+              {t('The phone can tell you about new work, for example a room to clean, a repair or a new booking. Names of guests are never shown on the locked screen.')}
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => answer(false)}>{t('Not now')}</Button>
+            <Button onPress={() => answer(true)}>{t('Yes')}</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
       <Snackbar
-        visible={visible}
-        onDismiss={() => setVisible(false)}
-        duration={4000}
-        action={{
-          label: t('View'),
-          onPress: () => {
-            // Handle notification tap
-            setVisible(false);
-          },
-        }}
+        visible={!!arrived}
+        onDismiss={() => setArrived(null)}
+        duration={5000}
+        action={{ label: t('Open'), onPress: () => { if (arrived) open(arrived.data); } }}
       >
-        {notification?.request.content.title}: {notification?.request.content.body}
+        {arrived?.title ?? ''}
       </Snackbar>
     </View>
   );

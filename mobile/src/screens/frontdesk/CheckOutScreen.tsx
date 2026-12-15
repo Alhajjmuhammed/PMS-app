@@ -8,6 +8,9 @@ import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomNumber, money, toNumber } from '../../utils/format';
 import { inSecondCurrency } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
+import { displayDate } from '../../utils/dates';
+import { C } from '../../theme';
+import { t, tCode, tServer } from '../../i18n';
 
 export default function CheckOutScreen({ route, navigation }: any) {
   const { reservationId } = route.params;
@@ -47,14 +50,14 @@ export default function CheckOutScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['inHouse'] });
       const warning = resp?.data?.warnings?.[0]?.message;
       Alert.alert(
-        'Checked out',
-        `${guestName(res)} has been checked out. The room is now marked dirty for housekeeping.${warning ? `\n\n${warning}` : ''}`,
+        t('Checked out'),
+        t('{name} has been checked out. The room is now marked dirty for housekeeping.', { name: guestName(res) }) + (warning ? `\n\n${tServer(warning)}` : ''),
       );
       navigation.goBack();
     },
     onError: (e: any) => {
       refetchBill();
-      Alert.alert('Check-out failed', e?.message || 'Please try again.');
+      Alert.alert(t('Check-out failed'), e?.message || t('Please try again.'));
     },
   });
 
@@ -63,23 +66,25 @@ export default function CheckOutScreen({ route, navigation }: any) {
     mutationFn: async () => (await reservationsApi.prepareCheckOut(reservationId)).data,
     onSuccess: (ready: any) =>
       navigation.navigate('PaymentScreen', { folioId: ready.folio_id, balance: ready.amount }),
-    onError: (e: any) => Alert.alert('Could not open the bill', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Could not open the bill'), e?.message || t('Please try again.')),
   });
 
   const confirm = () =>
-    Alert.alert('Check out guest?', `Check out ${guestName(res)}${roomNumber(res) ? ` from room ${roomNumber(res)}` : ''}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Check Out', style: 'destructive', onPress: () => checkOut.mutate() },
+    Alert.alert(t('Check out guest?'), roomNumber(res)
+      ? t('Check out {name} from room {room}?', { name: guestName(res), room: roomNumber(res) })
+      : t('Check out {name}?', { name: guestName(res) }), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Check Out'), style: 'destructive', onPress: () => checkOut.mutate() },
     ]);
 
-  if (resQuery.isLoading) return <Loading message="Loading reservation..." />;
-  if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message="Failed to load reservation" onRetry={resQuery.refetch} />;
+  if (resQuery.isLoading) return <Loading message={t('Loading reservation...')} />;
+  if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message={t('Failed to load reservation')} onRetry={resQuery.refetch} />;
 
   if (!inHouse) {
-    return <ErrorMessage message={`Only checked-in guests can be checked out (this booking is ${res.status}).`} />;
+    return <ErrorMessage message={t('Only checked-in guests can be checked out (this booking is {status}).', { status: tCode(res.status) })} />;
   }
-  if (billQuery.isLoading) return <Loading message="Loading the bill..." />;
-  if (!bill) return <ErrorMessage error={billQuery.error} message="Failed to load the bill" onRetry={refetchBill} />;
+  if (billQuery.isLoading) return <Loading message={t('Loading the bill...')} />;
+  if (!bill) return <ErrorMessage error={billQuery.error} message={t('Failed to load the bill')} onRetry={refetchBill} />;
 
   const owes = toNumber(bill.amount) > 0;
   const orders: any[] = bill.open_orders || [];
@@ -94,11 +99,11 @@ export default function CheckOutScreen({ route, navigation }: any) {
         <Card.Content>
           <Text variant="titleLarge">{guestName(res)}</Text>
           <Text variant="bodyMedium" style={styles.muted}>#{res.confirmation_number}</Text>
-          <Text variant="bodyMedium">Room: {roomNumber(res) || '—'}</Text>
+          <Text variant="bodyMedium">{t('Room: {room}', { room: roomNumber(res) || '—' })}</Text>
           <Text variant="bodyMedium">
-            {res.check_in_date} → {res.check_out_date} · {res.nights || 0} night(s)
+            {`${displayDate(res.check_in_date)} → ${displayDate(res.check_out_date)} · ${t('{count} night(s)', { count: res.nights || 0 })}`}
           </Text>
-          <Text variant="titleMedium" style={styles.total}>Booking total: {money(res.total_amount)}</Text>
+          <Text variant="titleMedium" style={styles.total}>{t('Booking total: {amount}', { amount: money(res.total_amount) })}</Text>
         </Card.Content>
       </Card>
 
@@ -106,29 +111,29 @@ export default function CheckOutScreen({ route, navigation }: any) {
         <Card style={styles.card}>
           <Card.Content>
             <View style={styles.row}>
-              <Text variant="titleMedium">Still to pay</Text>
+              <Text variant="titleMedium">{t('Still to pay')}</Text>
               <Text variant="titleMedium" style={owes ? styles.due : styles.paid}>{money(bill.amount)}</Text>
             </View>
             {owes && !!inSecondCurrency(bill.second_currency) && (
               <View style={styles.row}>
-                <Text variant="bodyMedium">In {bill.second_currency.currency}</Text>
+                <Text variant="bodyMedium">{t('In {currency}', { currency: bill.second_currency.currency })}</Text>
                 <Text variant="bodyMedium">{inSecondCurrency(bill.second_currency)}</Text>
               </View>
             )}
             {(bill.folios || []).map((f: any) => (
               <View key={f.id} style={styles.row}>
-                <Text variant="bodySmall" style={styles.muted}>Folio {f.folio_number}</Text>
+                <Text variant="bodySmall" style={styles.muted}>{t('Folio {number}', { number: f.folio_number })}</Text>
                 <Text variant="bodySmall" style={styles.muted}>{money(f.balance)}</Text>
               </View>
             ))}
-            {nights.length > 0 && <Text variant="bodySmall" style={styles.heading}>Nights not charged yet (counted above)</Text>}
+            {nights.length > 0 && <Text variant="bodySmall" style={styles.heading}>{t('Nights not charged yet (counted above)')}</Text>}
             {nights.map((n) => (
               <View key={`${n.date}-${n.room}`} style={styles.row}>
-                <Text variant="bodySmall">{n.date}{n.room ? ` · Room ${n.room}` : ''}</Text>
+                <Text variant="bodySmall">{n.date}{n.room ? ` · ${t('Room {number}', { number: n.room })}` : ''}</Text>
                 <Text variant="bodySmall">{money(n.amount)}</Text>
               </View>
             ))}
-            {orders.length > 0 && <Text variant="bodySmall" style={styles.heading}>Restaurant orders not on the bill</Text>}
+            {orders.length > 0 && <Text variant="bodySmall" style={styles.heading}>{t('Restaurant orders not on the bill')}</Text>}
             {orders.map((o) => (
               <View key={o.id} style={styles.row}>
                 <Text variant="bodySmall">{o.outlet} · {o.order_number}</Text>
@@ -136,20 +141,20 @@ export default function CheckOutScreen({ route, navigation }: any) {
               </View>
             ))}
             {orders.length > 0 && (
-              <HelperText type="error" visible>Post these orders to the room or have them paid before the guest leaves.</HelperText>
+              <HelperText type="error" visible>{t('Post these orders to the room or have them paid before the guest leaves.')}</HelperText>
             )}
             {toNumber(bill.credit) > 0 && (
               <HelperText type="error" visible>
-                The hotel owes the guest {money(bill.credit)}. Refund it before the guest leaves, or the folio stays open until it is refunded.
+                {t('The hotel owes the guest {amount}. Refund it before the guest leaves, or the folio stays open until it is refunded.', { amount: money(bill.credit) })}
               </HelperText>
             )}
             {owes && !canTakePayment && (
               <HelperText type="info" visible>
-                Ask the cashier to take the payment on folio {bill.folio_number}, then check the guest out.
+                {t('Ask the cashier to take the payment on folio {number}, then check the guest out.', { number: bill.folio_number })}
               </HelperText>
             )}
             {blocked && !bill.can_allow_unpaid && (
-              <HelperText type="info" visible>Only a manager can let the guest leave without paying.</HelperText>
+              <HelperText type="info" visible>{t('Only a manager can let the guest leave without paying.')}</HelperText>
             )}
           </Card.Content>
         </Card>
@@ -159,16 +164,16 @@ export default function CheckOutScreen({ route, navigation }: any) {
         <Card style={styles.card}>
           <Card.Content>
             <TextInput
-              label="Key cards returned"
+              label={t('Key cards returned')}
               value={keys}
-              onChangeText={(t) => setKeys(t.replace(/[^0-9]/g, ''))}
+              onChangeText={(v) => setKeys(v.replace(/[^0-9]/g, ''))}
               keyboardType="number-pad"
               mode="outlined"
             />
             {blocked && (
               <>
                 <TextInput
-                  label="Reason for leaving without paying *"
+                  label={t('Reason for leaving without paying *')}
                   value={reason}
                   onChangeText={setReason}
                   maxLength={255}
@@ -177,7 +182,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
                   style={styles.reason}
                 />
                 <HelperText type="info" visible>
-                  The debt stays open on the folio. Your name and the reason are recorded.
+                  {t('The debt stays open on the folio. Your name and the reason are recorded.')}
                 </HelperText>
               </>
             )}
@@ -188,17 +193,17 @@ export default function CheckOutScreen({ route, navigation }: any) {
       <View style={styles.actions}>
         {owes && !allowing && canTakePayment && (
           <Button mode="contained" icon="credit-card" onPress={() => takePayment.mutate()} loading={takePayment.isPending} disabled={busy}>
-            Take Payment
+            {t('Take Payment')}
           </Button>
         )}
         {blocked && bill.can_allow_unpaid && !allowing && (
           <Button mode="outlined" onPress={() => setAllowing(true)} disabled={busy}>
-            Check Out Unpaid
+            {t('Check Out Unpaid')}
           </Button>
         )}
         {(!blocked || allowing) && (
           <Button mode="contained" onPress={confirm} loading={checkOut.isPending} disabled={busy || (blocked && !reason.trim())}>
-            {blocked ? 'Allow and Check Out' : 'Check Out'}
+            {blocked ? t('Allow and Check Out') : t('Check Out')}
           </Button>
         )}
       </View>
@@ -207,14 +212,14 @@ export default function CheckOutScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  container: { flex: 1, backgroundColor: C.page },
   card: { margin: 16, marginBottom: 0 },
-  muted: { color: '#666', marginBottom: 4 },
+  muted: { color: C.muted, marginBottom: 4 },
   total: { marginTop: 8, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   heading: { marginTop: 12, fontWeight: '600' },
-  due: { color: '#f44336', fontWeight: '600' },
-  paid: { color: '#4caf50', fontWeight: '600' },
+  due: { color: C.err, fontWeight: '600' },
+  paid: { color: C.ok, fontWeight: '600' },
   reason: { marginTop: 12 },
   actions: { margin: 16, gap: 8 },
 });

@@ -3,6 +3,7 @@ import { Alert, AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../services/api';
+import { unregisterFromPushNotifications } from '../services/notifications';
 import { TOKEN_KEY, REFRESH_TOKEN_KEY } from '../config/env';
 import { authEvents, throttle } from '../utils/authEvents';
 import { isSessionInvalidError, errorStatus } from '../utils/authEndpoints';
@@ -118,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authEvents.onUnauthorized(() => {
       session.bump();
       clearStoredAuth();
+      unregisterFromPushNotifications(null);
       // Drop cached server data so the next user never sees the previous
       // user's (or property's) data
       queryClient.clear();
@@ -333,7 +335,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const logout = async () => {
     session.bump();
+    const endedToken = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
     await clearStoredAuth();
+    // This phone gets no notifications of this person any more (in the background)
+    unregisterFromPushNotifications(endedToken);
     // Clear react-query cache so the next user on this device starts clean
     queryClient.clear();
     setToken(null);

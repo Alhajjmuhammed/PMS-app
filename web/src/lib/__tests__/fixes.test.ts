@@ -58,7 +58,7 @@ describe('W7 / W9 reservation actions', () => {
     expect(canEditReservation(new Set(['reservations.view']), 'CONFIRMED')).toBe(false);
   });
   it('names refused lookups', () => {
-    expect(deniedLookupMessage(['guests'])).toMatch(/permission to see the guests list/);
+    expect(deniedLookupMessage(['guests'])).toMatch(/permission to see these lists: guests\./);
     expect(deniedLookupMessage([])).toBe('');
   });
 });

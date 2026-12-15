@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     Channel, PropertyChannel, RoomTypeMapping, RatePlanMapping,
-    AvailabilityUpdate, RateUpdate, ChannelReservation
+    AvailabilityUpdate, RateUpdate, ChannelReservation, SyncLog
 )
 
 
@@ -46,3 +46,10 @@ class ChannelReservationAdmin(admin.ModelAdmin):
     list_display = ('channel_booking_id', 'property_channel', 'guest_name', 'check_in_date', 'status', 'received_at')
     list_filter = ('status', 'property_channel__channel')
     search_fields = ('channel_booking_id', 'guest_name')
+
+
+@admin.register(SyncLog)
+class SyncLogAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'property_channel', 'type', 'status', 'message')
+    list_filter = ('status', 'type', 'channel')
+    readonly_fields = ('created_at',)

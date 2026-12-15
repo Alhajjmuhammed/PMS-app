@@ -6,6 +6,7 @@ import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { fieldErrors, formatMoney } from '@/lib/format';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import type { SecondCurrency } from '@/lib/secondCurrency';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
 import clsx from 'clsx';
@@ -20,6 +21,8 @@ interface Folio {
   guest_name: string;
   room_number: string;
   balance: string;
+  amount_due: string;
+  second_currency: SecondCurrency | null;
   status: string;
 }
 
@@ -37,6 +40,7 @@ function PaymentForm() {
   const [fetching, setFetching] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [form, setForm] = useState(EMPTY_PAYMENT);
+  const [reload, setReload] = useState(0);
 
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
@@ -68,6 +72,7 @@ function PaymentForm() {
     } catch (e: any) {
       submittingRef.current = false;
       setErrors(fieldErrors(e?.response?.data));
+      if (e?.response?.status === 409) setReload((n) => n + 1);   // another rate: show the new amount
       showToast(isDefiniteAnswer(e) ? apiErrorMessage(e, 'Payment failed') : NO_ANSWER_TEXT, false);
     } finally {
       setLoading(false);
@@ -117,15 +122,20 @@ function PaymentForm() {
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Balance</p>
                   <p className={clsx(
                     'text-xl font-bold',
-                    parseFloat(folio.balance) > 0 ? 'text-red-600' : 'text-emerald-600'
+                    parseFloat(folio.amount_due) > 0 ? 'text-red-600' : 'text-emerald-600'
                   )}>
-                    {formatMoney(folio.balance)}
+                    {formatMoney(folio.amount_due)}
                   </p>
+                  {folio.second_currency && parseFloat(folio.amount_due) > 0 && (
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {formatMoney(folio.second_currency.balance, folio.second_currency.currency)} ({folio.second_currency.rate_text})
+                    </p>
+                  )}
                 </div>
               </div>
             )}
 
-            <PaymentFields folioId={folioId} form={form} errors={errors}
+            <PaymentFields folioId={folioId} form={form} errors={errors} reload={reload}
               onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">

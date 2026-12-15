@@ -29,6 +29,7 @@ import {
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
+import ExchangeRate from './ExchangeRate';
 
 interface Property {
   id: number;
@@ -645,6 +646,7 @@ function PropertiesManager() {
             const filled = (rows as [string, string][]).filter(([, v]) => v);
             return filled.length ? <DetailSection key={label} title={label} rows={filled} /> : null;
           })}
+          <ExchangeRate key={viewingProp.id} propertyId={viewingProp.id} canManage={canEditSettings} />
         </>}
       </SlideOver>
 
@@ -693,7 +695,8 @@ function SinglePropertySettings() {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.patch(`/api/v1/properties/${property.id}/`, form);
+      const saved = await api.patch(`/api/v1/properties/${property.id}/`, form);
+      setProperty(saved.data);
       showToast('Settings saved successfully');
     } catch (err) {
       showToast(apiErrorMessage(err, 'Failed to save settings'), false);
@@ -728,6 +731,7 @@ function SinglePropertySettings() {
         ) : !property ? (
           <LoadingState />
         ) : (
+          <>
           <form onSubmit={handleSubmit}>
           <fieldset disabled={!canManage} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
             {/* Left column — Basic + Contact */}
@@ -816,6 +820,11 @@ function SinglePropertySettings() {
             </div>
           </fieldset>
           </form>
+          <div className={cardClass}>
+            {/* a rate belongs to the hotel's currency: load it again when that changes */}
+            <ExchangeRate key={property.currency} propertyId={property.id} canManage={canManage} />
+          </div>
+          </>
         )}
       </div>
     </>

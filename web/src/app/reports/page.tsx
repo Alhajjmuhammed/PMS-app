@@ -13,6 +13,7 @@ import clsx from 'clsx';
 import {
   ChartBarIcon, CurrencyDollarIcon, UsersIcon, BuildingOfficeIcon, TableCellsIcon,
 } from '@heroicons/react/24/outline';
+import ReceivedByCurrency from '@/components/billing/ReceivedByCurrency';
 import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from '@/components/ui';
 
 export default function ReportsPage() {
@@ -119,6 +120,8 @@ export default function ReportsPage() {
                 {financial && <StatCard label="Avg ADR" value={moneyOrDash(period.avg_adr)} tone="brand" />}
               </StatGrid>
             </section>
+
+            {financial && <ReceivedByCurrency rows={period.received_by_currency} />}
 
             {/* Report links */}
             {reportLinks.length > 0 && <section>

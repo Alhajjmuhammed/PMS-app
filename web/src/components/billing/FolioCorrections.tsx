@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/format';
 import {
   MONEY_METHODS, NOT_MONEY, needsReference, referenceLabel, type FolioDiscount, type FolioPayment,
 } from '@/lib/payments';
+import { stepFor } from '@/lib/secondCurrency';
 import { isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
 import { ArrowUturnLeftIcon, NoSymbolIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { DetailSection, FormSection, SlideOver, SlideOverActions, inputClass, labelClass } from '@/components/ui';
@@ -38,8 +39,12 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
   const { kind } = correction;
   const payment = 'payment' in correction ? correction.payment : null;
   const noMoney = !!payment && NOT_MONEY.includes(payment.payment_method);
+  // Received in the second currency: given back in it too, at the payment's own rate.
+  const received = payment?.received ?? null;
+  const refundable = (received ? payment!.refundable_received : payment?.refundable_amount) ?? '0';
+  const step = received ? stepFor(received.currency) : '0.01';
   const [reason, setReason] = useState('');
-  const [amount, setAmount] = useState(kind === 'refund' ? payment!.refundable_amount : '');
+  const [amount, setAmount] = useState(kind === 'refund' ? refundable : '');
   const [type, setType] = useState<'PERCENT' | 'AMOUNT'>('PERCENT');
   const [method, setMethod] = useState(payment && !noMoney ? payment.payment_method : 'CASH');
   const [reference, setReference] = useState('');
@@ -54,6 +59,7 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
         return sendOnce(`refund:${correction.payment.id}`, (key) =>
           api.post(`/api/v1/billing/payments/${correction.payment.id}/refund/`, {
             amount, reason, idempotency_key: key,
+            ...(received ? { currency: received.currency } : {}),
             ...(noMoney ? {} : { payment_method: method, reference_number: reference.trim() }),
           }));
       case 'discount':
@@ -99,7 +105,14 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
         <DetailSection title="Payment" rows={[
           ['Method', payment.method_label],
           ['Amount', formatMoney(payment.amount)],
-          ...(kind === 'refund' ? [['Can be refunded', formatMoney(payment.refundable_amount)] as [string, string]] : []),
+          ...(received ? [
+            ['Received', formatMoney(received.amount, received.currency)], ['Exchange rate', received.rate_text],
+          ] as [string, string][] : []),
+          ...(kind === 'refund' ? [[
+            'Can be refunded',
+            received ? `${formatMoney(refundable, received.currency)} (${formatMoney(payment.refundable_amount)})`
+              : formatMoney(refundable),
+          ] as [string, string]] : []),
           ...(payment.reference ? [['Reference', payment.reference] as [string, string]] : []),
         ]} />
       )}
@@ -128,8 +141,8 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
         )}
         {kind === 'refund' && (
           <div>
-            <label className={labelClass} htmlFor="ref-amount">Amount given back *</label>
-            <input id="ref-amount" type="number" min="0.01" step="0.01" max={payment!.refundable_amount} required
+            <label className={labelClass} htmlFor="ref-amount">Amount given back{received ? ` in ${received.currency}` : ''} *</label>
+            <input id="ref-amount" type="number" min={step} step={step} max={refundable} required
               value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
           </div>
         )}

@@ -1,4 +1,5 @@
 import api from './api';
+import type { SecondCurrency } from './secondCurrency';
 
 export interface Reservation {
   id: number;
@@ -55,6 +56,7 @@ export interface Guest {
 export interface CheckOutBill {
   billing: boolean;
   amount: string;
+  second_currency?: SecondCurrency | null;
   credit: string;
   folio_id: number | null;
   folio_number: string | null;

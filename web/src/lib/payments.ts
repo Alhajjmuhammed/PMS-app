@@ -1,3 +1,5 @@
+import type { ReceivedMoney, SecondCurrency } from './secondCurrency';
+
 /** Payment methods and what a folio can be paid with. The list itself comes from the server. */
 export interface PaymentMethodOption {
   value: string;
@@ -5,11 +7,17 @@ export interface PaymentMethodOption {
   available: boolean;
   reason: string;
   reference_required: boolean;
+  /** May be received in the hotel's second currency. */
+  second_currency?: boolean;
 }
 
 export interface PaymentOptions {
   folio: number;
   balance: string;
+  currency?: string;
+  /** The balance without a leftover too small to pay (TZS 0.44). */
+  amount_due?: string;
+  second_currency?: SecondCurrency | null;
   methods: PaymentMethodOption[];
   loyalty: { available: boolean; reason: string; points: number; point_value: string | null; max_amount: string };
   company_accounts: { id: number; name: string; owed: string; credit_limit: string | null; credit_left: string | null }[];
@@ -31,6 +39,9 @@ export interface FolioPayment {
   refund_of: number | null;
   refund_reason: string;
   refundable_amount: string;
+  /** What was handed over, when that was not the hotel's own currency. */
+  received?: ReceivedMoney | null;
+  refundable_received?: string | null;
   voided_at: string | null;
   voided_by_name: string;
   void_reason: string;

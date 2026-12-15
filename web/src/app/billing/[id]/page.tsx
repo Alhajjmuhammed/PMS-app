@@ -9,6 +9,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
 import { parseLocalDate } from '@/lib/dates';
 import { isRefund, isVoided, type FolioDiscount, type FolioPayment } from '@/lib/payments';
+import type { SecondCurrency } from '@/lib/secondCurrency';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
 import FolioCorrections, { type Correction } from '@/components/billing/FolioCorrections';
@@ -47,6 +48,8 @@ interface Folio {
   total_taxes: string;
   total_payments: string;
   balance: string;
+  amount_due: string;
+  second_currency: SecondCurrency | null;
   open_date: string;
   close_date: string | null;
   charges: Charge[];
@@ -80,6 +83,7 @@ export default function FolioDetailPage() {
   const [payForm, setPayForm] = useState(EMPTY_PAYMENT);
   const [savingPay, setSavingPay] = useState(false);
   const [payError, setPayError] = useState('');
+  const [payReload, setPayReload] = useState(0);
   const payingRef = useRef(false);
 
   // Void, refund, discount
@@ -169,7 +173,7 @@ export default function FolioDetailPage() {
     } catch (err: any) {
       if (isDefiniteAnswer(err)) {
         setPayError(apiErrorMessage(err, 'Failed to record payment'));
-        if (err.response.status === 409) load();
+        if (err.response.status === 409) { setPayReload((n) => n + 1); load(); }
       } else {
         setPayError(NO_ANSWER_TEXT);
       }
@@ -179,14 +183,18 @@ export default function FolioDetailPage() {
     }
   };
 
+  // without a leftover too small to pay
+  const balance = Number(folio?.amount_due ?? folio?.balance ?? 0);
+  const second = folio?.second_currency;
+
   const handleCloseFolio = () => {
     if (!folio) return;
-    if (Number(folio.balance) > 0) {
-      showToast(`Cannot close — outstanding balance ${formatMoney(folio.balance)}`, false);
+    if (balance > 0) {
+      showToast(`Cannot close — outstanding balance ${formatMoney(balance)}`, false);
       return;
     }
-    if (Number(folio.balance) < 0) {
-      showToast(`The hotel owes the guest ${formatMoney(-Number(folio.balance))}. Refund it first.`, false);
+    if (balance < 0) {
+      showToast(`The hotel owes the guest ${formatMoney(-balance)}. Refund it first.`, false);
       return;
     }
     setConfirmClose(true);
@@ -250,7 +258,6 @@ export default function FolioDetailPage() {
     </Layout>
   );
 
-  const balance = Number(folio.balance);
   const isClosed = folio.status === 'CLOSED';
 
   return (
@@ -310,7 +317,8 @@ export default function FolioDetailPage() {
           <StatCard label="Taxes" value={`${formatMoney(folio.total_taxes)}`} />
           <StatCard label="Payments" value={`${formatMoney(folio.total_payments)}`} tone="green" />
           <StatCard label="Balance" value={`${formatMoney(balance)}`} tone={balance > 0 ? 'red' : balance < 0 ? 'amber' : 'green'}
-            hint={balance < 0 ? 'The hotel owes this to the guest' : undefined} />
+            hint={balance < 0 ? 'The hotel owes this to the guest'
+              : second && balance > 0 ? `${formatMoney(second.balance, second.currency)} (${second.rate_text})` : undefined} />
         </StatGrid>
 
         {folio.left_unpaid && (
@@ -384,6 +392,11 @@ export default function FolioDetailPage() {
                           <p className="text-xs text-slate-400">
                             {format(new Date(p.payment_date), 'MMM d, yyyy HH:mm')}{p.received_by_name ? ` · ${p.received_by_name}` : ''}
                           </p>
+                          {p.received && (
+                            <p className="text-xs text-slate-500">
+                              {refund ? 'Given back' : 'Received'} {formatMoney(p.received.amount, p.received.currency)} ({p.received.rate_text})
+                            </p>
+                          )}
                           {p.reference && <p className="text-xs text-slate-400 break-all">Ref: {p.reference}</p>}
                           {p.loyalty_points !== 0 && <p className="text-xs text-slate-400">{Math.abs(p.loyalty_points)} points</p>}
                           {refund && p.refund_reason && <p className="text-xs text-slate-500">Reason: {p.refund_reason}</p>}
@@ -508,12 +521,12 @@ export default function FolioDetailPage() {
         onClose={() => setShowPayForm(false)}
         icon={CreditCardIcon}
         title="Record Payment"
-        subtitle={`Balance due: ${formatMoney(balance)}`}
+        subtitle={`Balance due: ${formatMoney(balance)}${second && balance > 0 ? ` or ${formatMoney(second.balance, second.currency)}` : ''}`}
         onSubmit={handleAddPayment}
         footer={<SlideOverActions onCancel={() => setShowPayForm(false)} saving={savingPay} saveLabel="Record Payment" />}
       >
         {payError && <p className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{payError}</p>}
-        <PaymentFields folioId={folio.id} form={payForm} onChange={(patch) => setPayForm((f) => ({ ...f, ...patch }))} />
+        <PaymentFields folioId={folio.id} form={payForm} reload={payReload} onChange={(patch) => setPayForm((f) => ({ ...f, ...patch }))} />
       </SlideOver>
 
       {/* ── Void, refund, discount ── */}

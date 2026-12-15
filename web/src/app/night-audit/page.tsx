@@ -13,6 +13,7 @@ import {
   ClockIcon,
   MoonIcon,
 } from '@heroicons/react/24/outline';
+import ReceivedByCurrency from '@/components/billing/ReceivedByCurrency';
 import { PageHeader, StatGrid, StatCard, ConfirmDialog, Toast, inputClass } from '@/components/ui';
 
 export default function NightAuditPage() {
@@ -270,6 +271,8 @@ export default function NightAuditPage() {
                 </div>
               </div>
             </div>}
+
+            {financial && <ReceivedByCurrency rows={existingAudit?.payments_by_currency} />}
 
           </div>
 

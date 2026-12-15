@@ -92,6 +92,10 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
         {bill.billing && (
           <DetailSection title="Bill" rows={[
             ['Still to pay', <span key="due" className={owes ? 'text-red-600' : 'text-emerald-600'}>{formatMoney(bill.amount)}</span>],
+            ...(owes && bill.second_currency ? [[
+              `In ${bill.second_currency.currency}`,
+              `${formatMoney(bill.second_currency.balance, bill.second_currency.currency)} (${bill.second_currency.rate_text})`,
+            ] as [string, string]] : []),
             ...bill.folios.map((f) => [`Folio ${f.folio_number}`, formatMoney(f.balance)] as [string, string]),
           ]} />
         )}

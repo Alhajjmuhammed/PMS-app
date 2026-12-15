@@ -40,6 +40,7 @@ interface Folio {
   total_charges: string;
   total_payments: string;
   balance: string;
+  amount_due: string;
   open_date: string;
   close_date: string | null;
 }
@@ -100,7 +101,7 @@ export default function BillingPage() {
   const safePage = Math.min(page, totalPages);
   const paginated = folios.slice((safePage - 1) * perPage, safePage * perPage);
 
-  const totalBalance = folios.reduce((s, f) => s + Number(f.balance), 0);
+  const totalBalance = folios.reduce((s, f) => s + Number(f.amount_due ?? f.balance), 0);
   const openCount   = folios.filter(f => f.status === 'OPEN').length;
 
   return (
@@ -193,8 +194,8 @@ export default function BillingPage() {
                       <td className={clsx(tdClass, 'text-slate-700')}>{formatMoney(f.total_charges)}</td>
                       <td className={clsx(tdClass, 'text-emerald-700')}>{formatMoney(f.total_payments)}</td>
                       <td className={tdClass}>
-                        <span className={clsx('font-bold', Number(f.balance) > 0 ? 'text-red-600' : 'text-emerald-600')}>
-                          {formatMoney(f.balance)}
+                        <span className={clsx('font-bold', Number(f.amount_due ?? f.balance) > 0 ? 'text-red-600' : 'text-emerald-600')}>
+                          {formatMoney(f.amount_due ?? f.balance)}
                         </span>
                       </td>
                       <td className={tdClass}><StatusBadge status={f.status} /></td>

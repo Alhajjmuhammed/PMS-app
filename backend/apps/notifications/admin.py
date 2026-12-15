@@ -1,5 +1,7 @@
 from django.contrib import admin
-from .models import NotificationTemplate, Notification, EmailLog, Alert, SMSLog, PushDeviceToken
+from .models import (
+    NotificationTemplate, Notification, EmailLog, Alert, SMSLog, PushDeviceToken, GuestEmailSettings,
+)
 
 
 @admin.register(NotificationTemplate)
@@ -16,8 +18,8 @@ class NotificationAdmin(admin.ModelAdmin):
 
 @admin.register(EmailLog)
 class EmailLogAdmin(admin.ModelAdmin):
-    list_display = ('to_email', 'subject', 'status', 'sent_at', 'created_at')
-    list_filter = ('status',)
+    list_display = ('to_email', 'subject', 'kind', 'status', 'sent_at', 'created_at')
+    list_filter = ('status', 'kind')
     search_fields = ('to_email', 'subject')
 
 
@@ -38,3 +40,8 @@ class PushDeviceTokenAdmin(admin.ModelAdmin):
     list_display = ('user', 'platform', 'device_name', 'is_active', 'last_used', 'created_at')
     list_filter = ('platform', 'is_active')
     search_fields = ('user__email', 'device_name', 'token')
+
+
+@admin.register(GuestEmailSettings)
+class GuestEmailSettingsAdmin(admin.ModelAdmin):
+    list_display = ('property', 'on_confirmed', 'on_changed', 'on_cancelled', 'reminder', 'channel_guests')

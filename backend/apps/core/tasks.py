@@ -403,58 +403,6 @@ def _audit_property_date(prop, audit_date):
 
 
 @shared_task
-def send_reservation_reminder_task():
-    """Send reminder emails for upcoming check-ins."""
-    from apps.reservations.models import Reservation
-    
-    tomorrow = date.today() + timedelta(days=1)
-    
-    upcoming_reservations = Reservation.objects.filter(
-        check_in_date=tomorrow,
-        status='CONFIRMED'
-    ).select_related('guest', 'hotel')
-    
-    sent_count = 0
-    
-    for reservation in upcoming_reservations:
-        if reservation.guest and reservation.guest.email:
-            try:
-                subject = f"Reminder: Check-in Tomorrow at {reservation.hotel.name}"
-                message = f"""
-Dear {reservation.guest.full_name},
-
-This is a reminder that your check-in is tomorrow ({tomorrow}).
-
-Reservation Details:
-- Confirmation Number: {reservation.confirmation_number}
-- Hotel: {reservation.hotel.name}
-- Check-in: {reservation.check_in_date}
-- Check-out: {reservation.check_out_date}
-- Adults: {reservation.adults}, Children: {reservation.children}
-
-We look forward to welcoming you!
-
-Best regards,
-{reservation.hotel.name}
-                """
-                
-                send_mail(
-                    subject=subject,
-                    message=message,
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    recipient_list=[reservation.guest.email],
-                    fail_silently=True,
-                )
-                sent_count += 1
-            
-            except Exception as e:
-                logger.error(f"Failed to send reminder for reservation {reservation.id}: {str(e)}")
-    
-    logger.info(f"Sent {sent_count} reservation reminders")
-    return f"Sent {sent_count} reminders"
-
-
-@shared_task
 def generate_daily_reports_task():
     """Generate daily reports for all properties."""
     from apps.properties.models import Property

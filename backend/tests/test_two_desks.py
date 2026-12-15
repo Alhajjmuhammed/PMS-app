@@ -326,8 +326,8 @@ def test_payroll_steps_pressed_twice():
     from tests.test_payroll import B, Hotel
     h = Hotel('RC')
     path = B.replace('/api/v1', '')
-    for i in range(max(2, ROUNDS // 3)):
-        month = f'2026-{i % 9 + 1:02d}-01'
+    for i in range(min(max(2, ROUNDS // 3), 12)):
+        month = f'2026-{i + 1:02d}-01'
         asha, mistake = h.employee(f'A{i}', start=month), h.employee(f'M{i}', start=month)
         loan = h.ok('post', 'advances/', {'employee': asha, 'name': 'A', 'amount': '50000', 'instalment': '30000',
                                           'given_on': month, 'first_month': month})['id']

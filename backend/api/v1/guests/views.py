@@ -4,12 +4,16 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Q, Sum
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from apps.billing.models import Folio
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
+from apps.reservations.models import Reservation
 from api.permissions import IsFrontDeskOrAbove
 from api.guest_id import GuestDocumentAccessMixin, may_see_guest_id
 from .serializers import (
+    STAYED,
     GuestSerializer, GuestCreateSerializer, GuestDocumentSerializer,
     GuestPreferenceSerializer, GuestPreferenceCreateSerializer,
     CompanySerializer, CompanyListSerializer,
@@ -30,6 +34,15 @@ class GuestSearchFilter(SearchFilter):
         return [f for f in fields if f.lstrip('^=@$') != 'id_number']
 
 
+def with_history(guests):
+    """The stays and charges of every guest of a list, read at once."""
+    stays = Reservation.objects.filter(guest=OuterRef('pk'), status__in=STAYED).order_by().values('guest').annotate(
+        n=Count('pk')).values('n')
+    charges = Folio.objects.filter(guest=OuterRef('pk')).order_by().values('guest').annotate(
+        x=Sum('total_charges')).values('x')
+    return guests.annotate(stays_count=Coalesce(Subquery(stays), 0), charges_total=Subquery(charges))
+
+
 class GuestListView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestSerializer
@@ -37,7 +50,7 @@ class GuestListView(generics.ListCreateAPIView):
     filter_backends = [DjangoFilterBackend, GuestSearchFilter, OrderingFilter]
     filterset_fields = ['nationality', 'is_blacklisted']
     search_fields = ['first_name', 'last_name', 'email', 'phone', 'id_number']
-    ordering_fields = ['created_at', 'last_name', 'total_stays', 'total_revenue']
+    ordering_fields = ['created_at', 'last_name', ('stays_count', 'total stays')]
     ordering = ['-created_at']
 
     def get_serializer_class(self):
@@ -55,7 +68,7 @@ class GuestListView(generics.ListCreateAPIView):
         if vip_only == 'true':
             qs = qs.filter(vip_level__gt=0)
 
-        return qs
+        return with_history(qs)
 
     def perform_create(self, serializer):
         serializer.save(home_property=self.request.user.assigned_property)

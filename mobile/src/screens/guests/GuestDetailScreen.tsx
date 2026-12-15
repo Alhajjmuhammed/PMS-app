@@ -6,7 +6,7 @@ import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
-import { money } from '../../utils/format';
+import { moneyOrDash } from '../../utils/format';
 import { t } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -145,7 +145,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             </View>
             <View style={styles.stat}>
               <Text variant="titleLarge" style={styles.revenue}>
-                {money(g.total_revenue)}
+                {moneyOrDash(g.total_revenue)}
               </Text>
               <Text variant="labelSmall">{t('Total Revenue')}</Text>
             </View>

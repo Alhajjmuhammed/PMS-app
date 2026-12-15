@@ -44,6 +44,13 @@ interface DashboardStats {
   money_received_today?: number;
   pending_maintenance: number;
   housekeeping_pending: number;
+  expected_departures: number;
+}
+
+interface HousekeepingStats {
+  pending_tasks: number;
+  in_progress_tasks: number;
+  completed_today: number;
 }
 
 function getGreeting() {
@@ -107,7 +114,7 @@ function FrontOfficeOverview({
       <StatGrid>
         <StatCard label={t('Occupied Rooms')}   value={`${stats?.occupied_rooms ?? 0} / ${stats?.total_rooms ?? 0}`} hint={t('{available_rooms} available', { available_rooms: stats?.available_rooms ?? 0 })} tone="brand" />
         <StatCard label={t('Check-ins Today')}  value={stats?.check_ins_today ?? 0}          hint={t('{total_reservations_today} total reservations', { total_reservations_today: stats?.total_reservations_today ?? 0 })} tone="green" />
-        <StatCard label={t('Check-outs Today')} value={stats?.check_outs_today ?? 0}         hint={t('Scheduled departures')} tone="amber" />
+        <StatCard label={t('Check-outs Today')} value={stats?.check_outs_today ?? 0}         hint={t('{count} still to leave', { count: stats?.expected_departures ?? 0 })} tone="amber" />
         {showRevenue
           ? <StatCard label={t('Revenue Today')} value={formatMoney(stats?.revenue_today ?? 0)} hint={t('Money received: {amount}', { amount: formatMoney(stats?.money_received_today ?? 0) })} tone="violet" />
           : <StatCard label={t('Reservations')}  value={stats?.total_reservations_today ?? 0} hint={t('Today\'s bookings')} tone="violet" />}
@@ -206,29 +213,29 @@ function FrontOfficeOverview({
 }
 
 /* --- HOUSEKEEPING ------------------------------------------ */
-function HousekeepingDashboard({ stats }: { stats: DashboardStats | null }) {
-  const pending = stats?.housekeeping_pending ?? 0;
-  const total = stats?.total_rooms ?? 0;
-  const occupied = stats?.occupied_rooms ?? 0;
-  const clean = Math.max(0, total - pending - occupied);
+function HousekeepingDashboard({ stats }: { stats: HousekeepingStats | null }) {
+  const pending = stats?.pending_tasks ?? 0;
+  const working = stats?.in_progress_tasks ?? 0;
+  const done = stats?.completed_today ?? 0;
+  const total = pending + working + done;
 
   return (
     <>
       <StatGrid cols={3}>
-        <StatCard label={t('Rooms to Clean')} value={pending} hint={t('Pending housekeeping')} tone="amber" />
-        <StatCard label={t('Clean Rooms')}    value={clean}   hint={t('Ready for guests')}     tone="green" />
-        <StatCard label={t('Total Rooms')}    value={total}   hint={t('In this property')}     tone="brand" />
+        <StatCard label={t('Pending')}     value={pending} hint={t('Waiting to start')}  tone="amber" />
+        <StatCard label={t('In Progress')} value={working} hint={t('Currently working')} tone="brand" />
+        <StatCard label={t('Done Today')}  value={done}    hint={t('Completed tasks')}   tone="green" />
       </StatGrid>
 
       <div className={`${cardClass} max-w-lg`}>
         <SectionHeader title={t('Cleaning Progress')} sub={t('Today\'s housekeeping overview')} />
         <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden mb-3">
           <div className="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-1000"
-            style={{ width: total > 0 ? `${Math.min(100, (clean / total) * 100)}%` : '0%' }} />
+            style={{ width: total > 0 ? `${(done / total) * 100}%` : '0%' }} />
         </div>
         <div className="flex justify-between text-xs text-slate-500 mb-5">
-          <span>{t('{clean} cleaned', { clean })}</span>
-          <span>{t('{pending} pending', { pending })}</span>
+          <span>{t('{clean} cleaned', { clean: done })}</span>
+          <span>{t('{pending} pending', { pending: pending + working })}</span>
         </div>
       </div>
     </>
@@ -446,7 +453,7 @@ interface FinanceStats {
 export default function DashboardPage() {
   const { user, permissions, can, isSystemAdmin, actingProperty } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [hkStats, setHkStats] = useState<DashboardStats | null>(null);
+  const [hkStats, setHkStats] = useState<HousekeepingStats | null>(null);
   const [finance, setFinance] = useState<FinanceStats | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -465,25 +472,7 @@ export default function DashboardPage() {
       calls.push(api.get<DashboardStats>('/api/v1/frontdesk/dashboard-stats/').then((r) => setStats(r.data)).catch(fail));
     }
     if (showHousekeeping) {
-      calls.push(api.get<any>('/api/v1/housekeeping/dashboard/').then((r) => {
-        const d = r.data;
-        const cleanRooms = d.clean_rooms ?? 0;
-        const pendingTasks = d.pending_tasks ?? 0;
-        const totalRooms = d.total_rooms
-          ?? (cleanRooms + (d.dirty_rooms ?? 0) + (d.inspecting_rooms ?? 0) + (d.out_of_order_rooms ?? 0));
-        setHkStats({
-          total_rooms: totalRooms,
-          occupied_rooms: Math.max(0, totalRooms - cleanRooms - pendingTasks),
-          available_rooms: cleanRooms,
-          occupancy_rate: 0,
-          total_reservations_today: 0,
-          check_ins_today: 0,
-          check_outs_today: 0,
-          revenue_today: 0,
-          pending_maintenance: 0,
-          housekeeping_pending: pendingTasks,
-        });
-      }).catch(fail));
+      calls.push(api.get<HousekeepingStats>('/api/v1/housekeeping/dashboard/').then((r) => setHkStats(r.data)).catch(fail));
     }
     if (showFinance) {
       calls.push(api.get<FinanceStats>('/api/v1/reports/dashboard/').then((r) => setFinance(r.data)).catch(fail));

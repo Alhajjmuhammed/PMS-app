@@ -638,7 +638,7 @@ def test_dashboard_money_received_today_counts_todays_payments(h):
     c, _ = client_for(h['hotel'], 'mgr@a.example.com', 'MANAGER')
     resp = c.get('/api/v1/frontdesk/dashboard-stats/')
     assert resp.status_code == 200
-    assert resp.data['money_received_today'] == 120
+    assert resp.data['money_received_today'] == 120.4
     assert resp.data['revenue_today'] == 0   # nothing was charged
 
 

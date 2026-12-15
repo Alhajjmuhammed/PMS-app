@@ -336,3 +336,27 @@ def test_pdf_of_a_folio_with_a_discount(h, c):
     r = c.get(f'{B}/folios/{folio.pk}/export/')
     assert r.status_code == 200 and r['Content-Type'] == 'application/pdf'
     assert not Folio.objects.get(pk=folio.pk).charges.filter(description__contains='internal').exists()
+
+
+def test_a_guest_shows_the_stays_and_charges(h, c):
+    """Both were always 0: nothing filled them in."""
+    from apps.reservations.models import Reservation
+    folio = make_folio(h, res=make_res(h))
+    charge(folio, 100000)
+    folio.refresh_from_db()
+    guest = folio.guest
+    Reservation.objects.filter(pk=folio.reservation_id).update(status='CHECKED_OUT')
+    expected = (Reservation.objects.filter(guest=guest, status='CHECKED_OUT').count(), f'{folio.total_charges:.2f}')
+    rows = c.get('/api/v1/guests/').data
+    row = next(x for x in rows.get('results', rows) if x['id'] == guest.pk)
+    one = c.get(f'/api/v1/guests/{guest.pk}/').data
+    assert (row['total_stays'], row['total_revenue']) == (one['total_stays'], one['total_revenue']) == expected
+    assert expected[0] == 1 and Decimal(expected[1]) >= 100000
+
+
+def test_rooms_to_clean_are_known_for_today_only(h, c):
+    from apps.rooms.models import Room
+    room = Room.objects.filter(hotel=h['hotel']).first()
+    Room.objects.filter(pk=room.pk).update(status='VD')
+    assert c.get('/api/v1/reports/daily/', {'date': h['today'].isoformat()}).data['dirty_rooms'] == 1
+    assert 'dirty_rooms' not in c.get('/api/v1/reports/daily/', {'date': '2026-01-01'}).data

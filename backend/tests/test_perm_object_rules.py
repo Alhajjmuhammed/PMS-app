@@ -155,6 +155,33 @@ class TestHousekeepingOwnTasks:
         assert _client(h.hk1).get('/api/v1/housekeeping/dashboard/').data['pending_tasks'] == 1
         assert _client(h.mgr).get('/api/v1/housekeeping/dashboard/').data['pending_tasks'] == 3
 
+    def test_the_dashboard_counts_the_open_work(self, h):
+        """These two figures of the first page were always 0."""
+        for state in ('PENDING', 'ON_HOLD', 'COMPLETED', 'CANCELLED'):
+            MaintenanceRequest.objects.create(property=h.a, request_number=f'MR-{state}', title=state, description='x',
+                                              request_type='GENERAL', status=state)
+        Room.objects.filter(hotel=h.a).update(status='VC')
+        Room.objects.filter(pk=Room.objects.filter(hotel=h.a).first().pk).update(status='VD')
+        figures = _client(h.mgr).get('/api/v1/frontdesk/dashboard-stats/').data
+        assert (figures['pending_maintenance'], figures['housekeeping_pending']) == (2, 1)
+
+    def test_urgent_work_comes_first_and_finished_work_last(self, h):
+        room = Room.objects.filter(hotel=h.a).first()
+        for priority, state in (('LOW', 'PENDING'), ('URGENT', 'COMPLETED'), ('HIGH', 'PENDING'), ('URGENT', 'PENDING'),
+                                ('LOW', 'IN_PROGRESS')):
+            HousekeepingTask.objects.create(room=room, priority=priority, status=state, scheduled_date=date.today())
+        rows = _client(h.mgr).get('/api/v1/housekeeping/tasks/').data
+        assert [(x['priority'], x['status']) for x in rows.get('results', rows)] == [
+            ('LOW', 'IN_PROGRESS'), ('URGENT', 'PENDING'), ('HIGH', 'PENDING'), ('LOW', 'PENDING'), ('URGENT', 'COMPLETED')]
+
+    def test_own_rooms_are_those_with_work_now(self, h):
+        own, _other, _free = self._tasks(h)
+        rooms = lambda: _client(h.hk1).get('/api/v1/housekeeping/dashboard/').data['total_rooms']
+        assert rooms() == 1
+        own.status, own.completed_at = 'COMPLETED', timezone.now() - timedelta(days=3)
+        own.save()
+        assert rooms() == 0
+
     def test_cross_property(self, h):
         own, _other, _free = self._tasks(h)
         assert _client(h.hk_b).post(f'/api/v1/housekeeping/tasks/{own.id}/start/').status_code == 404

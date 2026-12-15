@@ -686,7 +686,7 @@ export default function ReservationsPage() {
 
           {/* Financial */}
           <div className="bg-brand-50 rounded-xl px-4 py-3 flex justify-between items-center">
-            <span className="text-sm text-slate-600">{t('Total Amount')}</span>
+            <span className="text-sm text-slate-600">{t('Total before tax')}</span>
             <span className="text-xl font-bold text-slate-900">{formatMoney(selected.total_amount)}</span>
           </div>
 

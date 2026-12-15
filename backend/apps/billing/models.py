@@ -4,7 +4,7 @@ Billing Models for Hotel PMS
 
 from decimal import Decimal
 
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
 import uuid
@@ -72,11 +72,20 @@ class Folio(models.Model):
         return self.total_charges + self.total_taxes - self.total_payments
     
     def recalculate_totals(self):
-        charges = list(self.charges.all())
-        self.total_charges = sum(item.amount for item in charges)
-        self.total_taxes = sum(item.tax_amount for item in charges)
-        self.total_payments = sum(payment.amount for payment in self.payments.all())
-        self.save()
+        """
+        Work the totals out again from the charges and the completed payments
+        (voided, failed and pending payments do not count). The folio row is locked
+        so that two charges / payments saved at the same moment both count.
+        """
+        with transaction.atomic():
+            # no_key: a new charge / payment row only needs the folio to keep existing
+            list(Folio.objects.select_for_update(no_key=True).filter(pk=self.pk).values_list('pk', flat=True))
+            charges = list(FolioCharge.objects.filter(folio_id=self.pk).values_list('amount', 'tax_amount'))
+            payments = Payment.objects.filter(folio_id=self.pk, status=Payment.Status.COMPLETED)
+            self.total_charges = sum((amount for amount, _tax in charges), Decimal('0'))
+            self.total_taxes = sum((tax for _amount, tax in charges), Decimal('0'))
+            self.total_payments = sum(payments.values_list('amount', flat=True), Decimal('0'))
+            self.save(update_fields=['total_charges', 'total_taxes', 'total_payments', 'updated_at'])
 
 
 class ChargeCode(models.Model):
@@ -177,13 +186,21 @@ class FolioCharge(models.Model):
 
 
 class Payment(models.Model):
-    """Payments on a folio."""
+    """
+    Payments on a folio. Take, void and refund them through apps/billing/payments.py.
+    """
     
     class PaymentMethod(models.TextChoices):
         CASH = 'CASH', _('Cash')
         CREDIT_CARD = 'CREDIT_CARD', _('Credit Card')
         DEBIT_CARD = 'DEBIT_CARD', _('Debit Card')
         BANK_TRANSFER = 'BANK_TRANSFER', _('Bank Transfer')
+        # Mobile money the guest sent and staff received: recorded with the transaction
+        # reference. The system does not collect the money itself.
+        M_PESA = 'M_PESA', _('M-Pesa')
+        TIGO_PESA = 'TIGO_PESA', _('Mixx by Yas (Tigo Pesa)')
+        AIRTEL_MONEY = 'AIRTEL_MONEY', _('Airtel Money')
+        HALOPESA = 'HALOPESA', _('HaloPesa')
         CITY_LEDGER = 'CITY_LEDGER', _('City Ledger')
         VOUCHER = 'VOUCHER', _('Voucher')
         LOYALTY_POINTS = 'LOYALTY', _('Loyalty Points')
@@ -194,6 +211,10 @@ class Payment(models.Model):
         FAILED = 'FAILED', _('Failed')
         REFUNDED = 'REFUNDED', _('Refunded')
     
+    MOBILE_MONEY = ('M_PESA', 'TIGO_PESA', 'AIRTEL_MONEY', 'HALOPESA')
+    # These must carry the transaction / voucher number.
+    REFERENCE_REQUIRED = MOBILE_MONEY + ('VOUCHER',)
+
     payment_number = models.CharField(_('payment number'), max_length=50, unique=True)
     folio = models.ForeignKey(Folio, on_delete=models.CASCADE, related_name='payments')
     
@@ -278,6 +299,8 @@ class CashierShift(models.Model):
     
     total_cash_received = models.DecimalField(_('cash received'), max_digits=12, decimal_places=2, default=0)
     total_card_received = models.DecimalField(_('card received'), max_digits=12, decimal_places=2, default=0)
+    total_mobile_received = models.DecimalField(_('mobile money received'), max_digits=12, decimal_places=2,
+                                                default=0)
     
     is_balanced = models.BooleanField(_('balanced'), null=True)
     variance = models.DecimalField(_('variance'), max_digits=10, decimal_places=2, default=0)

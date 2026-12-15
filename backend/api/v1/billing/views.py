@@ -11,6 +11,7 @@ from apps.billing.services import (
     BillingService, InvoiceService, FolioClosedError,
     InsufficientBalanceError
 )
+from apps.billing.payments import PaymentError, take_payment
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
 from api.perms import HasPerm
 from api.endpoint_perms import SUPERUSER
@@ -28,7 +29,7 @@ class ChargeCodeWritePermission(HasPerm):
 from .serializers import (
     FolioSerializer, FolioListSerializer, FolioCreateSerializer,
     ChargeCodeSerializer, ChargeCodeCreateSerializer,
-    AddChargeSerializer, AddPaymentSerializer
+    AddChargeSerializer, AddPaymentSerializer, PaymentSerializer
 )
 
 
@@ -217,20 +218,22 @@ class AddPaymentView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         
-        # Use service layer
         try:
-            BillingService.add_payment_to_folio(
-                folio=folio,
+            payment = take_payment(
+                folio,
                 amount=data['amount'],
-                payment_method=data['payment_method'],
-                reference_number=data.get('reference_number', ''),
+                method=data['payment_method'],
+                reference=data.get('reference_number', ''),
                 card_last_four=data.get('card_last_four', ''),
-                received_by=request.user
+                notes=data.get('notes', ''),
+                user=request.user,
             )
-        except (FolioClosedError, ValueError) as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except PaymentError as e:
+            return Response(e.body(), status=e.status)
+        except FolioClosedError as e:
+            return Response({'error': str(e), 'code': 'FOLIO_CLOSED'}, status=status.HTTP_400_BAD_REQUEST)
         
-        return Response(FolioSerializer(folio).data)
+        return Response({**FolioSerializer(folio).data, 'payment': PaymentSerializer(payment).data})
 
 
 class CloseFolioView(APIView):
@@ -477,20 +480,27 @@ class InvoicePayView(APIView):
                                       'payments can only be added to an open folio.'},
                             status=status.HTTP_400_BAD_REQUEST)
 
+        reference = request.data.get('reference_number') or request.data.get('reference') or ''
+        if not isinstance(reference, (str, int)) or len(str(reference)) > 100:
+            return Response({'error': 'The reference may have at most 100 characters.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
         # Use service layer
         try:
             payment, invoice = InvoiceService.process_invoice_payment(
                 invoice=invoice,
                 amount=amount,
                 payment_method=payment_method,
-                reference_number=request.data.get('reference_number', ''),
+                reference_number=str(reference),
                 received_by=request.user
             )
-        except ValueError as e:
+        except PaymentError as e:
+            return Response(e.body(), status=e.status)
+        except (FolioClosedError, ValueError) as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         
         from .serializers import InvoiceSerializer
-        return Response(InvoiceSerializer(invoice).data)
+        return Response({**InvoiceSerializer(invoice).data, 'payment': PaymentSerializer(payment).data})
 
 
 class PaymentDetailView(generics.RetrieveAPIView):

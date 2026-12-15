@@ -24,6 +24,7 @@ class CashierShiftSerializer(serializers.ModelSerializer):
             'closing_balance',
             'total_cash_received',
             'total_card_received',
+            'total_mobile_received',
             'is_balanced',
             'variance',
             'notes',
@@ -51,7 +52,7 @@ class CashierShiftSerializer(serializers.ModelSerializer):
         return obj.shift_end is None
     
     def get_total_received(self, obj):
-        return obj.total_cash_received + obj.total_card_received
+        return obj.total_cash_received + obj.total_card_received + obj.total_mobile_received
 
 
 class CashierShiftOpenSerializer(serializers.ModelSerializer):
@@ -90,6 +91,7 @@ class CashierShiftReconcileSerializer(serializers.Serializer):
     """Serializer for reconciling a cashier shift."""
     actual_cash = serializers.DecimalField(max_digits=12, decimal_places=2)
     actual_card = serializers.DecimalField(max_digits=12, decimal_places=2)
+    actual_mobile = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     notes = serializers.CharField(required=False, allow_blank=True)
     
     def validate(self, data):
@@ -100,5 +102,9 @@ class CashierShiftReconcileSerializer(serializers.Serializer):
         if data.get('actual_card', 0) < 0:
             raise serializers.ValidationError({
                 'actual_card': 'Actual card cannot be negative.'
+            })
+        if (data.get('actual_mobile') or 0) < 0:
+            raise serializers.ValidationError({
+                'actual_mobile': 'Actual mobile money cannot be negative.'
             })
         return data

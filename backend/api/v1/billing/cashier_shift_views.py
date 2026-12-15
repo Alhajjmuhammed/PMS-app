@@ -41,11 +41,13 @@ def shift_payments(shift, end_time=None):
 
 
 def shift_totals(shift, end_time=None):
-    """(cash received, card received) for the shift."""
+    """(cash received, card received, mobile money received) for the shift."""
     payments = shift_payments(shift, end_time)
     cash = payments.filter(payment_method='CASH').aggregate(total=Sum('amount'))['total'] or Decimal('0')
     card = payments.filter(payment_method__in=CARD_METHODS).aggregate(total=Sum('amount'))['total'] or Decimal('0')
-    return cash, card
+    mobile = payments.filter(payment_method__in=Payment.MOBILE_MONEY).aggregate(
+        total=Sum('amount'))['total'] or Decimal('0')
+    return cash, card, mobile
 
 
 class CashierShiftListView(generics.ListAPIView):
@@ -156,10 +158,11 @@ class CloseCashierShiftView(APIView):
         shift.closing_balance = serializer.validated_data['closing_balance']
 
         # Totals come from the cashier's own payments during the shift. Card
-        # money never enters the drawer, so the counted cash is compared with
+        # and mobile money never enters the drawer, so the counted cash is compared with
         # opening float + cash taken only. (Refunded payments are excluded;
         # there is no separate cash payout record.)
-        shift.total_cash_received, shift.total_card_received = shift_totals(shift)
+        (shift.total_cash_received, shift.total_card_received,
+         shift.total_mobile_received) = shift_totals(shift)
         expected_closing = shift.opening_balance + shift.total_cash_received
         shift.variance = shift.closing_balance - expected_closing
         shift.is_balanced = abs(shift.variance) < 1  # Within $1 tolerance
@@ -192,10 +195,11 @@ class ReconcileCashierShiftView(APIView):
         serializer.is_valid(raise_exception=True)
         
         # Calculate actual totals from this cashier's payments in the shift
-        cash_payments, card_payments = shift_totals(shift)
+        cash_payments, card_payments, mobile_payments = shift_totals(shift)
         
         shift.total_cash_received = cash_payments
         shift.total_card_received = card_payments
+        shift.total_mobile_received = mobile_payments
         
         # Compare with actual counts
         actual_cash = serializer.validated_data['actual_cash']
@@ -204,6 +208,11 @@ class ReconcileCashierShiftView(APIView):
         cash_variance = actual_cash - cash_payments
         card_variance = actual_card - card_payments
         total_variance = cash_variance + card_variance
+        # Mobile money is compared only when the app sent a figure for it.
+        actual_mobile = serializer.validated_data.get('actual_mobile')
+        mobile_variance = actual_mobile - mobile_payments if actual_mobile is not None else None
+        if mobile_variance is not None:
+            total_variance += mobile_variance
         
         if serializer.validated_data.get('notes'):
             shift.notes += f"\n\nReconciliation: {serializer.validated_data['notes']}"
@@ -219,6 +228,9 @@ class ReconcileCashierShiftView(APIView):
                 'expected_card': float(card_payments),
                 'actual_card': float(actual_card),
                 'card_variance': float(card_variance),
+                'expected_mobile': float(mobile_payments),
+                'actual_mobile': float(actual_mobile) if actual_mobile is not None else None,
+                'mobile_variance': float(mobile_variance) if mobile_variance is not None else None,
                 'total_variance': float(total_variance)
             }
         })

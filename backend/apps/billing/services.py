@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import Dict, Any, Optional
 from django.utils import timezone
 from django.db import transaction
-from .models import Folio, FolioCharge, Payment, ChargeCode
+from .models import Folio, FolioCharge, Invoice, Payment, ChargeCode
 
 
 class BillingServiceError(Exception):
@@ -104,26 +104,9 @@ class BillingService:
             FolioClosedError: If the folio is closed
             ValueError: If amount is invalid
         """
-        if folio.status == 'CLOSED':
-            raise FolioClosedError(f"Cannot add payments to closed folio {folio.folio_number}")
-        
-        if amount <= 0:
-            raise ValueError("Payment amount must be greater than zero")
-        
-        # Create the payment
-        payment = Payment.objects.create(
-            folio=folio,
-            payment_method=payment_method,
-            amount=amount,
-            reference=reference_number,
-            card_last_four=card_last_four,
-            received_by=received_by
-        )
-        
-        # Keep folio totals in sync so callers see correct balance
-        folio.recalculate_totals()
-        
-        return payment
+        from .payments import take_payment
+        return take_payment(folio, amount=amount, method=payment_method, reference=reference_number,
+                            card_last_four=card_last_four, user=received_by)
     
     @staticmethod
     @transaction.atomic
@@ -171,7 +154,7 @@ class BillingService:
             Dictionary with total_charges, total_payments, total_taxes, and balance
         """
         charges = folio.charges.all()
-        payments = folio.payments.all()
+        payments = folio.payments.filter(status=Payment.Status.COMPLETED)
         
         total_charges = sum((charge.amount for charge in charges), Decimal('0'))
         total_payments = sum((payment.amount for payment in payments), Decimal('0'))
@@ -262,30 +245,15 @@ class InvoiceService:
         Raises:
             ValueError: If amount is invalid
         """
-        if amount <= 0:
-            raise ValueError("Payment amount must be greater than zero")
+        from .payments import take_payment
         if invoice.folio.status != Folio.Status.OPEN:
             raise ValueError("Payments can only be added to an open folio")
-        
-        # Create payment record
-        payment = Payment.objects.create(
-            folio=invoice.folio,
-            payment_method=payment_method,
-            amount=amount,
-            reference=reference_number,
-            received_by=received_by
-        )
-        
-        # Update invoice status
-        invoice.folio.recalculate_totals()
-        total_paid = invoice.folio.total_payments
-        
-        if total_paid >= invoice.total:
-            invoice.status = 'PAID'
-        elif invoice.status == 'DRAFT':
-            invoice.status = 'ISSUED'
-        
-        invoice.save()
+        payment = take_payment(invoice.folio, amount=amount, method=payment_method,
+                               reference=reference_number, user=received_by)
+        invoice.refresh_from_db(fields=['status'])
+        if invoice.status == Invoice.Status.DRAFT:
+            invoice.status = Invoice.Status.ISSUED
+            invoice.save(update_fields=['status'])
         
         return payment, invoice
 

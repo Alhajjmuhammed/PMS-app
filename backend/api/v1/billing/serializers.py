@@ -169,7 +169,8 @@ class AddChargeSerializer(serializers.Serializer):
 class AddPaymentSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=Payment.PaymentMethod.choices)
     amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
-    reference_number = serializers.CharField(required=False, allow_blank=True)
+    reference_number = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
     card_last_four = serializers.CharField(required=False, allow_blank=True, max_length=4)
 
 

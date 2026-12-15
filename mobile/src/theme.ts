@@ -43,6 +43,10 @@ const CODE_TONES: Record<string, Tone> = {
   // tasks and requests
   PENDING: 'warn', ASSIGNED: 'violet', IN_PROGRESS: 'sky', ON_HOLD: 'neutral',
   COMPLETED: 'ok', RESOLVED: 'ok', INSPECTED: 'ok', CANCELLED: 'neutral',
+  // bookings, invoices, orders
+  CONFIRMED: 'sky', CHECKED_IN: 'ok', CHECKED_OUT: 'neutral', NO_SHOW: 'err',
+  DRAFT: 'neutral', ISSUED: 'sky', PAID: 'ok', PARTIAL: 'warn', PARTIALLY_PAID: 'warn', OVERDUE: 'err', VOID: 'err', VOIDED: 'err',
+  OPEN: 'sky', CLOSED: 'neutral',
   // priorities
   LOW: 'neutral', NORMAL: 'sky', MEDIUM: 'sky', HIGH: 'warn', URGENT: 'err', EMERGENCY: 'err', CRITICAL: 'err',
 };

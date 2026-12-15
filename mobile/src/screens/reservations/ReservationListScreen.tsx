@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, RefreshControl, FlatList } from 'react-native';
-import { Text, Card, Searchbar, Chip, FAB, Button, SegmentedButtons } from 'react-native-paper';
+import { Text, Card, Searchbar, FAB, Button, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
+import { StatusBadge } from '../../components/StatusBadge';
+import { t, tCode } from '../../i18n';
+import { C } from '../../theme';
 
 export default function ReservationListScreen({ navigation }: any) {
   const { can, canAccessScreen } = usePermissions();
@@ -29,20 +32,9 @@ export default function ReservationListScreen({ navigation }: any) {
     res.confirmation_number?.toLowerCase().includes(searchQuery.toLowerCase())
   ) || [];
 
-  const getStatusColor = (status: string) => {
-    const colors: any = {
-      PENDING: '#ff9800',
-      CONFIRMED: '#2196f3',
-      CHECKED_IN: '#4caf50',
-      CHECKED_OUT: '#9e9e9e',
-      CANCELLED: '#f44336',
-      NO_SHOW: '#e91e63',
-    };
-    return colors[status] || '#9e9e9e';
-  };
 
-  if (isLoading) return <Loading message="Loading reservations..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load reservations" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading reservations...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load reservations')} onRetry={refetch} />;
 
   const renderReservation = ({ item }: any) => (
     <Card 
@@ -52,12 +44,7 @@ export default function ReservationListScreen({ navigation }: any) {
       <Card.Content>
         <View style={styles.cardHeader}>
           <Text variant="titleMedium">{guestName(item)}</Text>
-          <Chip 
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: 'white' }}
-          >
-            {item.status}
-          </Chip>
+          <StatusBadge code={item.status}>{tCode(item.status)}</StatusBadge>
         </View>
         
         <Text variant="bodyMedium" style={styles.confirmationNumber}>
@@ -66,17 +53,17 @@ export default function ReservationListScreen({ navigation }: any) {
         
         <View style={styles.dateRow}>
           <Text variant="bodySmall" style={styles.dateText}>
-            Check-in: {item.check_in_date}
+            {t('Check-in: {date}', { date: item.check_in_date })}
           </Text>
           <Text variant="bodySmall" style={styles.dateText}>
-            Check-out: {item.check_out_date}
+            {t('Check-out: {date}', { date: item.check_out_date })}
           </Text>
         </View>
         
         <View style={styles.detailRow}>
-          <Text variant="bodySmall">Adults: {item.adults}</Text>
-          {item.children > 0 && <Text variant="bodySmall">Children: {item.children}</Text>}
-          <Text variant="bodySmall">Nights: {item.nights || 0}</Text>
+          <Text variant="bodySmall">{t('Adults: {adults}', { adults: item.adults })}</Text>
+          {item.children > 0 && <Text variant="bodySmall">{t('Children: {children}', { children: item.children })}</Text>}
+          <Text variant="bodySmall">{t('Nights: {nights}', { nights: item.nights || 0 })}</Text>
         </View>
 
         {!!item.total_amount && (
@@ -91,7 +78,7 @@ export default function ReservationListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
-        placeholder="Search by name or confirmation..."
+        placeholder={t('Search by name or confirmation...')}
         onChangeText={setSearchQuery}
         value={searchQuery}
         style={styles.searchbar}
@@ -101,9 +88,9 @@ export default function ReservationListScreen({ navigation }: any) {
         value={statusFilter}
         onValueChange={setStatusFilter}
         buttons={[
-          { value: 'all', label: 'All' },
-          { value: 'CONFIRMED', label: 'Confirmed' },
-          { value: 'CHECKED_IN', label: 'In-House' },
+          { value: 'all', label: t('All') },
+          { value: 'CONFIRMED', label: t('Confirmed') },
+          { value: 'CHECKED_IN', label: t('In-House') },
         ]}
         style={styles.segmented}
       />
@@ -115,7 +102,7 @@ export default function ReservationListScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No reservations found</Text>
+            <Text variant="bodyLarge">{t('No reservations found')}</Text>
           </View>
         }
       />
@@ -134,7 +121,7 @@ export default function ReservationListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   searchbar: {
     margin: 16,
@@ -155,7 +142,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   confirmationNumber: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   dateRow: {
@@ -164,7 +151,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   dateText: {
-    color: '#666',
+    color: C.muted,
   },
   detailRow: {
     flexDirection: 'row',
@@ -172,7 +159,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   amount: {
-    color: '#4caf50',
+    color: C.ok,
     fontWeight: 'bold',
   },
   emptyContainer: {
@@ -186,6 +173,6 @@ const styles = StyleSheet.create({
     margin: 16,
     right: 0,
     bottom: 0,
-    backgroundColor: '#1a73e8',
+    backgroundColor: C.brand,
   },
 });

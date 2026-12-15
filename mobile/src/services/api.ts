@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, tServer } from '../i18n';
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { API_URL, TOKEN_KEY, REFRESH_TOKEN_KEY, REQUEST_TIMEOUT } from '../config/env';
@@ -116,7 +116,7 @@ api.interceptors.response.use(
 export default api;
 
 /** A server text in the user's language when sw.json knows it, else as sent. */
-const known = (text: any) => (typeof text === 'string' ? t(text) : text);
+const known = (text: any) => (typeof text === 'string' ? tServer(text) : text);
 
 /** The message to show for a failed request (403: the server's detail first). */
 export function formatErrorMessage(error: AxiosError | any): string {

@@ -5,8 +5,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi, roomsApi, frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomTypeName, roomNumber, roomTypeId } from '../../utils/format';
+import { C } from '../../theme';
+import { msg, t, tCode } from '../../i18n';
 
-const STATUS_LABEL: Record<string, string> = { VC: 'Clean', VD: 'Dirty' };
+const STATUS_LABEL: Record<string, string> = { VC: msg('Clean'), VD: msg('Dirty') };
 
 export default function CheckInScreen({ route, navigation }: any) {
   const { reservationId } = route.params;
@@ -48,17 +50,17 @@ export default function CheckInScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
       queryClient.invalidateQueries({ queryKey: ['arrivals'] });
       queryClient.invalidateQueries({ queryKey: ['inHouse'] });
-      Alert.alert('Checked in', `${guestName(res)} is now checked in.`);
+      Alert.alert(t('Checked in'), t('{name} is now checked in.', { name: guestName(res) }));
       navigation.goBack();
     },
-    onError: (e: any) => Alert.alert('Check-in failed', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Check-in failed'), e?.message || t('Please try again.')),
   });
 
-  if (resQuery.isLoading) return <Loading message="Loading reservation..." />;
-  if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message="Failed to load reservation" onRetry={resQuery.refetch} />;
+  if (resQuery.isLoading) return <Loading message={t('Loading reservation...')} />;
+  if (resQuery.error || !res) return <ErrorMessage error={resQuery.error} message={t('Failed to load reservation')} onRetry={resQuery.refetch} />;
 
   if (res.status !== 'CONFIRMED') {
-    return <ErrorMessage message={`Only confirmed reservations can be checked in (this one is ${res.status}).`} />;
+    return <ErrorMessage message={t('Only confirmed reservations can be checked in (this one is {status}).', { status: tCode(res.status) })} />;
   }
 
   return (
@@ -68,42 +70,42 @@ export default function CheckInScreen({ route, navigation }: any) {
           <Text variant="titleLarge">{guestName(res)}</Text>
           <Text variant="bodyMedium" style={styles.muted}>#{res.confirmation_number}</Text>
           <Text variant="bodyMedium">
-            {res.check_in_date} → {res.check_out_date} · {res.nights || 0} night(s)
+            {`${res.check_in_date} → ${res.check_out_date} · ${t('{count} night(s)', { count: res.nights || 0 })}`}
           </Text>
-          {!!roomTypeName(res) && <Text variant="bodyMedium">Room type: {roomTypeName(res)}</Text>}
+          {!!roomTypeName(res) && <Text variant="bodyMedium">{t('Room type: {type}', { type: roomTypeName(res) })}</Text>}
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Choose a room" />
+        <Card.Title title={t('Choose a room')} />
         <Card.Content>
           <View style={styles.switchRow}>
-            <Text variant="bodyMedium">Show all room types</Text>
+            <Text variant="bodyMedium">{t('Show all room types')}</Text>
             <Switch value={allTypes} onValueChange={setAllTypes} />
           </View>
           {roomsQuery.isLoading ? (
-            <Text style={styles.muted}>Loading rooms...</Text>
+            <Text style={styles.muted}>{t('Loading rooms...')}</Text>
           ) : roomsQuery.error ? (
             // e.g. 403: say why instead of "no free rooms"
             <HelperText type="error" visible>
-              {(roomsQuery.error as any)?.message || 'Could not load the free rooms.'}
+              {(roomsQuery.error as any)?.message || t('Could not load the free rooms.')}
             </HelperText>
           ) : rooms.length === 0 ? (
             <HelperText type="error" visible>
-              No free rooms{allTypes ? '' : ' of this type'} for these dates.
+              {allTypes ? t('No free rooms for these dates.') : t('No free rooms of this type for these dates.')}
             </HelperText>
           ) : (
             <RadioButton.Group onValueChange={(v) => setRoomId(Number(v))} value={selected ? String(selected) : ''}>
               {rooms.map((room: any) => (
                 <View key={room.id} style={styles.roomRow}>
                   <RadioButton.Item
-                    label={`Room ${room.room_number}${room.room_type_name ? ` · ${room.room_type_name}` : ''}`}
+                    label={`${t('Room {number}', { number: room.room_number })}${room.room_type_name ? ` · ${room.room_type_name}` : ''}`}
                     value={String(room.id)}
                     style={styles.radio}
                   />
                   {!!STATUS_LABEL[room.status] && (
                     <Chip compact style={room.status === 'VD' ? styles.dirty : styles.clean}>
-                      {STATUS_LABEL[room.status]}
+                      {t(STATUS_LABEL[room.status])}
                     </Chip>
                   )}
                 </View>
@@ -120,20 +122,20 @@ export default function CheckInScreen({ route, navigation }: any) {
         loading={checkIn.isPending}
         onPress={() => checkIn.mutate()}
       >
-        Check In
+        {t('Check In')}
       </Button>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  container: { flex: 1, backgroundColor: C.page },
   card: { margin: 16, marginBottom: 0 },
-  muted: { color: '#666', marginBottom: 4 },
+  muted: { color: C.muted, marginBottom: 4 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   roomRow: { flexDirection: 'row', alignItems: 'center' },
   radio: { flex: 1, paddingHorizontal: 0 },
-  clean: { backgroundColor: '#e8f5e9' },
-  dirty: { backgroundColor: '#fff3e0' },
+  clean: { backgroundColor: C.ok100 },
+  dirty: { backgroundColor: C.warn100 },
   button: { margin: 16 },
 });

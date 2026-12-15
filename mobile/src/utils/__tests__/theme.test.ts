@@ -32,7 +32,7 @@ describe('theme', () => {
   });
 
   // Still with their old colours, to be changed after the open branches are joined
-  const LATER = /^(screens\/(reservations|frontdesk|billing|pos|reports)\/|screens\/POSScreen|services\/notifications)/;
+  const LATER = /^services\/notifications/;
   it('no screen has colours of its own', () => {
     const src = path.join(__dirname, '../..');
     const found = (fs.readdirSync(src, { recursive: true }) as string[])

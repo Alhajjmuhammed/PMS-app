@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { msg } from '../i18n';
 
 /**
  * Keys that stop a payment from being recorded twice (same as web/src/lib/requestKey.ts).
@@ -58,4 +59,4 @@ export async function forgetRecordedKey(
 }
 
 export const NO_ANSWER_TEXT =
-  'No answer from the server. Press the button again: the payment will not be recorded twice.';
+  msg('No answer from the server. Press the button again: the payment will not be recorded twice.');

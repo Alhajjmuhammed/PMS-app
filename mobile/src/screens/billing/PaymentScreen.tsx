@@ -11,6 +11,8 @@ import {
   type PaymentForm, type SecondCurrency,
 } from '../../utils/payments';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '../../utils/requestKey';
+import { C } from '../../theme';
+import { t } from '../../i18n';
 
 /** Record a payment on a folio (from check-out) or on an invoice of it. */
 export default function PaymentScreen() {
@@ -80,13 +82,13 @@ export default function PaymentScreen() {
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       queryClient.invalidateQueries({ queryKey: ['folio'] });
       queryClient.invalidateQueries({ queryKey: ['paymentOptions'] });
-      Alert.alert('Success', resp?.data?.replayed ? 'This payment was already recorded.' : 'Payment recorded successfully!', [
+      Alert.alert(t('Success'), resp?.data?.replayed ? t('This payment was already recorded.') : t('Payment recorded successfully!'), [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     },
     onError: (error: any) => {
       if (error?.statusCode === 409) optionsQuery.refetch();   // another rate: show the new amount
-      Alert.alert('Error', isDefiniteAnswer(error) ? error?.message || 'Failed to record payment' : NO_ANSWER_TEXT);
+      Alert.alert(t('Error'), isDefiniteAnswer(error) ? error?.message || t('Failed to record payment') : t(NO_ANSWER_TEXT));
     },
     onSettled: () => { sending.current = false; },
   });
@@ -94,7 +96,7 @@ export default function PaymentScreen() {
   const handleSubmit = () => {
     const problem = paymentFormError(form);
     if (problem) {
-      Alert.alert('Error', problem);
+      Alert.alert(t('Error'), problem);
       return;
     }
     if (sending.current) return;   // a second tap before the button is disabled
@@ -102,10 +104,10 @@ export default function PaymentScreen() {
     paymentMutation.mutate();
   };
 
-  if (!folioId) return <ErrorMessage message="No folio selected" />;
-  if (optionsQuery.isLoading) return <Loading message="Loading payment methods..." />;
+  if (!folioId) return <ErrorMessage message={t('No folio selected')} />;
+  if (optionsQuery.isLoading) return <Loading message={t('Loading payment methods...')} />;
   if (!options) {
-    return <ErrorMessage error={optionsQuery.error} message="Failed to load the payment methods" onRetry={optionsQuery.refetch} />;
+    return <ErrorMessage error={optionsQuery.error} message={t('Failed to load the payment methods')} onRetry={optionsQuery.refetch} />;
   }
 
   const methods: any[] = (options.methods || []).filter((m: any) => m.available);
@@ -119,12 +121,12 @@ export default function PaymentScreen() {
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <Card style={styles.card}>
         <Card.Content>
-          <Text variant="titleLarge" style={styles.title}>Record Payment</Text>
+          <Text variant="titleLarge" style={styles.title}>{t('Record Payment')}</Text>
 
           {/* Currency: only when the hotel takes a second one */}
           {second && methods.find((m) => m.value === method)?.second_currency && (
             <View style={styles.section}>
-              <Text variant="titleMedium" style={styles.sectionTitle}>Currency received</Text>
+              <Text variant="titleMedium" style={styles.sectionTitle}>{t('Currency received')}</Text>
               <RadioButton.Group onValueChange={(value) => chooseCurrency(value === second.currency ? value : '')} value={currency || options.currency}>
                 {[options.currency, second.currency].map((c: string) => (
                   <RadioButton.Item key={c} value={c} label={c} position="leading" labelStyle={styles.radioLabel} />
@@ -136,10 +138,10 @@ export default function PaymentScreen() {
 
           {/* Amount */}
           <View style={styles.section}>
-            <Text variant="titleMedium" style={styles.sectionTitle}>Amount received</Text>
+            <Text variant="titleMedium" style={styles.sectionTitle}>{t('Amount received')}</Text>
             <TextInput
               mode="outlined"
-              label="Amount"
+              label={t('Amount')}
               placeholder="0.00"
               keyboardType="decimal-pad"
               value={amount}
@@ -149,39 +151,41 @@ export default function PaymentScreen() {
             />
             {inSecond && parseFloat(amount) > 0 && (
               <HelperText type="info" visible>
-                Pays {money(paysOfBill(amount, second, due), options.currency)} of the bill at {second.rate_text}.
+                {t('Pays {amount} of the bill at {rate}.', { amount: money(paysOfBill(amount, second, due), options.currency), rate: second.rate_text })}
               </HelperText>
             )}
             {toNumber(due) > 0 && (
               <HelperText type="info" visible>
-                Balance of the folio: {money(due)}{second ? ` or ${inSecondCurrency(second)}` : ''}
+                {second
+                  ? t('Balance of the folio: {due} or {second}', { due: money(due), second: inSecondCurrency(second) })
+                  : t('Balance of the folio: {due}', { due: money(due) })}
               </HelperText>
             )}
           </View>
 
           {/* Payment Method */}
           <View style={styles.section}>
-            <Text variant="titleMedium" style={styles.sectionTitle}>Payment Method</Text>
+            <Text variant="titleMedium" style={styles.sectionTitle}>{t('Payment Method')}</Text>
             <RadioButton.Group onValueChange={chooseMethod} value={method}>
               {methods.map((m) => (
-                <RadioButton.Item key={m.value} value={m.value} label={m.label} position="leading" labelStyle={styles.radioLabel} />
+                <RadioButton.Item key={m.value} value={m.value} label={t(m.label)} position="leading" labelStyle={styles.radioLabel} />
               ))}
             </RadioButton.Group>
             {MOBILE_MONEY_METHODS.includes(method) && (
               <HelperText type="info" visible>
-                Record money you have already received on the hotel's number. Nothing is sent to the guest's phone.
+                {t("Record money you have already received on the hotel's number. Nothing is sent to the guest's phone.")}
               </HelperText>
             )}
             {method === 'LOYALTY' && (
               <HelperText type="info" visible>
-                {options.loyalty?.points} points, worth up to {money(options.loyalty?.max_amount)} on this bill.
+                {t('{points} points, worth up to {amount} on this bill.', { points: options.loyalty?.points, amount: money(options.loyalty?.max_amount) })}
               </HelperText>
             )}
           </View>
 
           {method === 'CITY_LEDGER' && (
             <View style={styles.section}>
-              <Text variant="titleMedium" style={styles.sectionTitle}>Company that pays later *</Text>
+              <Text variant="titleMedium" style={styles.sectionTitle}>{t('Company that pays later *')}</Text>
               <RadioButton.Group
                 onValueChange={(value) => setCompanyAccount(Number(value))}
                 value={companyAccount ? String(companyAccount) : ''}
@@ -192,7 +196,7 @@ export default function PaymentScreen() {
                     value={String(a.id)}
                     position="leading"
                     labelStyle={styles.radioLabel}
-                    label={`${a.name}${a.credit_left !== null ? ` · can still take ${money(a.credit_left)}` : ''}`}
+                    label={`${a.name}${a.credit_left !== null ? ` · ${t('can still take {amount}', { amount: money(a.credit_left) })}` : ''}`}
                   />
                 ))}
               </RadioButton.Group>
@@ -217,7 +221,7 @@ export default function PaymentScreen() {
       {/* Actions */}
       <View style={styles.actions}>
         <Button mode="outlined" onPress={() => navigation.goBack()} style={styles.button}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button
           mode="contained"
@@ -227,7 +231,7 @@ export default function PaymentScreen() {
           icon="check"
           style={styles.button}
         >
-          Record Payment
+          {t('Record Payment')}
         </Button>
       </View>
     </ScrollView>
@@ -237,7 +241,7 @@ export default function PaymentScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -254,7 +258,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   input: {
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   radioLabel: {
     textAlign: 'left',

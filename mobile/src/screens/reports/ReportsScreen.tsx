@@ -7,6 +7,8 @@ import { Loading, ErrorMessage } from '../../components';
 import { addLocalDays, toLocalDateString } from '../../utils/dates';
 import { usePermissions } from '../../hooks/usePermissions';
 import { moneyOrDash, numberOrDash } from '../../utils/format';
+import { C } from '../../theme';
+import { t } from '../../i18n';
 
 export default function ReportsScreen() {
   const { canDo } = usePermissions();
@@ -54,7 +56,7 @@ export default function ReportsScreen() {
     (view === 'occupancy' && errorOccupancy) ||
     (view === 'revenue' && errorRevenue);
 
-  if (isLoading) return <Loading message="Loading reports..." />;
+  if (isLoading) return <Loading message={t('Loading reports...')} />;
 
   // Revenue / ADR / RevPAR come back null without reports.financial: never "0.00".
   const money = moneyOrDash;
@@ -66,53 +68,53 @@ export default function ReportsScreen() {
     return (
       <View>
         <Card style={styles.card}>
-          <Card.Title title="Occupancy Statistics" />
+          <Card.Title title={t('Occupancy Statistics')} />
           <Card.Content>
             <View style={styles.statRow}>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.rooms_sold ?? 0)}</Text>
-                <Text variant="bodySmall">Occupied Rooms</Text>
+                <Text variant="bodySmall">{t('Occupied Rooms')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">
                   {Math.max(Number(stats.total_rooms ?? 0) - Number(stats.rooms_sold ?? 0), 0)}
                 </Text>
-                <Text variant="bodySmall">Available Rooms</Text>
+                <Text variant="bodySmall">{t('Available Rooms')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{numberOrDash(stats.occupancy_percent, 1, '%')}</Text>
-                <Text variant="bodySmall">Occupancy Rate</Text>
+                <Text variant="bodySmall">{t('Occupancy Rate')}</Text>
               </View>
             </View>
           </Card.Content>
         </Card>
 
         {financial && <Card style={styles.card}>
-          <Card.Title title="Revenue Statistics" />
+          <Card.Title title={t('Revenue Statistics')} />
           <Card.Content>
             <View style={styles.statRow}>
               <View style={styles.stat}>
                 <Text variant="headlineMedium" style={styles.revenue}>
                   {money(stats.room_revenue, 0)}
                 </Text>
-                <Text variant="bodySmall">Room Revenue</Text>
+                <Text variant="bodySmall">{t('Room Revenue')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium" style={styles.revenue}>
                   {money(stats.total_revenue, 0)}
                 </Text>
-                <Text variant="bodySmall">Total Revenue</Text>
+                <Text variant="bodySmall">{t('Total Revenue')}</Text>
               </View>
             </View>
 
             <View style={styles.row}>
-              <Text variant="bodyMedium">ADR:</Text>
+              <Text variant="bodyMedium">{t('ADR:')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
                 {money(stats.adr)}
               </Text>
             </View>
             <View style={styles.row}>
-              <Text variant="bodyMedium">RevPAR:</Text>
+              <Text variant="bodyMedium">{t('RevPAR:')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
                 {money(stats.revpar)}
               </Text>
@@ -121,20 +123,20 @@ export default function ReportsScreen() {
         </Card>}
 
         <Card style={styles.card}>
-          <Card.Title title="Reservations" />
+          <Card.Title title={t('Reservations')} />
           <Card.Content>
             <View style={styles.statRow}>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.arrivals ?? 0)}</Text>
-                <Text variant="bodySmall">Arrivals</Text>
+                <Text variant="bodySmall">{t('Arrivals')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.departures ?? 0)}</Text>
-                <Text variant="bodySmall">Departures</Text>
+                <Text variant="bodySmall">{t('Departures')}</Text>
               </View>
               <View style={styles.stat}>
                 <Text variant="headlineMedium">{Number(stats.in_house ?? 0)}</Text>
-                <Text variant="bodySmall">In House</Text>
+                <Text variant="bodySmall">{t('In House')}</Text>
               </View>
             </View>
           </Card.Content>
@@ -152,37 +154,37 @@ export default function ReportsScreen() {
 
     return (
       <Card style={styles.card}>
-        <Card.Title title="Occupancy Report" subtitle={`${range.start} to ${range.end}`} />
+        <Card.Title title={t('Occupancy Report')} subtitle={t('{start} to {end}', range)} />
         <Card.Content>
           <DataTable>
             <DataTable.Header>
-              <DataTable.Title>Metric</DataTable.Title>
-              <DataTable.Title numeric>Value</DataTable.Title>
+              <DataTable.Title>{t('Metric')}</DataTable.Title>
+              <DataTable.Title numeric>{t('Value')}</DataTable.Title>
             </DataTable.Header>
 
             <DataTable.Row>
-              <DataTable.Cell>Average Occupancy</DataTable.Cell>
+              <DataTable.Cell>{t('Average Occupancy')}</DataTable.Cell>
               <DataTable.Cell numeric>{numberOrDash(averages.occupancy, 1, '%')}</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
-              <DataTable.Cell>Rooms Sold (latest day)</DataTable.Cell>
+              <DataTable.Cell>{t('Rooms Sold (latest day)')}</DataTable.Cell>
               <DataTable.Cell numeric>{Number(latest.rooms_sold ?? 0)}</DataTable.Cell>
             </DataTable.Row>
 
             <DataTable.Row>
-              <DataTable.Cell>Peak Rooms Sold</DataTable.Cell>
+              <DataTable.Cell>{t('Peak Rooms Sold')}</DataTable.Cell>
               <DataTable.Cell numeric>{peak}</DataTable.Cell>
             </DataTable.Row>
 
             {financial && <>
               <DataTable.Row>
-                <DataTable.Cell>Average ADR</DataTable.Cell>
+                <DataTable.Cell>{t('Average ADR')}</DataTable.Cell>
                 <DataTable.Cell numeric>{money(averages.adr)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
-                <DataTable.Cell>Average RevPAR</DataTable.Cell>
+                <DataTable.Cell>{t('Average RevPAR')}</DataTable.Cell>
                 <DataTable.Cell numeric>{money(averages.revpar)}</DataTable.Cell>
               </DataTable.Row>
             </>}
@@ -199,31 +201,31 @@ export default function ReportsScreen() {
     return (
       <View>
         <Card style={styles.card}>
-          <Card.Title title="Revenue Breakdown" subtitle={`${range.start} to ${range.end}`} />
+          <Card.Title title={t('Revenue Breakdown')} subtitle={t('{start} to {end}', range)} />
           <Card.Content>
             <DataTable>
               <DataTable.Header>
-                <DataTable.Title>Category</DataTable.Title>
-                <DataTable.Title numeric>Amount</DataTable.Title>
+                <DataTable.Title>{t('Category')}</DataTable.Title>
+                <DataTable.Title numeric>{t('Amount')}</DataTable.Title>
               </DataTable.Header>
 
               <DataTable.Row>
-                <DataTable.Cell>Room Revenue</DataTable.Cell>
+                <DataTable.Cell>{t('Room Revenue')}</DataTable.Cell>
                 <DataTable.Cell numeric>{money(data.room_revenue)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
-                <DataTable.Cell>F&B Revenue</DataTable.Cell>
+                <DataTable.Cell>{t('F&B Revenue')}</DataTable.Cell>
                 <DataTable.Cell numeric>{money(data.fb_revenue)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
-                <DataTable.Cell>Other Revenue</DataTable.Cell>
+                <DataTable.Cell>{t('Other Revenue')}</DataTable.Cell>
                 <DataTable.Cell numeric>{money(data.other_revenue)}</DataTable.Cell>
               </DataTable.Row>
 
               <DataTable.Row>
-                <DataTable.Cell><Text style={styles.totalLabel}>Total Revenue</Text></DataTable.Cell>
+                <DataTable.Cell><Text style={styles.totalLabel}>{t('Total Revenue')}</Text></DataTable.Cell>
                 <DataTable.Cell numeric>
                   <Text style={styles.totalValue}>{money(data.total ?? data.total_revenue)}</Text>
                 </DataTable.Cell>
@@ -233,16 +235,16 @@ export default function ReportsScreen() {
         </Card>
 
         <Card style={styles.card}>
-          <Card.Title title="Key Metrics" />
+          <Card.Title title={t('Key Metrics')} />
           <Card.Content>
             <View style={styles.row}>
-              <Text variant="bodyMedium">Average Daily Rate (ADR):</Text>
+              <Text variant="bodyMedium">{t('Average Daily Rate (ADR):')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
                 {money(averages.adr)}
               </Text>
             </View>
             <View style={styles.row}>
-              <Text variant="bodyMedium">Revenue Per Available Room (RevPAR):</Text>
+              <Text variant="bodyMedium">{t('Revenue Per Available Room (RevPAR):')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
                 {money(averages.revpar)}
               </Text>
@@ -259,9 +261,9 @@ export default function ReportsScreen() {
         value={view}
         onValueChange={setView}
         buttons={[
-          { value: 'daily', label: 'Daily' },
-          { value: 'occupancy', label: 'Occupancy' },
-          ...(financial ? [{ value: 'revenue', label: 'Revenue' }] : []),
+          { value: 'daily', label: t('Daily') },
+          { value: 'occupancy', label: t('Occupancy') },
+          ...(financial ? [{ value: 'revenue', label: t('Revenue') }] : []),
         ]}
         style={styles.segmented}
       />
@@ -270,7 +272,7 @@ export default function ReportsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {error ? (
-          <ErrorMessage error={error} message="Failed to load reports" onRetry={onRefresh} />
+          <ErrorMessage error={error} message={t('Failed to load reports')} onRetry={onRefresh} />
         ) : (
           <>
             {view === 'daily' && renderDailyStats()}
@@ -286,7 +288,7 @@ export default function ReportsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   segmented: {
     margin: 16,
@@ -309,7 +311,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   revenue: {
-    color: '#4caf50',
+    color: C.ok,
     fontWeight: 'bold',
   },
   totalLabel: {
@@ -319,6 +321,6 @@ const styles = StyleSheet.create({
   totalValue: {
     fontWeight: 'bold',
     fontSize: 16,
-    color: '#4caf50',
+    color: C.ok,
   },
 });

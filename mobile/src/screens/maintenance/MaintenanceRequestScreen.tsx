@@ -8,8 +8,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
-import { hotelTime } from '../../utils/dates';
-import { dateLocale, t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { t, tCode } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -179,7 +179,7 @@ export default function MaintenanceRequestScreen() {
                     {tCode(log.action)}
                   </Text>
                   <Text variant="bodySmall" style={styles.logTime}>
-                    {log.timestamp ? hotelTime(log.timestamp).toLocaleString(dateLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+                    {log.timestamp ? displayDate(log.timestamp, true) : ''}
                   </Text>
                 </View>
                 {!!log.notes && (

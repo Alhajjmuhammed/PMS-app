@@ -1,12 +1,15 @@
 import React from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
-import { Text, Card, Chip } from 'react-native-paper';
+import { Text, Card } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { guestName, roomNumber, money } from '../../utils/format';
 import { toLocalDateString } from '../../utils/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { t, tCode } from '../../i18n';
+import { C } from '../../theme';
 
 export default function DeparturesScreen({ navigation }: any) {
   // The booking opens only with reservations.view (a custom role may have the front desk lists without it)
@@ -19,8 +22,8 @@ export default function DeparturesScreen({ navigation }: any) {
     queryFn: () => frontdeskApi.departures(today),
   });
 
-  if (isLoading) return <Loading message="Loading departures..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load departures" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading departures...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load departures')} onRetry={refetch} />;
 
   const departuresList = departures?.data || [];
 
@@ -32,13 +35,7 @@ export default function DeparturesScreen({ navigation }: any) {
       <Card.Content>
         <View style={styles.header}>
           <Text variant="titleMedium">{guestName(item)}</Text>
-          <Chip 
-            icon={item.status === 'CHECKED_OUT' ? 'check' : 'clock'}
-            style={{ backgroundColor: item.status === 'CHECKED_OUT' ? '#9e9e9e' : '#4caf50' }}
-            textStyle={{ color: 'white' }}
-          >
-            {item.status}
-          </Chip>
+          <StatusBadge code={item.status} icon={item.status === 'CHECKED_OUT' ? 'check' : 'clock'}>{tCode(item.status)}</StatusBadge>
         </View>
         
         <Text variant="bodyMedium" style={styles.confirmationNumber}>
@@ -46,13 +43,13 @@ export default function DeparturesScreen({ navigation }: any) {
         </Text>
         
         <View style={styles.row}>
-          <Text variant="bodySmall">Check-out: {item.check_out_date}</Text>
-          {!!roomNumber(item) && <Text variant="bodySmall">Room: {roomNumber(item)}</Text>}
+          <Text variant="bodySmall">{t('Check-out: {date}', { date: item.check_out_date })}</Text>
+          {!!roomNumber(item) && <Text variant="bodySmall">{t('Room: {room}', { room: roomNumber(item) })}</Text>}
         </View>
         
         {!!item.total_amount && (
           <Text variant="titleSmall" style={styles.amount}>
-            Total: {money(item.total_amount)}
+            {t('Total: {amount}', { amount: money(item.total_amount) })}
           </Text>
         )}
       </Card.Content>
@@ -63,7 +60,7 @@ export default function DeparturesScreen({ navigation }: any) {
     <View style={styles.container}>
       <Card style={styles.summaryCard}>
         <Card.Content>
-          <Text variant="headlineSmall">Today's Departures</Text>
+          <Text variant="headlineSmall">{t("Today's Departures")}</Text>
           <Text variant="titleLarge" style={styles.count}>{departuresList.length}</Text>
           <Text variant="bodyMedium">{today}</Text>
         </Card.Content>
@@ -75,7 +72,7 @@ export default function DeparturesScreen({ navigation }: any) {
         keyExtractor={(item: any) => String(item.id)}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No departures today</Text>
+            <Text variant="bodyLarge">{t('No departures today')}</Text>
           </View>
         }
       />
@@ -86,14 +83,14 @@ export default function DeparturesScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   summaryCard: {
     margin: 16,
-    backgroundColor: '#9c27b0',
+    backgroundColor: C.violet,
   },
   count: {
-    color: 'white',
+    color: C.white,
     fontWeight: 'bold',
     marginVertical: 8,
   },
@@ -108,7 +105,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   confirmationNumber: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   row: {
@@ -117,7 +114,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   amount: {
-    color: '#f44336',
+    color: C.err,
     fontWeight: 'bold',
   },
   emptyContainer: {

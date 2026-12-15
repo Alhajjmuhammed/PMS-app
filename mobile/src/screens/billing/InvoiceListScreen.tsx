@@ -3,40 +3,20 @@ import { View, StyleSheet, FlatList } from 'react-native';
 import { Card, Text, Chip } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigation } from '@react-navigation/native';
-import { format } from 'date-fns';
 import { billingApi } from '../../services/apiServices';
 import { ErrorMessage } from '../../components';
-import { parseLocalDate } from '../../utils/dates';
 import { money } from '../../utils/format';
+import { StatusBadge } from '../../components/StatusBadge';
+import { msg, t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { C } from '../../theme';
 
 const STATUS_FILTERS = [
-  { value: 'all', label: 'All' },
-  { value: 'ISSUED', label: 'Issued' },
-  { value: 'DRAFT', label: 'Draft' },
-  { value: 'PAID', label: 'Paid' },
+  { value: 'all', label: msg('All') },
+  { value: 'ISSUED', label: msg('Issued') },
+  { value: 'DRAFT', label: msg('Draft') },
+  { value: 'PAID', label: msg('Paid') },
 ];
-
-const getStatusColor = (status: string) => {
-  switch (status) {
-    case 'PAID':
-      return '#4caf50';
-    case 'ISSUED':
-      return '#2196f3';
-    case 'DRAFT':
-      return '#ff9800';
-    case 'CANCELLED':
-      return '#9e9e9e';
-    default:
-      return '#757575';
-  }
-};
-
-const safeDate = (value: any) => {
-  if (!value) return '-';
-  // date-only values (invoice/due dates) are local calendar days
-  const d = typeof value === 'string' ? parseLocalDate(value) : new Date(value);
-  return isNaN(d.getTime()) ? '-' : format(d, 'MMM dd, yyyy');
-};
 
 export default function InvoiceListScreen() {
   const navigation = useNavigation();
@@ -67,17 +47,12 @@ export default function InvoiceListScreen() {
               {item.bill_to_name || item.customer_name || '-'}
             </Text>
           </View>
-          <Chip
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: '#fff' }}
-          >
-            {item.status}
-          </Chip>
+          <StatusBadge code={item.status}>{tCode(item.status)}</StatusBadge>
         </View>
         <View style={styles.details}>
           <Text variant="bodySmall" style={styles.subtitle}>
-            {safeDate(item.invoice_date)}
-            {item.due_date ? `  ·  Due ${safeDate(item.due_date)}` : ''}
+            {displayDate(item.invoice_date)}
+            {item.due_date ? `  ·  ${t('Due {date}', { date: displayDate(item.due_date) })}` : ''}
           </Text>
           <Text variant="titleMedium" style={styles.totalAmount}>
             {money(item.total)}
@@ -90,7 +65,7 @@ export default function InvoiceListScreen() {
   if (isLoading) {
     return (
       <View style={styles.loading}>
-        <Text>Loading invoices...</Text>
+        <Text>{t('Loading invoices...')}</Text>
       </View>
     );
   }
@@ -99,7 +74,7 @@ export default function InvoiceListScreen() {
     return (
       <ErrorMessage
         error={error}
-        message={(error as any)?.message || 'Failed to load invoices'}
+        message={(error as any)?.message || t('Failed to load invoices')}
         onRetry={refetch}
       />
     );
@@ -112,10 +87,11 @@ export default function InvoiceListScreen() {
           <Chip
             key={f.value}
             selected={statusFilter === f.value}
+            mode={statusFilter === f.value ? 'flat' : 'outlined'}
             onPress={() => setStatusFilter(f.value)}
             style={styles.filterChip}
           >
-            {f.label}
+            {t(f.label)}
           </Chip>
         ))}
       </View>
@@ -130,7 +106,7 @@ export default function InvoiceListScreen() {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text variant="bodyLarge" style={styles.emptyText}>
-              No invoices found
+              {t('No invoices found')}
             </Text>
           </View>
         }
@@ -142,7 +118,7 @@ export default function InvoiceListScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   loading: {
     flex: 1,
@@ -178,7 +154,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   subtitle: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   details: {
@@ -189,7 +165,7 @@ const styles = StyleSheet.create({
   },
   totalAmount: {
     fontWeight: 'bold',
-    color: '#2196f3',
+    color: C.sky,
   },
   emptyContainer: {
     flex: 1,
@@ -198,6 +174,6 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyText: {
-    color: '#999',
+    color: C.muted,
   },
 });

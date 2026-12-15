@@ -1,3 +1,4 @@
+import { tServer } from '../i18n';
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { API_URL, TOKEN_KEY, REFRESH_TOKEN_KEY, REQUEST_TIMEOUT } from '../config/env';
@@ -114,25 +115,28 @@ api.interceptors.response.use(
 
 export default api;
 
+/** A server text in the user's language when sw.json knows it, else as sent. */
+const known = (text: any) => (typeof text === 'string' ? tServer(text) : text);
+
 /** The message to show for a failed request (403: the server's detail first). */
 export function formatErrorMessage(error: AxiosError | any): string {
   const status = error?.response?.status;
   const respData: any = error?.response?.data;
   if (status === 403) {
-    return (typeof respData?.detail === 'string' && respData.detail)
+    return known((typeof respData?.detail === 'string' && respData.detail)
       || respData?.error
       || respData?.message
-      || 'You do not have permission to do this.';
+      || 'You do not have permission to do this.');
   }
   const firstFieldError = respData && typeof respData === 'object'
     ? Object.values(respData).flat().find((v) => typeof v === 'string')
     : undefined;
-  return respData?.message
+  return known(respData?.message
     || respData?.error
     || respData?.detail
     || firstFieldError
     || error?.message
-    || 'An unexpected error occurred';
+    || 'An unexpected error occurred');
 }
 
 /** 400 {code: "bad_property"}: the X-Property-Id sent is unknown to the server. */

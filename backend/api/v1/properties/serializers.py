@@ -2,6 +2,23 @@ from rest_framework import serializers
 from apps.properties.models import Property, Building, Floor, SystemSetting, Department, PropertyAmenity, TaxConfiguration
 
 
+def clean_currency(value):
+    value = (value or '').strip().upper()
+    if len(value) != 3 or not value.isascii() or not value.isalpha():
+        raise serializers.ValidationError('Enter a 3-letter currency code, for example TZS.')
+    return value
+
+
+def clean_timezone(value):
+    from zoneinfo import ZoneInfo
+    value = (value or '').strip()
+    try:
+        ZoneInfo(value)
+    except Exception:
+        raise serializers.ValidationError('Choose a time zone from the list, for example Africa/Dar_es_Salaam.')
+    return value
+
+
 def _effective_property(serializer, data):
     """
     The property an object will actually belong to: its current property on
@@ -126,7 +143,7 @@ class PropertySerializer(serializers.ModelSerializer):
             'state', 'country', 'postal_code', 'phone', 'email',
             'website', 'check_in_time', 'check_out_time', 'currency',
             'timezone', 'star_rating', 'is_active', 'buildings', 'total_rooms',
-            'disabled_modules',
+            'disabled_modules', 'tax_id', 'vrn',
         ]
         # switched through /api/v1/permissions/modules/ (system admin)
         read_only_fields = ['disabled_modules']
@@ -143,6 +160,12 @@ class PropertySerializer(serializers.ModelSerializer):
             suffix = secrets.token_hex(2).upper()
             data['code'] = f"{base}{suffix}"[:20]
         return data
+
+    def validate_currency(self, value):
+        return clean_currency(value)
+
+    def validate_timezone(self, value):
+        return clean_timezone(value)
 
     def validate_code(self, value):
         # The explicit field above drops the model's UniqueValidator: without this a
@@ -169,6 +192,20 @@ class SystemSettingSerializer(serializers.ModelSerializer):
         ]
         # property is always set by SystemSettingView from the caller's property
         read_only_fields = ['id', 'property', 'updated_at']
+
+    def validate_currency(self, value):
+        return clean_currency(value)
+
+    def validate_timezone(self, value):
+        return clean_timezone(value)
+
+    def to_representation(self, instance):
+        # The property's currency and time zone, not a second copy that could differ.
+        data = super().to_representation(instance)
+        if instance.property_id:
+            data['currency'] = instance.property.currency
+            data['timezone'] = instance.property.timezone
+        return data
 
 
 class DepartmentSerializer(serializers.ModelSerializer):

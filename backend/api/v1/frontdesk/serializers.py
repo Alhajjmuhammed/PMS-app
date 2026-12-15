@@ -112,7 +112,7 @@ class WalkInCreateSerializer(serializers.ModelSerializer):
         
         # Validate date is not in the past
         from django.utils import timezone
-        today = timezone.now().date()
+        today = timezone.localdate()
         if data['check_in_date'] < today:
             raise serializers.ValidationError(
                 "Check-in date cannot be in the past"

@@ -42,10 +42,10 @@ class RoomBlockListCreateView(generics.ListCreateAPIView):
         # Filter active/inactive
         is_active = self.request.query_params.get('is_active')
         if is_active == 'true':
-            today = timezone.now().date()
+            today = timezone.localdate()
             queryset = queryset.filter(start_date__lte=today, end_date__gte=today)
         elif is_active == 'false':
-            today = timezone.now().date()
+            today = timezone.localdate()
             queryset = queryset.exclude(start_date__lte=today, end_date__gte=today)
         
         return queryset
@@ -83,7 +83,7 @@ class RoomBlocksByDateView(generics.ListAPIView):
     serializer_class = RoomBlockSerializer
     
     def get_queryset(self):
-        check_date = parse_date(self.request.query_params, 'date', default=timezone.now().date())
+        check_date = parse_date(self.request.query_params, 'date', default=timezone.localdate())
         
         return RoomBlock.objects.select_related(
             'room',
@@ -103,7 +103,7 @@ class ActiveRoomBlocksView(generics.ListAPIView):
     serializer_class = RoomBlockSerializer
     
     def get_queryset(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return RoomBlock.objects.select_related(
             'room',
             'room__room_type',
@@ -121,7 +121,7 @@ class RoomBlockStatsView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def get(self, request):
-        today = timezone.now().date()
+        today = timezone.localdate()
         
         queryset = RoomBlock.objects.filter(
             room__hotel=request.user.assigned_property

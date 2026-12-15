@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -238,7 +239,7 @@ class AvailabilityView(APIView):
         
         # Set defaults if not provided
         if not check_in_str:
-            check_in = date.today()
+            check_in = timezone.localdate()
         else:
             try:
                 check_in = date.fromisoformat(str(check_in_str))
@@ -249,7 +250,7 @@ class AvailabilityView(APIView):
                 )
         
         if not check_out_str:
-            check_out = date.today() + timedelta(days=1)
+            check_out = timezone.localdate() + timedelta(days=1)
         else:
             try:
                 check_out = date.fromisoformat(str(check_out_str))

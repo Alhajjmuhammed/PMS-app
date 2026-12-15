@@ -15,11 +15,14 @@ import {
   PhoneIcon,
   ShieldCheckIcon,
   CalendarDaysIcon,
+  LanguageIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, SlideOver, SlideOverActions, FormSection, Toast,
   btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
+import { dateLocale, msg, t } from '@/lib/i18n';
+import LanguageSelect from '@/components/LanguageSelect';
 
 const ROLE_COLORS: Record<string, string> = {
   ADMIN:        'bg-purple-100 text-purple-700',
@@ -43,7 +46,7 @@ const AVATAR_COLORS = [
 
 function formatDate(str?: string | null) {
   if (!str) return '—';
-  return new Date(str).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  return new Date(str).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 export default function ProfilePage() {
@@ -79,8 +82,8 @@ export default function ProfilePage() {
   const avatarColor = AVATAR_COLORS[(user?.id ?? 0) % AVATAR_COLORS.length];
   const initials = `${user?.first_name?.[0] ?? ''}${user?.last_name?.[0] ?? ''}`.toUpperCase() || '?';
   const roleLabel = user?.is_superuser
-    ? 'SYSTEM ADMIN'
-    : (user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'OWNER (ADMIN)' : (user?.role ?? '')));
+    ? t('System Admin')
+    : t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : (user?.role ?? '').replace(/_/g, ' ')));
   const roleColor = user?.is_superuser
     ? 'bg-amber-100 text-amber-800'
     : (ROLE_COLORS[user?.role ?? ''] ?? 'bg-slate-100 text-slate-600');
@@ -92,9 +95,9 @@ export default function ProfilePage() {
       await api.patch('/api/v1/auth/me/', profileForm);
       await refreshUser();
       setEditMode(false);
-      showToast('Profile updated successfully');
+      showToast(t('Profile updated successfully'));
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to update profile'), false);
+      showToast(apiErrorMessage(err, t('Failed to update profile')), false);
     } finally {
       setSavingProfile(false);
     }
@@ -103,11 +106,11 @@ export default function ProfilePage() {
   const handlePasswordSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pwForm.new_password !== pwForm.confirm_password) {
-      showToast('New passwords do not match', false);
+      showToast(t('New passwords do not match'), false);
       return;
     }
     if (pwForm.new_password.length < 8) {
-      showToast('Password must be at least 8 characters', false);
+      showToast(t('Password must be at least 8 characters'), false);
       return;
     }
     setSavingPw(true);
@@ -119,9 +122,9 @@ export default function ProfilePage() {
       });
       setPwForm({ old_password: '', new_password: '', confirm_password: '' });
       setShowPwSection(false);
-      showToast('Password changed successfully. Please log in again.');
+      showToast(t('Password changed successfully. Please log in again.'));
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to change password'), false);
+      showToast(apiErrorMessage(err, t('Failed to change password')), false);
     } finally {
       setSavingPw(false);
     }
@@ -136,14 +139,14 @@ export default function ProfilePage() {
 
         <PageHeader
           icon={UserCircleIcon}
-          title="My Profile"
-          subtitle="Manage your account information and password"
+          title={t('My Profile')}
+          subtitle={t('Manage your account information and password')}
           actions={<>
             <button onClick={() => setShowPwSection(true)} className={btnSecondary}>
-              <LockClosedIcon className="w-4 h-4" /> Change Password
+              <LockClosedIcon className="w-4 h-4" />{' '}{t('Change Password')}
             </button>
             <button onClick={() => setEditMode(true)} className={btnPrimary}>
-              <PencilSquareIcon className="w-4 h-4" /> Edit Profile
+              <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit Profile')}
             </button>
           </>}
         />
@@ -172,7 +175,7 @@ export default function ProfilePage() {
                     roleColor,
                   )}
                 >
-                  {roleLabel.replace(/_/g, ' ')}
+                  {roleLabel}
                 </span>
               </div>
             </div>
@@ -180,36 +183,39 @@ export default function ProfilePage() {
             {/* Info */}
             <div className="p-6">
               <div className="flex items-center justify-between mb-4">
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Account Details</p>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{t('Account Details')}</p>
                 <button
                   onClick={() => setEditMode(true)}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700 px-3 py-1.5 rounded-lg hover:bg-brand-50 transition-colors"
                 >
                   <PencilSquareIcon className="w-4 h-4" />
-                  Edit
+                  {t('Edit')}
                 </button>
               </div>
               <dl className="space-y-3">
-                <Row icon={<UserCircleIcon className="w-4 h-4" />} label="Full Name">
+                <Row icon={<UserCircleIcon className="w-4 h-4" />} label={t('Full Name')}>
                   {user?.first_name} {user?.last_name}
                 </Row>
-                <Row icon={<EnvelopeIcon className="w-4 h-4" />} label="Email">
+                <Row icon={<EnvelopeIcon className="w-4 h-4" />} label={t('Email')}>
                   {user?.email}
                 </Row>
-                <Row icon={<PhoneIcon className="w-4 h-4" />} label="Phone">
-                  {(user as any)?.phone || <span className="text-slate-400 italic">Not set</span>}
+                <Row icon={<PhoneIcon className="w-4 h-4" />} label={t('Phone')}>
+                  {(user as any)?.phone || <span className="text-slate-400 italic">{t('Not set')}</span>}
                 </Row>
-                <Row icon={<ShieldCheckIcon className="w-4 h-4" />} label="Role">
+                <Row icon={<ShieldCheckIcon className="w-4 h-4" />} label={t('Role')}>
                   <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', roleColor)}>
-                    {roleLabel.replace(/_/g, ' ')}
+                    {roleLabel}
                   </span>
                 </Row>
                 {user?.assigned_property && (
-                  <Row icon={<BuildingOfficeIcon className="w-4 h-4" />} label="Property">
+                  <Row icon={<BuildingOfficeIcon className="w-4 h-4" />} label={t('Property')}>
                     {user.assigned_property.name}
                   </Row>
                 )}
-                <Row icon={<CalendarDaysIcon className="w-4 h-4" />} label="Member since">
+                <Row icon={<LanguageIcon className="w-4 h-4" />} label={t('Language')}>
+                  <LanguageSelect />
+                </Row>
+                <Row icon={<CalendarDaysIcon className="w-4 h-4" />} label={t('Member since')}>
                   {formatDate((user as any)?.date_joined)}
                 </Row>
               </dl>
@@ -218,18 +224,18 @@ export default function ProfilePage() {
 
           {/* Security */}
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Security</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{t('Security')}</p>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-brand-100 flex items-center justify-center flex-shrink-0">
                 <LockClosedIcon className="w-5 h-5 text-brand-600" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-slate-800">Change Password</p>
-                <p className="text-xs text-slate-500">Update your account password</p>
+                <p className="text-sm font-semibold text-slate-800">{t('Change Password')}</p>
+                <p className="text-xs text-slate-500">{t('Update your account password')}</p>
               </div>
             </div>
             <button onClick={() => setShowPwSection(true)} className={clsx(btnSecondary, 'w-full')}>
-              Change
+              {t('Change')}
             </button>
           </div>
         </div>
@@ -240,15 +246,15 @@ export default function ProfilePage() {
         open={editMode}
         onClose={() => setEditMode(false)}
         icon={UserCircleIcon}
-        title="Edit Profile"
-        subtitle="Update your personal details"
+        title={t('Edit Profile')}
+        subtitle={t('Update your personal details')}
         onSubmit={handleProfileSave}
-        footer={<SlideOverActions onCancel={() => setEditMode(false)} saving={savingProfile} saveLabel="Save Changes" />}
+        footer={<SlideOverActions onCancel={() => setEditMode(false)} saving={savingProfile} saveLabel={t('Save Changes')} />}
       >
-        <FormSection title="Personal Information">
+        <FormSection title={t('Personal Information')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>First Name</label>
+              <label className={labelClass}>{t('First Name')}</label>
               <input
                 value={profileForm.first_name}
                 onChange={(e) => setProfileForm((p) => ({ ...p, first_name: e.target.value }))}
@@ -256,7 +262,7 @@ export default function ProfilePage() {
               />
             </div>
             <div>
-              <label className={labelClass}>Last Name</label>
+              <label className={labelClass}>{t('Last Name')}</label>
               <input
                 value={profileForm.last_name}
                 onChange={(e) => setProfileForm((p) => ({ ...p, last_name: e.target.value }))}
@@ -265,10 +271,10 @@ export default function ProfilePage() {
             </div>
           </div>
           <div>
-            <label className={labelClass}>Phone</label>
+            <label className={labelClass}>{t('Phone')}</label>
             <input
               type="tel"
-              placeholder="+1-555-000-0000"
+              placeholder="+255 7XX XXX XXX"
               value={profileForm.phone}
               onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value }))}
               className={inputClass}
@@ -282,14 +288,14 @@ export default function ProfilePage() {
         open={showPwSection}
         onClose={() => setShowPwSection(false)}
         icon={LockClosedIcon}
-        title="Change Password"
-        subtitle="Update your account password"
+        title={t('Change Password')}
+        subtitle={t('Update your account password')}
         onSubmit={handlePasswordSave}
-        footer={<SlideOverActions onCancel={() => setShowPwSection(false)} saving={savingPw} saveLabel="Update Password" savingLabel="Updating…" />}
+        footer={<SlideOverActions onCancel={() => setShowPwSection(false)} saving={savingPw} saveLabel={t('Update Password')} savingLabel={t('Updating…')} />}
       >
-        <FormSection title="Password">
+        <FormSection title={t('Password')}>
           <div>
-            <label className={labelClass}>Current Password</label>
+            <label className={labelClass}>{t('Current Password')}</label>
             <input
               type="password"
               required
@@ -299,7 +305,7 @@ export default function ProfilePage() {
             />
           </div>
           <div>
-            <label className={labelClass}>New Password</label>
+            <label className={labelClass}>{t('New Password')}</label>
             <input
               type="password"
               required
@@ -310,7 +316,7 @@ export default function ProfilePage() {
             />
           </div>
           <div>
-            <label className={labelClass}>Confirm New Password</label>
+            <label className={labelClass}>{t('Confirm New Password')}</label>
             <input
               type="password"
               required
@@ -322,7 +328,7 @@ export default function ProfilePage() {
               )}
             />
             {pwForm.confirm_password && pwForm.confirm_password !== pwForm.new_password && (
-              <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
+              <p className="text-xs text-red-500 mt-1">{t('Passwords do not match')}</p>
             )}
           </div>
         </FormSection>

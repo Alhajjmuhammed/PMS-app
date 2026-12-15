@@ -4,14 +4,16 @@ import { Button, Text } from 'react-native-paper';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { canAccessScreen, needsPropertyChoice } from '../utils/permissions';
+import { t } from '../i18n';
+import { C } from '../theme';
 
 export function NoAccess({ message }: { message?: string }) {
   return (
     <View style={styles.container} accessibilityRole="alert">
-      <Ionicons name="lock-closed-outline" size={48} color="#9e9e9e" />
-      <Text variant="titleMedium" style={styles.title}>No access</Text>
+      <Ionicons name="lock-closed-outline" size={48} color={C.faint} />
+      <Text variant="titleMedium" style={styles.title}>{t('No access')}</Text>
       <Text variant="bodyMedium" style={styles.text}>
-        {message || 'You do not have permission to open this screen.'}
+        {message || t('You do not have permission to open this screen.')}
       </Text>
     </View>
   );
@@ -21,13 +23,13 @@ export function NoAccess({ message }: { message?: string }) {
 export function PickPropertyPrompt({ onPick }: { onPick?: () => void }) {
   return (
     <View style={styles.container} accessibilityRole="alert">
-      <Ionicons name="business-outline" size={48} color="#9e9e9e" />
-      <Text variant="titleMedium" style={styles.title}>Choose a property</Text>
+      <Ionicons name="business-outline" size={48} color={C.faint} />
+      <Text variant="titleMedium" style={styles.title}>{t('Choose a property')}</Text>
       <Text variant="bodyMedium" style={styles.text}>
-        Hotel data belongs to one property. Choose the property you work on first.
+        {t('Hotel data belongs to one property. Choose the property you work on first.')}
       </Text>
       {onPick && (
-        <Button mode="contained" style={styles.button} onPress={onPick}>Choose property</Button>
+        <Button mode="contained" style={styles.button} onPress={onPick}>{t('Choose property')}</Button>
       )}
     </View>
   );
@@ -58,8 +60,8 @@ export function guarded<P extends object>(screenName: string, Component: React.C
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: '#fff' },
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: C.page },
   title: { marginTop: 12 },
-  text: { marginTop: 8, color: '#666', textAlign: 'center' },
+  text: { marginTop: 8, color: C.muted, textAlign: 'center' },
   button: { marginTop: 16 },
 });

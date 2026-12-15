@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Searchbar, Chip, SegmentedButtons } from 'react-native-paper';
+import { Text, Card, Searchbar, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { roomsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
+import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function RoomListScreen({ navigation }: any) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,28 +39,16 @@ export default function RoomListScreen({ navigation }: any) {
   });
 
   const STATUS_LABELS: Record<string, string> = {
-    VC: 'Vacant Clean',
-    VD: 'Vacant Dirty',
-    OC: 'Occupied Clean',
-    OD: 'Occupied Dirty',
-    OOO: 'Out of Order',
-    OOS: 'Out of Service',
+    VC: t('Vacant Clean'),
+    VD: t('Vacant Dirty'),
+    OC: t('Occupied Clean'),
+    OD: t('Occupied Dirty'),
+    OOO: t('Out of Order'),
+    OOS: t('Out of Service'),
   };
 
-  const getStatusColor = (status: string) => {
-    const colors: any = {
-      VC: '#4caf50',
-      VD: '#ff9800',
-      OC: '#2196f3',
-      OD: '#9c27b0',
-      OOO: '#f44336',
-      OOS: '#e91e63',
-    };
-    return colors[status] || '#9e9e9e';
-  };
-
-  if (isLoading) return <Loading message="Loading rooms..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load rooms" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading rooms...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load rooms')} onRetry={refetch} />;
 
   const renderRoom = ({ item }: any) => (
     <Card 
@@ -67,31 +58,24 @@ export default function RoomListScreen({ navigation }: any) {
       <Card.Content>
         <View style={styles.header}>
           <Text variant="titleLarge">{item.room_number}</Text>
-          <Chip 
-            style={{ backgroundColor: getStatusColor(item.status) }}
-            textStyle={{ color: 'white' }}
-          >
+          <StatusBadge code={item.status}>
             {STATUS_LABELS[item.status] || item.status || ''}
-          </Chip>
+          </StatusBadge>
         </View>
         
         <Text variant="titleMedium" style={styles.roomType}>
-          {item.room_type_name || 'Standard Room'}
+          {item.room_type_name || t('Standard Room')}
         </Text>
         
         <View style={styles.detailRow}>
-          <Text variant="bodySmall">Floor: {item.floor_name || 'N/A'}</Text>
-          <Text variant="bodySmall">Max: {Number(item.room_type_detail?.max_occupancy ?? 0)} guests</Text>
+          <Text variant="bodySmall">{t('Floor: {floor_name}', { floor_name: item.floor_name || '—' })}</Text>
+          <Text variant="bodySmall">{t('Max: {max_occupancy} guests', { max_occupancy: Number(item.room_type_detail?.max_occupancy ?? 0) })}</Text>
         </View>
 
         {!!item.fo_status && (
-          <Chip 
-            icon="information"
-            style={styles.foChip}
-            textStyle={{ fontSize: 12 }}
-          >
-            FO: {String(item.fo_status).replace(/_/g, ' ')}
-          </Chip>
+          <StatusBadge tone="neutral">
+            {t('FO: {fo_status}', { fo_status: tCode(item.fo_status) })}
+          </StatusBadge>
         )}
       </Card.Content>
     </Card>
@@ -100,7 +84,7 @@ export default function RoomListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
-        placeholder="Search rooms..."
+        placeholder={t('Search rooms...')}
         onChangeText={setSearchQuery}
         value={searchQuery}
         style={styles.searchbar}
@@ -110,10 +94,10 @@ export default function RoomListScreen({ navigation }: any) {
         value={statusFilter}
         onValueChange={setStatusFilter}
         buttons={[
-          { value: 'all', label: 'All' },
-          { value: 'available', label: 'Available' },
-          { value: 'occupied', label: 'Occupied' },
-        ]}
+          { value: 'all', label: t('All') },
+          { value: 'available', label: t('Available') },
+          { value: 'occupied', label: t('Occupied') },
+        ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
         style={styles.segmented}
       />
 
@@ -126,7 +110,7 @@ export default function RoomListScreen({ navigation }: any) {
         columnWrapperStyle={styles.row}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No rooms found</Text>
+            <Text variant="bodyLarge">{t('No rooms found')}</Text>
           </View>
         }
       />
@@ -137,7 +121,7 @@ export default function RoomListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   searchbar: {
     margin: 16,
@@ -157,28 +141,28 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 4,
     marginBottom: 8,
   },
   roomType: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   detailRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    columnGap: 12,
     marginBottom: 8,
-  },
-  foChip: {
-    backgroundColor: '#e3f2fd',
-    marginTop: 4,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 32,
+  },
+  // room for the longer Swahili words on a narrow phone
+  segmentLabel: {
+    fontSize: 13,
+    marginHorizontal: -8,
   },
 });

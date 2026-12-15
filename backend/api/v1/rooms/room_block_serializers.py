@@ -36,7 +36,7 @@ class RoomBlockSerializer(serializers.ModelSerializer):
         return (obj.end_date - obj.start_date).days + 1
     
     def get_is_active(self, obj):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return obj.start_date <= today <= obj.end_date
     
     def validate(self, data):

@@ -273,6 +273,14 @@ class LoyaltyProgram(models.Model):
         decimal_places=2,
         default=1
     )
+    point_value = models.DecimalField(
+        _('value of one point'),
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_('What one point is worth when a guest pays with points. Empty: points cannot pay a bill.')
+    )
     is_active = models.BooleanField(_('active'), default=True)
     
     class Meta:

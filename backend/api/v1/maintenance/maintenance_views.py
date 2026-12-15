@@ -10,11 +10,12 @@ from rest_framework import filters
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q, Count
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from apps.maintenance.models import MaintenanceRequest, Asset, MaintenanceLog
 from apps.accounts.models import User
+from apps.notifications.events import tell_staff
 from .maintenance_serializers import (
     MaintenanceRequestSerializer,
     AssetSerializer,
@@ -317,6 +318,7 @@ class BulkAssignMaintenanceView(APIView):
             req.assigned_to = assigned_to
             req.assigned_at = timezone.now()
             req.status = 'ASSIGNED'
+            req._told_together = True   # one notification for all of them
             req.save()
             
             MaintenanceLog.objects.create(
@@ -325,6 +327,7 @@ class BulkAssignMaintenanceView(APIView):
                 user=request.user
             )
             updated_count += 1
+        tell_staff('requests_given', [req.pk for req in requests], assigned_to.pk, request.user.pk)
         
         return Response({
             'message': f'Assigned {updated_count} requests to {assigned_to.get_full_name()}',
@@ -474,6 +477,7 @@ class ClaimMaintenanceView(APIView):
             maintenance_request.assigned_to = request.user
             maintenance_request.assigned_at = timezone.now()
             maintenance_request.status = 'ASSIGNED'
+            maintenance_request._taken_by_id = request.user.pk   # he knows
             maintenance_request.save()
 
             MaintenanceLog.objects.create(
@@ -616,7 +620,7 @@ class AssetsDueMaintenanceView(generics.ListAPIView):
     serializer_class = AssetSerializer
     
     def get_queryset(self):
-        today = date.today()
+        today = timezone.localdate()
         return Asset.objects.filter(
             property=self.request.user.assigned_property,
             is_active=True,
@@ -668,7 +672,7 @@ class MaintenanceDashboardView(APIView):
     required_perms = {'GET': 'maintenance.view'}
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         # Without "All maintenance requests": the user's own assigned requests only
         own_only = not mt_supervises(request.user)

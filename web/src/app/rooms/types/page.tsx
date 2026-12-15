@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { moneyOrDash } from '@/lib/format';
 import { roomTypeService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -16,6 +17,8 @@ import {
   DetailSection, ConfirmDialog, Toast, btnPrimary, btnSecondary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 /* ── Types ── */
 interface RoomTypeAmenity {
@@ -53,14 +56,14 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
   return (
     <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <span>Rows per page:</span>
+        <span>{t('Rows per page:')}</span>
         <select value={perPage} onChange={(e) => onPerPageChange(Number(e.target.value))}
           className="border border-slate-200 rounded-lg px-2 py-1 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-blue-300">
           {[5, 10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-slate-500">{start}–{end} of {total}</span>
+        <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
           <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
@@ -124,7 +127,7 @@ export default function RoomTypesPage() {
       const data = await roomTypeService.getAll();
       setRoomTypes(data.results || data);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load room types'), false);
+      showToast(apiErrorMessage(err, t('Failed to load room types')), false);
     } finally {
       setLoading(false);
     }
@@ -164,10 +167,10 @@ export default function RoomTypesPage() {
   /* ── Save ── */
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) { showToast('Name is required', false); return; }
-    if (!form.code.trim() || form.code.trim().length < 2) { showToast('Code must be at least 2 characters', false); return; }
-    if (!form.base_rate || isNaN(Number(form.base_rate))) { showToast('Valid base rate is required', false); return; }
-    if (!form.max_occupancy || isNaN(Number(form.max_occupancy))) { showToast('Valid max occupancy is required', false); return; }
+    if (!form.name.trim()) { showToast(t('Name is required'), false); return; }
+    if (!form.code.trim() || form.code.trim().length < 2) { showToast(t('Code must be at least 2 characters'), false); return; }
+    if (!form.base_rate || isNaN(Number(form.base_rate))) { showToast(t('Valid base rate is required'), false); return; }
+    if (!form.max_occupancy || isNaN(Number(form.max_occupancy))) { showToast(t('Valid max occupancy is required'), false); return; }
     setSaving(true);
     try {
       const payload: any = {
@@ -180,15 +183,15 @@ export default function RoomTypesPage() {
       };
       if (editingId === 'new') {
         await roomTypeService.create(payload);
-        showToast('Room type created successfully');
+        showToast(t('Room type created successfully'));
       } else {
         await roomTypeService.update(editingId as number, payload);
-        showToast('Room type updated successfully');
+        showToast(t('Room type updated successfully'));
       }
       closePanel();
       await load();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to save room type'), false);
+      showToast(apiErrorMessage(err, t('Failed to save room type')), false);
     } finally {
       setSaving(false);
     }
@@ -199,13 +202,13 @@ export default function RoomTypesPage() {
     if (!deleteConfirm) return;
     try {
       await roomTypeService.delete(deleteConfirm.id);
-      showToast(`"${deleteConfirm.name}" deleted`);
+      showToast(t('"{name}" deleted', { name: deleteConfirm.name }));
       setDeleteConfirm(null);
       setViewingType(null);
       await load();
     } catch (err) {
       setDeleteConfirm(null);
-      showToast(apiErrorMessage(err, 'Failed to delete room type'), false);
+      showToast(apiErrorMessage(err, t('Failed to delete room type')), false);
     }
   };
 
@@ -218,14 +221,14 @@ export default function RoomTypesPage() {
 
         <PageHeader
           icon={TagIcon}
-          title="Room Types"
-          subtitle={`${roomTypes.length} type${roomTypes.length !== 1 ? 's' : ''}`}
-          crumbs={[{ label: 'Rooms', href: '/rooms' }]}
+          title={t('Room Types')}
+          subtitle={(roomTypes.length !== 1 ? t('{count} types', { count: roomTypes.length }) : t('{count} type', { count: roomTypes.length }))}
+          crumbs={[{ label: t('Rooms'), href: '/rooms' }]}
           actions={<>
-            <button onClick={() => router.push('/rooms')} className={btnSecondary}>Rooms</button>
+            <button onClick={() => router.push('/rooms')} className={btnSecondary}>{t('Rooms')}</button>
             {canEdit && (
               <button onClick={openNew} className={btnPrimary}>
-                <PlusIcon className="w-4 h-4" /> New Room Type
+                <PlusIcon className="w-4 h-4" />{' '}{t('New Room Type')}
               </button>
             )}
           </>}
@@ -235,19 +238,19 @@ export default function RoomTypesPage() {
         {loading ? (
           <LoadingState />
         ) : roomTypes.length === 0 ? (
-          <EmptyState icon={TagIcon} title="No room types yet" text={canEdit ? 'Add your first room type to get started' : undefined} />
+          <EmptyState icon={TagIcon} title={t('No room types yet')} text={canEdit ? t('Add your first room type to get started') : undefined} />
         ) : (
           <>
             <TableCard>
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    <th className={thClass}>Name</th>
-                    <th className={clsx(thClass, 'hidden sm:table-cell')}>Bed Type</th>
-                    <th className={thClass}>Base Rate</th>
-                    <th className={clsx(thClass, 'hidden md:table-cell')}>Occupancy</th>
-                    <th className={clsx(thClass, 'hidden lg:table-cell')}>Amenities</th>
-                    <th className={clsx(thClass, 'text-right')}>Actions</th>
+                    <th className={thClass}>{t('Name')}</th>
+                    <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Bed Type')}</th>
+                    <th className={thClass}>{t('Base Rate')}</th>
+                    <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Occupancy')}</th>
+                    <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Amenities')}</th>
+                    <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>
@@ -266,10 +269,10 @@ export default function RoomTypesPage() {
                       </td>
                       <td className={clsx(tdClass, 'text-xs text-slate-500 hidden sm:table-cell')}>{rt.bed_type || '—'}</td>
                       <td className={tdClass}>
-                        <span className="text-sm font-semibold text-slate-700">${rt.base_rate?.toLocaleString()}</span>
-                        <span className="text-xs text-slate-400">/night</span>
+                        <span className="text-sm font-semibold text-slate-700">{moneyOrDash(rt.base_rate)}</span>
+                        <span className="text-xs text-slate-400">{t('/night')}</span>
                       </td>
-                      <td className={clsx(tdClass, 'text-xs text-slate-500 hidden md:table-cell')}>{rt.max_occupancy} guest{rt.max_occupancy !== 1 ? 's' : ''}</td>
+                      <td className={clsx(tdClass, 'text-xs text-slate-500 hidden md:table-cell')}>{(rt.max_occupancy !== 1 ? t('{max_occupancy} guests', { max_occupancy: rt.max_occupancy }) : t('{max_occupancy} guest', { max_occupancy: rt.max_occupancy }))}</td>
                       <td className={clsx(tdClass, 'hidden lg:table-cell')}>
                         <div className="flex flex-wrap gap-1">
                           {(rt.amenities ?? []).slice(0, 3).map((a, i) => (
@@ -282,18 +285,18 @@ export default function RoomTypesPage() {
                       </td>
                       <td className={clsx(tdClass, 'text-right')}>
                         <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                          <button onClick={() => setViewingType(rt)} title="View"
+                          <button onClick={() => setViewingType(rt)} title={t('View')}
                             className="p-1.5 rounded-lg text-blue-500 hover:text-blue-700 hover:bg-blue-50 transition-colors">
                             <EyeIcon className="w-4 h-4" />
                           </button>
                           {canEdit && (
-                            <button onClick={() => openEdit(rt)} title="Edit"
+                            <button onClick={() => openEdit(rt)} title={t('Edit')}
                               className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
                               <PencilSquareIcon className="w-4 h-4" />
                             </button>
                           )}
                           {canDelete && (
-                            <button onClick={() => setDeleteConfirm(rt)} title="Delete"
+                            <button onClick={() => setDeleteConfirm(rt)} title={t('Delete')}
                               className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors">
                               <TrashIcon className="w-4 h-4" />
                             </button>
@@ -316,41 +319,41 @@ export default function RoomTypesPage() {
         open={editingId !== null}
         onClose={closePanel}
         icon={TagIcon}
-        title={editingId === 'new' ? 'Add Room Type' : 'Edit Room Type'}
-        subtitle={editingId === 'new' ? 'Fill in the details below' : 'Update room type details'}
+        title={editingId === 'new' ? t('Add Room Type') : t('Edit Room Type')}
+        subtitle={editingId === 'new' ? t('Fill in the details below') : t('Update room type details')}
         onSubmit={handleSave}
-        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? 'Create Type' : 'Save Changes'} />}
+        footer={<SlideOverActions onCancel={closePanel} saving={saving} saveLabel={editingId === 'new' ? t('Create Type') : t('Save Changes')} />}
       >
-        <FormSection title="Basic Info">
+        <FormSection title={t('Basic Info')}>
           <div>
-            <label className={labelClass}>Name *</label>
-            <input {...inp('name')} required placeholder="e.g. Deluxe King" className={inputClass} />
+            <label className={labelClass}>{t('Name *')}</label>
+            <input {...inp('name')} required placeholder={t('e.g. Deluxe King')} className={inputClass} />
           </div>
           <div>
-            <label className={labelClass}>Code * <span className="text-gray-400 font-normal">(short unique code, e.g. DLX, STD)</span></label>
-            <input {...inp('code')} required placeholder="DLX" maxLength={20} className={clsx(inputClass, 'uppercase')} />
+            <label className={labelClass}>{t('Code *')}{' '}<span className="text-gray-400 font-normal">{t('(short unique code, e.g. DLX, STD)')}</span></label>
+            <input {...inp('code')} required placeholder={t('DLX')} maxLength={20} className={clsx(inputClass, 'uppercase')} />
           </div>
           <div>
-            <label className={labelClass}>Description</label>
-            <textarea {...inp('description')} rows={3} placeholder="Optional description…" className={clsx(inputClass, 'resize-none')} />
+            <label className={labelClass}>{t('Description')}</label>
+            <textarea {...inp('description')} rows={3} placeholder={t('Optional description…')} className={clsx(inputClass, 'resize-none')} />
           </div>
         </FormSection>
-        <FormSection title="Pricing & Capacity">
+        <FormSection title={t('Pricing & Capacity')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Base Rate ($/night) *</label>
+              <label className={labelClass}>{t('Base Rate per Night *')}</label>
               <input {...inp('base_rate')} type="number" min="0" step="0.01" required placeholder="150.00" className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Max Occupancy *</label>
+              <label className={labelClass}>{t('Max Occupancy *')}</label>
               <input {...inp('max_occupancy')} type="number" min="1" required placeholder="2" className={inputClass} />
             </div>
           </div>
         </FormSection>
-        <FormSection title="Room Features">
+        <FormSection title={t('Room Features')}>
           <div>
-            <label className={labelClass}>Bed Type</label>
-            <input {...inp('bed_type')} placeholder="e.g. King, Twin, Queen" className={inputClass} />
+            <label className={labelClass}>{t('Bed Type')}</label>
+            <input {...inp('bed_type')} placeholder={t('e.g. King, Twin, Queen')} className={inputClass} />
           </div>
         </FormSection>
       </SlideOver>
@@ -366,30 +369,30 @@ export default function RoomTypesPage() {
           {canEdit && (
             <button onClick={() => { setViewingType(null); openEdit(viewingType); }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-brand-600 border border-brand-200 hover:bg-brand-50 transition-colors">
-              <PencilSquareIcon className="w-4 h-4" /> Edit
+              <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit')}
             </button>
           )}
           {canDelete && (
             <button onClick={() => { setDeleteConfirm(viewingType); setViewingType(null); }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
-              <TrashIcon className="w-4 h-4" /> Delete
+              <TrashIcon className="w-4 h-4" />{' '}{t('Delete')}
             </button>
           )}
           <button onClick={() => setViewingType(null)} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-            Close
+            {t('Close')}
           </button>
         </>}
       >
         {viewingType && <>
-          <DetailSection title="Details" rows={[
-            ['Code', viewingType.code],
-            ['Base Rate', `$${viewingType.base_rate?.toLocaleString()}/night`],
-            ['Max Occupancy', `${viewingType.max_occupancy} guest${viewingType.max_occupancy !== 1 ? 's' : ''}`],
-            ['Bed Type', viewingType.bed_type || '—'],
+          <DetailSection title={t('Details')} rows={[
+            [t('Code'), viewingType.code],
+            [t('Base Rate'), t('{amount}/night', { amount: moneyOrDash(viewingType.base_rate) })],
+            [t('Max Occupancy'), (viewingType.max_occupancy !== 1 ? t('{max_occupancy} guests', { max_occupancy: viewingType.max_occupancy }) : t('{max_occupancy} guest', { max_occupancy: viewingType.max_occupancy }))],
+            [t('Bed Type'), viewingType.bed_type || '—'],
           ]} />
           {(viewingType.amenities ?? []).length > 0 && (
             <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Amenities</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Amenities')}</p>
               <div className="flex flex-wrap gap-2">
                 {(viewingType.amenities ?? []).map((a, i) => (
                   <span key={i} className="px-3 py-1 bg-brand-50 text-brand-700 rounded-full text-xs font-medium">{a.amenity_name}</span>
@@ -403,8 +406,8 @@ export default function RoomTypesPage() {
       {/* ── Delete confirmation modal ── */}
       <ConfirmDialog
         open={!!deleteConfirm}
-        title="Delete Room Type"
-        message={<>Are you sure you want to delete <span className="font-semibold text-slate-700">&ldquo;{deleteConfirm?.name}&rdquo;</span>? Rooms using this type will be affected.</>}
+        title={t('Delete Room Type')}
+        message={tNodes('Delete the room type {name}? Rooms using this type will be affected.', { name: <span className="font-semibold text-slate-700">&ldquo;{deleteConfirm?.name}&rdquo;</span> })}
         onConfirm={handleDelete}
         onCancel={() => setDeleteConfirm(null)}
       />

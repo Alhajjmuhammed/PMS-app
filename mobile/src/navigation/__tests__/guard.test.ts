@@ -10,7 +10,7 @@ import React from 'react';
 let mockUser: any = null;
 jest.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-jest.mock('react-native-paper', () => ({ Button: () => null, Text: () => null }));
+jest.mock('react-native-paper', () => ({ Button: () => null, Text: () => null, MD3LightTheme: { colors: {} } }));
 
 // eslint-disable-next-line import/first
 import { guarded, NoAccess, PickPropertyPrompt } from '../guard';

@@ -30,6 +30,7 @@ urlpatterns = [
     # ===== Loyalty Programs =====
     path('loyalty/programs/', guests_views.LoyaltyProgramListCreateView.as_view(), name='loyalty_program_list'),
     path('loyalty/programs/<int:pk>/', guests_views.LoyaltyProgramDetailView.as_view(), name='loyalty_program_detail'),
+    path('loyalty/point-value/', guests_views.LoyaltyPointValueView.as_view(), name='loyalty_point_value'),
     path('loyalty/programs/active/', guests_views.ActiveLoyaltyProgramsView.as_view(), name='active_loyalty_programs'),
     
     # ===== Loyalty Tiers =====

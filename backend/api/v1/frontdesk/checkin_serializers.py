@@ -4,29 +4,7 @@ Serializers for Front Desk operations
 from rest_framework import serializers
 from api.guest_id import GuestIdFieldsMixin
 from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
-
-# Housekeeping codes (apps.rooms.models.Room.RoomStatus) that block putting a
-# guest in the room. VD (vacant dirty) is allowed, matching the main check-in flow.
-UNAVAILABLE_ROOM_STATUSES = {
-    'OC': 'Room is currently occupied.',
-    'OD': 'Room is currently occupied.',
-    'OOO': 'Room is out of order.',
-    'OOS': 'Room is out of service.',
-}
-
-
-def room_unavailable_reason(room):
-    """Return why ``room`` can't take a guest now, or None if it can."""
-    if room is None:
-        return None
-    if not room.is_active:
-        return 'Room is not active.'
-    if room.status in UNAVAILABLE_ROOM_STATUSES:
-        return UNAVAILABLE_ROOM_STATUSES[room.status]
-    if room.fo_status == 'OCCUPIED':
-        return 'Room is currently occupied.'
-    return None
-
+from apps.frontdesk.services import room_blocker
 
 def _request_property(serializer):
     request = serializer.context.get('request')
@@ -113,7 +91,7 @@ class CheckInSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
                 raise serializers.ValidationError("Room or reservation does not belong to your property.")
 
         # Check if room is available (real Room.RoomStatus codes)
-        reason = room_unavailable_reason(room)
+        reason = room_blocker(room, reservation) if room else None
         if reason:
             raise serializers.ValidationError(reason)
 
@@ -127,6 +105,8 @@ class CheckOutSerializer(serializers.ModelSerializer):
     room_number = serializers.CharField(source='check_in.room.room_number', read_only=True)
     check_in_time = serializers.DateTimeField(source='check_in.check_in_time', read_only=True)
     nights_stayed = serializers.SerializerMethodField()
+    unpaid_allowed_by_name = serializers.CharField(source='unpaid_allowed_by.get_full_name', read_only=True,
+                                                   default=None)
     
     class Meta:
         model = CheckOut
@@ -139,6 +119,9 @@ class CheckOutSerializer(serializers.ModelSerializer):
             'total_charges',
             'total_payments',
             'balance',
+            'unpaid_amount',
+            'unpaid_reason',
+            'unpaid_allowed_by_name',
             'is_express',
             'rating',
             'feedback',
@@ -148,7 +131,8 @@ class CheckOutSerializer(serializers.ModelSerializer):
         ]
         
         # Money fields are computed from the folio at check-out time
-        read_only_fields = ['id', 'check_out_time', 'total_charges', 'total_payments', 'balance']
+        read_only_fields = ['id', 'check_out_time', 'total_charges', 'total_payments', 'balance',
+                            'unpaid_amount', 'unpaid_reason']
     
     def get_nights_stayed(self, obj):
         """Calculate nights stayed."""
@@ -224,7 +208,7 @@ class RoomMoveSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Guest has already checked out.")
 
         # Check if target room is available (real Room.RoomStatus codes)
-        reason = room_unavailable_reason(to_room)
+        reason = room_blocker(to_room, check_in.reservation if check_in else None) if to_room else None
         if reason:
             raise serializers.ValidationError({'to_room': f"Target room: {reason}"})
         

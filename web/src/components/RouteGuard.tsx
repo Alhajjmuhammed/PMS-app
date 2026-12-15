@@ -12,11 +12,12 @@ import { decideRoute } from '@/lib/routes';
 import Layout from './Layout';
 import NoPermission from './NoPermission';
 import { PickPropertyPrompt } from './PropertyPicker';
+import { t } from '@/lib/i18n';
 
 function Loading() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-ink-50">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" aria-label="Loading" />
+      <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" aria-label={t('Loading')} />
     </div>
   );
 }
@@ -37,18 +38,20 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
   if (loading || decision === 'login') return <Loading />;
   if (decision === 'deny') {
     return (
-      <Layout title="No permission">
+      <Layout title={t('No permission')}>
         <NoPermission />
       </Layout>
     );
   }
   if (decision === 'pick-property') {
     return (
-      <Layout title="Choose a property">
+      <Layout title={t('Choose a property')}>
         <PickPropertyPrompt />
       </Layout>
     );
   }
-  // A new property choice remounts the page so it loads that property's data.
-  return <Fragment key={actingProperty?.id ?? 'none'}>{children}</Fragment>;
+  // A new property choice remounts the page so it loads that property's data, and
+  // again if /auth/me then says the property has another currency or time zone.
+  const own = isSystemAdmin ? user?.assigned_property : null;
+  return <Fragment key={`${actingProperty?.id ?? 'none'}:${own?.currency ?? ''}:${own?.timezone ?? ''}`}>{children}</Fragment>;
 }

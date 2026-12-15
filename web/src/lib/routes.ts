@@ -41,9 +41,9 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/profile': auth(),
   '/settings': auth(),
   '/settings/password': auth(),
-  '/settings/preferences': auth(),
   '/settings/notifications': auth(),
   '/settings/email-templates': any('notifications.templates'),
+  '/settings/guest-emails': any('property.settings', 'notifications.logs', 'notifications.templates'),
 
   '/quick-actions': any('frontdesk.view'),
   // Redirects to /reservations?status=CONFIRMED: needs that page too.
@@ -85,7 +85,11 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   // A folio is opened for a guest picked from the guest list.
   '/billing/new': all('billing.edit', 'guests.view'),
   '/billing/[id]': any('billing.view'),
+  '/billing/[id]/invoice': any('billing.view'),
+  '/billing/fiscal-receipts': any('billing.view'),
   '/billing/payments': any('billing.payment'),
+  '/billing/companies': any('billing.view'),
+  '/cashier': any('cashier.shift'),
   '/billing/reports': any('reports.financial'),
 
   '/reports': any('reports.view'),

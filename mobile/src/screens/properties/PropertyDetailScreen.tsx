@@ -1,27 +1,30 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Chip, Button } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { propertiesApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { msg, t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 const FIELDS: [string, string][] = [
-  ['code', 'Code'],
-  ['property_type', 'Type'],
-  ['star_rating', 'Stars'],
-  ['address', 'Address'],
-  ['city', 'City'],
-  ['country', 'Country'],
-  ['phone', 'Phone'],
-  ['email', 'Email'],
-  ['website', 'Website'],
-  ['currency', 'Currency'],
-  ['timezone', 'Time zone'],
-  ['check_in_time', 'Check-in time'],
-  ['check_out_time', 'Check-out time'],
-  ['total_rooms', 'Rooms'],
+  ['code', msg('Code')],
+  ['property_type', msg('Type')],
+  ['star_rating', msg('Stars')],
+  ['address', msg('Address')],
+  ['city', msg('City')],
+  ['country', msg('Country')],
+  ['phone', msg('Phone')],
+  ['email', msg('Email')],
+  ['website', msg('Website')],
+  ['currency', msg('Currency')],
+  ['timezone', msg('Time zone')],
+  ['check_in_time', msg('Check-in time')],
+  ['check_out_time', msg('Check-out time')],
+  ['total_rooms', msg('Rooms')],
 ];
 
 // Read-only property details (changes are made on the web).
@@ -37,9 +40,9 @@ export default function PropertyDetailScreen({ route }: any) {
     enabled: !!id,
   });
 
-  if (!id) return <ErrorMessage message="No property selected" />;
-  if (isLoading) return <Loading message="Loading property..." />;
-  if (error || !data?.data) return <ErrorMessage error={error} message="Failed to load property" onRetry={refetch} />;
+  if (!id) return <ErrorMessage message={t('No property selected')} />;
+  if (isLoading) return <Loading message={t('Loading property...')} />;
+  if (error || !data?.data) return <ErrorMessage error={error} message={t('Failed to load property')} onRetry={refetch} />;
 
   const p = data.data;
   const acting = user?.acting_property?.id === p.id;
@@ -50,12 +53,12 @@ export default function PropertyDetailScreen({ route }: any) {
         <Card.Content>
           <View style={styles.header}>
             <Text variant="headlineSmall" style={styles.flex}>{p.name}</Text>
-            <Chip>{p.is_active ? 'Active' : 'Inactive'}</Chip>
+            <StatusBadge tone={p.is_active ? 'ok' : 'neutral'}>{p.is_active ? t('Active') : t('Inactive')}</StatusBadge>
           </View>
           {FIELDS.filter(([key]) => p[key] !== undefined && p[key] !== null && p[key] !== '').map(([key, label]) => (
             <View key={key} style={styles.row}>
-              <Text variant="bodyMedium">{label}</Text>
-              <Text variant="bodyMedium" style={styles.value}>{String(p[key])}</Text>
+              <Text variant="bodyMedium">{t(label)}</Text>
+              <Text variant="bodyMedium" style={styles.value}>{key === 'property_type' ? tCode(p[key]) : String(p[key])}</Text>
             </View>
           ))}
         </Card.Content>
@@ -64,7 +67,7 @@ export default function PropertyDetailScreen({ route }: any) {
       {isSystemAdmin && (
         <View style={styles.actions}>
           {acting ? (
-            <Chip icon="check">Working on this property</Chip>
+            <StatusBadge tone="brand" icon="check">{t('Working on this property')}</StatusBadge>
           ) : (
             <Button
               mode="contained"
@@ -76,13 +79,13 @@ export default function PropertyDetailScreen({ route }: any) {
                 try {
                   await selectProperty(p.id);
                 } catch (e: any) {
-                  Alert.alert('Could not switch property', e?.message || 'Please try again.');
+                  Alert.alert(t('Could not switch property'), e?.message || t('Please try again.'));
                 } finally {
                   setSwitching(false);
                 }
               }}
             >
-              Work on this property
+              {t('Work on this property')}
             </Button>
           )}
         </View>
@@ -92,7 +95,7 @@ export default function PropertyDetailScreen({ route }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  container: { flex: 1, backgroundColor: C.page },
   card: { margin: 16 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
   flex: { flex: 1 },

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { formatMoney } from '@/lib/format';
 import clsx from 'clsx';
 import { HomeModernIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import {
@@ -12,14 +13,16 @@ import {
 import { roomService, roomTypeService, floorService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { t, msg } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 const STATUS_OPTIONS = [
-  { value: 'VC', label: 'Vacant Clean' },
-  { value: 'VD', label: 'Vacant Dirty' },
-  { value: 'OC', label: 'Occupied Clean' },
-  { value: 'OD', label: 'Occupied Dirty' },
-  { value: 'OOO', label: 'Out of Order' },
-  { value: 'OOS', label: 'Out of Service' },
+  { value: 'VC', label: msg('Vacant Clean') },
+  { value: 'VD', label: msg('Vacant Dirty') },
+  { value: 'OC', label: msg('Occupied Clean') },
+  { value: 'OD', label: msg('Occupied Dirty') },
+  { value: 'OOO', label: msg('Out of Order') },
+  { value: 'OOS', label: msg('Out of Service') },
 ];
 
 const STATUS_COLORS: Record<string, string> = {
@@ -76,7 +79,7 @@ export default function RoomDetailPage() {
         notes: data.notes || '',
       });
     } catch (err) {
-      setPageError(`Failed to load room details: ${apiErrorMessage(err)}`);
+      setPageError(t('Failed to load room details: {error}', { error: apiErrorMessage(err) }));
     } finally {
       setLoading(false);
     }
@@ -102,7 +105,7 @@ export default function RoomDetailPage() {
 
   const handleSave = async () => {
     if (!formData.room_number.trim()) {
-      setSaveError('Room number is required');
+      setSaveError(t('Room number is required'));
       return;
     }
     try {
@@ -131,7 +134,7 @@ export default function RoomDetailPage() {
       setRoom(updated);
       setEditing(false);
     } catch (error: any) {
-      setSaveError(apiErrorMessage(error, 'Failed to save changes'));
+      setSaveError(apiErrorMessage(error, t('Failed to save changes')));
     } finally {
       setSaving(false);
     }
@@ -144,7 +147,7 @@ export default function RoomDetailPage() {
       await roomService.updateStatus(parseInt(params.id as string), newStatus);
       setRoom({ ...room, status: newStatus });
     } catch (error: any) {
-      setSaveError(apiErrorMessage(error, 'Failed to update status'));
+      setSaveError(apiErrorMessage(error, t('Failed to update status')));
     } finally {
       setStatusUpdating(false);
     }
@@ -157,7 +160,7 @@ export default function RoomDetailPage() {
       router.push('/rooms');
     } catch (err) {
       setConfirmDelete(false);
-      setSaveError(apiErrorMessage(err, 'Failed to delete room. Please try again.'));
+      setSaveError(apiErrorMessage(err, t('Failed to delete room. Please try again.')));
       setDeleting(false);
     }
   };
@@ -173,13 +176,13 @@ export default function RoomDetailPage() {
     });
   };
 
-  const crumbs = [{ label: 'Rooms', href: '/rooms' }];
+  const crumbs = [{ label: t('Rooms'), href: '/rooms' }];
 
   if (loading) {
     return (
       <Layout>
         <div className="p-5 lg:p-6 space-y-5">
-          <PageHeader icon={HomeModernIcon} title="Room" crumbs={crumbs} />
+          <PageHeader icon={HomeModernIcon} title={t('Room')} crumbs={crumbs} />
           <LoadingState />
         </div>
       </Layout>
@@ -190,11 +193,11 @@ export default function RoomDetailPage() {
     return (
       <Layout>
         <div className="p-5 lg:p-6 space-y-5">
-          <PageHeader icon={HomeModernIcon} title="Room" crumbs={crumbs} />
+          <PageHeader icon={HomeModernIcon} title={t('Room')} crumbs={crumbs} />
           <EmptyState
             icon={HomeModernIcon}
-            title="Room not found."
-            action={<button onClick={() => router.push('/rooms')} className={btnPrimary}>Back to Rooms</button>}
+            title={t('Room not found.')}
+            action={<button onClick={() => router.push('/rooms')} className={btnPrimary}>{t('Back to Rooms')}</button>}
           />
         </div>
       </Layout>
@@ -208,29 +211,29 @@ export default function RoomDetailPage() {
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={HomeModernIcon}
-          title={`Room ${room.room_number}`}
-          subtitle={room.room_type_detail?.name || room.room_type_name || 'No room type'}
+          title={t('Room {room_number}', { room_number: room.room_number })}
+          subtitle={room.room_type_detail?.name || room.room_type_name || t('No room type')}
           crumbs={crumbs}
           actions={!editing ? (
             <>
-              <button onClick={() => router.push('/rooms')} className={btnSecondary}>Back to Rooms</button>
+              <button onClick={() => router.push('/rooms')} className={btnSecondary}>{t('Back to Rooms')}</button>
               {canEdit && (
                 <button onClick={() => setEditing(true)} className={btnSecondary}>
-                  <PencilSquareIcon className="w-4 h-4" /> Edit
+                  <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit')}
                 </button>
               )}
               {canDelete && (
                 <button onClick={() => setConfirmDelete(true)} disabled={deleting}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors shadow-sm disabled:opacity-60">
-                  <TrashIcon className="w-4 h-4" /> {deleting ? 'Deleting…' : 'Delete'}
+                  <TrashIcon className="w-4 h-4" /> {deleting ? t('Deleting…') : t('Delete')}
                 </button>
               )}
             </>
           ) : (
             <>
-              <button onClick={cancelEdit} className={btnSecondary}>Cancel</button>
+              <button onClick={cancelEdit} className={btnSecondary}>{t('Cancel')}</button>
               <button onClick={handleSave} disabled={saving} className={btnPrimary}>
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? t('Saving…') : t('Save Changes')}
               </button>
             </>
           )}
@@ -246,7 +249,7 @@ export default function RoomDetailPage() {
         {/* ── Quick Status Switcher (view mode only) ── */}
         {!editing && canStatus && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Quick Status Update</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">{t('Quick Status Update')}</p>
             <div className="flex gap-2 flex-wrap">
               {STATUS_OPTIONS.map((s) => (
                 <button
@@ -261,7 +264,7 @@ export default function RoomDetailPage() {
                   )}
                 >
                   <span className="font-bold">{s.value}</span>
-                  <span className="hidden sm:inline"> — {s.label}</span>
+                  <span className="hidden sm:inline"> — {t(s.label)}</span>
                 </button>
               ))}
             </div>
@@ -279,19 +282,19 @@ export default function RoomDetailPage() {
                   {room.room_number}
                 </div>
                 <span className={clsx('text-xs font-semibold px-2.5 py-0.5 rounded-full', STATUS_COLORS[room.status] || 'bg-slate-100 text-slate-600')}>
-                  {statusInfo?.label || room.status}
+                  {t(statusInfo?.label || room.status)}
                 </span>
               </div>
-              <DetailSection title="Room Information" rows={[
-                ['Room Number', room.room_number],
-                ['Room Type', room.room_type_detail?.name || room.room_type_name || 'N/A'],
-                ['Floor', room.floor_name || 'N/A'],
-                ['Building', room.building_name || 'N/A'],
-                ['Status', statusInfo?.label || room.status],
+              <DetailSection title={t('Room Information')} rows={[
+                [t('Room Number'), room.room_number],
+                [t('Room Type'), room.room_type_detail?.name || room.room_type_name || '—'],
+                [t('Floor'), room.floor_name || '—'],
+                [t('Building'), room.building_name || '—'],
+                [t('Status'), t(statusInfo?.label || room.status)],
               ]} />
               {room.notes && (
                 <section>
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Notes</p>
+                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Notes')}</p>
                   <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{room.notes}</p>
                 </section>
               )}
@@ -300,18 +303,18 @@ export default function RoomDetailPage() {
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 space-y-4">
               <p className="text-2xl font-bold text-brand-600">
                 {room.room_type_detail?.base_rate != null
-                  ? `$${Number(room.room_type_detail.base_rate).toLocaleString()}`
+                  ? formatMoney(room.room_type_detail.base_rate)
                   : '—'}
-                <span className="text-sm text-slate-500 font-normal"> / night</span>
+                <span className="text-sm text-slate-500 font-normal">{t('/ night')}</span>
               </p>
-              <DetailSection title="Pricing & Capacity" rows={[
-                ['Base Rate', room.room_type_detail?.base_rate != null
-                  ? `$${Number(room.room_type_detail.base_rate).toLocaleString()} / night`
+              <DetailSection title={t('Pricing & Capacity')} rows={[
+                [t('Base Rate'), room.room_type_detail?.base_rate != null
+                  ? t('{amount} / night', { amount: formatMoney(room.room_type_detail.base_rate) })
                   : '—'],
-                ['Max Occupancy', room.room_type_detail?.max_occupancy
-                  ? `${room.room_type_detail.max_occupancy} guests`
-                  : 'N/A'],
-                ['Bed Type', room.room_type_detail?.bed_type || 'N/A'],
+                [t('Max Occupancy'), room.room_type_detail?.max_occupancy
+                  ? t('{max_occupancy} guests', { max_occupancy: room.room_type_detail.max_occupancy })
+                  : '—'],
+                [t('Bed Type'), room.room_type_detail?.bed_type || '—'],
               ]} />
             </div>
           </div>
@@ -320,9 +323,9 @@ export default function RoomDetailPage() {
 
           /* ── EDIT MODE ── */
           <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
-            <FormSection title="Room Details">
+            <FormSection title={t('Room Details')}>
               <div>
-                <label className={labelClass}>Room Number *</label>
+                <label className={labelClass}>{t('Room Number *')}</label>
                 <input
                   value={formData.room_number}
                   onChange={(e) => setFormData({ ...formData, room_number: e.target.value })}
@@ -332,43 +335,43 @@ export default function RoomDetailPage() {
               </div>
 
               <div>
-                <label className={labelClass}>Room Type</label>
+                <label className={labelClass}>{t('Room Type')}</label>
                 <select
                   value={formData.room_type}
                   onChange={(e) => setFormData({ ...formData, room_type: e.target.value })}
                   className={inputClass}
                 >
-                  <option value="">— No type assigned —</option>
+                  <option value="">{t('— No type assigned —')}</option>
                   {roomTypes.map((rt) => (
                     <option key={rt.id} value={rt.id}>
-                      {rt.name} — ${rt.base_rate}/night · {rt.max_occupancy} guests
+                      {t('{name} — {amount}/night · {max_occupancy} guests', { name: rt.name, amount: formatMoney(rt.base_rate), max_occupancy: rt.max_occupancy })}
                     </option>
                   ))}
                 </select>
               </div>
             </FormSection>
 
-            <FormSection title="Location & Status">
+            <FormSection title={t('Location & Status')}>
               <div>
                 <label className={labelClass}>
-                  Floor <span className="text-gray-400 font-normal">(optional)</span>
+                  {t('Floor')}{' '}<span className="text-gray-400 font-normal">{t('(optional)')}</span>
                 </label>
                 <select
                   value={formData.floor}
                   onChange={(e) => setFormData({ ...formData, floor: e.target.value })}
                   className={inputClass}
                 >
-                  <option value="">— No floor assigned —</option>
+                  <option value="">{t('— No floor assigned —')}</option>
                   {floors.map((f) => (
                     <option key={f.id} value={f.id}>
-                      Floor {f.number}{f.name ? ` — ${f.name}` : ''}
+                      {t('Floor {number}', { number: f.number })}{f.name ? ` — ${f.name}` : ''}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className={labelClass}>Status</label>
+                <label className={labelClass}>{t('Status')}</label>
                 <select
                   value={formData.status}
                   disabled={!canStatus}
@@ -377,28 +380,28 @@ export default function RoomDetailPage() {
                 >
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s.value} value={s.value}>
-                      {s.value} — {s.label}
+                      {s.value} — {t(s.label)}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className={labelClass}>Notes</label>
+                <label className={labelClass}>{t('Notes')}</label>
                 <textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={3}
                   className={`${inputClass} resize-none`}
-                  placeholder="Optional notes about this room..."
+                  placeholder={t('Optional notes about this room...')}
                 />
               </div>
             </FormSection>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-              <button type="button" onClick={cancelEdit} className={btnSecondary}>Cancel</button>
+              <button type="button" onClick={cancelEdit} className={btnSecondary}>{t('Cancel')}</button>
               <button type="button" onClick={handleSave} disabled={saving} className={btnPrimary}>
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? t('Saving…') : t('Save Changes')}
               </button>
             </div>
           </div>
@@ -407,8 +410,8 @@ export default function RoomDetailPage() {
 
       <ConfirmDialog
         open={confirmDelete}
-        title="Delete Room"
-        message={<>Delete <span className="font-semibold text-slate-700">Room {room.room_number}</span>? This action cannot be undone.</>}
+        title={t('Delete Room')}
+        message={tNodes('Delete {name}? This cannot be undone.', { name: <span className="font-semibold text-slate-700">{t('Room {room_number}', { room_number: room.room_number })}</span> })}
         busy={deleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(false)}

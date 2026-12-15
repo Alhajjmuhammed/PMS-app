@@ -5,11 +5,14 @@ This module contains the core business logic for billing operations.
 Separating business logic from views improves testability and maintainability.
 """
 
+import uuid
 from decimal import Decimal
 from typing import Dict, Any, Optional
 from django.utils import timezone
 from django.db import transaction
-from .models import Folio, FolioCharge, Payment, ChargeCode
+from django.db.models import F
+from apps.core.money import money
+from .models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
 
 
 class BillingServiceError(Exception):
@@ -104,26 +107,9 @@ class BillingService:
             FolioClosedError: If the folio is closed
             ValueError: If amount is invalid
         """
-        if folio.status == 'CLOSED':
-            raise FolioClosedError(f"Cannot add payments to closed folio {folio.folio_number}")
-        
-        if amount <= 0:
-            raise ValueError("Payment amount must be greater than zero")
-        
-        # Create the payment
-        payment = Payment.objects.create(
-            folio=folio,
-            payment_method=payment_method,
-            amount=amount,
-            reference=reference_number,
-            card_last_four=card_last_four,
-            received_by=received_by
-        )
-        
-        # Keep folio totals in sync so callers see correct balance
-        folio.recalculate_totals()
-        
-        return payment
+        from .payments import take_payment
+        return take_payment(folio, amount=amount, method=payment_method, reference=reference_number,
+                            card_last_four=card_last_four, user=received_by)
     
     @staticmethod
     @transaction.atomic
@@ -139,23 +125,27 @@ class BillingService:
             The updated Folio instance
             
         Raises:
-            InsufficientBalanceError: If folio has outstanding balance
+            InsufficientBalanceError: If money is open on either side
             FolioClosedError: If folio is already closed
         """
+        from .exchange import folio_due
+        from .payments import lock_folio, mark_closed
+        lock_folio(folio)
         if folio.status == 'CLOSED':
             raise FolioClosedError(f"Folio {folio.folio_number} is already closed")
         
-        # Check if balance is positive (guest still owes money)
-        if folio.balance > 0:
+        due = folio_due(folio)   # a leftover too small to pay does not keep the folio open
+        if due > 0:
             raise InsufficientBalanceError(
-                f"Cannot close folio {folio.folio_number} with outstanding balance ${folio.balance}"
+                f"Cannot close folio {folio.folio_number} with outstanding balance {money(due, folio.hotel)}"
+            )
+        if due < 0:
+            raise InsufficientBalanceError(
+                f"The hotel owes the guest {money(-due, folio.hotel)} on folio {folio.folio_number}. "
+                "Refund it before closing the folio."
             )
         
-        # Close the folio
-        folio.status = 'CLOSED'
-        folio.closed_at = timezone.now()
-        folio.closed_by = closed_by
-        folio.save()
+        mark_closed(folio, closed_by)
         
         return folio
     
@@ -171,7 +161,7 @@ class BillingService:
             Dictionary with total_charges, total_payments, total_taxes, and balance
         """
         charges = folio.charges.all()
-        payments = folio.payments.all()
+        payments = folio.payments.filter(status=Payment.Status.COMPLETED)
         
         total_charges = sum((charge.amount for charge in charges), Decimal('0'))
         total_payments = sum((payment.amount for payment in payments), Decimal('0'))
@@ -234,6 +224,26 @@ class BillingService:
         }
 
 
+def next_invoice_number(hotel):
+    """
+    The hotel's next invoice number: INV-<hotel code>-000001, 000002, ...
+
+    The counter row stays locked until the surrounding transaction ends, so two
+    invoices never get the same number and a failed one leaves no gap. Invoices made
+    before this (random numbers) keep theirs.
+    """
+    if hotel is None:
+        return f'INV-{uuid.uuid4().hex[:8].upper()}'
+    with transaction.atomic():
+        InvoiceCounter.objects.get_or_create(property=hotel)
+        counter = InvoiceCounter.objects.filter(property=hotel)
+        while True:
+            counter.update(last_number=F('last_number') + 1)
+            number = f"INV-{hotel.code}-{counter.values_list('last_number', flat=True).get():06d}"
+            if not Invoice.objects.filter(invoice_number=number).exists():
+                return number
+
+
 class InvoiceService:
     """Service class for invoice operations."""
     
@@ -244,7 +254,11 @@ class InvoiceService:
         amount: Decimal,
         payment_method: str,
         reference_number: str = '',
-        received_by = None
+        received_by = None,
+        key: Optional[str] = None,
+        company_account=None,
+        currency: str = '',
+        rate_id: Optional[int] = None
     ):
         """
         Process a payment for an invoice.
@@ -255,6 +269,9 @@ class InvoiceService:
             payment_method: Payment method
             reference_number: Optional reference number
             received_by: User receiving payment
+            key: Idempotency key of the app; a retry returns the first payment
+            company_account: The CompanyAccount that owes a CITY_LEDGER payment
+            currency, rate_id: for an amount in the hotel's second currency (take_payment)
             
         Returns:
             Tuple of (Payment, updated Invoice)
@@ -262,150 +279,16 @@ class InvoiceService:
         Raises:
             ValueError: If amount is invalid
         """
-        if amount <= 0:
-            raise ValueError("Payment amount must be greater than zero")
-        if invoice.folio.status != Folio.Status.OPEN:
-            raise ValueError("Payments can only be added to an open folio")
-        
-        # Create payment record
-        payment = Payment.objects.create(
-            folio=invoice.folio,
-            payment_method=payment_method,
-            amount=amount,
-            reference=reference_number,
-            received_by=received_by
-        )
-        
-        # Update invoice status
-        invoice.folio.recalculate_totals()
-        total_paid = invoice.folio.total_payments
-        
-        if total_paid >= invoice.total:
-            invoice.status = 'PAID'
-        elif invoice.status == 'DRAFT':
-            invoice.status = 'ISSUED'
-        
-        invoice.save()
+        from .payments import take_payment
+        payment = take_payment(invoice.folio, amount=amount, method=payment_method,
+                               reference=reference_number, user=received_by, key=key,
+                               company_account=company_account, currency=currency, rate_id=rate_id)
+        invoice.refresh_from_db(fields=['status'])
+        if invoice.status == Invoice.Status.DRAFT and payment.status == Payment.Status.COMPLETED:
+            invoice.status = Invoice.Status.ISSUED
+            invoice.save(update_fields=['status'])
         
         return payment, invoice
-
-
-class PDFService:
-    """Service class for PDF generation."""
-    
-    @staticmethod
-    def generate_folio_pdf(folio: Folio) -> bytes:
-        """
-        Generate a PDF invoice for a folio.
-        
-        Args:
-            folio: The folio to generate PDF for
-            
-        Returns:
-            PDF content as bytes
-            
-        Raises:
-            ImportError: If reportlab is not installed
-        """
-        from io import BytesIO
-        from reportlab.lib import colors
-        from reportlab.lib.pagesizes import letter
-        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-        from reportlab.lib.units import inch
-        from reportlab.lib.enums import TA_CENTER
-        
-        buffer = BytesIO()
-        doc = SimpleDocTemplate(buffer, pagesize=letter)
-        elements = []
-        styles = getSampleStyleSheet()
-        
-        # Title
-        title_style = ParagraphStyle(
-            'CustomTitle',
-            parent=styles['Heading1'],
-            fontSize=24,
-            textColor=colors.HexColor('#1a1a1a'),
-            spaceAfter=30,
-            alignment=TA_CENTER
-        )
-        elements.append(Paragraph(f"Invoice - {folio.folio_number}", title_style))
-        elements.append(Spacer(1, 0.3*inch))
-        
-        # Guest Info
-        reservation = folio.reservation
-        if reservation and reservation.guest:
-            guest_data = [
-                ['Guest:', f"{reservation.guest.first_name} {reservation.guest.last_name}"],
-                ['Email:', reservation.guest.email or 'N/A'],
-                ['Check-in:', reservation.check_in_date.strftime('%Y-%m-%d')],
-                ['Check-out:', reservation.check_out_date.strftime('%Y-%m-%d')],
-            ]
-        else:
-            g = folio.guest
-            guest_data = [
-                ['Guest:', f"{g.first_name} {g.last_name}"],
-                ['Email:', g.email or 'N/A'],
-                ['Folio:', folio.folio_number],
-            ]
-        
-        guest_table = Table(guest_data, colWidths=[1.5*inch, 4*inch])
-        guest_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
-        ]))
-        elements.append(guest_table)
-        elements.append(Spacer(1, 0.3*inch))
-        
-        # Charges Table
-        charge_data = [['Date', 'Description', 'Quantity', 'Amount']]
-        for charge in folio.charges.all():
-            charge_data.append([
-                charge.charge_date.strftime('%Y-%m-%d'),
-                charge.description,
-                str(charge.quantity),
-                f"${charge.amount:.2f}"
-            ])
-        
-        charge_table = Table(charge_data, colWidths=[1*inch, 3*inch, 1*inch, 1.5*inch])
-        charge_table.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.grey),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-            ('ALIGN', (2, 0), (-1, -1), 'RIGHT'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 9),
-            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-            ('GRID', (0, 0), (-1, -1), 1, colors.black),
-        ]))
-        elements.append(charge_table)
-        elements.append(Spacer(1, 0.2*inch))
-        
-        # Totals
-        totals_data = [
-            ['Subtotal:', f"${folio.total_charges:.2f}"],
-            ['Taxes:', f"${folio.total_taxes:.2f}"],
-            ['Total:', f"${folio.total_charges + folio.total_taxes:.2f}"],
-            ['Paid:', f"${folio.total_payments:.2f}"],
-            ['Balance:', f"${folio.balance:.2f}"]
-        ]
-        totals_table = Table(totals_data, colWidths=[4.5*inch, 1.5*inch])
-        totals_table.setStyle(TableStyle([
-            ('ALIGN', (0, 0), (-1, -1), 'RIGHT'),
-            ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
-            ('LINEABOVE', (0, -1), (-1, -1), 2, colors.black),
-            ('TOPPADDING', (0, -1), (-1, -1), 10),
-        ]))
-        elements.append(totals_table)
-        
-        # Build PDF
-        doc.build(elements)
-        buffer.seek(0)
-        
-        return buffer.getvalue()
 
 
 # Convenience functions for backward compatibility and simpler imports
@@ -422,11 +305,6 @@ def add_payment_to_folio(*args, **kwargs):
 def close_folio(*args, **kwargs):
     """Convenience function - delegates to BillingService."""
     return BillingService.close_folio(*args, **kwargs)
-
-
-def generate_folio_pdf(*args, **kwargs):
-    """Convenience function - delegates to PDFService."""
-    return PDFService.generate_folio_pdf(*args, **kwargs)
 
 
 def process_invoice_payment(*args, **kwargs):
@@ -491,6 +369,8 @@ def room_night_posted(folio, res_room, night, charge_code=None):
 
 def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
     """Post one night for one reservation room. Returns the charge, or None if already posted."""
+    from apps.reservations.pricing import night_rate
+
     charge_code = charge_code or get_room_charge_code()
     if room_night_posted(folio, res_room, night, charge_code):
         return None
@@ -498,7 +378,7 @@ def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
         folio=folio,
         charge_code=charge_code,
         description=room_night_description(res_room, night),
-        unit_price=res_room.rate_per_night or Decimal('0'),
+        unit_price=night_rate(res_room, night),
         quantity=1,
         charge_date=night,
         reference=room_night_reference(res_room, night),

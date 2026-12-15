@@ -146,6 +146,7 @@ class TestPricingService:
         )
         
         assert 'error' not in result
-        # Discount should be applied
-        assert result['discount_amount'] > 0
-        assert len(result['discount_details']) > 0
+        # A code nobody asked for is not taken off: the booking would not get it, and
+        # the quote must be what the guest pays.
+        assert result['discount_amount'] == 0
+        assert result['subtotal'] == 200.00

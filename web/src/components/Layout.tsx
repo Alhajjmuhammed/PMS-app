@@ -4,6 +4,7 @@ import { ReactNode, useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import NotificationBell from './NotificationBell';
 import clsx from 'clsx';
 import { isRouteAllowed } from '@/lib/routes';
 import { PropertySwitcher } from './PropertyPicker';
@@ -17,6 +18,7 @@ import {
   WrenchScrewdriverIcon,
   ShoppingCartIcon,
   BanknotesIcon,
+  CalculatorIcon,
   ChartBarIcon,
   MoonIcon,
   SignalIcon,
@@ -31,6 +33,9 @@ import {
   Squares2X2Icon,
   UserCircleIcon,
 } from '@heroicons/react/24/outline';
+import { hotelTime } from '@/lib/dates';
+import { dateLocale, msg, t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 interface LayoutProps {
   children: ReactNode;
@@ -55,48 +60,49 @@ type NavGroup = {
 const NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
+      { name: msg('Dashboard'), href: '/dashboard', icon: HomeIcon },
     ],
   },
   {
-    label: 'Front Office',
+    label: msg('Front Office'),
     items: [
-      { name: 'Reservations', href: '/reservations', icon: CalendarDaysIcon },
-      { name: 'Rooms',        href: '/rooms',        icon: BuildingOfficeIcon },
-      { name: 'Guests',       href: '/guests',       icon: UsersIcon },
+      { name: msg('Reservations'), href: '/reservations', icon: CalendarDaysIcon },
+      { name: msg('Rooms'),        href: '/rooms',        icon: BuildingOfficeIcon },
+      { name: msg('Guests'),       href: '/guests',       icon: UsersIcon },
     ],
   },
   {
-    label: 'Operations',
+    label: msg('Operations'),
     items: [
-      { name: 'Housekeeping', href: '/housekeeping', icon: SparklesIcon },
-      { name: 'Maintenance',  href: '/maintenance',  icon: WrenchScrewdriverIcon },
-      { name: 'POS',          href: '/pos',          icon: ShoppingCartIcon },
+      { name: msg('Housekeeping'), href: '/housekeeping', icon: SparklesIcon },
+      { name: msg('Maintenance'),  href: '/maintenance',  icon: WrenchScrewdriverIcon },
+      { name: msg('POS'),          href: '/pos',          icon: ShoppingCartIcon },
     ],
   },
   {
-    label: 'Finance',
+    label: msg('Finance'),
     items: [
-      { name: 'Billing',     href: '/billing',     icon: BanknotesIcon },
-      { name: 'Reports',     href: '/reports',     icon: ChartBarIcon },
-      { name: 'Night Audit', href: '/night-audit', icon: MoonIcon },
+      { name: msg('Billing'),     href: '/billing',     icon: BanknotesIcon },
+      { name: msg('Cashier Shifts'), href: '/cashier', icon: CalculatorIcon },
+      { name: msg('Reports'),     href: '/reports',     icon: ChartBarIcon },
+      { name: msg('Night Audit'), href: '/night-audit', icon: MoonIcon },
     ],
   },
   {
-    label: 'Management',
+    label: msg('Management'),
     items: [
-      { name: 'Channels',              href: '/channels',   icon: SignalIcon },
-      { name: 'Rates',                 href: '/rates',      icon: TagIcon },
-      { name: 'Users',                 href: '/users',      icon: UserGroupIcon },
-      { name: 'Roles & Permissions',   href: '/roles',      icon: ShieldCheckIcon },
-      { name: 'Property',              href: '/property',   icon: BuildingLibraryIcon },
-      { name: 'Modules',               href: '/modules',    icon: Squares2X2Icon },
-      { name: 'Audit Logs',            href: '/audit-logs', icon: ClipboardDocumentListIcon },
+      { name: msg('Channels'),              href: '/channels',   icon: SignalIcon },
+      { name: msg('Rates'),                 href: '/rates',      icon: TagIcon },
+      { name: msg('Users'),                 href: '/users',      icon: UserGroupIcon },
+      { name: msg('Roles & Permissions'),   href: '/roles',      icon: ShieldCheckIcon },
+      { name: msg('Property'),              href: '/property',   icon: BuildingLibraryIcon },
+      { name: msg('Modules'),               href: '/modules',    icon: Squares2X2Icon },
+      { name: msg('Audit Logs'),            href: '/audit-logs', icon: ClipboardDocumentListIcon },
     ],
   },
   {
     items: [
-      { name: 'Settings', href: '/settings', icon: Cog6ToothIcon },
+      { name: msg('Settings'), href: '/settings', icon: Cog6ToothIcon },
     ],
   },
 ];
@@ -133,15 +139,15 @@ export default function Layout({ children, title }: LayoutProps) {
       pathname === item.href ||
       (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')),
   );
-  const currentTitle = title || currentItem?.name || 'Dashboard';
+  const currentTitle = title || t(currentItem?.name ?? 'Dashboard');
 
   const userInitials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase()
     : '?';
   const roleLabel = isSuperAdmin
-    ? 'System Admin'
-    : (user?.custom_role?.name ?? (user?.role === 'ADMIN' ? 'Owner (Admin)' : user?.role?.replace(/_/g, ' ') ?? ''));
-  const todayLabel = new Date().toLocaleDateString('en-GB', {
+    ? t('System Admin')
+    : t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : user?.role?.replace(/_/g, ' ') ?? ''));
+  const todayLabel = hotelTime().toLocaleDateString(dateLocale('en-GB'), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
 
@@ -166,13 +172,13 @@ export default function Layout({ children, title }: LayoutProps) {
             <p className="truncate text-sm font-semibold text-white">Easyfix <span className="text-accent-400">PMS</span></p>
             <p className="truncate text-xs text-white/60">
               {isSuperAdmin
-                ? (actingProperty ? actingProperty.name : 'System Administrator · no property')
-                : (user?.assigned_property?.name ?? 'Property Management')}
+                ? (actingProperty ? actingProperty.name : t('System Administrator · no property'))
+                : (user?.assigned_property?.name ?? t('Property Management'))}
             </p>
           </div>
         )}
         {onClose && (
-          <button onClick={onClose} className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label="Close menu">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white" aria-label={t('Close menu')}>
             <XMarkIcon className="h-5 w-5" />
           </button>
         )}
@@ -182,7 +188,7 @@ export default function Layout({ children, title }: LayoutProps) {
       <nav className="relative min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-4">
         {visibleGroups.map((group, gi) => (
           <div key={gi} className={clsx('space-y-0.5', collapsed && gi > 0 && 'border-t border-white/[0.08] pt-3')}>
-            {!collapsed && group.label && <p className="nav-section select-none">{group.label}</p>}
+            {!collapsed && group.label && <p className="nav-section select-none">{t(group.label)}</p>}
             {group.items.map((item) => {
               const active =
                 pathname === item.href ||
@@ -192,11 +198,11 @@ export default function Layout({ children, title }: LayoutProps) {
                   key={item.href}
                   href={item.href}
                   onClick={() => setSidebarOpen(false)}
-                  title={item.name}
+                  title={t(item.name)}
                   className={clsx('nav-link select-none', active && 'nav-link-active', collapsed && 'justify-center px-0')}
                 >
                   <item.icon />
-                  {!collapsed && <span className="truncate">{item.name}</span>}
+                  {!collapsed && <span className="truncate">{t(item.name)}</span>}
                 </Link>
               );
             })}
@@ -208,11 +214,11 @@ export default function Layout({ children, title }: LayoutProps) {
       {!collapsed && (
         <div className="relative border-t border-white/10 p-3">
           <div className="rounded-xl bg-white/10 px-3 py-2.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-white/55">Signed in as</p>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-white/55">{t('Signed in as')}</p>
             <p className="truncate text-sm font-semibold text-white">
               {user?.first_name} {user?.last_name}
             </p>
-            <p className="truncate text-xs text-accent-300/90">{roleLabel || 'No role'}</p>
+            <p className="truncate text-xs text-accent-300/90">{roleLabel || t('No role')}</p>
           </div>
         </div>
       )}
@@ -249,15 +255,15 @@ export default function Layout({ children, title }: LayoutProps) {
           <button
             onClick={() => setSidebarOpen(true)}
             className="rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-900 md:hidden"
-            aria-label="Open menu"
+            aria-label={t('Open menu')}
           >
             <Bars3Icon className="h-5 w-5" />
           </button>
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
             className="hidden rounded-lg p-2 text-ink-600 hover:bg-ink-100 hover:text-ink-900 md:flex"
-            aria-label="Toggle menu"
-            title="Toggle menu"
+            aria-label={t('Toggle menu')}
+            title={t('Toggle menu')}
           >
             <Bars3Icon className="h-5 w-5" />
           </button>
@@ -269,6 +275,7 @@ export default function Layout({ children, title }: LayoutProps) {
           </div>
 
           <PropertySwitcher className="hidden sm:flex" />
+          <NotificationBell />
 
           <div className="relative">
             <button
@@ -299,13 +306,13 @@ export default function Layout({ children, title }: LayoutProps) {
                     onClick={() => setUserMenuOpen(false)}
                     className="flex items-center gap-2.5 border-b border-ink-100 px-4 py-2.5 text-sm text-ink-700 hover:bg-ink-50"
                   >
-                    <UserCircleIcon className="h-4 w-4 text-ink-400" /> My profile
+                    <UserCircleIcon className="h-4 w-4 text-ink-400" />{' '}{t('My profile')}
                   </Link>
                   <button
                     onClick={logout}
                     className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ink-700 hover:bg-ink-50"
                   >
-                    <ArrowLeftOnRectangleIcon className="h-4 w-4 text-ink-400" /> Sign out
+                    <ArrowLeftOnRectangleIcon className="h-4 w-4 text-ink-400" />{' '}{t('Sign out')}
                   </button>
                 </div>
               </>
@@ -318,8 +325,8 @@ export default function Layout({ children, title }: LayoutProps) {
           {isSuperAdmin && (
             <div className="border-b border-brand-100 bg-brand-50/70 px-4 py-2 text-xs text-brand-800 sm:px-6 lg:px-8">
               {actingProperty
-                ? <>Working on property <strong>{actingProperty.name}</strong> as system administrator.</>
-                : <>No property chosen: hotel pages ask you to choose one.</>}
+                ? tNodes('Working on property {name} as system administrator.', { name: <strong>{actingProperty.name}</strong> })
+                : <>{t('No property chosen: hotel pages ask you to choose one.')}</>}
               <PropertySwitcher className="mt-1.5 sm:hidden" />
             </div>
           )}

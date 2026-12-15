@@ -23,6 +23,20 @@
    "primary": true
   },
   {
+   "id": "profile.setLanguage",
+   "screen": "Profile",
+   "method": "PATCH",
+   "path": "/auth/me/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "body": {
+    "language": "sw"
+   }
+  },
+  {
    "id": "profile.changePassword",
    "screen": "Profile",
    "method": "POST",
@@ -54,6 +68,22 @@
     "token": "ExponentPushToken[test]",
     "platform": "ANDROID"
    }
+  },
+  {
+   "id": "push.unregister",
+   "screen": "Profile",
+   "method": "DELETE",
+   "path": "/notifications/register-device/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200,
+    404
+   ],
+   "body": {
+    "token": "ExponentPushToken[test]"
+   },
+   "note": "at sign-out"
   },
   {
    "id": "dashboard.reports",
@@ -481,6 +511,41 @@
    "ok": [
     200
    ]
+  },
+  {
+   "id": "checkout.bill",
+   "screen": "CheckOut",
+   "method": "GET",
+   "path": "/reservations/{res_checked_in}/checkout/",
+   "gate": {
+    "all": [
+     "frontdesk.checkout",
+     "reservations.view"
+    ]
+   },
+   "server": "frontdesk.checkout",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "checkout.prepare",
+   "screen": "CheckOut",
+   "method": "POST",
+   "path": "/reservations/{res_checked_in}/checkout/",
+   "gate": {
+    "all": [
+     "frontdesk.checkout",
+     "reservations.view"
+    ]
+   },
+   "server": "frontdesk.checkout",
+   "ok": [
+    200
+   ],
+   "body": {
+    "prepare": true
+   }
   },
   {
    "id": "checkout.save",
@@ -1185,6 +1250,17 @@
    "primary": true
   },
   {
+   "id": "billing.invoiceDocument",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/billing/invoices/{invoice}/document/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
    "id": "billing.folio",
    "screen": "InvoiceDetail",
    "method": "GET",
@@ -1227,7 +1303,49 @@
    "body": {
     "payment_method": "CASH",
     "amount": "10.00",
-    "reference_number": ""
+    "reference_number": "",
+    "idempotency_key": "app-call-1"
+   },
+   "primary": true
+  },
+  {
+   "id": "billing.payOptions",
+   "screen": "PaymentScreen",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/payment-options/",
+   "gate": "billing.payment",
+   "server": "billing.payment",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.payFolioLoad",
+   "screen": "PaymentScreen",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/",
+   "gate": "billing.payment",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.payFolio",
+   "screen": "PaymentScreen",
+   "method": "POST",
+   "path": "/billing/folios/{folio}/payments/",
+   "gate": "billing.payment",
+   "server": "billing.payment",
+   "ok": [
+    200,
+    201
+   ],
+   "body": {
+    "payment_method": "M_PESA",
+    "amount": "10.00",
+    "reference_number": "QX12AB34",
+    "idempotency_key": "app-call-2"
    },
    "primary": true
   },
@@ -1426,6 +1544,34 @@
    "ok": [
     200
    ]
+  },
+  {
+   "id": "notifications.preferences",
+   "screen": "NotificationPreferences",
+   "method": "GET",
+   "path": "/notifications/preferences/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "notifications.savePreferences",
+   "screen": "NotificationPreferences",
+   "method": "PATCH",
+   "path": "/notifications/preferences/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "body": {
+    "kinds": {
+     "NEW_BOOKING": false
+    }
+   }
   }
  ]
 }

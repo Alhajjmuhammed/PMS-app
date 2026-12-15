@@ -59,6 +59,11 @@ class Command(BaseCommand):
             raise CommandError('Confirmation did not match; nothing was deleted.')
 
     def handle(self, *args, **options):
+        from apps.notifications.signals import quiet
+        with quiet():   # no emails to the made-up guests
+            self._seed(options)
+
+    def _seed(self, options):
         if options['reset']:
             self._confirm_reset(options)
             self._reset_data()

@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { LockClosedIcon } from '@heroicons/react/24/outline';
+import { t } from '@/lib/i18n';
 
 /** Shown instead of a page (or a part of one) the user may not open. */
 export default function NoPermission({
-  title = 'No permission',
-  text = 'Your account is not allowed to open this page. If you need it for your work, ask your manager or the hotel owner to give your role the permission.',
+  title = t('No permission'),
+  text = t('Your account is not allowed to open this page. If you need it for your work, ask your manager or the hotel owner to give your role the permission.'),
   showHome = true,
 }: {
   title?: string;
@@ -24,7 +25,7 @@ export default function NoPermission({
       </div>
       {showHome && (
         <Link href="/dashboard" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-          Back to dashboard
+          {t('Back to dashboard')}
         </Link>
       )}
     </div>

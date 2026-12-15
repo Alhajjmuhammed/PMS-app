@@ -36,6 +36,8 @@ DEFAULTS_MATRIX = {
     'guests.companies': 'SAM',
     'loyalty.view': 'SAMF', 'loyalty.redeem': 'SAMF', 'loyalty.adjust': 'SAM', 'loyalty.manage': 'SAM',
     'frontdesk.view': 'SAMF', 'frontdesk.checkin': 'SAMF', 'frontdesk.checkout': 'SAMF',
+    # letting a guest leave with an unpaid bill, voids, refunds and discounts: managers and above
+    'frontdesk.checkout_unpaid': 'SAM', 'billing.void': 'SAM', 'billing.refund': 'SAM', 'billing.discount': 'SAM',
     'frontdesk.room_move': 'SAMF', 'frontdesk.convert': 'SAM', 'frontdesk.messages': 'SAMF',
     'housekeeping.view': 'SAMH', 'housekeeping.work': 'SAMH', 'housekeeping.tasks': 'SAMH',
     'housekeeping.inspect': 'SAMH', 'housekeeping.stock': 'SAMH', 'housekeeping.inventory': 'SAM',
@@ -43,7 +45,7 @@ DEFAULTS_MATRIX = {
     'maintenance.view': 'SAMT', 'maintenance.report': 'SAMFT', 'maintenance.work': 'SAMT',
     'maintenance.supervise': 'SAM', 'maintenance.assign': 'SAM', 'maintenance.manage': 'SAM',
     'billing.view': 'SAMFC', 'billing.edit': 'SAMC', 'billing.charge': 'SAMC', 'billing.payment': 'SAMC',
-    'billing.close': 'SAMFC',
+    'billing.close': 'SAMFC', 'billing.fiscal_correct': 'SAM',
     'cashier.shift': 'SAMCP', 'cashier.reconcile': 'SAMC', 'cashier.close_others': 'SA',
     'pos.view': 'SAMFP', 'pos.order': 'SAMP', 'pos.discount': 'SAM', 'pos.void': 'SAM', 'pos.menu': 'SAM',
     'rates.view': 'SAMF', 'rates.manage': 'SAM',

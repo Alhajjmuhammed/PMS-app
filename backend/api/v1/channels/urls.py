@@ -16,6 +16,8 @@ urlpatterns = [
     path('property-channels/', channels_views.PropertyChannelListCreateView.as_view(), name='property_channel_list'),
     path('property-channels/<int:pk>/', channels_views.PropertyChannelDetailView.as_view(), name='property_channel_detail'),
     path('property-channels/active/', channels_views.ActivePropertyChannelsView.as_view(), name='active_property_channels'),
+    path('property-channels/<int:pk>/webhook-secret/', channels_views.WebhookSecretView.as_view(), name='webhook_secret'),
+    path('link-choices/', channels_views.LinkChoicesView.as_view(), name='link_choices'),
     path('property-channels/<int:pk>/sync/', channels_views.SyncPropertyChannelView.as_view(), name='sync_property_channel'),
     
     # ===== Room Type Mappings =====
@@ -47,6 +49,7 @@ urlpatterns = [
     path('dashboard/', channels_views.ChannelDashboardView.as_view(), name='dashboard'),
     
     # ===== Sync Actions =====
+    path('sync-logs/', channels_views.SyncLogListView.as_view(), name='sync_logs'),
     path('property-channels/<int:pk>/sync-rates/', views.SyncChannelRatesView.as_view(), name='sync_rates'),
     # (the old 'rates/' alias of sync-rates had no channel id and always failed with a 500: removed)
     path('property-channels/<int:pk>/sync-availability/', views.SyncChannelAvailabilityView.as_view(), name='sync_availability'),

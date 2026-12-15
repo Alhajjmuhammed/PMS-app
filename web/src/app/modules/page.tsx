@@ -14,6 +14,8 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { ModuleInfo, permissionsApi, useCatalogue } from '@/lib/permissionsApi';
 import { sameSet } from '@/lib/roleGrid';
 import { useAuth } from '@/contexts/AuthContext';
+import { t } from '@/lib/i18n';
+import { tNodes } from '@/lib/i18nNodes';
 
 export default function ModulesPage() {
   const { refreshUser } = useAuth();
@@ -31,7 +33,7 @@ export default function ModulesPage() {
       setInfo(data);
       setOff(new Set(data.disabled_modules));
     } catch (err) {
-      setError(apiErrorMessage(err, 'Could not load the modules.'));
+      setError(apiErrorMessage(err, t('Could not load the modules.')));
     }
   }, []);
 
@@ -46,10 +48,10 @@ export default function ModulesPage() {
       const data = await permissionsApi.saveModules(Array.from(off).sort());
       setInfo(data);
       setOff(new Set(data.disabled_modules));
-      setToast({ msg: 'Modules saved', ok: true });
+      setToast({ msg: t('Modules saved'), ok: true });
       refreshUser();
     } catch (err) {
-      setToast({ msg: apiErrorMessage(err, 'Could not save the modules.'), ok: false });
+      setToast({ msg: apiErrorMessage(err, t('Could not save the modules.')), ok: false });
     } finally {
       setSaving(false);
       setTimeout(() => setToast(null), 3500);
@@ -57,26 +59,25 @@ export default function ModulesPage() {
   };
 
   return (
-    <Layout title="Modules">
+    <Layout title={t('Modules')}>
       <PageBody>
         <Toast toast={toast} />
         <PageHeader
           icon={Squares2X2Icon}
-          title="Modules"
-          subtitle={info ? <>Parts of the system switched on for <strong>{info.property.name}</strong></> : 'Parts of the system per property'}
+          title={t('Modules')}
+          subtitle={info ? tNodes('Parts of the system switched on for {name}', { name: <strong>{info.property.name}</strong> }) : t('Parts of the system per property')}
           actions={info ? (
             <>
               <button type="button" className={btnSecondary} disabled={!dirty || saving}
-                onClick={() => setOff(new Set(info.disabled_modules))}>Discard</button>
+                onClick={() => setOff(new Set(info.disabled_modules))}>{t('Discard')}</button>
               <button type="button" className={btnPrimary} disabled={!dirty || saving} onClick={save}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? t('Saving...') : t('Save')}
               </button>
             </>
           ) : undefined}
         />
         <p className="text-sm text-slate-500">
-          A module that is off disappears for everybody at this property, the hotel owner included, and its
-          permissions cannot be given to any role. Data is kept; switching the module on again brings it back.
+          {t('A module that is off disappears for everybody at this property, the hotel owner included, and its permissions cannot be given to any role. Data is kept; switching the module on again brings it back.')}
         </p>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {!info && !error && <LoadingState />}
@@ -92,7 +93,7 @@ export default function ModulesPage() {
                     m.switchable ? 'cursor-pointer hover:border-brand-200' : 'cursor-not-allowed opacity-75',
                     enabled ? 'border-slate-100' : 'border-red-100 bg-red-50/40',
                   )}
-                  title={m.switchable ? undefined : 'This module is needed to run the property and cannot be switched off.'}
+                  title={m.switchable ? undefined : t('This module is needed to run the property and cannot be switched off.')}
                 >
                   <input
                     type="checkbox"
@@ -108,14 +109,14 @@ export default function ModulesPage() {
                   />
                   <span className="min-w-0">
                     <span className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-800">{m.label}</span>
+                      <span className="text-sm font-semibold text-slate-800">{t(m.label)}</span>
                       <span className={clsx('rounded-full px-2 py-0.5 text-[10px] font-bold',
                         enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700')}>
-                        {enabled ? 'On' : 'Off'}
+                        {enabled ? t('On') : t('Off')}
                       </span>
-                      {!m.switchable && <span className="text-[10px] font-semibold text-slate-400">always on</span>}
+                      {!m.switchable && <span className="text-[10px] font-semibold text-slate-400">{t('always on')}</span>}
                     </span>
-                    <span className="mt-0.5 block text-xs text-slate-500">{describe(m.code)}</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">{t(describe(m.code))}</span>
                   </span>
                 </label>
               );

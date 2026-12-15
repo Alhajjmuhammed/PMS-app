@@ -9,9 +9,15 @@ export interface User {
   is_superuser?: boolean;
   is_active?: boolean;
   phone?: string;
+  /** Language of the app: 'en' / 'sw'; '' = never chosen (the sign-in page's language). */
+  language?: string;
   assigned_property?: {
     id: number;
     name: string;
+    /** ISO code every amount of the property is shown in. */
+    currency?: string;
+    /** The hotel's clock, e.g. Africa/Dar_es_Salaam. */
+    timezone?: string;
   } | null;
   mfa_enabled?: boolean;
   mfa_method?: string;

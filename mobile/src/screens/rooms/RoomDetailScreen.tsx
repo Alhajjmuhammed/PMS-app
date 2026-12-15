@@ -1,10 +1,13 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Button, Chip } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { roomsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
+import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function RoomDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -22,79 +25,64 @@ export default function RoomDetailScreen({ route, navigation }: any) {
     mutationFn: (status: string) => roomsApi.updateStatus(id, status),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
-      Alert.alert('Success', 'Room status updated');
+      Alert.alert(t('Success'), t('Room status updated'));
     },
     onError: (err: any) => {
-      Alert.alert('Error', err?.message || 'Failed to update room status');
+      Alert.alert(t('Error'), err?.message || t('Failed to update room status'));
     },
   });
 
-  if (isLoading) return <Loading message="Loading room..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load room" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading room...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load room')} onRetry={refetch} />;
 
   const r = room?.data;
-  if (!r) return <ErrorMessage message="Room not found" onRetry={refetch} />;
+  if (!r) return <ErrorMessage message={t('Room not found')} onRetry={refetch} />;
 
   const STATUS_LABELS: Record<string, string> = {
-    VC: 'Vacant Clean',
-    VD: 'Vacant Dirty',
-    OC: 'Occupied Clean',
-    OD: 'Occupied Dirty',
-    OOO: 'Out of Order',
-    OOS: 'Out of Service',
+    VC: t('Vacant Clean'),
+    VD: t('Vacant Dirty'),
+    OC: t('Occupied Clean'),
+    OD: t('Occupied Dirty'),
+    OOO: t('Out of Order'),
+    OOS: t('Out of Service'),
   };
   const occupied = r.fo_status === 'OCCUPIED' || r.status === 'OC' || r.status === 'OD';
   
-  const getStatusColor = (status: string) => {
-    const colors: any = {
-      VC: '#4caf50',
-      VD: '#ff9800',
-      OC: '#2196f3',
-      OD: '#9c27b0',
-      OOO: '#f44336',
-      OOS: '#e91e63',
-    };
-    return colors[status] || '#9e9e9e';
-  };
-
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
             <Text variant="headlineLarge">{r.room_number}</Text>
-            <Chip 
-              style={{ backgroundColor: getStatusColor(r.status) }}
-              textStyle={{ color: 'white', fontSize: 16 }}
-            >
+            <StatusBadge code={r.status}>
               {STATUS_LABELS[r.status] || r.status || ''}
-            </Chip>
+            </StatusBadge>
           </View>
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Room Information" />
+        <Card.Title title={t('Room Information')} />
         <Card.Content>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Room Type:</Text>
+            <Text variant="bodyMedium">{t('Room Type:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>
-              {r.room_type_name || 'Standard'}
+              {r.room_type_name || t('Standard')}
             </Text>
           </View>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Floor:</Text>
-            <Text variant="bodyMedium" style={styles.value}>{r.floor_name || 'N/A'}</Text>
+            <Text variant="bodyMedium">{t('Floor:')}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{r.floor_name || '—'}</Text>
           </View>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Max Occupancy:</Text>
+            <Text variant="bodyMedium">{t('Max Occupancy:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>{Number(r.room_type_detail?.max_occupancy ?? 0)}</Text>
           </View>
           {!!r.fo_status && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Front Office Status:</Text>
+              <Text variant="bodyMedium">{t('Front Office Status:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>
-                {String(r.fo_status).replace(/_/g, ' ')}
+                {tCode(r.fo_status)}
               </Text>
             </View>
           )}
@@ -103,13 +91,13 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 
       {Array.isArray(r.features) && r.features.length > 0 && (
         <Card style={styles.card}>
-          <Card.Title title="Features & Amenities" />
+          <Card.Title title={t('Features & Amenities')} />
           <Card.Content>
             <View style={styles.featureContainer}>
               {r.features.map((feature: string, index: number) => (
-                <Chip key={index} icon="check" style={styles.featureChip}>
+                <StatusBadge key={index} tone="brand" icon="check">
                   {String(feature)}
-                </Chip>
+                </StatusBadge>
               ))}
             </View>
           </Card.Content>
@@ -118,7 +106,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 
       {!!r.description && (
         <Card style={styles.card}>
-          <Card.Title title="Description" />
+          <Card.Title title={t('Description')} />
           <Card.Content>
             <Text variant="bodyMedium">{r.description}</Text>
           </Card.Content>
@@ -127,7 +115,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 
       {(canStatus || canBook) && (
       <Card style={styles.card}>
-        <Card.Title title="Quick Actions" />
+        <Card.Title title={t('Quick Actions')} />
         <Card.Content>
           <View style={styles.actions}>
             {canStatus && (<>
@@ -135,25 +123,25 @@ export default function RoomDetailScreen({ route, navigation }: any) {
               mode="contained" 
               icon="broom"
               onPress={() => updateStatusMutation.mutate(occupied ? 'OC' : 'VC')}
-              style={[styles.button, { backgroundColor: '#4caf50' }]}
+              style={[styles.button, { backgroundColor: C.ok }]}
             >
-              Mark Clean
+              {t('Mark Clean')}
             </Button>
             <Button 
               mode="contained" 
               icon="alert"
               onPress={() => updateStatusMutation.mutate(occupied ? 'OD' : 'VD')}
-              style={[styles.button, { backgroundColor: '#ff9800' }]}
+              style={[styles.button, { backgroundColor: C.warn }]}
             >
-              Mark Dirty
+              {t('Mark Dirty')}
             </Button>
             <Button 
               mode="contained" 
               icon="wrench"
               onPress={() => updateStatusMutation.mutate('OOO')}
-              style={[styles.button, { backgroundColor: '#f44336' }]}
+              style={[styles.button, { backgroundColor: C.err }]}
             >
-              Out of Order
+              {t('Out of Order')}
             </Button>
             </>)}
             {canBook && (
@@ -163,7 +151,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
               onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { roomId: id } })}
               style={styles.button}
             >
-              Create Reservation
+              {t('Create Reservation')}
             </Button>
             )}
           </View>
@@ -177,7 +165,7 @@ export default function RoomDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -200,9 +188,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  featureChip: {
-    marginBottom: 4,
   },
   actions: {
     gap: 12,

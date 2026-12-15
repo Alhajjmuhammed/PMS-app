@@ -139,6 +139,7 @@ class NightAuditSerializer(serializers.ModelSerializer):
             'other_revenue',
             'total_revenue',
             'payments_collected',
+            'payments_by_currency',
             'rooms_sold',
             'arrivals_count',
             'departures_count',
@@ -156,7 +157,7 @@ class NightAuditSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id', 'status', 'no_shows_processed', 'room_rates_posted', 'folios_settled',
             'departures_checked', 'room_revenue', 'tax_amount', 'fb_revenue',
-            'other_revenue', 'total_revenue', 'payments_collected', 'rooms_sold',
+            'other_revenue', 'total_revenue', 'payments_collected', 'payments_by_currency', 'rooms_sold',
             'arrivals_count', 'departures_count', 'started_at', 'completed_at',
             'completed_by',
         ]

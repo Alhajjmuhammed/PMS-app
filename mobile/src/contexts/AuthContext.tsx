@@ -1,13 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Alert, AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../services/api';
+import { unregisterFromPushNotifications } from '../services/notifications';
 import { TOKEN_KEY, REFRESH_TOKEN_KEY } from '../config/env';
 import { authEvents, throttle } from '../utils/authEvents';
 import { isSessionInvalidError, errorStatus } from '../utils/authEndpoints';
 import { getActingPropertyId, loadActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
 import { isSystemAdmin, type PermUser } from '../utils/permissions';
+import { setPropertyCurrency } from '../utils/format';
+import { setPropertyTimeZone } from '../utils/dates';
+import { loadDeviceLanguage, setUserLanguage, t } from '../i18n';
 import { createSessionGuard, mayApplyProfile } from '../utils/sessionGuard';
 
 // Last known profile, so a cold start while offline / on a server error keeps
@@ -24,7 +28,7 @@ export const PERMISSION_REFRESH_MS = 5 * 60 * 1000;
 /** The profile fields the app keeps (incl. what the user may do). */
 export const PROFILE_FIELDS = [
   'id', 'email', 'first_name', 'last_name', 'role', 'assigned_property', 'is_active', 'is_superuser',
-  'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property',
+  'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property', 'language',
 ] as const;
 
 /** Keep only the known profile fields of a login / MFA / /auth/me user payload. */
@@ -56,7 +60,8 @@ export interface User extends PermUser {
   first_name: string;
   last_name: string;
   role: string;
-  assigned_property?: { id: number; name: string } | null;
+  /** currency: ISO code every amount of the property is shown in. */
+  assigned_property?: { id: number; name: string; currency?: string; timezone?: string } | null;
   /** Permission codes from the server (implied codes included). */
   permissions?: string[];
   /** Modules switched on for the user's property. */
@@ -64,6 +69,8 @@ export interface User extends PermUser {
   custom_role?: { id: number; name: string; base_role: string } | null;
   is_property_admin?: boolean;
   is_system_admin?: boolean;
+  /** 'en' / 'sw'; '' = never chosen (the sign-in screen's language). */
+  language?: string;
   /** Property chosen by a system admin (X-Property-Id), else null. */
   acting_property?: { id: number; name: string } | null;
 }
@@ -97,6 +104,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [mfaPending, setMfaPending] = useState<MFAPending | null>(null);
   const queryClient = useQueryClient();
+  // Before the screens below render: the currency and clock of the property worked on.
+  setPropertyCurrency(user?.assigned_property?.currency);
+  setPropertyTimeZone(user?.assigned_property?.timezone);
+  // His own language wins over the phone's; signed out: the phone's again.
+  useLayoutEffect(() => { setUserLanguage(user?.language); }, [user?.language]);
+  useEffect(() => { loadDeviceLanguage(); }, []);
   // Every sign-in / sign-out / 401 / property switch is a new session generation:
   // a profile read started in an older one is thrown away (utils/sessionGuard.ts).
   const session = useRef(createSessionGuard()).current;
@@ -106,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authEvents.onUnauthorized(() => {
       session.bump();
       clearStoredAuth();
+      unregisterFromPushNotifications(null);
       // Drop cached server data so the next user never sees the previous
       // user's (or property's) data
       queryClient.clear();
@@ -275,7 +289,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authEvents.onPropertyGone(() => {
       queryClient.clear();
       refreshUser();
-      Alert.alert('Property not found', 'The chosen property does not exist any more. Choose another one.');
+      Alert.alert(t('Property not found'), t('The chosen property does not exist any more. Choose another one.'));
     });
     return () => {
       authEvents.onForbidden(null);
@@ -321,7 +335,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const logout = async () => {
     session.bump();
+    const endedToken = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
     await clearStoredAuth();
+    // This phone gets no notifications of this person any more (in the background)
+    unregisterFromPushNotifications(endedToken);
     // Clear react-query cache so the next user on this device starts clean
     queryClient.clear();
     setToken(null);

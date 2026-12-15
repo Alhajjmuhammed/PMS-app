@@ -1,11 +1,15 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
-import { Text, Card, Chip, Button } from 'react-native-paper';
+import { Text, Card, Button } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { notificationTarget } from '../../utils/notificationLinks';
+import { hotelTime } from '../../utils/dates';
+import { dateLocale, t, tCode, tServer } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function NotificationDetailScreen({ route, navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -31,31 +35,21 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
     }
   }, [notification]);
 
-  if (isLoading) return <Loading message="Loading notification..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load notification" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading notification...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load notification')} onRetry={refetch} />;
 
   const notif = notification?.data;
-  if (!notif) return <ErrorMessage message="Notification not found" onRetry={refetch} />;
+  if (!notif) return <ErrorMessage message={t('Notification not found')} onRetry={refetch} />;
   const priority = notif.priority || 'NORMAL';
   // The record the notification is about (`link`), if the app has a screen for it
   // and the user may open it - otherwise no button at all.
   const target = notificationTarget(notif.link);
   const canOpenTarget = !!target && canAccessScreen(target.tab) && canAccessScreen(target.screen);
 
-  const getPriorityColor = (priority: string) => {
-    const colors: any = {
-      URGENT: '#f44336',
-      HIGH: '#ff9800',
-      NORMAL: '#2196f3',
-      LOW: '#9e9e9e',
-    };
-    return colors[priority] || '#2196f3';
-  };
-
   const formatDate = (timestamp: string) => {
     if (!timestamp) return '';
-    const date = new Date(timestamp);
-    return date.toLocaleString('en-US', {
+    const date = hotelTime(timestamp);
+    return date.toLocaleString(dateLocale(), {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -69,35 +63,32 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Chip 
-              style={{ backgroundColor: getPriorityColor(priority) }}
-              textStyle={{ color: 'white' }}
-            >
-              {priority} PRIORITY
-            </Chip>
+            <StatusBadge code={priority}>
+              {t('Priority: {priority}', { priority: tCode(priority) })}
+            </StatusBadge>
             {!!notif.is_read && (
-              <Chip icon="check" style={styles.readChip}>
-                Read
-              </Chip>
+              <StatusBadge tone="ok" icon="check">
+                {t('Read')}
+              </StatusBadge>
             )}
           </View>
 
           <Text variant="headlineSmall" style={styles.title}>
-            {notif.title || 'Notification'}
+            {notif.title ? tServer(notif.title) : t('Notification')}
           </Text>
 
           {!!notif.notification_type && (
-            <Chip icon="label" style={styles.typeChip}>
+            <StatusBadge tone="brand" icon="label">
               {String(notif.notification_type)}
-            </Chip>
+            </StatusBadge>
           )}
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Message" />
+        <Card.Title title={t('Message')} />
         <Card.Content>
-          <Text variant="bodyLarge">{notif.message || ''}</Text>
+          <Text variant="bodyLarge">{tServer(notif.message || '')}</Text>
         </Card.Content>
       </Card>
 
@@ -109,17 +100,17 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
               icon="open-in-new"
               onPress={() => navigation.navigate(target!.tab, { screen: target!.screen, params: target!.params })}
             >
-              Open
+              {t('View')}
             </Button>
           </Card.Content>
         </Card>
       )}
 
       <Card style={styles.card}>
-        <Card.Title title="Details" />
+        <Card.Title title={t('Details')} />
         <Card.Content>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Sent:</Text>
+            <Text variant="bodyMedium">{t('Sent:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>
               {formatDate(notif.created_at)}
             </Text>
@@ -127,7 +118,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
           
           {!!notif.read_at && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Read:</Text>
+              <Text variant="bodyMedium">{t('Read:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>
                 {formatDate(notif.read_at)}
               </Text>
@@ -136,7 +127,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
 
           {!!notif.sender_name && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">From:</Text>
+              <Text variant="bodyMedium">{t('From:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>
                 {notif.sender_name}
               </Text>
@@ -152,7 +143,7 @@ export default function NotificationDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -165,13 +156,6 @@ const styles = StyleSheet.create({
   },
   title: {
     marginBottom: 12,
-  },
-  typeChip: {
-    backgroundColor: '#e3f2fd',
-    alignSelf: 'flex-start',
-  },
-  readChip: {
-    backgroundColor: '#4caf50',
   },
   row: {
     flexDirection: 'row',

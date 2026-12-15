@@ -1,7 +1,9 @@
 /**
  * Centralized validation utilities for form inputs
- * Provides consistent validation across the mobile app
+ * Provides consistent validation across the mobile app. Field names are given in English.
  */
+
+import { msg, t } from '../i18n';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -18,11 +20,11 @@ export const validators = {
   email: (email: string): ValidationResult => {
     const trimmed = email?.trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: 'Email is required' };
+      return { isValid: false, error: t('Email is required') };
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(trimmed)) {
-      return { isValid: false, error: 'Invalid email format' };
+      return { isValid: false, error: t('Invalid email format') };
     }
     return { isValid: true };
   },
@@ -33,12 +35,12 @@ export const validators = {
   phone: (phone: string): ValidationResult => {
     const trimmed = phone?.trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: 'Phone number is required' };
+      return { isValid: false, error: t('Phone number is required') };
     }
     // Accepts: +1234567890, (123) 456-7890, 123-456-7890, etc.
     const phoneRegex = /^\+?[\d\s\-()]+$/;
     if (!phoneRegex.test(trimmed) || trimmed.replace(/\D/g, '').length < 10) {
-      return { isValid: false, error: 'Invalid phone number (min 10 digits)' };
+      return { isValid: false, error: t('Invalid phone number (min 10 digits)') };
     }
     return { isValid: true };
   },
@@ -46,10 +48,10 @@ export const validators = {
   /**
    * Validate required field (not empty after trim)
    */
-  required: (value: any, fieldName: string = 'Field'): ValidationResult => {
+  required: (value: any, fieldName: string = msg('Field')): ValidationResult => {
     const trimmed = value?.toString().trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: `${fieldName} is required` };
+      return { isValid: false, error: t('{field} is required', { field: t(fieldName) }) };
     }
     return { isValid: true };
   },
@@ -57,10 +59,10 @@ export const validators = {
   /**
    * Validate minimum length
    */
-  minLength: (value: string, min: number, fieldName: string = 'Field'): ValidationResult => {
+  minLength: (value: string, min: number, fieldName: string = msg('Field')): ValidationResult => {
     const trimmed = value?.trim() || '';
     if (trimmed.length < min) {
-      return { isValid: false, error: `${fieldName} must be at least ${min} characters` };
+      return { isValid: false, error: t('{field} must be at least {min} characters', { field: t(fieldName), min }) };
     }
     return { isValid: true };
   },
@@ -68,10 +70,10 @@ export const validators = {
   /**
    * Validate maximum length
    */
-  maxLength: (value: string, max: number, fieldName: string = 'Field'): ValidationResult => {
+  maxLength: (value: string, max: number, fieldName: string = msg('Field')): ValidationResult => {
     const trimmed = value?.trim() || '';
     if (trimmed.length > max) {
-      return { isValid: false, error: `${fieldName} must not exceed ${max} characters` };
+      return { isValid: false, error: t('{field} must not exceed {max} characters', { field: t(fieldName), max }) };
     }
     return { isValid: true };
   },
@@ -79,13 +81,13 @@ export const validators = {
   /**
    * Validate numeric input
    */
-  numeric: (value: string, fieldName: string = 'Field'): ValidationResult => {
+  numeric: (value: string, fieldName: string = msg('Field')): ValidationResult => {
     const trimmed = value?.trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: `${fieldName} is required` };
+      return { isValid: false, error: t('{field} is required', { field: t(fieldName) }) };
     }
     if (!/^\d+$/.test(trimmed)) {
-      return { isValid: false, error: `${fieldName} must be a number` };
+      return { isValid: false, error: t('{field} must be a number', { field: t(fieldName) }) };
     }
     return { isValid: true };
   },
@@ -93,10 +95,10 @@ export const validators = {
   /**
    * Validate positive number (int or float)
    */
-  positiveNumber: (value: string | number, fieldName: string = 'Field'): ValidationResult => {
+  positiveNumber: (value: string | number, fieldName: string = msg('Field')): ValidationResult => {
     const num = typeof value === 'string' ? parseFloat(value) : value;
     if (isNaN(num) || num <= 0) {
-      return { isValid: false, error: `${fieldName} must be a positive number` };
+      return { isValid: false, error: t('{field} must be a positive number', { field: t(fieldName) }) };
     }
     return { isValid: true };
   },
@@ -104,18 +106,18 @@ export const validators = {
   /**
    * Validate date format (YYYY-MM-DD)
    */
-  dateFormat: (date: string, fieldName: string = 'Date'): ValidationResult => {
+  dateFormat: (date: string, fieldName: string = msg('Date')): ValidationResult => {
     const trimmed = date?.trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: `${fieldName} is required` };
+      return { isValid: false, error: t('{field} is required', { field: t(fieldName) }) };
     }
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(trimmed)) {
-      return { isValid: false, error: `${fieldName} must be in YYYY-MM-DD format` };
+      return { isValid: false, error: t('{field} must be in YYYY-MM-DD format', { field: t(fieldName) }) };
     }
     const parsedDate = new Date(trimmed);
     if (isNaN(parsedDate.getTime())) {
-      return { isValid: false, error: `${fieldName} is not a valid date` };
+      return { isValid: false, error: t('{field} is not a valid date', { field: t(fieldName) }) };
     }
     return { isValid: true };
   },
@@ -128,11 +130,11 @@ export const validators = {
     const end = new Date(endDate);
     
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return { isValid: false, error: 'Invalid date(s)' };
+      return { isValid: false, error: t('Invalid date(s)') };
     }
     
     if (start >= end) {
-      return { isValid: false, error: 'Check-out date must be after check-in date' };
+      return { isValid: false, error: t('Check-out date must be after check-in date') };
     }
     
     return { isValid: true };
@@ -144,17 +146,17 @@ export const validators = {
   password: (password: string): ValidationResult => {
     const trimmed = password?.trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: 'Password is required' };
+      return { isValid: false, error: t('Password is required') };
     }
     if (trimmed.length < 8) {
-      return { isValid: false, error: 'Password must be at least 8 characters' };
+      return { isValid: false, error: t('Password must be at least 8 characters') };
     }
     // Optional: Check for complexity (uncomment if needed)
     // const hasUpperCase = /[A-Z]/.test(trimmed);
     // const hasLowerCase = /[a-z]/.test(trimmed);
     // const hasNumber = /\d/.test(trimmed);
     // if (!hasUpperCase || !hasLowerCase || !hasNumber) {
-    //   return { isValid: false, error: 'Password must contain uppercase, lowercase, and number' };
+    //   return { isValid: false, error: t('Password must contain uppercase, lowercase, and number') };
     // }
     return { isValid: true };
   },
@@ -162,17 +164,17 @@ export const validators = {
   /**
    * Validate ID number format
    */
-  idNumber: (idNum: string, fieldName: string = 'ID number'): ValidationResult => {
+  idNumber: (idNum: string, fieldName: string = msg('ID number')): ValidationResult => {
     const trimmed = idNum?.trim() || '';
     if (!trimmed) {
-      return { isValid: false, error: `${fieldName} is required` };
+      return { isValid: false, error: t('{field} is required', { field: t(fieldName) }) };
     }
     // Alphanumeric with optional spaces/dashes
     if (!/^[A-Za-z0-9\s\-]+$/.test(trimmed)) {
-      return { isValid: false, error: `${fieldName} contains invalid characters` };
+      return { isValid: false, error: t('{field} contains invalid characters', { field: t(fieldName) }) };
     }
     if (trimmed.replace(/[\s\-]/g, '').length < 6) {
-      return { isValid: false, error: `${fieldName} must be at least 6 characters` };
+      return { isValid: false, error: t('{field} must be at least 6 characters', { field: t(fieldName) }) };
     }
     return { isValid: true };
   },
@@ -180,12 +182,12 @@ export const validators = {
   /**
    * Validate number within range
    */
-  range: (value: number, min: number, max: number, fieldName: string = 'Value'): ValidationResult => {
+  range: (value: number, min: number, max: number, fieldName: string = msg('Value')): ValidationResult => {
     if (isNaN(value)) {
-      return { isValid: false, error: `${fieldName} must be a number` };
+      return { isValid: false, error: t('{field} must be a number', { field: t(fieldName) }) };
     }
     if (value < min || value > max) {
-      return { isValid: false, error: `${fieldName} must be between ${min} and ${max}` };
+      return { isValid: false, error: t('{field} must be between {min} and {max}', { field: t(fieldName), min, max }) };
     }
     return { isValid: true };
   },
@@ -243,7 +245,7 @@ export const validateFields = (
   validations.forEach(({ validator, field }) => {
     const result = validator();
     if (!result.isValid) {
-      errors.push(result.error || `${field} is invalid`);
+      errors.push(result.error || t('{field} is invalid', { field: t(field) }));
     }
   });
   return errors;

@@ -76,6 +76,10 @@ export const reservationsApi = {
   
   checkAvailability: (data: any) => api.post('/reservations/check-availability/', data),
   calculatePrice: (data: any) => api.post('/reservations/calculate-price/', data),
+  // What the guest owes if he leaves now (changes nothing)
+  checkOutBill: (id: number) => api.get(`/reservations/${id}/checkout/`),
+  // Puts the nights that are not charged yet on the folio, so that it can be paid (no check-out)
+  prepareCheckOut: (id: number) => api.post(`/reservations/${id}/checkout/`, { prepare: true }),
 };
 
 // Guests API
@@ -92,6 +96,8 @@ export const guestsApi = {
 export const accountApi = {
   changePassword: (data: { old_password: string; new_password: string; confirm_password: string }) =>
     api.post('/auth/change-password/', data),
+  /** Language of the app, kept on the account: 'en' / 'sw'. */
+  setLanguage: (language: string) => api.patch('/auth/me/', { language }),
 };
 
 // Front Desk API
@@ -103,7 +109,11 @@ export const frontdeskApi = {
   // Check-in / check-out by reservation ID (same rules as above)
   checkInReservation: (reservationId: number, data: { room_id: number; key_cards_issued?: number }) =>
     api.post(`/frontdesk/check-in/${reservationId}/`, data),
-  checkOutReservation: (reservationId: number, data?: { key_cards_returned?: number }) =>
+  // 409 UNPAID_BALANCE / OPEN_ORDERS while money is open, unless someone who may allows it
+  checkOutReservation: (
+    reservationId: number,
+    data?: { key_cards_returned?: number; allow_unpaid?: boolean; reason?: string },
+  ) =>
     api.post(`/frontdesk/check-out/${reservationId}/`, data || {}),
   
   arrivals: (date?: string) => 
@@ -148,6 +158,7 @@ export const billingApi = {
   invoices: {
     list: (params?: any) => api.get('/billing/invoices/', { params }),
     get: (id: number) => api.get(`/billing/invoices/${id}/`),
+    document: (id: number) => api.get(`/billing/invoices/${id}/document/`),
     create: (data: any) => api.post('/billing/invoices/', data),
     pay: (id: number, data: any) => api.post(`/billing/invoices/${id}/pay/`, data),
   },
@@ -176,6 +187,9 @@ export const billingApi = {
     delete: (id: number) => api.delete(`/billing/charge-codes/${id}/`),
   },
   
+  // How a folio can be paid: methods, companies that may owe, loyalty points
+  paymentOptions: (folioId: number) => api.get(`/billing/folios/${folioId}/payment-options/`),
+
   // Additional methods for new screens
   getInvoiceDetail: (id: number) => api.get(`/billing/invoices/${id}/`),
   recordPayment: (invoiceId: number, data: any) => api.post(`/billing/invoices/${invoiceId}/pay/`, data),
@@ -260,10 +274,13 @@ export const channelsApi = {
 
 // Notifications API
 export const notificationsApi = {
-  list: () => api.get('/notifications/'),
-  unread: () => api.get('/notifications/unread/'),
+  /** The latest ones only (the list is read again every minute). */
+  list: () => api.get('/notifications/', { params: { page: 1, page_size: 50 } }),
+  unread: () => api.get('/notifications/unread/', { params: { page: 1, page_size: 50 } }),
   get: (id: number) => api.get(`/notifications/${id}/`),
   markRead: (id: number) => api.post(`/notifications/${id}/read/`),
+  preferences: () => api.get('/notifications/preferences/'),
+  savePreferences: (kinds: Record<string, boolean>) => api.patch('/notifications/preferences/', { kinds }),
 };
 
 // Reports API

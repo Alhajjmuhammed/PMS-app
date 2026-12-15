@@ -11,7 +11,6 @@ from django.utils import timezone
 from django.db.models import Q, Count
 from django.core.exceptions import ValidationError
 from django.db import transaction, DatabaseError
-from datetime import date
 import logging
 
 from apps.housekeeping.models import (
@@ -24,6 +23,7 @@ from apps.housekeeping.models import (
 )
 from apps.rooms.models import Room
 from apps.accounts.models import User
+from apps.notifications.events import tell_staff
 from .housekeeping_serializers import (
     HousekeepingTaskSerializer,
     RoomInspectionSerializer,
@@ -104,7 +104,7 @@ class TodayTasksView(generics.ListAPIView):
     serializer_class = HousekeepingTaskSerializer
     
     def get_queryset(self):
-        today = date.today()
+        today = timezone.localdate()
         return HousekeepingTask.objects.filter(
             room__hotel=self.request.user.assigned_property,
             scheduled_date=today
@@ -248,7 +248,7 @@ class BulkTaskAssignView(APIView):
         created_tasks = []
         with transaction.atomic():
             for room in rooms:
-                task = HousekeepingTask.objects.create(
+                task = HousekeepingTask(
                     room=room,
                     task_type=data['task_type'],
                     assigned_to=assigned_to,
@@ -257,7 +257,10 @@ class BulkTaskAssignView(APIView):
                     notes=data.get('description', ''),
                     created_by=request.user
                 )
+                task._told_together = True   # one notification for all of them
+                task.save()
                 created_tasks.append(task)
+        tell_staff('tasks_given', [task.pk for task in created_tasks], assigned_to.pk, request.user.pk)
         
         response_serializer = HousekeepingTaskSerializer(created_tasks, many=True)
         return Response({
@@ -605,7 +608,7 @@ class HousekeepingDashboardView(APIView):
     required_perms = {'GET': 'housekeeping.view'}
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Simplified dashboard data with safe defaults

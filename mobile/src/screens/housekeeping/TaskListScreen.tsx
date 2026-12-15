@@ -10,9 +10,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
+import { hotelTime } from '../../utils/dates';
+import { t, tCode } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C, TONES, toneOf } from '../../theme';
 
 type TaskPriority = 'high' | 'normal' | 'low';
 type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -43,13 +48,13 @@ export default function TaskListScreen() {
   const canWork = can('housekeeping.work');
 
   // Real tasks assigned to the current user (pending / in progress for today)
-  const { data, isFetching, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['myHousekeepingTasks'],
     queryFn: () => housekeepingApi.getMyTasks(),
   });
 
   const formatTime = (value?: string | null) =>
-    value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    value ? hotelTime(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
 
   const toPriority = (priority: string): TaskPriority => {
     if (priority === 'HIGH' || priority === 'URGENT') return 'high';
@@ -64,22 +69,22 @@ export default function TaskListScreen() {
   };
 
   const apiTasks: any[] = Array.isArray(data?.data) ? data.data : [];
-  const tasks: HousekeepingTask[] = apiTasks.map((t: any) => ({
-    id: String(t.id),
-    roomNumber: String(t.room_number ?? ''),
-    taskType: String(t.task_type ?? '').replace(/_/g, ' '),
-    priority: toPriority(t.priority),
-    status: toStatus(t.status),
-    notes: t.special_instructions || t.notes || undefined,
-    assignedAt: formatTime(t.started_at) || String(t.scheduled_date ?? ''),
-    completedAt: formatTime(t.completed_at) || undefined,
+  const tasks: HousekeepingTask[] = apiTasks.map((row: any) => ({
+    id: String(row.id),
+    roomNumber: String(row.room_number ?? ''),
+    taskType: tCode(row.task_type),
+    priority: toPriority(row.priority),
+    status: toStatus(row.status),
+    notes: row.special_instructions || row.notes || undefined,
+    assignedAt: formatTime(row.started_at) || String(row.scheduled_date ?? ''),
+    completedAt: formatTime(row.completed_at) || undefined,
   }));
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['myHousekeepingTasks'] });
     queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
   };
-  const onError = (error: any) => Alert.alert('Error', error?.message || 'Action failed');
+  const onError = (error: any) => Alert.alert(t('Error'), error?.message || t('Action failed'));
 
   const startMutation = useMutation({
     mutationFn: (taskId: string) => housekeepingApi.startTask(Number(taskId)),
@@ -93,40 +98,16 @@ export default function TaskListScreen() {
     onError,
   });
 
-  const onRefresh = React.useCallback(() => {
-    refetch();
-  }, [refetch]);
-
-  const getPriorityColor = (priority: TaskPriority) => {
-    switch (priority) {
-      case 'high':
-        return '#EF4444';
-      case 'normal':
-        return '#3B82F6';
-      case 'low':
-        return '#10B981';
-    }
-  };
-
-  const getStatusColor = (status: TaskStatus) => {
-    switch (status) {
-      case 'completed':
-        return '#10B981';
-      case 'in_progress':
-        return '#F59E0B';
-      case 'pending':
-        return '#6B7280';
-    }
-  };
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
 
   const getStatusLabel = (status: TaskStatus) => {
     switch (status) {
       case 'completed':
-        return 'Completed';
+        return t('Completed');
       case 'in_progress':
-        return 'In Progress';
+        return t('In Progress');
       case 'pending':
-        return 'Pending';
+        return t('Pending');
     }
   };
 
@@ -145,24 +126,15 @@ export default function TaskListScreen() {
       <View 
         style={[
           styles.priorityBar,
-          { backgroundColor: getPriorityColor(item.priority) }
+          { backgroundColor: TONES[toneOf(item.priority.toUpperCase())].fg }
         ]} 
       />
 
       <View style={styles.taskContent}>
         {/* Room Number - Large and Bold */}
         <View style={styles.taskHeader}>
-          <Text style={styles.roomNumber}>Room {item.roomNumber}</Text>
-          <View 
-            style={[
-              styles.statusBadge,
-              { backgroundColor: getStatusColor(item.status) }
-            ]}
-          >
-            <Text style={styles.statusText}>
-              {getStatusLabel(item.status)}
-            </Text>
-          </View>
+          <Text style={styles.roomNumber}>{t('Room {roomNumber}', { roomNumber: item.roomNumber })}</Text>
+          <StatusBadge code={item.status.toUpperCase()}>{getStatusLabel(item.status)}</StatusBadge>
         </View>
 
         {/* Task Type */}
@@ -177,11 +149,11 @@ export default function TaskListScreen() {
 
         {/* Time */}
         <View style={styles.timeRow}>
-          <Ionicons name="time-outline" size={14} color="#6B7280" />
+          <Ionicons name="time-outline" size={14} color={C.muted} />
           <Text style={styles.timeText}>
             {item.status === 'completed' && item.completedAt
-              ? `Completed at ${item.completedAt}`
-              : `Assigned at ${item.assignedAt}`
+              ? t('Completed at {completedAt}', { completedAt: item.completedAt })
+              : t('Assigned at {assignedAt}', { assignedAt: item.assignedAt })
             }
           </Text>
         </View>
@@ -193,8 +165,8 @@ export default function TaskListScreen() {
               style={[styles.button, styles.startButton]}
               onPress={() => handleStartTask(item.id)}
             >
-              <Ionicons name="play-circle" size={20} color="white" />
-              <Text style={styles.buttonText}>Start Task</Text>
+              <Ionicons name="play-circle" size={20} color={C.white} />
+              <Text style={styles.buttonText}>{t('Start Task')}</Text>
             </TouchableOpacity>
           )}
 
@@ -203,15 +175,15 @@ export default function TaskListScreen() {
               style={[styles.button, styles.completeButton]}
               onPress={() => handleCompleteTask(item.id)}
             >
-              <Ionicons name="checkmark-circle" size={20} color="white" />
-              <Text style={styles.buttonText}>Mark Complete</Text>
+              <Ionicons name="checkmark-circle" size={20} color={C.white} />
+              <Text style={styles.buttonText}>{t('Mark Complete')}</Text>
             </TouchableOpacity>
           )}
 
           {item.status === 'completed' && (
             <View style={styles.completedBadge}>
-              <Ionicons name="checkmark-done" size={24} color="#10B981" />
-              <Text style={styles.completedText}>Task Completed</Text>
+              <Ionicons name="checkmark-done" size={24} color={C.ok} />
+              <Text style={styles.completedText}>{t('Task Completed')}</Text>
             </View>
           )}
         </View>
@@ -219,29 +191,29 @@ export default function TaskListScreen() {
     </View>
   );
 
-  const pendingCount = tasks.filter(t => t.status === 'pending').length;
-  const inProgressCount = tasks.filter(t => t.status === 'in_progress').length;
-  const completedCount = tasks.filter(t => t.status === 'completed').length;
+  const pendingCount = tasks.filter((task) => task.status === 'pending').length;
+  const inProgressCount = tasks.filter((task) => task.status === 'in_progress').length;
+  const completedCount = tasks.filter((task) => task.status === 'completed').length;
 
   return (
     <View style={styles.container}>
       {/* Stats Summary */}
       <View style={styles.statsContainer}>
         <View style={styles.statCard}>
-          <Text style={styles.statNumber}>{pendingCount}</Text>
-          <Text style={styles.statLabel}>Pending</Text>
+          <Text style={[styles.statNumber, { color: C.warn }]}>{pendingCount}</Text>
+          <Text style={styles.statLabel}>{t('Pending')}</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={[styles.statNumber, { color: '#F59E0B' }]}>
+          <Text style={[styles.statNumber, { color: C.sky }]}>
             {inProgressCount}
           </Text>
-          <Text style={styles.statLabel}>In Progress</Text>
+          <Text style={styles.statLabel}>{t('In Progress')}</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={[styles.statNumber, { color: '#10B981' }]}>
+          <Text style={[styles.statNumber, { color: C.ok }]}>
             {completedCount}
           </Text>
-          <Text style={styles.statLabel}>Completed</Text>
+          <Text style={styles.statLabel}>{t('Completed')}</Text>
         </View>
       </View>
 
@@ -252,15 +224,15 @@ export default function TaskListScreen() {
         keyExtractor={item => item.id}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={isFetching} onRefresh={onRefresh} />
+          <RefreshControl refreshing={refreshing || isLoading} onRefresh={onRefresh} />
         }
         ListEmptyComponent={
           error ? (
-            <ErrorMessage error={error} message="Failed to load your tasks" onRetry={refetch} />
+            <ErrorMessage error={error} message={t('Failed to load your tasks')} onRetry={refetch} />
           ) : (
             <View style={styles.emptyState}>
-              <Ionicons name="checkbox-outline" size={64} color="#D1D5DB" />
-              <Text style={styles.emptyText}>No tasks assigned</Text>
+              <Ionicons name="checkbox-outline" size={64} color={C.faint} />
+              <Text style={styles.emptyText}>{t('No tasks assigned')}</Text>
             </View>
           )
         }
@@ -272,31 +244,31 @@ export default function TaskListScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.page,
   },
   statsContainer: {
     flexDirection: 'row',
     padding: 16,
     gap: 12,
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: C.line,
   },
   statCard: {
     flex: 1,
     alignItems: 'center',
     padding: 12,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.page,
     borderRadius: 8,
   },
   statNumber: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#3B82F6',
+    color: C.brand,
   },
   statLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: C.muted,
     marginTop: 4,
   },
   listContent: {
@@ -304,11 +276,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   taskCard: {
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     borderRadius: 12,
     overflow: 'hidden',
     elevation: 2,
-    shadowColor: '#000',
+    shadowColor: C.black,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -331,27 +303,16 @@ const styles = StyleSheet.create({
   roomNumber: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#111827',
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusText: {
-    color: 'white',
-    fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'uppercase',
+    color: C.ink,
   },
   taskType: {
     fontSize: 16,
-    color: '#4B5563',
+    color: C.muted,
     marginBottom: 8,
   },
   notes: {
     fontSize: 14,
-    color: '#6B7280',
+    color: C.muted,
     marginBottom: 8,
     fontStyle: 'italic',
   },
@@ -363,7 +324,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 12,
-    color: '#6B7280',
+    color: C.muted,
   },
   actionButtons: {
     gap: 8,
@@ -377,13 +338,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   startButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: C.brand,
   },
   completeButton: {
-    backgroundColor: '#10B981',
+    backgroundColor: C.ok,
   },
   buttonText: {
-    color: 'white',
+    color: C.white,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -396,7 +357,7 @@ const styles = StyleSheet.create({
   },
   completedText: {
     fontSize: 16,
-    color: '#10B981',
+    color: C.ok,
     fontWeight: '600',
   },
   emptyState: {
@@ -406,7 +367,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: '#9CA3AF',
+    color: C.muted,
     marginTop: 16,
   },
 });

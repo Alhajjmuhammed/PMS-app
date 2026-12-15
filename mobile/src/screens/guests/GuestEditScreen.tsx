@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, Switch } from 'react-native-paper';
+import { Text, TextInput, Button, SegmentedButtons, Switch } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, guestEditPayload } from '../../utils/guestId';
+import { t } from '../../i18n';
+import { C } from '../../theme';
 
 export default function GuestEditScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -20,6 +22,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
     last_name: '',
     email: '',
     phone: '',
+    language: 'en',
     address: '',
     city: '',
     state: '',
@@ -45,6 +48,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         last_name: g.last_name || '',
         email: g.email || '',
         phone: g.phone || '',
+        language: g.language || 'en',
         address: g.address || '',
         city: g.city || '',
         state: g.state || '',
@@ -67,7 +71,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
       navigation.goBack();
     },
     onError: (error: any) => {
-      Alert.alert('Error', error?.message || 'Failed to update guest');
+      Alert.alert(t('Error'), error?.message || t('Failed to update guest'));
     },
   });
 
@@ -76,19 +80,19 @@ export default function GuestEditScreen({ route, navigation }: any) {
     updateMutation.mutate(guestEditPayload(formData, guest?.data?.vip_level, canSeeId));
   };
 
-  if (isLoading) return <Loading message="Loading guest..." />;
+  if (isLoading) return <Loading message={t('Loading guest...')} />;
   // Never show (and save) an empty form when the guest could not be loaded
   if (error || !guest?.data) {
-    return <ErrorMessage error={error} message="Failed to load guest" onRetry={refetch} />;
+    return <ErrorMessage error={error} message={t('Failed to load guest')} onRetry={refetch} />;
   }
 
   return (
     <ScrollView style={styles.container}>
       <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Personal Information</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Personal Information')}</Text>
         
         <TextInput
-          label="First Name *"
+          label={t('First Name *')}
           value={formData.first_name}
           onChangeText={(text) => setFormData({ ...formData, first_name: text })}
           style={styles.input}
@@ -96,7 +100,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="Last Name *"
+          label={t('Last Name *')}
           value={formData.last_name}
           onChangeText={(text) => setFormData({ ...formData, last_name: text })}
           style={styles.input}
@@ -104,7 +108,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="Email"
+          label={t('Email')}
           value={formData.email}
           onChangeText={(text) => setFormData({ ...formData, email: text })}
           style={styles.input}
@@ -114,16 +118,23 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="Phone *"
+          label={t('Phone *')}
           value={formData.phone}
           onChangeText={(text) => setFormData({ ...formData, phone: text })}
           style={styles.input}
           mode="outlined"
           keyboardType="phone-pad"
         />
+        <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
+        <SegmentedButtons
+          value={formData.language}
+          onValueChange={(language) => setFormData({ ...formData, language })}
+          buttons={[{ value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
+          style={styles.input}
+        />
 
         <TextInput
-          label="Nationality"
+          label={t('Nationality')}
           value={formData.nationality}
           onChangeText={(text) => setFormData({ ...formData, nationality: text })}
           style={styles.input}
@@ -132,10 +143,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
       </View>
 
       <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Address</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Address')}</Text>
         
         <TextInput
-          label="Street Address"
+          label={t('Street Address')}
           value={formData.address}
           onChangeText={(text) => setFormData({ ...formData, address: text })}
           style={styles.input}
@@ -145,7 +156,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="City"
+          label={t('City')}
           value={formData.city}
           onChangeText={(text) => setFormData({ ...formData, city: text })}
           style={styles.input}
@@ -153,7 +164,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="State/Province"
+          label={t('State/Province')}
           value={formData.state}
           onChangeText={(text) => setFormData({ ...formData, state: text })}
           style={styles.input}
@@ -161,7 +172,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="Country"
+          label={t('Country')}
           value={formData.country}
           onChangeText={(text) => setFormData({ ...formData, country: text })}
           style={styles.input}
@@ -169,7 +180,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         />
         
         <TextInput
-          label="Postal Code"
+          label={t('Postal Code')}
           value={formData.postal_code}
           onChangeText={(text) => setFormData({ ...formData, postal_code: text })}
           style={styles.input}
@@ -178,19 +189,19 @@ export default function GuestEditScreen({ route, navigation }: any) {
       </View>
 
       {canSeeId && <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Identification</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Identification')}</Text>
         
         <TextInput
-          label="ID Type"
+          label={t('ID Type')}
           value={formData.id_type}
           onChangeText={(text) => setFormData({ ...formData, id_type: text })}
           style={styles.input}
           mode="outlined"
-          placeholder="e.g., Passport, National ID"
+          placeholder={t('e.g., Passport, National ID')}
         />
         
         <TextInput
-          label="ID Number"
+          label={t('ID Number')}
           value={formData.id_number}
           onChangeText={(text) => setFormData({ ...formData, id_number: text })}
           style={styles.input}
@@ -199,10 +210,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
       </View>}
 
       <View style={styles.section}>
-        <Text variant="titleMedium" style={styles.sectionTitle}>Additional Information</Text>
+        <Text variant="titleMedium" style={styles.sectionTitle}>{t('Additional Information')}</Text>
         
         <View style={styles.switchRow}>
-          <Text variant="bodyLarge">VIP Status</Text>
+          <Text variant="bodyLarge">{t('VIP Status')}</Text>
           <Switch
             value={formData.vip_status}
             onValueChange={(value) => setFormData({ ...formData, vip_status: value })}
@@ -210,7 +221,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
         </View>
 
         <TextInput
-          label="Notes"
+          label={t('Notes')}
           value={formData.notes}
           onChangeText={(text) => setFormData({ ...formData, notes: text })}
           style={styles.input}
@@ -226,7 +237,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
           onPress={() => navigation.goBack()}
           style={styles.button}
         >
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button
           mode="contained"
@@ -235,7 +246,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
           disabled={!formData.first_name || !formData.last_name || !formData.phone}
           style={styles.button}
         >
-          Save Changes
+          {t('Save Changes')}
         </Button>
       </View>
     </ScrollView>
@@ -245,16 +256,20 @@ export default function GuestEditScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   section: {
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     padding: 16,
     marginBottom: 8,
   },
   sectionTitle: {
     marginBottom: 16,
     fontWeight: 'bold',
+  },
+  languageLabel: {
+    color: C.muted,
+    marginBottom: 8,
   },
   input: {
     marginBottom: 12,
@@ -269,7 +284,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     padding: 16,
-    backgroundColor: 'white',
+    backgroundColor: C.white,
     marginBottom: 16,
   },
   button: {

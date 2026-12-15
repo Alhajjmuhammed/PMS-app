@@ -61,6 +61,16 @@ class Notification(models.Model):
         URGENT = 'URGENT', _('Urgent')
     
     user = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='notifications')
+    # The hotel the notification is about. Somebody who moved to another hotel no longer
+    # sees it. NULL: rows from before this field and messages of the system admin.
+    property = models.ForeignKey(
+        'properties.Property', on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    # What happened (apps/notifications/events.py KINDS); '' for messages typed by hand.
+    kind = models.CharField(_('kind'), max_length=40, blank=True)
+    # Sending to the phone: '' nothing to send, else PENDING -> SENDING -> SENT / FAILED.
+    push_status = models.CharField(_('push status'), max_length=10, blank=True)
+    # One event is told to one person once, however often its task runs.
+    dedupe_key = models.CharField(max_length=120, null=True, blank=True)
     
     title = models.CharField(_('title'), max_length=255)
     message = models.TextField(_('message'))
@@ -77,19 +87,36 @@ class Notification(models.Model):
         verbose_name = _('notification')
         verbose_name_plural = _('notifications')
         ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'dedupe_key'], name='notification_once_per_event'),
+        ]
+        indexes = [models.Index(fields=['push_status', 'created_at'], name='notif_push_waiting_idx')]
     
     def __str__(self):
         return f"{self.title} - {self.user.email}"
 
 
 class EmailLog(models.Model):
-    """Email sending log."""
+    """
+    Every email the hotel sends (or could not send). The row is written first and is
+    the queue: apps/notifications/mailer.py sends the PENDING ones in the background.
+    """
     
     class Status(models.TextChoices):
-        PENDING = 'PENDING', _('Pending')
+        PENDING = 'PENDING', _('Waiting to be sent')
+        SENDING = 'SENDING', _('Being sent')
         SENT = 'SENT', _('Sent')
         FAILED = 'FAILED', _('Failed')
         BOUNCED = 'BOUNCED', _('Bounced')
+        NO_ADDRESS = 'NO_ADDRESS', _('No email address')
+        NOT_CONFIGURED = 'NOT_SET_UP', _('Email is not set up')
+        REPLACED = 'REPLACED', _('Not needed any more')
+
+    class Kind(models.TextChoices):
+        BOOKING_CONFIRMED = 'BOOKING_CONFIRMED', _('Booking confirmation')
+        BOOKING_CHANGED = 'BOOKING_CHANGED', _('Booking changed')
+        BOOKING_CANCELLED = 'BOOKING_CANCELLED', _('Booking cancelled')
+        ARRIVAL_REMINDER = 'ARRIVAL_REMINDER', _('Arrival reminder')
     
     template = models.ForeignKey(NotificationTemplate, on_delete=models.SET_NULL, null=True, blank=True)
     # Property the email was sent for; used to scope the log API. NULL for
@@ -99,7 +126,18 @@ class EmailLog(models.Model):
         related_name='email_logs', verbose_name=_('property'),
     )
     
-    to_email = models.EmailField(_('to'))
+    # Emails to guests about a booking (apps/notifications/guest_email.py); '' = others.
+    kind = models.CharField(_('kind'), max_length=30, choices=Kind.choices, blank=True)
+    # Dates and rooms the email is about, to see whether the guest knows them already.
+    fingerprint = models.CharField(max_length=64, blank=True)
+    requested_by = models.ForeignKey(
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+        help_text=_('Who pressed "Send again"; empty when sent by itself'))
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_try_at = models.DateTimeField(null=True, blank=True)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+
+    to_email = models.EmailField(_('to'), blank=True)
     cc_email = models.EmailField(_('CC'), blank=True)
     subject = models.CharField(_('subject'), max_length=255)
     body = models.TextField(_('body'))
@@ -118,6 +156,10 @@ class EmailLog(models.Model):
         verbose_name = _('email log')
         verbose_name_plural = _('email logs')
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['related_object_type', 'related_object_id'], name='emaillog_related_idx'),
+            models.Index(fields=['status', 'next_try_at'], name='emaillog_waiting_idx'),
+        ]
     
     def __str__(self):
         return f"{self.to_email} - {self.subject}"
@@ -215,3 +257,48 @@ class PushDeviceToken(models.Model):
     
     def __str__(self):
         return f"{self.user.email} - {self.get_platform_display()} - {self.token[:20]}..."
+
+
+class PushTicket(models.Model):
+    """
+    What the push service answered for one message. The real result (the "receipt") is
+    asked for later; it tells which phones no longer have the app.
+    """
+    ticket_id = models.CharField(max_length=100, unique=True)
+    device = models.ForeignKey(PushDeviceToken, on_delete=models.CASCADE, related_name='tickets')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.ticket_id
+
+
+class NotificationPreference(models.Model):
+    """What a staff member does not want to be told (kinds of apps/notifications/events.py)."""
+    user = models.OneToOneField('accounts.User', on_delete=models.CASCADE, related_name='notification_preference')
+    muted = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'{self.user_id}: {len(self.muted)} off'
+
+
+class GuestEmailSettings(models.Model):
+    """Which emails a hotel sends to its guests. No row: the defaults below."""
+    property = models.OneToOneField(
+        'properties.Property', on_delete=models.CASCADE, related_name='guest_email_settings')
+    on_confirmed = models.BooleanField(_('when a booking is confirmed'), default=True)
+    on_changed = models.BooleanField(_('when dates or rooms change'), default=True)
+    on_cancelled = models.BooleanField(_('when a booking is cancelled'), default=True)
+    reminder = models.BooleanField(_('the day before arrival'), default=False)
+    channel_guests = models.BooleanField(_('also guests from booking sites'), default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _('guest email settings')
+        verbose_name_plural = _('guest email settings')
+
+    def __str__(self):
+        return f'Guest emails of {self.property_id}'

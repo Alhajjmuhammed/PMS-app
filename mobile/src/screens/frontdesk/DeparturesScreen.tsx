@@ -1,12 +1,17 @@
 import React from 'react';
-import { View, StyleSheet, FlatList } from 'react-native';
-import { Text, Card, Chip } from 'react-native-paper';
+import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
+import { Text, Card } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
+import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { frontdeskApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { guestName, roomNumber, money } from '../../utils/format';
-import { toLocalDateString } from '../../utils/dates';
+import { displayDate, toLocalDateString } from '../../utils/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { t, tCode } from '../../i18n';
+import { SummaryBand } from '../../components/SummaryBand';
+import { C } from '../../theme';
 
 export default function DeparturesScreen({ navigation }: any) {
   // The booking opens only with reservations.view (a custom role may have the front desk lists without it)
@@ -19,8 +24,10 @@ export default function DeparturesScreen({ navigation }: any) {
     queryFn: () => frontdeskApi.departures(today),
   });
 
-  if (isLoading) return <Loading message="Loading departures..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load departures" onRetry={refetch} />;
+  const { refreshing, onRefresh } = useAutoRefresh([refetch]);
+
+  if (isLoading) return <Loading message={t('Loading departures...')} />;
+  if (error && !departures) return <ErrorMessage error={error} message={t('Failed to load departures')} onRetry={refetch} />;
 
   const departuresList = departures?.data || [];
 
@@ -31,14 +38,8 @@ export default function DeparturesScreen({ navigation }: any) {
     >
       <Card.Content>
         <View style={styles.header}>
-          <Text variant="titleMedium">{guestName(item)}</Text>
-          <Chip 
-            icon={item.status === 'CHECKED_OUT' ? 'check' : 'clock'}
-            style={{ backgroundColor: item.status === 'CHECKED_OUT' ? '#9e9e9e' : '#4caf50' }}
-            textStyle={{ color: 'white' }}
-          >
-            {item.status}
-          </Chip>
+          <Text variant="titleMedium" style={styles.name}>{guestName(item)}</Text>
+          <StatusBadge code={item.status} icon={item.status === 'CHECKED_OUT' ? 'check' : 'clock'}>{tCode(item.status)}</StatusBadge>
         </View>
         
         <Text variant="bodyMedium" style={styles.confirmationNumber}>
@@ -46,13 +47,13 @@ export default function DeparturesScreen({ navigation }: any) {
         </Text>
         
         <View style={styles.row}>
-          <Text variant="bodySmall">Check-out: {item.check_out_date}</Text>
-          {!!roomNumber(item) && <Text variant="bodySmall">Room: {roomNumber(item)}</Text>}
+          <Text variant="bodySmall">{t('Check-out: {date}', { date: displayDate(item.check_out_date) })}</Text>
+          {!!roomNumber(item) && <Text variant="bodySmall">{t('Room: {room}', { room: roomNumber(item) })}</Text>}
         </View>
         
         {!!item.total_amount && (
           <Text variant="titleSmall" style={styles.amount}>
-            Total: ${money(item.total_amount)}
+            {t('Total: {amount}', { amount: money(item.total_amount) })}
           </Text>
         )}
       </Card.Content>
@@ -61,21 +62,16 @@ export default function DeparturesScreen({ navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <Card style={styles.summaryCard}>
-        <Card.Content>
-          <Text variant="headlineSmall">Today's Departures</Text>
-          <Text variant="titleLarge" style={styles.count}>{departuresList.length}</Text>
-          <Text variant="bodyMedium">{today}</Text>
-        </Card.Content>
-      </Card>
+      <SummaryBand title={t("Today's Departures")} count={departuresList.length} note={displayDate(today)} />
 
       <FlatList
         data={departuresList}
         renderItem={renderDeparture}
         keyExtractor={(item: any) => String(item.id)}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No departures today</Text>
+            <Text variant="bodyLarge">{t('No departures today')}</Text>
           </View>
         }
       />
@@ -84,18 +80,12 @@ export default function DeparturesScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  name: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  summaryCard: {
-    margin: 16,
-    backgroundColor: '#9c27b0',
-  },
-  count: {
-    color: 'white',
-    fontWeight: 'bold',
-    marginVertical: 8,
+    backgroundColor: C.page,
   },
   card: {
     marginHorizontal: 16,
@@ -105,10 +95,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 8,
   },
   confirmationNumber: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 8,
   },
   row: {
@@ -117,7 +108,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   amount: {
-    color: '#f44336',
+    color: C.ok,
     fontWeight: 'bold',
   },
   emptyContainer: {

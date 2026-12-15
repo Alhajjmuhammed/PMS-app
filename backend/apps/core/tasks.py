@@ -7,7 +7,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.core.mail import send_mail
 from django.conf import settings
-from datetime import timedelta, date
+from datetime import timedelta
 from decimal import Decimal
 import logging
 
@@ -152,6 +152,7 @@ def night_audit_dates(prop, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_D
 
 
 def run_night_audit(property_id=None, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_DAYS):
+    from apps.core.business_date import property_tz
     from apps.properties.models import Property
 
     properties = Property.objects.filter(is_active=True)
@@ -165,7 +166,8 @@ def run_night_audit(property_id=None, now=None, max_catchup_days=NIGHT_AUDIT_MAX
         if not module_on(prop, 'night_audit'):
             continue   # the system admin switched the night audit off for this property
         for audit_date in night_audit_dates(prop, now, max_catchup_days):
-            result = _audit_property_date(prop, audit_date)
+            with timezone.override(property_tz(prop)):
+                result = _audit_property_date(prop, audit_date)
             if result is None:
                 continue
             results.append(result)
@@ -180,6 +182,8 @@ def _audit_property_date(prop, audit_date):
     from apps.reports.models import NightAudit, DailyStatistics
     from apps.reservations.models import Reservation
     from apps.rooms.models import Room
+    from apps.billing.exchange import folio_due
+    from apps.billing.reporting import day_revenue, received_by_currency, received_total
     from apps.billing.services import get_room_charge_code, post_room_night
 
     audit = None
@@ -241,7 +245,6 @@ def _audit_property_date(prop, audit_date):
 
             from api.perms import module_on
             billing_on = module_on(prop, 'billing')   # off: nothing is posted to folios
-            room_revenue = Decimal('0')
             for reservation in occupied_reservations:
                 try:
                     folio = reservation.folio
@@ -255,9 +258,13 @@ def _audit_property_date(prop, audit_date):
                 for res_room in reservation.rooms.all():
                     # Overstays (past check-out date) are charged at the
                     # room's booked nightly rate, like any other night.
-                    room_revenue += res_room.rate_per_night or Decimal('0')
                     # Idempotent per (folio, night, reservation room)
                     post_room_night(folio, res_room, audit_date, charge_code=room_charge_code)
+
+            # What was charged for the date (discounts taken off) and the money received:
+            # the same figures as the manual audit.
+            revenue = day_revenue(prop, audit_date)
+            room_revenue = revenue['room']
 
             audit.room_rates_posted = True
             audit.save(update_fields=['room_rates_posted'])
@@ -299,7 +306,7 @@ def _audit_property_date(prop, audit_date):
                 status='CHECKED_OUT',
             ):
                 try:
-                    if res.folio.balance > 0:
+                    if folio_due(res.folio) > 0:
                         unsettled_count += 1
                 except Exception:
                     pass
@@ -331,7 +338,11 @@ def _audit_property_date(prop, audit_date):
             audit.arrivals_count = arrivals
             audit.departures_count = departures
             audit.room_revenue = room_revenue
-            audit.total_revenue = room_revenue
+            audit.fb_revenue = revenue['fb']
+            audit.other_revenue = revenue['other']
+            audit.total_revenue = revenue['total']
+            audit.payments_collected = received_total(prop, audit_date)
+            audit.payments_by_currency = received_by_currency(prop, audit_date)
             audit.completed_at = timezone.now()
             audit.notes = ' '.join(notes_parts)
             audit.save()
@@ -348,7 +359,9 @@ def _audit_property_date(prop, audit_date):
                     'available_rooms': max(total_rooms - occupied_rooms, 0),
                     'occupancy_percent': occupancy_rate,
                     'room_revenue': room_revenue,
-                    'total_revenue': room_revenue,
+                    'fb_revenue': revenue['fb'],
+                    'other_revenue': revenue['other'],
+                    'total_revenue': revenue['total'],
                     'arrivals': arrivals,
                     'departures': departures,
                     'in_house': occupied_rooms,
@@ -389,58 +402,6 @@ def _audit_property_date(prop, audit_date):
             'status': 'failed',
             'error': str(e),
         }
-
-
-@shared_task
-def send_reservation_reminder_task():
-    """Send reminder emails for upcoming check-ins."""
-    from apps.reservations.models import Reservation
-    
-    tomorrow = date.today() + timedelta(days=1)
-    
-    upcoming_reservations = Reservation.objects.filter(
-        check_in_date=tomorrow,
-        status='CONFIRMED'
-    ).select_related('guest', 'hotel')
-    
-    sent_count = 0
-    
-    for reservation in upcoming_reservations:
-        if reservation.guest and reservation.guest.email:
-            try:
-                subject = f"Reminder: Check-in Tomorrow at {reservation.hotel.name}"
-                message = f"""
-Dear {reservation.guest.full_name},
-
-This is a reminder that your check-in is tomorrow ({tomorrow}).
-
-Reservation Details:
-- Confirmation Number: {reservation.confirmation_number}
-- Hotel: {reservation.hotel.name}
-- Check-in: {reservation.check_in_date}
-- Check-out: {reservation.check_out_date}
-- Adults: {reservation.adults}, Children: {reservation.children}
-
-We look forward to welcoming you!
-
-Best regards,
-{reservation.hotel.name}
-                """
-                
-                send_mail(
-                    subject=subject,
-                    message=message,
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    recipient_list=[reservation.guest.email],
-                    fail_silently=True,
-                )
-                sent_count += 1
-            
-            except Exception as e:
-                logger.error(f"Failed to send reminder for reservation {reservation.id}: {str(e)}")
-    
-    logger.info(f"Sent {sent_count} reservation reminders")
-    return f"Sent {sent_count} reminders"
 
 
 @shared_task

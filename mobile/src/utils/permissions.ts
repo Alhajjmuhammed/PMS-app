@@ -42,13 +42,16 @@ export const ALL_PERMISSIONS: readonly string[] = [
   'reservations.view', 'reservations.create', 'reservations.edit', 'reservations.cancel', 'reservations.reinstate',
   'guests.view', 'guests.documents', 'guests.edit', 'guests.delete', 'guests.companies',
   'loyalty.view', 'loyalty.redeem', 'loyalty.adjust', 'loyalty.manage',
-  'frontdesk.view', 'frontdesk.checkin', 'frontdesk.checkout', 'frontdesk.room_move', 'frontdesk.convert',
+  'frontdesk.view', 'frontdesk.checkin', 'frontdesk.checkout', 'frontdesk.checkout_unpaid',
+  'frontdesk.room_move', 'frontdesk.convert',
   'frontdesk.messages',
   'housekeeping.view', 'housekeeping.work', 'housekeeping.tasks', 'housekeeping.inspect', 'housekeeping.stock',
   'housekeeping.inventory', 'housekeeping.supervise', 'housekeeping.manage',
   'maintenance.view', 'maintenance.report', 'maintenance.work', 'maintenance.supervise', 'maintenance.assign',
   'maintenance.manage',
   'billing.view', 'billing.edit', 'billing.charge', 'billing.payment', 'billing.close',
+  'billing.void', 'billing.refund', 'billing.discount',
+  'billing.fiscal_correct',
   'cashier.shift', 'cashier.reconcile', 'cashier.close_others',
   'pos.view', 'pos.order', 'pos.discount', 'pos.void', 'pos.menu',
   'rates.view', 'rates.manage',
@@ -80,6 +83,7 @@ export const IMPLIES: Record<string, readonly string[]> = {
   'loyalty.manage': ['loyalty.adjust'],
   'frontdesk.checkin': ['frontdesk.view'],
   'frontdesk.checkout': ['frontdesk.view'],
+  'frontdesk.checkout_unpaid': ['frontdesk.checkout'],
   'frontdesk.room_move': ['frontdesk.view'],
   'frontdesk.messages': ['frontdesk.view'],
   'frontdesk.convert': ['frontdesk.checkin'],
@@ -99,6 +103,10 @@ export const IMPLIES: Record<string, readonly string[]> = {
   'billing.charge': ['billing.view'],
   'billing.payment': ['billing.view'],
   'billing.close': ['billing.view'],
+  'billing.void': ['billing.view'],
+  'billing.refund': ['billing.view'],
+  'billing.discount': ['billing.view'],
+  'billing.fiscal_correct': ['billing.view'],
   'cashier.reconcile': ['cashier.shift'],
   'cashier.close_others': ['cashier.shift'],
   'pos.order': ['pos.view'],
@@ -300,6 +308,7 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   // notifications
   NotificationList: AUTH,
   NotificationDetail: AUTH,
+  NotificationPreferences: AUTH,
 };
 
 /** A screen / action rule: AUTH, one code, any of a list, or {all: [...]}. */
@@ -373,7 +382,7 @@ export function ruleCodes(rule: PermRule): readonly string[] {
  */
 export const NO_PROPERTY_SCREENS: ReadonlySet<string> = new Set([
   'Dashboard', 'Properties', 'PropertyList', 'PropertyDetail',
-  'Notifications', 'NotificationList', 'NotificationDetail', 'Profile',
+  'Notifications', 'NotificationList', 'NotificationDetail', 'NotificationPreferences', 'Profile',
 ]);
 
 /** A system admin without a chosen property must pick one before this screen. */

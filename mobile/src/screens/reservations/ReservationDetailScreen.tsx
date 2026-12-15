@@ -1,11 +1,15 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Button, Chip, Divider } from 'react-native-paper';
+import { Text, Card, Button, Divider } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomTypeName, roomNumber, money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
+import { StatusBadge } from '../../components/StatusBadge';
+import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { C } from '../../theme';
 
 export default function ReservationDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -23,7 +27,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       navigation.goBack();
     },
-    onError: (e: any) => Alert.alert('Could not cancel', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Could not cancel'), e?.message || t('Please try again.')),
   });
 
   const confirmMutation = useMutation({
@@ -31,30 +35,19 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
     },
-    onError: (e: any) => Alert.alert('Could not confirm', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Could not confirm'), e?.message || t('Please try again.')),
   });
 
   const askCancel = () =>
-    Alert.alert('Cancel reservation?', 'This cannot be undone.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Cancel Reservation', style: 'destructive', onPress: () => cancelMutation.mutate('Cancelled from mobile app') },
+    Alert.alert(t('Cancel reservation?'), t('This cannot be undone.'), [
+      { text: t('Keep'), style: 'cancel' },
+      { text: t('Cancel Reservation'), style: 'destructive', onPress: () => cancelMutation.mutate('Cancelled from mobile app') },
     ]);
 
-  if (isLoading) return <Loading message="Loading reservation..." />;
-  if (error || !reservation?.data) return <ErrorMessage error={error} message="Failed to load reservation" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading reservation...')} />;
+  if (error || !reservation?.data) return <ErrorMessage error={error} message={t('Failed to load reservation')} onRetry={refetch} />;
 
   const res = reservation.data;
-  const getStatusColor = (status: string) => {
-    const colors: any = {
-      PENDING: '#ff9800',
-      CONFIRMED: '#2196f3',
-      CHECKED_IN: '#4caf50',
-      CHECKED_OUT: '#9e9e9e',
-      CANCELLED: '#f44336',
-      NO_SHOW: '#e91e63',
-    };
-    return colors[status] || '#9e9e9e';
-  };
 
   return (
     <ScrollView style={styles.container}>
@@ -62,42 +55,37 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
         <Card.Content>
           <View style={styles.header}>
             <Text variant="headlineSmall">{guestName(res)}</Text>
-            <Chip 
-              style={{ backgroundColor: getStatusColor(res.status) }}
-              textStyle={{ color: 'white' }}
-            >
-              {res.status}
-            </Chip>
+            <StatusBadge code={res.status}>{tCode(res.status)}</StatusBadge>
           </View>
           
           <Text variant="titleMedium" style={styles.confirmationNumber}>
-            Confirmation: #{res.confirmation_number}
+            {t('Confirmation: #{number}', { number: res.confirmation_number })}
           </Text>
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Stay Details" />
+        <Card.Title title={t('Stay Details')} />
         <Card.Content>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Check-in:</Text>
-            <Text variant="bodyMedium" style={styles.value}>{res.check_in_date}</Text>
+            <Text variant="bodyMedium">{t('Check-in:')}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{displayDate(res.check_in_date)}</Text>
           </View>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Check-out:</Text>
-            <Text variant="bodyMedium" style={styles.value}>{res.check_out_date}</Text>
+            <Text variant="bodyMedium">{t('Check-out:')}</Text>
+            <Text variant="bodyMedium" style={styles.value}>{displayDate(res.check_out_date)}</Text>
           </View>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Nights:</Text>
+            <Text variant="bodyMedium">{t('Nights:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>{res.nights || 0}</Text>
           </View>
           <Divider style={styles.divider} />
           <View style={styles.row}>
-            <Text variant="bodyMedium">Adults:</Text>
+            <Text variant="bodyMedium">{t('Adults:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>{res.adults}</Text>
           </View>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Children:</Text>
+            <Text variant="bodyMedium">{t('Children:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>{res.children || 0}</Text>
           </View>
         </Card.Content>
@@ -105,15 +93,15 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {!!roomTypeName(res) && (
         <Card style={styles.card}>
-          <Card.Title title="Room Information" />
+          <Card.Title title={t('Room Information')} />
           <Card.Content>
             <View style={styles.row}>
-              <Text variant="bodyMedium">Room Type:</Text>
+              <Text variant="bodyMedium">{t('Room Type:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{roomTypeName(res)}</Text>
             </View>
             {!!roomNumber(res) && (
               <View style={styles.row}>
-                <Text variant="bodyMedium">Room Number:</Text>
+                <Text variant="bodyMedium">{t('Room Number:')}</Text>
                 <Text variant="bodyMedium" style={styles.value}>{roomNumber(res)}</Text>
               </View>
             )}
@@ -123,12 +111,12 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {!!res.total_amount && (
         <Card style={styles.card}>
-          <Card.Title title="Pricing" />
+          <Card.Title title={t('Pricing')} />
           <Card.Content>
             <View style={styles.row}>
-              <Text variant="titleMedium">Total Amount:</Text>
+              <Text variant="titleMedium">{t('Total Amount:')}</Text>
               <Text variant="titleLarge" style={styles.totalAmount}>
-                ${money(res.total_amount)}
+                {money(res.total_amount)}
               </Text>
             </View>
           </Card.Content>
@@ -137,7 +125,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 
       {!!res.special_requests && (
         <Card style={styles.card}>
-          <Card.Title title="Special Requests" />
+          <Card.Title title={t('Special Requests')} />
           <Card.Content>
             <Text variant="bodyMedium">{res.special_requests}</Text>
           </Card.Content>
@@ -153,23 +141,23 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
             disabled={confirmMutation.isPending}
             style={styles.button}
           >
-            Confirm Reservation
+            {t('Confirm Reservation')}
           </Button>)}
           {canAccessScreen('ReservationEdit') && (<Button
             mode="outlined"
             onPress={() => navigation.navigate('ReservationEdit', { id })}
             style={styles.button}
           >
-            Edit Reservation
+            {t('Edit Reservation')}
           </Button>)}
           {canDo('reservation.cancel') && (<Button
             mode="outlined"
             onPress={askCancel}
             style={styles.button}
-            buttonColor="#f44336"
-            textColor="white"
+            buttonColor={C.err}
+            textColor={C.white}
           >
-            Cancel Reservation
+            {t('Cancel Reservation')}
           </Button>)}
         </View>
       )}
@@ -181,23 +169,23 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
             onPress={() => navigation.navigate('CheckIn', { reservationId: id })}
             style={styles.button}
           >
-            Check In
+            {t('Check In')}
           </Button>)}
           {canAccessScreen('ReservationEdit') && (<Button
             mode="outlined"
             onPress={() => navigation.navigate('ReservationEdit', { id })}
             style={styles.button}
           >
-            Edit Reservation
+            {t('Edit Reservation')}
           </Button>)}
           {canDo('reservation.cancel') && (<Button
             mode="outlined"
             onPress={askCancel}
             style={styles.button}
-            buttonColor="#f44336"
-            textColor="white"
+            buttonColor={C.err}
+            textColor={C.white}
           >
-            Cancel Reservation
+            {t('Cancel Reservation')}
           </Button>)}
         </View>
       )}
@@ -209,7 +197,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
             onPress={() => navigation.navigate('CheckOut', { reservationId: id })}
             style={styles.button}
           >
-            Check Out
+            {t('Check Out')}
           </Button>)}
         </View>
       )}
@@ -220,7 +208,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -233,7 +221,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   confirmationNumber: {
-    color: '#666',
+    color: C.muted,
     marginTop: 8,
   },
   row: {
@@ -248,7 +236,7 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   totalAmount: {
-    color: '#4caf50',
+    color: C.ok,
     fontWeight: 'bold',
   },
   actions: {

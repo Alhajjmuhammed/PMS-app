@@ -11,6 +11,8 @@ import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState, Toast, btnPrimary, btnSecondary,
   labelClass, inputClass,
 } from '@/components/ui';
+import { hotelTime } from '@/lib/dates';
+import { t, tCode } from '@/lib/i18n';
 
 interface GuestData {
   total_guests: number;
@@ -29,8 +31,8 @@ export default function GuestReportsPage() {
   const [data, setData] = useState<GuestData | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
-    start_date: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    end_date: format(new Date(), 'yyyy-MM-dd'),
+    start_date: format(subDays(hotelTime(), 30), 'yyyy-MM-dd'),
+    end_date: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {
@@ -46,7 +48,7 @@ export default function GuestReportsPage() {
       });
       setData(resp.data);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to generate guest report'), false);
+      showToast(apiErrorMessage(err, t('Failed to generate guest report')), false);
     } finally {
       setLoading(false);
       setHasGenerated(true);
@@ -61,12 +63,12 @@ export default function GuestReportsPage() {
 
         <PageHeader
           icon={UsersIcon}
-          title="Guest Report"
-          subtitle="Guest analytics and stay patterns"
-          crumbs={[{ label: 'Reports', href: '/reports' }]}
+          title={t('Guest Report')}
+          subtitle={t('Guest analytics and stay patterns')}
+          crumbs={[{ label: t('Reports'), href: '/reports' }]}
           actions={
             <button onClick={() => router.push('/reports')} className={btnSecondary}>
-              <ArrowLeftIcon className="w-4 h-4" /> Back
+              <ArrowLeftIcon className="w-4 h-4" /> {t('Back')}
             </button>
           }
         />
@@ -74,19 +76,19 @@ export default function GuestReportsPage() {
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
           <div className="flex flex-wrap gap-3 items-end">
             <div>
-              <label className={labelClass}>From</label>
+              <label className={labelClass}>{t('From')}</label>
               <input type="date" value={dates.start_date}
                 onChange={e => setDates(d => ({ ...d, start_date: e.target.value }))}
                 className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>To</label>
+              <label className={labelClass}>{t('To')}</label>
               <input type="date" value={dates.end_date}
                 onChange={e => setDates(d => ({ ...d, end_date: e.target.value }))}
                 className={inputClass} />
             </div>
             <button onClick={generate} disabled={loading} className={btnPrimary}>
-              {loading ? 'Loading…' : 'Generate Report'}
+              {loading ? t('Loading…') : t('Generate Report')}
             </button>
           </div>
         </div>
@@ -94,11 +96,11 @@ export default function GuestReportsPage() {
         {data && (
           <>
             <StatGrid cols={5}>
-              <StatCard label="Total Guests" value={data.total_guests} />
-              <StatCard label="New Guests" value={data.new_guests} tone="green" />
-              <StatCard label="Returning" value={data.returning_guests} tone="brand" />
-              <StatCard label="Reservations" value={data.total_reservations} tone="violet" />
-              <StatCard label="Avg Stay (nights)" value={Number(data.avg_stay_duration).toFixed(1)} tone="amber" />
+              <StatCard label={t('Total Guests')} value={data.total_guests} />
+              <StatCard label={t('New Guests')} value={data.new_guests} tone="green" />
+              <StatCard label={t('Returning')} value={data.returning_guests} tone="brand" />
+              <StatCard label={t('Reservations')} value={data.total_reservations} tone="violet" />
+              <StatCard label={t('Avg Stay (nights)')} value={Number(data.avg_stay_duration).toFixed(1)} tone="amber" />
             </StatGrid>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -106,12 +108,12 @@ export default function GuestReportsPage() {
               {data.top_nationalities.length > 0 && (
                 <TableCard>
                   <div className="px-5 py-4 border-b border-slate-100">
-                    <h2 className="font-semibold text-slate-800">Top Nationalities</h2>
+                    <h2 className="font-semibold text-slate-800">{t('Top Nationalities')}</h2>
                   </div>
                   <div className="divide-y divide-slate-50">
                     {data.top_nationalities.map((n, i) => (
                       <div key={i} className="flex items-center justify-between px-5 py-3 hover:bg-slate-50/50 transition-colors">
-                        <span className="text-sm text-slate-700">{n.country || 'Unknown'}</span>
+                        <span className="text-sm text-slate-700">{n.country || t('Unknown')}</span>
                         <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">{n.count}</span>
                       </div>
                     ))}
@@ -122,13 +124,13 @@ export default function GuestReportsPage() {
               {data.by_type.length > 0 && (
                 <TableCard>
                   <div className="px-5 py-4 border-b border-slate-100">
-                    <h2 className="font-semibold text-slate-800">By Guest Type</h2>
+                    <h2 className="font-semibold text-slate-800">{t('By Guest Type')}</h2>
                   </div>
                   <div className="divide-y divide-slate-50">
-                    {data.by_type.map((t, i) => (
+                    {data.by_type.map((row, i) => (
                       <div key={i} className="flex items-center justify-between px-5 py-3 hover:bg-slate-50/50 transition-colors">
-                        <span className="text-sm text-slate-700 capitalize">{t.type.toLowerCase()}</span>
-                        <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">{t.count}</span>
+                        <span className="text-sm text-slate-700">{tCode(row.type)}</span>
+                        <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">{row.count}</span>
                       </div>
                     ))}
                   </div>
@@ -145,7 +147,7 @@ export default function GuestReportsPage() {
           <TableCard>
             <EmptyState
               icon={UsersIcon}
-              title={hasGenerated ? 'No guest data for this period' : 'Select a date range and click Generate Report'}
+              title={hasGenerated ? t('No guest data for this period') : t('Select a date range and click Generate Report')}
             />
           </TableCard>
         )}

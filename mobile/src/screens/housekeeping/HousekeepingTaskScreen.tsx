@@ -1,12 +1,16 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Chip, Divider, TextInput } from 'react-native-paper';
+import { Card, Text, Button, Divider, TextInput } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { housekeepingApi } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
 import { canEditHousekeepingTask, canWorkOnHousekeepingTask } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
+import { t, tCode } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function HousekeepingTaskScreen() {
   const navigation = useNavigation();
@@ -28,7 +32,7 @@ export default function HousekeepingTaskScreen() {
       queryClient.invalidateQueries({ queryKey: ['housekeepingTask', taskId] });
       queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
     },
-    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to start task'),
+    onError: (error: any) => Alert.alert(t('Error'), error?.message || t('Failed to start task')),
   });
 
   const completeMutation = useMutation({
@@ -45,51 +49,35 @@ export default function HousekeepingTaskScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['housekeepingTask', taskId] });
       queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
-      Alert.alert('Success', 'Task completed!', [
-        { text: 'OK', onPress: () => navigation.goBack() },
+      Alert.alert(t('Success'), t('Task completed!'), [
+        { text: t('OK'), onPress: () => navigation.goBack() },
       ]);
     },
-    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to complete task'),
+    onError: (error: any) => Alert.alert(t('Error'), error?.message || t('Failed to complete task')),
   });
 
   const task = data?.data;
 
   if (error) {
-    return <ErrorMessage error={error} message="Failed to load task" onRetry={refetch} />;
+    return <ErrorMessage error={error} message={t('Failed to load task')} onRetry={refetch} />;
   }
   if (isLoading || !task) {
     return (
       <View style={styles.loading}>
-        <Text>Loading...</Text>
+        <Text>{t('Loading...')}</Text>
       </View>
     );
   }
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'PENDING':
-        return '#ff9800';
-      case 'IN_PROGRESS':
-        return '#2196f3';
-      case 'COMPLETED':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
 
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Text variant="headlineMedium">Room {task.room_number}</Text>
-            <Chip
-              style={{ backgroundColor: getStatusColor(task.status) }}
-              textStyle={{ color: '#fff' }}
-            >
-              {task.status}
-            </Chip>
+            <Text variant="headlineMedium">{t('Room {room_number}', { room_number: task.room_number })}</Text>
+            <StatusBadge code={task.status}>
+              {tCode(task.status)}
+            </StatusBadge>
           </View>
 
           <Text variant="bodyLarge" style={styles.roomType}>
@@ -99,31 +87,31 @@ export default function HousekeepingTaskScreen() {
           <Divider style={styles.divider} />
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Task Type:</Text>
-            <Text variant="bodyMedium">{task.task_type}</Text>
+            <Text variant="bodyMedium" style={styles.label}>{t('Task Type:')}</Text>
+            <Text variant="bodyMedium">{tCode(task.task_type)}</Text>
           </View>
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Priority:</Text>
-            <Chip compact>{task.priority}</Chip>
+            <Text variant="bodyMedium" style={styles.label}>{t('Priority:')}</Text>
+            <StatusBadge code={task.priority}>{tCode(task.priority)}</StatusBadge>
           </View>
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Assigned To:</Text>
-            <Text variant="bodyMedium">{task.assigned_to_name || 'Unassigned'}</Text>
+            <Text variant="bodyMedium" style={styles.label}>{t('Assigned To:')}</Text>
+            <Text variant="bodyMedium">{task.assigned_to_name || t('Unassigned')}</Text>
           </View>
 
           {!!task.scheduled_date && (
             <View style={styles.detailRow}>
-              <Text variant="bodyMedium" style={styles.label}>Scheduled:</Text>
-              <Text variant="bodyMedium">{task.scheduled_date}</Text>
+              <Text variant="bodyMedium" style={styles.label}>{t('Scheduled:')}</Text>
+              <Text variant="bodyMedium">{displayDate(task.scheduled_date)}</Text>
             </View>
           )}
 
           {!!task.special_instructions && (
             <>
               <Divider style={styles.divider} />
-              <Text variant="bodyMedium" style={styles.label}>Special Instructions:</Text>
+              <Text variant="bodyMedium" style={styles.label}>{t('Special Instructions:')}</Text>
               <Text variant="bodyMedium" style={styles.instructions}>
                 {task.special_instructions}
               </Text>
@@ -137,13 +125,13 @@ export default function HousekeepingTaskScreen() {
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
-              Completion Notes
+              {t('Completion Notes')}
             </Text>
             <TextInput
               mode="outlined"
               multiline
               numberOfLines={4}
-              placeholder="Add any notes about the task..."
+              placeholder={t('Add any notes about the task...')}
               value={notes}
               onChangeText={setNotes}
               style={styles.notesInput}
@@ -161,7 +149,7 @@ export default function HousekeepingTaskScreen() {
             icon="play"
             style={styles.button}
           >
-            Start Task
+            {t('Start Task')}
           </Button>
         )}
 
@@ -173,7 +161,7 @@ export default function HousekeepingTaskScreen() {
             icon="check"
             style={styles.button}
           >
-            Complete Task
+            {t('Complete Task')}
           </Button>
         )}
       </View>
@@ -184,7 +172,7 @@ export default function HousekeepingTaskScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   loading: {
     flex: 1,
@@ -201,7 +189,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   roomType: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   divider: {
@@ -214,17 +202,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   label: {
-    color: '#666',
+    color: C.muted,
   },
   instructions: {
     marginTop: 8,
-    color: '#ff9800',
+    color: C.warn,
   },
   sectionTitle: {
     marginBottom: 12,
   },
   notesInput: {
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   actions: {
     padding: 16,

@@ -149,6 +149,8 @@ class NightAudit(models.Model):
     total_revenue = models.DecimalField(_('total revenue'), max_digits=12, decimal_places=2, default=0)
     
     payments_collected = models.DecimalField(_('payments collected'), max_digits=12, decimal_places=2, default=0)
+    # The same money as it was received, per currency (apps/billing/reporting.received_by_currency)
+    payments_by_currency = models.JSONField(_('payments by currency'), default=list, blank=True)
     
     # Room counts
     rooms_sold = models.PositiveIntegerField(_('rooms sold'), default=0)

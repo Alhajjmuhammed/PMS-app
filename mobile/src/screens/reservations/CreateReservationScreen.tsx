@@ -7,6 +7,8 @@ import { validators, sanitizeInput } from '../../utils/validation';
 import { guestName, money, toNumber } from '../../utils/format';
 import { isForbidden } from '../../services/api';
 import { createReservationParams, lookupDeniedText } from '../../utils/reservations';
+import { C } from '../../theme';
+import { msg, t } from '../../i18n';
 
 type GuestMode = 'existing' | 'new';
 
@@ -14,6 +16,8 @@ const nightsBetween = (a: string, b: string) => {
   const ms = new Date(b).getTime() - new Date(a).getTime();
   return Number.isFinite(ms) ? Math.round(ms / 86400000) : 0;
 };
+
+interface Price { room: number; tax: number; error: string | null }
 
 export default function CreateReservationScreen({ navigation, route }: any) {
   const queryClient = useQueryClient();
@@ -32,7 +36,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     special_requests: '',
   });
   const [availability, setAvailability] = useState<{ count: number } | null>(null);
-  const [price, setPrice] = useState<number | null>(null);
+  const [price, setPrice] = useState<Price | null>(null);
 
   const set = (patch: Partial<typeof form>) => {
     setForm({ ...form, ...patch });
@@ -75,9 +79,9 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetRoom]);
   const roomTypes: any[] = (Array.isArray(roomTypesResp?.data) ? roomTypesResp!.data : []).filter(
-    (t: any) => t.is_active !== false
+    (rt: any) => rt.is_active !== false
   );
-  const roomType = roomTypes.find((t) => t.id === roomTypeId);
+  const roomType = roomTypes.find((rt) => rt.id === roomTypeId);
 
   const { data: guestResults, isFetching: searching, error: guestSearchError } = useQuery({
     queryKey: ['guests', 'search', guestSearch],
@@ -97,22 +101,22 @@ export default function CreateReservationScreen({ navigation, route }: any) {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       const conf = resp?.data?.confirmation_number;
-      Alert.alert('Reservation created', conf ? `Confirmation #${conf}` : 'The reservation was created.');
+      Alert.alert(t('Reservation created'), conf ? t('Confirmation #{number}', { number: conf }) : t('The reservation was created.'));
       navigation.goBack();
     },
     onError: (error: any) => {
-      Alert.alert('Could not create reservation', error?.message || 'Please try again.');
+      Alert.alert(t('Could not create reservation'), error?.message || t('Please try again.'));
     },
   });
 
   const validDates = (): boolean => {
     for (const check of [
-      validators.dateFormat(form.check_in_date, 'Check-in date'),
-      validators.dateFormat(form.check_out_date, 'Check-out date'),
+      validators.dateFormat(form.check_in_date, msg('Check-in date')),
+      validators.dateFormat(form.check_out_date, msg('Check-out date')),
       validators.dateRange(form.check_in_date, form.check_out_date),
     ]) {
       if (!check.isValid) {
-        Alert.alert('Validation Error', check.error);
+        Alert.alert(t('Validation Error'), check.error);
         return false;
       }
     }
@@ -121,7 +125,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
 
   const checkAvailability = async () => {
     if (!roomTypeId) {
-      Alert.alert('Validation Error', 'Choose a room type first');
+      Alert.alert(t('Validation Error'), t('Choose a room type first'));
       return;
     }
     if (!validDates()) return;
@@ -134,7 +138,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
       const count = toNumber(result.data?.count);
       setAvailability({ count });
       if (!result.data?.available) {
-        Alert.alert('Not available', 'No rooms of this type are free for these dates.');
+        Alert.alert(t('Not available'), t('No rooms of this type are free for these dates.'));
       }
       try {
         const p = await reservationsApi.calculatePrice({
@@ -144,47 +148,47 @@ export default function CreateReservationScreen({ navigation, route }: any) {
           adults: parseInt(form.adults, 10) || 1,
           children: parseInt(form.children, 10) || 0,
         });
-        setPrice(toNumber(p.data?.total_amount));
-      } catch {
-        // No rate plan set up: fall back to the room type's base rate
-        setPrice(roomType ? toNumber(roomType.base_rate) * nights : null);
+        setPrice({ room: toNumber(p.data?.subtotal), tax: toNumber(p.data?.tax_amount), error: null });
+      } catch (e: any) {
+        // e.g. no price set, or the room type is closed on one of the nights
+        setPrice({ room: 0, tax: 0, error: e?.message || t('No price for this stay') });
       }
     } catch (error: any) {
-      Alert.alert('Error', error?.message || 'Failed to check availability');
+      Alert.alert(t('Error'), error?.message || t('Failed to check availability'));
     }
   };
 
   const handleSubmit = () => {
     if (guestMode === 'existing' && !guest) {
-      Alert.alert('Validation Error', 'Search for and select a guest, or add a new guest');
+      Alert.alert(t('Validation Error'), t('Search for and select a guest, or add a new guest'));
       return;
     }
     if (guestMode === 'new') {
       for (const check of [
-        validators.required(newGuest.first_name, 'First name'),
-        validators.required(newGuest.last_name, 'Last name'),
+        validators.required(newGuest.first_name, msg('First name')),
+        validators.required(newGuest.last_name, msg('Last name')),
         validators.email(newGuest.email),
       ]) {
         if (!check.isValid) {
-          Alert.alert('Validation Error', check.error);
+          Alert.alert(t('Validation Error'), check.error);
           return;
         }
       }
     }
     if (!roomTypeId) {
-      Alert.alert('Validation Error', 'Choose a room type');
+      Alert.alert(t('Validation Error'), t('Choose a room type'));
       return;
     }
     if (!validDates()) return;
     const adults = parseInt(form.adults, 10);
     const children = parseInt(form.children, 10) || 0;
-    const adultsCheck = validators.range(adults, 1, 10, 'Adults');
+    const adultsCheck = validators.range(adults, 1, 10, msg('Adults'));
     if (!adultsCheck.isValid) {
-      Alert.alert('Validation Error', adultsCheck.error);
+      Alert.alert(t('Validation Error'), adultsCheck.error);
       return;
     }
     if (availability && availability.count === 0) {
-      Alert.alert('Not available', 'No rooms of this type are free for these dates.');
+      Alert.alert(t('Not available'), t('No rooms of this type are free for these dates.'));
       return;
     }
 
@@ -212,14 +216,14 @@ export default function CreateReservationScreen({ navigation, route }: any) {
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <Card style={styles.card}>
-        <Card.Title title="Guest" />
+        <Card.Title title={t('Guest')} />
         <Card.Content>
           <SegmentedButtons
             value={guestMode}
             onValueChange={(v) => setGuestMode(v as GuestMode)}
             buttons={[
-              { value: 'existing', label: 'Existing guest' },
-              { value: 'new', label: 'New guest' },
+              { value: 'existing', label: t('Existing guest') },
+              { value: 'new', label: t('New guest') },
             ]}
             style={styles.input}
           />
@@ -231,13 +235,13 @@ export default function CreateReservationScreen({ navigation, route }: any) {
             ) : (
               <>
                 <TextInput
-                  label="Search by name, email or phone"
+                  label={t('Search by name, email or phone')}
                   value={guestSearch}
                   onChangeText={setGuestSearch}
                   mode="outlined"
                   style={styles.input}
                 />
-                {searching && <HelperText type="info" visible>Searching...</HelperText>}
+                {searching && <HelperText type="info" visible>{t('Searching...')}</HelperText>}
                 {guestsFound.map((g: any) => (
                   <List.Item
                     key={g.id}
@@ -250,52 +254,53 @@ export default function CreateReservationScreen({ navigation, route }: any) {
                 {isForbidden(guestSearchError) ? (
                   <HelperText type="error" visible>{lookupDeniedText('guests')}</HelperText>
                 ) : guestSearch.trim().length >= 2 && !searching && guestsFound.length === 0 && (
-                  <HelperText type="info" visible>No guests found. Use "New guest" to add one.</HelperText>
+                  <HelperText type="info" visible>{t('No guests found. Use "New guest" to add one.')}</HelperText>
                 )}
               </>
             )
           ) : (
             <>
-              <TextInput label="First name *" value={newGuest.first_name} mode="outlined" style={styles.input}
-                onChangeText={(t) => setNewGuest({ ...newGuest, first_name: t })} />
-              <TextInput label="Last name *" value={newGuest.last_name} mode="outlined" style={styles.input}
-                onChangeText={(t) => setNewGuest({ ...newGuest, last_name: t })} />
-              <TextInput label="Email *" value={newGuest.email} mode="outlined" style={styles.input}
+              <TextInput label={t('First name *')} value={newGuest.first_name} mode="outlined" style={styles.input}
+                onChangeText={(v) => setNewGuest({ ...newGuest, first_name: v })} />
+              <TextInput label={t('Last name *')} value={newGuest.last_name} mode="outlined" style={styles.input}
+                onChangeText={(v) => setNewGuest({ ...newGuest, last_name: v })} />
+              <TextInput label={t('Email *')} value={newGuest.email} mode="outlined" style={styles.input}
                 keyboardType="email-address" autoCapitalize="none"
-                onChangeText={(t) => setNewGuest({ ...newGuest, email: t })} />
-              <TextInput label="Phone" value={newGuest.phone} mode="outlined" style={styles.input}
-                keyboardType="phone-pad" onChangeText={(t) => setNewGuest({ ...newGuest, phone: t })} />
+                onChangeText={(v) => setNewGuest({ ...newGuest, email: v })} />
+              <TextInput label={t('Phone')} value={newGuest.phone} mode="outlined" style={styles.input}
+                keyboardType="phone-pad" onChangeText={(v) => setNewGuest({ ...newGuest, phone: v })} />
             </>
           )}
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Room Type *" />
+        <Card.Title title={t('Room Type *')} />
         <Card.Content>
           {presetRoomNumber && (
             <HelperText type="info" visible>
-              Booking for room {presetRoomNumber}: its room type is selected; the room is assigned at check-in.
+              {t('Booking for room {number}: its room type is selected; the room is assigned at check-in.', { number: presetRoomNumber })}
             </HelperText>
           )}
           {isForbidden(roomTypesError) ? (
             <HelperText type="error" visible>{lookupDeniedText('room types')}</HelperText>
           ) : roomTypes.length === 0 ? (
-            <HelperText type="info" visible>No room types set up for this property.</HelperText>
+            <HelperText type="info" visible>{t('No room types set up for this property.')}</HelperText>
           ) : (
             <View style={styles.chipWrap}>
-              {roomTypes.map((t: any) => (
+              {roomTypes.map((rt: any) => (
                 <Chip
-                  key={t.id}
-                  selected={t.id === roomTypeId}
+                  key={rt.id}
+                  selected={rt.id === roomTypeId}
+                  mode={rt.id === roomTypeId ? 'flat' : 'outlined'}
                   onPress={() => {
-                    setRoomTypeId(t.id);
+                    setRoomTypeId(rt.id);
                     setAvailability(null);
                     setPrice(null);
                   }}
                   style={styles.typeChip}
                 >
-                  {t.name} · ${money(t.base_rate)}
+                  {rt.name} · {money(rt.base_rate)}
                 </Chip>
               ))}
             </View>
@@ -304,10 +309,10 @@ export default function CreateReservationScreen({ navigation, route }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Stay Dates" />
+        <Card.Title title={t('Stay Dates')} />
         <Card.Content>
           <TextInput
-            label="Check-in Date (YYYY-MM-DD) *"
+            label={t('Check-in Date (YYYY-MM-DD) *')}
             value={form.check_in_date}
             onChangeText={(text) => set({ check_in_date: text.trim() })}
             placeholder="2027-01-15"
@@ -315,17 +320,17 @@ export default function CreateReservationScreen({ navigation, route }: any) {
             style={styles.input}
           />
           <TextInput
-            label="Check-out Date (YYYY-MM-DD) *"
+            label={t('Check-out Date (YYYY-MM-DD) *')}
             value={form.check_out_date}
             onChangeText={(text) => set({ check_out_date: text.trim() })}
             placeholder="2027-01-17"
             mode="outlined"
             style={styles.input}
           />
-          {nights > 0 && <HelperText type="info" visible>{nights} night(s)</HelperText>}
+          {nights > 0 && <HelperText type="info" visible>{t('{count} night(s)', { count: nights })}</HelperText>}
 
           <Button mode="outlined" onPress={checkAvailability} style={styles.input}>
-            Check Availability & Price
+            {t('Check Availability & Price')}
           </Button>
 
           {availability !== null && (
@@ -333,16 +338,24 @@ export default function CreateReservationScreen({ navigation, route }: any) {
               icon={availability.count > 0 ? 'check-circle' : 'close-circle'}
               style={availability.count > 0 ? styles.okChip : styles.badChip}
             >
-              {availability.count > 0 ? `${availability.count} room(s) available` : 'Fully booked'}
+              {availability.count > 0 ? t('{count} room(s) available', { count: availability.count }) : t('Fully booked')}
             </Chip>
           )}
 
           {price !== null && (
             <Card style={styles.priceCard}>
               <Card.Content>
-                <Text variant="titleMedium">Estimated Price</Text>
-                <Text variant="headlineMedium" style={styles.price}>${money(price)}</Text>
-                <Text variant="bodySmall">The final amount is calculated by the hotel system.</Text>
+                <Text variant="titleMedium">{t('Price of the stay')}</Text>
+                {price.error ? (
+                  <HelperText type="error" visible>{price.error}</HelperText>
+                ) : (
+                  <>
+                    <Text variant="headlineMedium" style={styles.price}>{money(price.room)}</Text>
+                    {price.tax > 0 && (
+                      <Text variant="bodySmall">{t('{amount} with tax', { amount: money(price.room + price.tax) })}</Text>
+                    )}
+                  </>
+                )}
               </Card.Content>
             </Card>
           )}
@@ -350,10 +363,10 @@ export default function CreateReservationScreen({ navigation, route }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Guests" />
+        <Card.Title title={t('Guests')} />
         <Card.Content>
           <TextInput
-            label="Adults *"
+            label={t('Adults *')}
             value={form.adults}
             onChangeText={(text) => set({ adults: text.replace(/[^0-9]/g, '') })}
             keyboardType="numeric"
@@ -361,7 +374,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
             style={styles.input}
           />
           <TextInput
-            label="Children"
+            label={t('Children')}
             value={form.children}
             onChangeText={(text) => set({ children: text.replace(/[^0-9]/g, '') })}
             keyboardType="numeric"
@@ -372,10 +385,10 @@ export default function CreateReservationScreen({ navigation, route }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Special Requests" />
+        <Card.Title title={t('Special Requests')} />
         <Card.Content>
           <TextInput
-            label="Special Requests"
+            label={t('Special Requests')}
             value={form.special_requests}
             onChangeText={(text) => setForm({ ...form, special_requests: text })}
             multiline
@@ -394,10 +407,10 @@ export default function CreateReservationScreen({ navigation, route }: any) {
           disabled={createMutation.isPending}
           style={styles.submitButton}
         >
-          Create Reservation
+          {t('Create Reservation')}
         </Button>
         <Button mode="outlined" onPress={() => navigation.goBack()} style={styles.cancelButton}>
-          Cancel
+          {t('Cancel')}
         </Button>
       </View>
     </ScrollView>
@@ -407,7 +420,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -426,18 +439,18 @@ const styles = StyleSheet.create({
   },
   okChip: {
     marginTop: 4,
-    backgroundColor: '#e8f5e9',
+    backgroundColor: C.ok100,
   },
   badChip: {
     marginTop: 4,
-    backgroundColor: '#ffebee',
+    backgroundColor: C.err100,
   },
   priceCard: {
     marginTop: 12,
-    backgroundColor: '#e8f5e9',
+    backgroundColor: C.ok100,
   },
   price: {
-    color: '#4caf50',
+    color: C.ok,
     fontWeight: 'bold',
     marginTop: 8,
   },

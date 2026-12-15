@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Chip, Divider, TextInput, Portal, Dialog, List } from 'react-native-paper';
+import { Card, Text, Button, Divider, TextInput, Portal, Dialog, List } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi, AssignableStaff } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -8,6 +8,10 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
+import { displayDate } from '../../utils/dates';
+import { t, tCode, tServer } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function MaintenanceRequestScreen() {
   const navigation = useNavigation();
@@ -36,7 +40,7 @@ export default function MaintenanceRequestScreen() {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
     },
     onError: (error: any) => {
-      Alert.alert('Error', error?.message || 'Failed to start request');
+      Alert.alert(t('Error'), error?.message || t('Failed to start request'));
     },
   });
 
@@ -48,7 +52,7 @@ export default function MaintenanceRequestScreen() {
   const claimMutation = useMutation({
     mutationFn: () => maintenanceApi.claimRequest(requestId),
     onSuccess: refreshRequest,
-    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to claim request'),
+    onError: (error: any) => Alert.alert(t('Error'), error?.message || t('Failed to claim request')),
   });
 
   const staffQuery = useQuery({
@@ -64,7 +68,7 @@ export default function MaintenanceRequestScreen() {
       setAssignOpen(false);
       refreshRequest();
     },
-    onError: (error: any) => Alert.alert('Error', error?.message || 'Failed to assign request'),
+    onError: (error: any) => Alert.alert(t('Error'), error?.message || t('Failed to assign request')),
   });
 
   const completeMutation = useMutation({
@@ -78,12 +82,12 @@ export default function MaintenanceRequestScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequest', requestId] });
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
-      Alert.alert('Success', 'Request completed!', [
-        { text: 'OK', onPress: () => navigation.goBack() },
+      Alert.alert(t('Success'), t('Request completed!'), [
+        { text: t('OK'), onPress: () => navigation.goBack() },
       ]);
     },
     onError: (error: any) => {
-      Alert.alert('Error', error?.message || 'Failed to complete request');
+      Alert.alert(t('Error'), error?.message || t('Failed to complete request'));
     },
   });
 
@@ -92,12 +96,12 @@ export default function MaintenanceRequestScreen() {
   const logs: any[] = Array.isArray(request?.logs) ? request.logs : [];
 
   if (error) {
-    return <ErrorMessage error={error} message="Failed to load request" onRetry={refetch} />;
+    return <ErrorMessage error={error} message={t('Failed to load request')} onRetry={refetch} />;
   }
   if (isLoading || !request) {
     return (
       <View style={styles.loading}>
-        <Text>Loading...</Text>
+        <Text>{t('Loading...')}</Text>
       </View>
     );
   }
@@ -108,33 +112,15 @@ export default function MaintenanceRequestScreen() {
   const unassigned = request.assigned_to === null || request.assigned_to === undefined;
   const open = ['PENDING', 'ASSIGNED', 'ON_HOLD'].includes(request.status);
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'EMERGENCY':
-        return '#d32f2f';
-      case 'HIGH':
-        return '#f44336';
-      case 'MEDIUM':
-        return '#ff9800';
-      case 'LOW':
-        return '#4caf50';
-      default:
-        return '#9e9e9e';
-    }
-  };
-
   return (
     <ScrollView style={styles.container}>
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <Text variant="headlineSmall">{request.title}</Text>
-            <Chip
-              style={{ backgroundColor: getPriorityColor(request.priority) }}
-              textStyle={{ color: '#fff' }}
-            >
-              {request.priority}
-            </Chip>
+            <Text variant="headlineSmall" style={styles.title}>{request.title}</Text>
+            <StatusBadge code={request.priority}>
+              {tCode(request.priority)}
+            </StatusBadge>
           </View>
 
           <Text variant="bodySmall" style={styles.requestNumber}>
@@ -144,37 +130,37 @@ export default function MaintenanceRequestScreen() {
           <Divider style={styles.divider} />
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Location:</Text>
+            <Text variant="bodyMedium" style={styles.label}>{t('Location:')}</Text>
             <Text variant="bodyMedium">
-              {request.room_number ? `Room ${request.room_number}` : request.location || '-'}
+              {request.room_number ? t('Room {room_number}', { room_number: request.room_number }) : request.location || '-'}
             </Text>
           </View>
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Category:</Text>
-            <Chip compact>{request.request_type || request.category || 'GENERAL'}</Chip>
+            <Text variant="bodyMedium" style={styles.label}>{t('Category:')}</Text>
+            <StatusBadge>{tCode(request.request_type || request.category || 'GENERAL')}</StatusBadge>
           </View>
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Status:</Text>
-            <Chip compact>{request.status}</Chip>
+            <Text variant="bodyMedium" style={styles.label}>{t('Status:')}</Text>
+            <StatusBadge code={request.status}>{tCode(request.status)}</StatusBadge>
           </View>
 
           <View style={styles.detailRow}>
-            <Text variant="bodyMedium" style={styles.label}>Reported by:</Text>
+            <Text variant="bodyMedium" style={styles.label}>{t('Reported by:')}</Text>
             <Text variant="bodyMedium">{request.reported_by_name || '-'}</Text>
           </View>
 
           {!!request.assigned_to_name && (
             <View style={styles.detailRow}>
-              <Text variant="bodyMedium" style={styles.label}>Assigned to:</Text>
+              <Text variant="bodyMedium" style={styles.label}>{t('Assigned to:')}</Text>
               <Text variant="bodyMedium">{request.assigned_to_name}</Text>
             </View>
           )}
 
           <Divider style={styles.divider} />
 
-          <Text variant="bodyMedium" style={styles.label}>Description:</Text>
+          <Text variant="bodyMedium" style={styles.label}>{t('Description:')}</Text>
           <Text variant="bodyMedium" style={styles.description}>
             {request.description || ''}
           </Text>
@@ -184,16 +170,16 @@ export default function MaintenanceRequestScreen() {
       {/* Activity Log */}
       {logs.length > 0 && (
         <Card style={styles.card}>
-          <Card.Title title="Activity Log" />
+          <Card.Title title={t('Activity Log')} />
           <Card.Content>
             {logs.map((log: any, index: number) => (
               <View key={log.id || index} style={styles.logItem}>
                 <View style={styles.logHeader}>
                   <Text variant="bodyMedium" style={{ fontWeight: 'bold' }}>
-                    {log.action}
+                    {tServer(log.action)}
                   </Text>
                   <Text variant="bodySmall" style={styles.logTime}>
-                    {log.timestamp ? new Date(log.timestamp).toLocaleString() : ''}
+                    {log.timestamp ? displayDate(log.timestamp, true) : ''}
                   </Text>
                 </View>
                 {!!log.notes && (
@@ -202,7 +188,7 @@ export default function MaintenanceRequestScreen() {
                   </Text>
                 )}
                 <Text variant="bodySmall" style={styles.logBy}>
-                  By: {log.user_name || log.performed_by_name || '-'}
+                  {t('By: {user_name}', { user_name: log.user_name || log.performed_by_name || '-' })}
                 </Text>
               </View>
             ))}
@@ -215,21 +201,21 @@ export default function MaintenanceRequestScreen() {
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
-              Complete Request
+              {t('Complete Request')}
             </Text>
             <TextInput
               mode="outlined"
-              label="Resolution Notes"
+              label={t('Resolution Notes')}
               multiline
               numberOfLines={4}
-              placeholder="Describe the work done..."
+              placeholder={t('Describe the work done...')}
               value={notes}
               onChangeText={setNotes}
               style={styles.input}
             />
             <TextInput
               mode="outlined"
-              label="Parts Cost (optional)"
+              label={t('Parts Cost (optional)')}
               keyboardType="decimal-pad"
               value={cost}
               onChangeText={setCost}
@@ -237,7 +223,7 @@ export default function MaintenanceRequestScreen() {
             />
             <TextInput
               mode="outlined"
-              label="Labour Hours (optional)"
+              label={t('Labour Hours (optional)')}
               keyboardType="decimal-pad"
               value={hours}
               onChangeText={setHours}
@@ -257,7 +243,7 @@ export default function MaintenanceRequestScreen() {
             icon="hand-back-right"
             style={styles.button}
           >
-            Take This Request
+            {t('Take This Request')}
           </Button>
         )}
 
@@ -268,7 +254,7 @@ export default function MaintenanceRequestScreen() {
             icon="account-arrow-right"
             style={styles.button}
           >
-            {unassigned ? 'Assign' : 'Reassign'}
+            {unassigned ? t('Assign') : t('Reassign')}
           </Button>
         )}
 
@@ -280,7 +266,7 @@ export default function MaintenanceRequestScreen() {
             icon="play"
             style={styles.button}
           >
-            Start Work
+            {t('Start Work')}
           </Button>
         )}
 
@@ -289,13 +275,13 @@ export default function MaintenanceRequestScreen() {
             mode="contained"
             onPress={() => {
               if (!notes.trim()) {
-                Alert.alert('Resolution notes required', 'Describe the work done before completing.');
+                Alert.alert(t('Resolution notes required'), t('Describe the work done before completing.'));
                 return;
               }
-              for (const [label, value] of [['Parts cost', cost], ['Labour hours', hours]]) {
+              for (const [label, value] of [[t('Parts cost'), cost], [t('Labour hours'), hours]]) {
                 const n = Number(value.trim());
                 if (value.trim() && !(Number.isFinite(n) && n >= 0)) {
-                  Alert.alert('Invalid number', `${label} must be a number of 0 or more.`);
+                  Alert.alert(t('Invalid number'), t('{label} must be a number of 0 or more.', { label }));
                   return;
                 }
               }
@@ -305,19 +291,19 @@ export default function MaintenanceRequestScreen() {
             icon="check"
             style={styles.button}
           >
-            Complete Request
+            {t('Complete Request')}
           </Button>
         )}
       </View>
 
       <Portal>
         <Dialog visible={assignOpen} onDismiss={() => setAssignOpen(false)}>
-          <Dialog.Title>Assign to</Dialog.Title>
+          <Dialog.Title>{t('Assign to')}</Dialog.Title>
           <Dialog.ScrollArea style={styles.assignList}>
             <ScrollView>
-              {staffQuery.isLoading && <Text style={styles.assignInfo}>Loading staff...</Text>}
+              {staffQuery.isLoading && <Text style={styles.assignInfo}>{t('Loading staff...')}</Text>}
               {!!staffQuery.error && (
-                <Text style={styles.assignInfo}>{(staffQuery.error as any)?.message || 'Failed to load staff'}</Text>
+                <Text style={styles.assignInfo}>{(staffQuery.error as any)?.message || t('Failed to load staff')}</Text>
               )}
               {staff.map((u) => (
                 <List.Item
@@ -331,7 +317,7 @@ export default function MaintenanceRequestScreen() {
             </ScrollView>
           </Dialog.ScrollArea>
           <Dialog.Actions>
-            <Button onPress={() => setAssignOpen(false)}>Cancel</Button>
+            <Button onPress={() => setAssignOpen(false)}>{t('Cancel')}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -349,7 +335,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   loading: {
     flex: 1,
@@ -365,8 +351,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
+  title: {
+    flex: 1,
+    marginRight: 8,
+  },
   requestNumber: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   divider: {
@@ -379,7 +369,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   label: {
-    color: '#666',
+    color: C.muted,
   },
   description: {
     marginTop: 8,
@@ -387,20 +377,20 @@ const styles = StyleSheet.create({
   logItem: {
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: C.line,
   },
   logHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   logTime: {
-    color: '#666',
+    color: C.muted,
   },
   logNotes: {
     marginTop: 4,
   },
   logBy: {
-    color: '#666',
+    color: C.muted,
     marginTop: 4,
   },
   sectionTitle: {
@@ -408,7 +398,7 @@ const styles = StyleSheet.create({
   },
   input: {
     marginBottom: 12,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   actions: {
     padding: 16,

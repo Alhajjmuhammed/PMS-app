@@ -7,6 +7,8 @@ import { ActivityIndicator, View } from 'react-native';
 import LoginScreen from '../screens/auth/LoginScreen';
 import MFAScreen from '../screens/auth/MFAScreen';
 import MainNavigator from './MainNavigator';
+import { Logo } from '../components/Logo';
+import { C } from '../theme';
 
 const Stack = createNativeStackNavigator();
 
@@ -15,8 +17,9 @@ export default function RootNavigator() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#1a73e8" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 24, backgroundColor: C.white }}>
+        <Logo width={170} />
+        <ActivityIndicator size="large" color={C.brand} />
       </View>
     );
   }

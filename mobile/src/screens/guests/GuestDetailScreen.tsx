@@ -1,11 +1,16 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Button, Chip, Divider, List } from 'react-native-paper';
+import { Text, Card, Button, Divider, List } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
+import { money } from '../../utils/format';
+import { t } from '../../i18n';
+import { displayDate } from '../../utils/dates';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -25,20 +30,20 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       navigation.goBack();
     },
-    onError: (e: any) => Alert.alert('Could not delete guest', e?.message || 'Please try again.'),
+    onError: (e: any) => Alert.alert(t('Could not delete guest'), e?.message || t('Please try again.')),
   });
 
   const askDelete = () =>
-    Alert.alert('Delete guest?', 'This cannot be undone.', [
-      { text: 'Keep', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteMutation.mutate() },
+    Alert.alert(t('Delete guest?'), t('This cannot be undone.'), [
+      { text: t('Keep'), style: 'cancel' },
+      { text: t('Delete'), style: 'destructive', onPress: () => deleteMutation.mutate() },
     ]);
 
-  if (isLoading) return <Loading message="Loading guest..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load guest" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading guest...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load guest')} onRetry={refetch} />;
 
   const g = guest?.data;
-  if (!g) return <ErrorMessage message="Guest not found" onRetry={refetch} />;
+  if (!g) return <ErrorMessage message={t('Guest not found')} onRetry={refetch} />;
   const preferences: any[] = Array.isArray(g.preferences) ? g.preferences : [];
 
   return (
@@ -48,26 +53,26 @@ export default function GuestDetailScreen({ route, navigation }: any) {
           <View style={styles.header}>
             <Text variant="headlineSmall">{g.full_name || `${g.first_name || ''} ${g.last_name || ''}`}</Text>
             {Number(g.vip_level) > 0 && (
-              <Chip icon="star" style={styles.vipChip}>VIP {g.vip_level}</Chip>
+              <StatusBadge tone="warn" icon="star">{t('VIP {vip_level}', { vip_level: g.vip_level })}</StatusBadge>
             )}
           </View>
           
           {!!g.is_blacklisted && (
-            <Chip icon="alert" style={styles.blacklistChip}>Blacklisted</Chip>
+            <StatusBadge tone="err" icon="alert">{t('Blacklisted')}</StatusBadge>
           )}
         </Card.Content>
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Contact Information" />
+        <Card.Title title={t('Contact Information')} />
         <Card.Content>
           <View style={styles.row}>
-            <Text variant="bodyMedium">Email:</Text>
+            <Text variant="bodyMedium">{t('Email:')}</Text>
             <Text variant="bodyMedium" style={styles.value}>{g.email || '-'}</Text>
           </View>
           {!!g.phone && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Phone:</Text>
+              <Text variant="bodyMedium">{t('Phone:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.phone}</Text>
             </View>
           )}
@@ -75,23 +80,23 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       </Card>
 
       <Card style={styles.card}>
-        <Card.Title title="Personal Details" />
+        <Card.Title title={t('Personal Details')} />
         <Card.Content>
           {!!g.date_of_birth && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Date of Birth:</Text>
-              <Text variant="bodyMedium" style={styles.value}>{g.date_of_birth}</Text>
+              <Text variant="bodyMedium">{t('Date of Birth:')}</Text>
+              <Text variant="bodyMedium" style={styles.value}>{displayDate(g.date_of_birth)}</Text>
             </View>
           )}
           {!!g.gender && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Gender:</Text>
+              <Text variant="bodyMedium">{t('Gender:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.gender}</Text>
             </View>
           )}
           {!!g.nationality && (
             <View style={styles.row}>
-              <Text variant="bodyMedium">Nationality:</Text>
+              <Text variant="bodyMedium">{t('Nationality:')}</Text>
               <Text variant="bodyMedium" style={styles.value}>{g.nationality}</Text>
             </View>
           )}
@@ -100,7 +105,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 
       {!!(g.address || g.city || g.country) && (
         <Card style={styles.card}>
-          <Card.Title title="Address" />
+          <Card.Title title={t('Address')} />
           <Card.Content>
             {!!g.address && <Text variant="bodyMedium">{g.address}</Text>}
             <Text variant="bodyMedium">
@@ -112,17 +117,17 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 
       {canSeeId && !!(g.id_type || g.id_number) && (
         <Card style={styles.card}>
-          <Card.Title title="Identification" />
+          <Card.Title title={t('Identification')} />
           <Card.Content>
             {!!g.id_type && (
               <View style={styles.row}>
-                <Text variant="bodyMedium">ID Type:</Text>
+                <Text variant="bodyMedium">{t('ID Type:')}</Text>
                 <Text variant="bodyMedium" style={styles.value}>{g.id_type}</Text>
               </View>
             )}
             {!!g.id_number && (
               <View style={styles.row}>
-                <Text variant="bodyMedium">ID Number:</Text>
+                <Text variant="bodyMedium">{t('ID Number:')}</Text>
                 <Text variant="bodyMedium" style={styles.value}>{g.id_number}</Text>
               </View>
             )}
@@ -131,18 +136,18 @@ export default function GuestDetailScreen({ route, navigation }: any) {
       )}
 
       <Card style={styles.card}>
-        <Card.Title title="Guest Statistics" />
+        <Card.Title title={t('Guest Statistics')} />
         <Card.Content>
           <View style={styles.statRow}>
             <View style={styles.stat}>
               <Text variant="titleLarge">{Number(g.total_stays ?? 0)}</Text>
-              <Text variant="labelSmall">Total Stays</Text>
+              <Text variant="labelSmall">{t('Total Stays')}</Text>
             </View>
             <View style={styles.stat}>
               <Text variant="titleLarge" style={styles.revenue}>
-                ${Number(g.total_revenue ?? 0).toFixed(2)}
+                {money(g.total_revenue)}
               </Text>
-              <Text variant="labelSmall">Total Revenue</Text>
+              <Text variant="labelSmall">{t('Total Revenue')}</Text>
             </View>
           </View>
         </Card.Content>
@@ -150,13 +155,13 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 
       {preferences.length > 0 && (
         <Card style={styles.card}>
-          <Card.Title title="Preferences" />
+          <Card.Title title={t('Preferences')} />
           <Card.Content>
             {preferences.map((pref: any, index: number) => (
               <List.Item
                 key={pref.id ?? index}
                 title={String(pref.preference ?? '')}
-                description={pref.category_display || pref.category || ''}
+                description={t(pref.category_display || pref.category || '')}
                 left={props => <List.Icon {...props} icon="heart" />}
               />
             ))}
@@ -171,7 +176,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             onPress={() => navigation.navigate('Reservations', { screen: 'CreateReservation', params: { guestId: id } })}
             style={styles.button}
           >
-            Create Reservation
+            {t('Create Reservation')}
           </Button>
         )}
         {canAccessScreen('GuestEdit') && (
@@ -180,7 +185,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             onPress={() => navigation.navigate('GuestEdit', { id })}
             style={styles.button}
           >
-            Edit Guest
+            {t('Edit Guest')}
           </Button>
         )}
         {canDo('guest.delete') && (
@@ -189,10 +194,10 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             onPress={askDelete}
             loading={deleteMutation.isPending}
             disabled={deleteMutation.isPending}
-            textColor="#f44336"
+            textColor={C.err}
             style={styles.button}
           >
-            Delete Guest
+            {t('Delete Guest')}
           </Button>
         )}
       </View>
@@ -203,7 +208,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   card: {
     margin: 16,
@@ -214,13 +219,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
-  },
-  vipChip: {
-    backgroundColor: '#ffd700',
-  },
-  blacklistChip: {
-    backgroundColor: '#f44336',
-    marginTop: 8,
   },
   row: {
     flexDirection: 'row',
@@ -240,7 +238,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   revenue: {
-    color: '#4caf50',
+    color: C.ok,
   },
   actions: {
     padding: 16,

@@ -1,6 +1,9 @@
 from django.urls import path
 from . import views
 from . import cashier_shift_views
+from . import company_views
+from . import document_views
+from . import fiscal_views
 
 app_name = 'billing'
 
@@ -11,8 +14,12 @@ urlpatterns = [
     path('folios/<int:pk>/charges/', views.FolioChargesView.as_view(), name='folio_charges'),
     path('folios/<int:pk>/add-charge/', views.AddChargeView.as_view(), name='add_charge'),
     path('folios/<int:pk>/payments/', views.AddPaymentView.as_view(), name='add_payment'),
+    path('folios/<int:pk>/payment-options/', views.PaymentOptionsView.as_view(), name='payment_options'),
+    path('folios/<int:pk>/discounts/', views.FolioDiscountView.as_view(), name='folio_discount'),
+    path('discounts/<int:pk>/cancel/', views.CancelDiscountView.as_view(), name='discount_cancel'),
     path('folios/<int:pk>/close/', views.CloseFolioView.as_view(), name='close_folio'),
-    path('folios/<int:pk>/export/', views.FolioExportView.as_view(), name='export_folio'),
+    path('folios/<int:pk>/document/', document_views.FolioDocumentView.as_view(), name='folio_document'),
+    path('folios/<int:pk>/export/', document_views.FolioExportView.as_view(), name='export_folio'),
     
     # Charge Code endpoints
     path('charge-codes/', views.ChargeCodeListCreateView.as_view(), name='charge_codes'),
@@ -21,12 +28,31 @@ urlpatterns = [
     # Invoice endpoints
     path('invoices/', views.InvoiceListView.as_view(), name='invoice_list'),
     path('invoices/<int:pk>/', views.InvoiceDetailView.as_view(), name='invoice_detail'),
+    path('invoices/<int:pk>/document/', document_views.InvoiceDocumentView.as_view(), name='invoice_document'),
+    path('invoices/<int:pk>/export/', document_views.InvoiceExportView.as_view(), name='invoice_export'),
     path('invoices/<int:pk>/pay/', views.InvoicePayView.as_view(), name='invoice_pay'),
     
+    # TRA fiscal receipts (recorded by hand)
+    path('folios/<int:pk>/fiscal-receipts/', fiscal_views.FolioFiscalReceiptsView.as_view(), name='fiscal_receipts'),
+    path('fiscal-receipts/<int:pk>/', fiscal_views.FiscalReceiptCorrectView.as_view(), name='fiscal_receipt_correct'),
+    path('fiscal-receipts/<int:pk>/remove/', fiscal_views.FiscalReceiptRemoveView.as_view(),
+         name='fiscal_receipt_remove'),
+    path('fiscal-receipts/missing/', fiscal_views.MissingFiscalReceiptsView.as_view(), name='fiscal_missing'),
+
     # Payment endpoints
     path('payments/', views.PaymentListView.as_view(), name='payment_list'),
     path('payments/<int:pk>/', views.PaymentDetailView.as_view(), name='payment_detail'),
+    path('payments/<int:pk>/void/', views.VoidPaymentView.as_view(), name='payment_void'),
+    path('payments/<int:pk>/refund/', views.RefundPaymentView.as_view(), name='payment_refund'),
     
+    # Companies that pay later (city ledger)
+    path('company-accounts/', company_views.CompanyAccountListCreateView.as_view(), name='company_accounts'),
+    path('company-accounts/<int:pk>/', company_views.CompanyAccountDetailView.as_view(), name='company_account'),
+    path('company-accounts/<int:pk>/settle/', company_views.SettleCompanyAccountView.as_view(),
+         name='company_account_settle'),
+    path('company-settlements/<int:pk>/void/', company_views.VoidSettlementView.as_view(),
+         name='company_settlement_void'),
+
     # Folio Charge endpoints  
     path('folio-charges/', views.FolioChargeListView.as_view(), name='folio_charge_list'),
     

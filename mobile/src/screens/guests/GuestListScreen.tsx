@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Searchbar, FAB, Chip } from 'react-native-paper';
+import { Text, Card, Searchbar, FAB } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
+import { money } from '../../utils/format';
+import { t } from '../../i18n';
+import { StatusBadge } from '../../components/StatusBadge';
+import { C } from '../../theme';
 
 export default function GuestListScreen({ navigation }: any) {
   const { canAccessScreen } = usePermissions();
@@ -31,8 +35,8 @@ export default function GuestListScreen({ navigation }: any) {
     String(guest.phone ?? '').includes(searchQuery)
   );
 
-  if (isLoading) return <Loading message="Loading guests..." />;
-  if (error) return <ErrorMessage error={error} message="Failed to load guests" onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading guests...')} />;
+  if (error) return <ErrorMessage error={error} message={t('Failed to load guests')} onRetry={refetch} />;
 
   const renderGuest = ({ item }: any) => (
     <Card 
@@ -43,7 +47,7 @@ export default function GuestListScreen({ navigation }: any) {
         <View style={styles.cardHeader}>
           <Text variant="titleMedium">{item.full_name || `${item.first_name || ''} ${item.last_name || ''}`}</Text>
           {Number(item.vip_level) > 0 && (
-            <Chip icon="star" style={styles.vipChip}>VIP</Chip>
+            <StatusBadge tone="warn" icon="star">{t('VIP')}</StatusBadge>
           )}
         </View>
         
@@ -52,14 +56,14 @@ export default function GuestListScreen({ navigation }: any) {
         
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text variant="labelSmall">Total Stays</Text>
+            <Text variant="labelSmall">{t('Total Stays')}</Text>
             <Text variant="titleMedium">{Number(item.total_stays ?? 0)}</Text>
           </View>
           {Number(item.total_revenue) > 0 && (
             <View style={styles.stat}>
-              <Text variant="labelSmall">Total Revenue</Text>
+              <Text variant="labelSmall">{t('Total Revenue')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
-                ${Number(item.total_revenue ?? 0).toFixed(2)}
+                {money(item.total_revenue)}
               </Text>
             </View>
           )}
@@ -71,7 +75,7 @@ export default function GuestListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
-        placeholder="Search guests..."
+        placeholder={t('Search guests...')}
         onChangeText={setSearchQuery}
         value={searchQuery}
         style={styles.searchbar}
@@ -84,7 +88,7 @@ export default function GuestListScreen({ navigation }: any) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text variant="bodyLarge">No guests found</Text>
+            <Text variant="bodyLarge">{t('No guests found')}</Text>
           </View>
         }
       />
@@ -103,7 +107,7 @@ export default function GuestListScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: C.page,
   },
   searchbar: {
     margin: 16,
@@ -118,15 +122,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
-  vipChip: {
-    backgroundColor: '#ffd700',
-  },
   email: {
-    color: '#666',
+    color: C.muted,
     marginBottom: 4,
   },
   phone: {
-    color: '#999',
+    color: C.muted,
     marginBottom: 12,
   },
   statsRow: {
@@ -137,7 +138,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   revenue: {
-    color: '#4caf50',
+    color: C.ok,
   },
   emptyContainer: {
     flex: 1,
@@ -150,6 +151,5 @@ const styles = StyleSheet.create({
     margin: 16,
     right: 0,
     bottom: 0,
-    backgroundColor: '#1a73e8',
   },
 });

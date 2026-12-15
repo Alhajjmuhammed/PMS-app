@@ -13,7 +13,10 @@ import clsx from 'clsx';
 import {
   ChartBarIcon, CurrencyDollarIcon, UsersIcon, BuildingOfficeIcon, TableCellsIcon,
 } from '@heroicons/react/24/outline';
+import ReceivedByCurrency from '@/components/billing/ReceivedByCurrency';
 import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from '@/components/ui';
+import { hotelTime, parseLocalDate, showDate } from '@/lib/dates';
+import { t } from '@/lib/i18n';
 
 export default function ReportsPage() {
   const router = useRouter();
@@ -23,8 +26,8 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dateRange, setDateRange] = useState({
-    start: format(subDays(new Date(), 30), 'yyyy-MM-dd'),
-    end: format(new Date(), 'yyyy-MM-dd'),
+    start: format(subDays(hotelTime(), 30), 'yyyy-MM-dd'),
+    end: format(hotelTime(), 'yyyy-MM-dd'),
   });
 
   const showToast = (msg: string, ok = true) => {
@@ -42,7 +45,7 @@ export default function ReportsPage() {
       });
       setSummary(resp.data);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load summary'), false);
+      showToast(apiErrorMessage(err, t('Failed to load summary')), false);
     } finally {
       setLoading(false);
     }
@@ -52,10 +55,10 @@ export default function ReportsPage() {
   const period = summary?.period ?? {};
 
   const reportLinks = [
-    { href: '/reports/revenue',   icon: CurrencyDollarIcon,   label: 'Revenue Report',   desc: 'Daily revenue by category', color: 'bg-violet-100 text-violet-600' },
-    { href: '/reports/occupancy', icon: BuildingOfficeIcon,    label: 'Occupancy Report', desc: 'Room occupancy & ADR trends', color: 'bg-blue-100 text-blue-600' },
-    { href: '/reports/guests',    icon: UsersIcon,             label: 'Guest Analytics',  desc: 'Guest behaviour & demographics', color: 'bg-emerald-100 text-emerald-600' },
-    { href: '/reports/export',    icon: TableCellsIcon,        label: 'Export Center',    desc: 'Download CSV / JSON reports', color: 'bg-amber-100 text-amber-600' },
+    { href: '/reports/revenue',   icon: CurrencyDollarIcon,   label: t('Revenue Report'),   desc: t('Daily revenue by category'), color: 'bg-violet-100 text-violet-600' },
+    { href: '/reports/occupancy', icon: BuildingOfficeIcon,    label: t('Occupancy Report'), desc: t('Room occupancy & ADR trends'), color: 'bg-blue-100 text-blue-600' },
+    { href: '/reports/guests',    icon: UsersIcon,             label: t('Guest Analytics'),  desc: t('Guest behaviour & demographics'), color: 'bg-emerald-100 text-emerald-600' },
+    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download CSV / JSON reports'), color: 'bg-amber-100 text-amber-600' },
   ].filter((l) => isRouteAllowed(l.href, user, permissions));
 
   return (
@@ -66,17 +69,17 @@ export default function ReportsPage() {
 
         <PageHeader
           icon={ChartBarIcon}
-          title="Reports & Analytics"
-          subtitle="Overview for selected period"
+          title={t('Reports & Analytics')}
+          subtitle={t('Overview for selected period')}
           actions={<>
             <div className="flex items-center gap-2">
-              <label className="text-sm text-slate-500 font-medium">From</label>
+              <label className="text-sm text-slate-500 font-medium">{t('From')}</label>
               <input type="date" value={dateRange.start}
                 onChange={e => setDateRange(d => ({ ...d, start: e.target.value }))}
                 className={inputClass} />
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-sm text-slate-500 font-medium">To</label>
+              <label className="text-sm text-slate-500 font-medium">{t('To')}</label>
               <input type="date" value={dateRange.end}
                 onChange={e => setDateRange(d => ({ ...d, end: e.target.value }))}
                 className={inputClass} />
@@ -90,39 +93,41 @@ export default function ReportsPage() {
           <>
             {/* Today snapshot */}
             <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Today — {format(new Date(), 'MMMM d, yyyy')}</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">{t('Today — {date}', { date: showDate(hotelTime()) })}</p>
               <StatGrid>
-                <StatCard label="Total Rooms" value={today.total_rooms ?? '—'} />
-                <StatCard label="Occupied" value={today.occupied ?? '—'} tone="brand" />
-                <StatCard label="Available" value={today.available ?? '—'} tone="green" />
-                <StatCard label="Occupancy" value={numberOrDash(today.occupancy_percent, 1, '%')} tone="violet" />
-                <StatCard label="Arrivals" value={today.arrivals ?? 0} tone="amber" />
-                <StatCard label="Departures" value={today.departures ?? 0} tone="red" />
-                {financial && <StatCard label="Today's Rev" value={moneyOrDash(today.revenue)} tone="violet" />}
+                <StatCard label={t('Total Rooms')} value={today.total_rooms ?? '—'} />
+                <StatCard label={t('Occupied')} value={today.occupied ?? '—'} tone="brand" />
+                <StatCard label={t('Available')} value={today.available ?? '—'} tone="green" />
+                <StatCard label={t('Occupancy')} value={numberOrDash(today.occupancy_percent, 1, '%')} tone="violet" />
+                <StatCard label={t('Arrivals')} value={today.arrivals ?? 0} tone="amber" />
+                <StatCard label={t('Departures')} value={today.departures ?? 0} tone="red" />
+                {financial && <StatCard label={t("Today's Rev")} value={moneyOrDash(today.revenue)} tone="violet" />}
               </StatGrid>
             </section>
 
             {/* Period summary */}
             <section>
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
-                Period — {period.start} → {period.end}
+                {t('Period — {start} → {end}', { start: showDate(parseLocalDate(period.start)), end: showDate(parseLocalDate(period.end)) })}
               </p>
               <StatGrid>
                 {financial && <>
-                  <StatCard label="Total Revenue" value={moneyOrDash(period.total_revenue)} tone="violet" />
-                  <StatCard label="Room Revenue" value={moneyOrDash(period.room_revenue)} tone="brand" />
-                  <StatCard label="F&B Revenue" value={moneyOrDash(period.fb_revenue)} tone="amber" />
-                  <StatCard label="Other Revenue" value={moneyOrDash(period.other_revenue)} />
+                  <StatCard label={t('Total Revenue')} value={moneyOrDash(period.total_revenue)} tone="violet" />
+                  <StatCard label={t('Room Revenue')} value={moneyOrDash(period.room_revenue)} tone="brand" />
+                  <StatCard label={t('F&B Revenue')} value={moneyOrDash(period.fb_revenue)} tone="amber" />
+                  <StatCard label={t('Other Revenue')} value={moneyOrDash(period.other_revenue)} />
                 </>}
-                <StatCard label="Reservations" value={period.total_reservations ?? 0} tone="green" />
-                <StatCard label="Avg Occupancy" value={numberOrDash(period.avg_occupancy, 1, '%')} tone="violet" />
-                {financial && <StatCard label="Avg ADR" value={moneyOrDash(period.avg_adr)} tone="brand" />}
+                <StatCard label={t('Reservations')} value={period.total_reservations ?? 0} tone="green" />
+                <StatCard label={t('Avg Occupancy')} value={numberOrDash(period.avg_occupancy, 1, '%')} tone="violet" />
+                {financial && <StatCard label={t('Avg ADR')} value={moneyOrDash(period.avg_adr)} tone="brand" />}
               </StatGrid>
             </section>
 
+            {financial && <ReceivedByCurrency rows={period.received_by_currency} />}
+
             {/* Report links */}
             {reportLinks.length > 0 && <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Detailed Reports</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">{t('Detailed Reports')}</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {reportLinks.map(({ href, icon: Icon, label, desc, color }) => (
                   <button key={href} onClick={() => router.push(href)}

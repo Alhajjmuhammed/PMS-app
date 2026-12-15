@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import clsx from 'clsx';
+import { t } from '@/lib/i18n';
 
 interface Column<T> {
   header?: string;
@@ -23,7 +24,7 @@ export default function Table<T extends object>({
   columns,
   onRowClick,
   loading = false,
-  emptyMessage = 'No data available',
+  emptyMessage = t('No data available'),
 }: TableProps<T>) {
   if (loading) {
     return (

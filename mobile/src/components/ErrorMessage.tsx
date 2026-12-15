@@ -1,5 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { t } from '../i18n';
+import { C } from '../theme';
 
 interface ErrorMessageProps {
   message: string;
@@ -14,11 +16,11 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, error, onRe
   const forbidden = isForbiddenError(error);
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{forbidden ? 'No access' : 'Error'}</Text>
+      <Text style={styles.title}>{forbidden ? t('No access') : t('Error')}</Text>
       <Text style={styles.message}>{forbidden ? (error?.message || message) : message}</Text>
       {onRetry && !forbidden && (
         <TouchableOpacity style={styles.button} onPress={onRetry}>
-          <Text style={styles.buttonText}>Retry</Text>
+          <Text style={styles.buttonText}>{t('Retry')}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -31,28 +33,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
-    backgroundColor: '#fff',
+    backgroundColor: C.page,
   },
   title: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#d32f2f',
+    color: C.err,
     marginBottom: 10,
   },
   message: {
     fontSize: 14,
-    color: '#666',
+    color: C.muted,
     textAlign: 'center',
     marginBottom: 20,
   },
   button: {
-    backgroundColor: '#007AFF',
+    backgroundColor: C.brand,
     paddingHorizontal: 30,
     paddingVertical: 12,
     borderRadius: 8,
   },
   buttonText: {
-    color: '#fff',
+    color: C.white,
     fontSize: 16,
     fontWeight: '600',
   },

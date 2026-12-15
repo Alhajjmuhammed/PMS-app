@@ -9,18 +9,15 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Q, Count, Sum
-from django.core.exceptions import ObjectDoesNotExist
-from datetime import date
+from django.db.models import Q, Count
 import logging
 
 from apps.frontdesk.models import CheckIn, CheckOut, RoomMove, WalkIn
+from apps.frontdesk.services import FrontDeskError, check_in_guest, move_guest
 from apps.rooms.models import Room
-from apps.reservations.models import Reservation, ReservationRoom
+from apps.reservations.models import Reservation
 from apps.guests.models import Guest
-from apps.billing.models import Folio, FolioCharge, ChargeCode
 from decimal import Decimal
-import uuid
 from .checkin_serializers import (
     CheckInSerializer,
     CheckOutSerializer,
@@ -33,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from api.params import parse_date
+from .checkout import check_out, refusal
 from api.v1.reports.financial import FinancialRedactionMixin
 
 
@@ -63,103 +61,16 @@ class CheckInListCreateView(generics.ListCreateAPIView):
         
         return queryset
     
-    @transaction.atomic
     def perform_create(self, serializer):
-        import uuid as _uuid
         from rest_framework.exceptions import ValidationError as DRFValidationError
-        from .checkin_serializers import room_unavailable_reason
 
-        # Validation ran without locks: lock the room and the reservation now
-        # and re-check, so two desks can't put guests in the same room (or
-        # check the same booking in twice) at the same moment.
-        room = serializer.validated_data.get('room')
-        if room is not None:
-            locked_room = Room.objects.select_for_update().get(pk=room.pk)
-            reason = room_unavailable_reason(locked_room)
-            if reason:
-                raise DRFValidationError(reason)
-            serializer.validated_data['room'] = locked_room
-        reservation = serializer.validated_data.get('reservation')
-        if reservation is not None:
-            locked_res = Reservation.objects.select_for_update().get(pk=reservation.pk)
-            if locked_res.status not in ('CONFIRMED', 'PENDING') or \
-                    CheckIn.objects.filter(reservation=locked_res).exists():
-                raise DRFValidationError("This reservation is already checked in.")
-            serializer.validated_data['reservation'] = locked_res
-
-        check_in = serializer.save(
-            checked_in_by=self.request.user,
-            registration_number=f"REG-{_uuid.uuid4().hex[:10].upper()}",
-        )
-        
-        # Update room status to occupied clean
-        check_in.room.status = 'OC'
-        check_in.room.fo_status = 'OCCUPIED'
-        check_in.room.save()
-        
-        # Update reservation status if exists
-        if check_in.reservation:
-            check_in.reservation.status = 'CHECKED_IN'
-            check_in.reservation.save()
-
-            # Assign the checked-in room to the first unassigned ReservationRoom so that
-            # the billing folio list can display the correct room number.
-            unassigned_rr = check_in.reservation.rooms.filter(room__isnull=True).first()
-            if unassigned_rr:
-                unassigned_rr.room = check_in.room
-                unassigned_rr.save(update_fields=['room'])
-            elif not check_in.reservation.rooms.exists():
-                # No ReservationRoom at all (e.g. legacy/seed data) — create one now
-                room_type = check_in.room.room_type
-                rate = room_type.base_rate if room_type else Decimal('0')
-                nights = (check_in.reservation.check_out_date - check_in.reservation.check_in_date).days or 1
-                ReservationRoom.objects.create(
-                    reservation=check_in.reservation,
-                    room=check_in.room,
-                    room_type=room_type,
-                    rate_per_night=rate,
-                    total_rate=rate * nights,
-                    adults=check_in.reservation.adults,
-                    children=check_in.reservation.children,
-                )
-
-        # Auto-create a guest folio if one doesn't exist for the reservation (only with the
-        # billing module on: a hotel that switched billing off checks guests in without folios)
-        from api.perms import module_on
-        billing_on = module_on(check_in.room.hotel, 'billing')
-        folio_exists = (not billing_on) or (
-            check_in.reservation
-            and hasattr(check_in.reservation, 'folio')
-            and check_in.reservation.folio is not None
-        )
-        if not folio_exists:
-            folio_number = f"F-{uuid.uuid4().hex[:8].upper()}"
-            folio = Folio.objects.create(
-                folio_number=folio_number,
-                folio_type=Folio.FolioType.GUEST,
-                reservation=check_in.reservation if check_in.reservation else None,
-                guest=check_in.guest,
-            )
-        elif billing_on:
-            folio = getattr(check_in.reservation, 'folio', None) if check_in.reservation else None
-        else:
-            folio = None
-
-        # Post first night's room rate charge immediately at check-in
-        # (International standard: Opera, Mews, Cloudbeds all do this)
-        if folio and check_in.reservation:
-            from apps.billing.services import get_room_charge_code, post_room_night
-            from apps.core.business_date import property_now
-            hotel = check_in.reservation.hotel
-            charge_date = (
-                property_now(hotel, check_in.check_in_time).date()
-                if check_in.check_in_time else property_now(hotel).date()
-            )
-            charge_code = get_room_charge_code()
-            for res_room in check_in.reservation.rooms.all():
-                # Once per booked room per night (shared with the night audit)
-                post_room_night(folio, res_room, charge_date,
-                                posted_by=check_in.checked_in_by, charge_code=charge_code)
+        # The serializer looked without locks; the service looks again behind them.
+        details = dict(serializer.validated_data)
+        reservation, room = details.pop('reservation'), details.pop('room')
+        try:
+            serializer.instance, _folio = check_in_guest(reservation.pk, room.pk, self.request.user, **details)
+        except FrontDeskError as e:
+            raise DRFValidationError(str(e))
 
 
 class CheckInDetailView(generics.RetrieveUpdateAPIView):
@@ -181,7 +92,7 @@ class TodayCheckInsView(generics.ListAPIView):
     serializer_class = CheckInSerializer
     
     def get_queryset(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return CheckIn.objects.select_related(
             'reservation', 'room', 'guest', 'checked_in_by'
         ).filter(
@@ -219,71 +130,17 @@ class CheckOutListCreateView(generics.ListCreateAPIView):
         
         return queryset
     
-    @transaction.atomic
-    def perform_create(self, serializer):
-        # Money figures come from the guest's folio, never from the client
-        check_in = serializer.validated_data['check_in']
-        totals = {'total_charges': Decimal('0'), 'total_payments': Decimal('0'), 'balance': Decimal('0')}
-        folio = Folio.objects.filter(reservation_id=check_in.reservation_id).first() \
-            if check_in.reservation_id else None
-        if folio:
-            folio.recalculate_totals()
-            totals = {
-                'total_charges': folio.total_charges + folio.total_taxes,
-                'total_payments': folio.total_payments,
-                'balance': folio.balance,
-            }
-        check_out = serializer.save(
-            checked_out_by=self.request.user,
-            check_out_time=timezone.now(),
-            **totals,
-        )
-        
-        # Update room status to vacant dirty
-        check_out.check_in.room.status = 'VD'
-        check_out.check_in.room.fo_status = 'VACANT'
-        check_out.check_in.room.save()
-        
-        # Update reservation status if exists
-        if check_out.check_in.reservation:
-            check_out.check_in.reservation.status = 'CHECKED_OUT'
-            check_out.check_in.reservation.save()
-
-        # Close the folio (only if balance is zero) and auto-create invoice - not when the
-        # billing module is switched off (folios and invoices are then left alone)
-        from api.perms import module_on
-        if not module_on(check_out.check_in.room.hotel, 'billing'):
-            return
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        details = dict(serializer.validated_data)
+        check_in = details.pop('check_in')
         try:
-            folio = check_out.check_in.reservation.folio
-            if folio.status == 'OPEN':
-                if folio.balance == 0:
-                    # Use service layer — enforces balance check properly
-                    from apps.billing.services import BillingService
-                    BillingService.close_folio(folio, closed_by=self.request.user)
-                else:
-                    logger.warning(
-                        f"Folio {folio.folio_number} not closed at checkout — "
-                        f"outstanding balance ${folio.balance}"
-                    )
-
-            # Auto-create a DRAFT invoice from the folio if none exists
-            from apps.billing.models import Invoice
-            import uuid as _uuid
-            if not folio.invoices.exists():
-                invoice_number = f"INV-{_uuid.uuid4().hex[:8].upper()}"
-                Invoice.objects.create(
-                    invoice_number=invoice_number,
-                    folio=folio,
-                    status=Invoice.Status.DRAFT,
-                    subtotal=folio.total_charges,
-                    tax_amount=folio.total_taxes,
-                    total=folio.total_charges + folio.total_taxes,
-                    bill_to_name=check_out.check_in.guest.full_name,
-                )
-        except (ObjectDoesNotExist, AttributeError) as e:
-            # No folio or no reservation - non-fatal but log for monitoring
-            logger.info(f"Could not process folio/invoice during checkout: {str(e)}")
+            # money figures come from the guest's folio, never from the client
+            record, extra = check_out(request, check_in.reservation, **details)
+        except FrontDeskError as e:
+            return refusal(e)
+        return Response({**self.get_serializer(record).data, **extra}, status=status.HTTP_201_CREATED)
 
 
 class CheckOutDetailView(generics.RetrieveUpdateAPIView):
@@ -308,7 +165,7 @@ class TodayCheckOutsView(generics.ListAPIView):
     serializer_class = CheckOutSerializer
     
     def get_queryset(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return CheckOut.objects.select_related(
             'check_in__reservation',
             'check_in__room',
@@ -339,22 +196,14 @@ class RoomMoveListCreateView(generics.ListCreateAPIView):
             from_room__hotel=self.request.user.assigned_property
         )
     
-    @transaction.atomic
     def perform_create(self, serializer):
-        room_move = serializer.save(moved_by=self.request.user)
-        
-        # Update room statuses
-        room_move.from_room.status = 'VD'
-        room_move.from_room.fo_status = 'VACANT'
-        room_move.from_room.save()
-
-        room_move.to_room.status = 'OC'
-        room_move.to_room.fo_status = 'OCCUPIED'
-        room_move.to_room.save()
-        
-        # Update check-in room
-        room_move.check_in.room = room_move.to_room
-        room_move.check_in.save()
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        data = serializer.validated_data
+        try:
+            serializer.instance = move_guest(data['check_in'].pk, data['to_room'].pk, data['reason'],
+                                             self.request.user, notes=data.get('notes', ''))
+        except FrontDeskError as e:
+            raise DRFValidationError(str(e))
 
 
 class RoomMoveDetailView(generics.RetrieveUpdateAPIView):
@@ -466,21 +315,17 @@ class ConvertWalkInView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            # Pricing as for normal reservations: the agreed walk-in rate, else
-            # the property's active rate for the room type, else its base rate.
-            nights = (check_out_date - check_in_date).days
-            nightly_rate = walk_in.rate_per_night
-            if not nightly_rate:
-                from apps.rates.models import RoomRate
-                room_rate = RoomRate.objects.filter(
-                    room_type=room_type,
-                    is_active=True,
-                    rate_plan__property=walk_in.property,
-                    rate_plan__is_active=True,
-                ).order_by('rate_plan__rate_type').first()
-                nightly_rate = room_rate.single_rate if room_rate else room_type.base_rate
-            nightly_rate = nightly_rate or Decimal('0')
-            total = nightly_rate * nights
+            # The agreed walk-in rate, else the hotel's price of each night, as for
+            # every booking.
+            nightly_rate, nightly, rate_plan = walk_in.rate_per_night or None, None, None
+            if nightly_rate is None:
+                from apps.rates.services import PricingError, PricingService
+                try:
+                    nightly, rate_plan = PricingService.price_stay(
+                        room_type, check_in_date, check_out_date, walk_in.adults, walk_in.children)
+                except PricingError as e:
+                    hint = '' if e.code == 'CLOSED' else ' Set a price for the room type or type the agreed rate.'
+                    return Response({'error': f'{e}.{hint}', 'code': e.code}, status=status.HTTP_400_BAD_REQUEST)
 
             # Get or create a Guest record from the walk-in contact info,
             # only ever matching guests of this property.
@@ -514,19 +359,13 @@ class ConvertWalkInView(APIView):
                 status='CONFIRMED',
                 source='WALK_IN',
                 internal_notes=walk_in.notes,
-                total_amount=total,
+                rate_plan=rate_plan,
                 created_by=request.user,
             )
 
             # Link the requested room type to the reservation
-            ReservationRoom.objects.create(
-                reservation=reservation,
-                room_type=room_type,
-                rate_per_night=nightly_rate,
-                total_rate=total,
-                adults=walk_in.adults,
-                children=walk_in.children,
-            )
+            from apps.reservations.pricing import book_room
+            book_room(reservation, room_type, nightly=nightly, rate=nightly_rate)
 
             # Mark walk-in as converted
             walk_in.is_converted = True
@@ -551,7 +390,7 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def get(self, request):
-        today = date.today()
+        today = timezone.localdate()
         property_obj = request.user.assigned_property
         
         # Get statistics
@@ -620,21 +459,11 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
 
         # Revenue today = payments received today (property local date) on
         # this property's folios, net of refunded/failed ones.
-        from apps.billing.models import Payment
-        from apps.core.business_date import property_tz
-        from datetime import datetime, time as _time, timedelta as _td
+        from apps.billing.reporting import received_total
+        from apps.core.business_date import property_today
         revenue_today = Decimal('0')
         if property_obj is not None:
-            tz = property_tz(property_obj)
-            local_today = timezone.localtime(timezone.now(), tz).date()
-            day_start = datetime.combine(local_today, _time.min, tzinfo=tz)
-            revenue_today = Payment.objects.filter(
-                Q(folio__reservation__hotel=property_obj)
-                | Q(folio__reservation__isnull=True, folio__guest__home_property=property_obj),
-                status=Payment.Status.COMPLETED,
-                payment_date__gte=day_start,
-                payment_date__lt=day_start + _td(days=1),
-            ).aggregate(total=Sum('amount'))['total'] or Decimal('0')
+            revenue_today = received_total(property_obj, property_today(property_obj))
 
         data = {
             'total_check_ins_today': total_check_ins_today,

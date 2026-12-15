@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Image, KeyboardAvoidingView, Platform } from 'react-native';
-import { TextInput, Button, Text, HelperText } from 'react-native-paper';
+import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { TextInput, Button, Text, HelperText, SegmentedButtons } from 'react-native-paper';
 import { useAuth } from '../../contexts/AuthContext';
 import { validators, sanitizeInput } from '../../utils/validation';
+import { LANGUAGES, Language, getLanguage, msg, setDeviceLanguage, t } from '../../i18n';
+import { Logo } from '../../components/Logo';
+import { C } from '../../theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -15,14 +18,14 @@ export default function LoginScreen() {
     // Validate email
     const emailValidation = validators.email(email);
     if (!emailValidation.isValid) {
-      setError(emailValidation.error || 'Invalid email');
+      setError(emailValidation.error || t('Invalid email'));
       return;
     }
 
     // Validate password
-    const passwordValidation = validators.required(password, 'Password');
+    const passwordValidation = validators.required(password, msg('Password'));
     if (!passwordValidation.isValid) {
-      setError(passwordValidation.error || 'Password is required');
+      setError(passwordValidation.error || t('Password is required'));
       return;
     }
 
@@ -42,7 +45,7 @@ export default function LoginScreen() {
         || err.response?.data?.detail 
         || err.message 
         || 'Login failed. Please check your credentials.';
-      setError(errorMsg);
+      setError(t(errorMsg));
     } finally {
       setLoading(false);
     }
@@ -53,19 +56,28 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text variant="headlineLarge" style={styles.title}>
-            Hotel PMS
+          <Logo width={190} />
+          <Text variant="headlineSmall" style={styles.title}>
+            {t('Hotel PMS')}
           </Text>
           <Text variant="bodyLarge" style={styles.subtitle}>
-            Staff Mobile App
+            {t('Staff Mobile App')}
           </Text>
         </View>
 
+        {/* Kept on this phone; a user's own choice (Profile) wins once he is signed in. */}
+        <SegmentedButtons
+          value={getLanguage()}
+          onValueChange={(code) => setDeviceLanguage(code as Language)}
+          buttons={LANGUAGES.map(({ code, name }) => ({ value: code, label: name }))}
+          style={styles.input}
+        />
+
         <View style={styles.form}>
           <TextInput
-            label="Email"
+            label={t('Email')}
             value={email}
             onChangeText={setEmail}
             mode="outlined"
@@ -73,24 +85,24 @@ export default function LoginScreen() {
             autoCapitalize="none"
             style={styles.input}
             accessible={true}
-            accessibilityLabel="Email address input field"
-            accessibilityHint="Enter your email address to log in"
+            accessibilityLabel={t('Email address input field')}
+            accessibilityHint={t('Enter your email address to log in')}
           />
 
           <TextInput
-            label="Password"
+            label={t('Password')}
             value={password}
             onChangeText={setPassword}
             mode="outlined"
             secureTextEntry
             style={styles.input}
             accessible={true}
-            accessibilityLabel="Password input field"
-            accessibilityHint="Enter your password to log in"
+            accessibilityLabel={t('Password input field')}
+            accessibilityHint={t('Enter your password to log in')}
           />
 
           {error ? (
-            <HelperText type="error" visible={true} accessible={true} accessibilityLabel="Login error message">
+            <HelperText type="error" visible={true} accessible={true} accessibilityLabel={t('Login error message')}>
               {error}
             </HelperText>
           ) : null}
@@ -102,14 +114,14 @@ export default function LoginScreen() {
             disabled={loading}
             style={styles.button}
             accessible={true}
-            accessibilityLabel="Login button"
-            accessibilityHint="Double tap to log in to the application"
+            accessibilityLabel={t('Login button')}
+            accessibilityHint={t('Double tap to log in to the application')}
             accessibilityRole="button"
           >
-            Login
+            {t('Sign in')}
           </Button>
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -117,24 +129,28 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: C.white,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: 48,
+    marginBottom: 32,
   },
   title: {
-    color: '#1a73e8',
+    color: C.ink,
     fontWeight: 'bold',
+    marginTop: 24,
   },
   subtitle: {
-    color: '#5f6368',
-    marginTop: 8,
+    color: C.muted,
+    marginTop: 4,
   },
   form: {
     width: '100%',
@@ -144,6 +160,6 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 8,
-    paddingVertical: 8,
+    paddingVertical: 4,
   },
 });

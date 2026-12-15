@@ -30,6 +30,8 @@ import {
   SlideOver, SlideOverActions, FormSection, DetailSection, Toast,
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { hotelTime, parseLocalDate } from '@/lib/dates';
+import { dateLocale, msg, t } from '@/lib/i18n';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface MaintenanceRequest {
@@ -76,28 +78,28 @@ interface StaffProfile { id: number; name: string; email: string; role: string; 
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const REQUEST_TYPES = [
-  { value: 'ELECTRICAL', label: 'Electrical' },
-  { value: 'PLUMBING',   label: 'Plumbing'   },
+  { value: 'ELECTRICAL', label: msg('Electrical') },
+  { value: 'PLUMBING',   label: msg('Plumbing')   },
   { value: 'HVAC',       label: 'HVAC'        },
-  { value: 'FURNITURE',  label: 'Furniture'  },
-  { value: 'APPLIANCE',  label: 'Appliance'  },
-  { value: 'STRUCTURAL', label: 'Structural' },
-  { value: 'GENERAL',    label: 'General'    },
-  { value: 'PREVENTIVE', label: 'Preventive' },
+  { value: 'FURNITURE',  label: msg('Furniture')  },
+  { value: 'APPLIANCE',  label: msg('Appliance')  },
+  { value: 'STRUCTURAL', label: msg('Structural') },
+  { value: 'GENERAL',    label: msg('General')    },
+  { value: 'PREVENTIVE', label: msg('Preventive') },
 ];
 const PRIORITIES = [
-  { value: 'LOW',       label: 'Low'       },
-  { value: 'MEDIUM',    label: 'Medium'    },
-  { value: 'HIGH',      label: 'High'      },
-  { value: 'EMERGENCY', label: 'Emergency' },
+  { value: 'LOW',       label: msg('Low')       },
+  { value: 'MEDIUM',    label: msg('Medium')    },
+  { value: 'HIGH',      label: msg('High')      },
+  { value: 'EMERGENCY', label: msg('Emergency') },
 ];
 const STATUSES = [
-  { value: 'PENDING',     label: 'Pending'     },
-  { value: 'ASSIGNED',    label: 'Assigned'    },
-  { value: 'IN_PROGRESS', label: 'In Progress' },
-  { value: 'ON_HOLD',     label: 'On Hold'     },
-  { value: 'COMPLETED',   label: 'Completed'   },
-  { value: 'CANCELLED',   label: 'Cancelled'   },
+  { value: 'PENDING',     label: msg('Pending')     },
+  { value: 'ASSIGNED',    label: msg('Assigned')    },
+  { value: 'IN_PROGRESS', label: msg('In Progress') },
+  { value: 'ON_HOLD',     label: msg('On Hold')     },
+  { value: 'COMPLETED',   label: msg('Completed')   },
+  { value: 'CANCELLED',   label: msg('Cancelled')   },
 ];
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -119,15 +121,15 @@ function pColor(p: string) { return PRIORITY_COLORS[p] ?? 'bg-slate-100 text-sla
 function sColor(s: string) { return STATUS_COLORS[s]   ?? 'bg-slate-100 text-slate-600'; }
 
 function choiceLabel(arr: { value: string; label: string }[], val: string) {
-  return arr.find((x) => x.value === val)?.label ?? val;
+  return t(arr.find((x) => x.value === val)?.label ?? val);
 }
 function formatDate(s: string | null) {
   if (!s) return '—';
-  return new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return parseLocalDate(s).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 function formatDateTime(s: string | null) {
   if (!s) return '—';
-  return new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return hotelTime(s).toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 const EMPTY_FORM = {
@@ -148,14 +150,14 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
   return (
     <div className="flex items-center justify-between flex-wrap gap-3 pt-2 px-2">
       <div className="flex items-center gap-2 text-sm text-slate-500">
-        <span>Rows:</span>
+        <span>{t('Rows:')}</span>
         <select value={perPage} onChange={(e) => onPerPageChange(Number(e.target.value))}
           className="border border-slate-200 rounded-lg px-2 py-1 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-brand-300">
           {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       <div className="flex items-center gap-3">
-        <span className="text-sm text-slate-500">{start}–{end} of {total}</span>
+        <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
           <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
@@ -235,7 +237,7 @@ export default function MaintenancePage() {
       setRequests(Array.isArray(data) ? data : []);
       setStats(sRes.data);
     } catch (err) {
-      showToast(apiErrorMessage(err, 'Failed to load requests'), false);
+      showToast(apiErrorMessage(err, t('Failed to load requests')), false);
     } finally {
       setLoading(false);
     }
@@ -301,12 +303,12 @@ export default function MaintenancePage() {
       else                    payload.assigned_to = Number(payload.assign_to);
       delete payload.assign_to;
       await api.post('/api/v1/maintenance/requests/', payload);
-      showToast(payload.assigned_to ? 'Request created & assigned' : canView ? 'Request posted to pool' : 'Request sent to maintenance');
+      showToast(payload.assigned_to ? t('Request created & assigned') : canView ? t('Request posted to pool') : t('Request sent to maintenance'));
       setShowCreate(false);
       setForm(EMPTY_FORM);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to create request'), false);
+      showToast(apiErrorMessage(err, t('Failed to create request')), false);
     } finally { setSaving(false); }
   };
 
@@ -314,11 +316,11 @@ export default function MaintenancePage() {
     setActing(true);
     try {
       await api.post(`/api/v1/maintenance/requests/${req.id}/claim/`, {});
-      showToast('Task claimed — it\'s yours!');
+      showToast(t('Task claimed — it\'s yours!'));
       if (viewReq?.id === req.id) await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Could not claim — try refreshing'), false);
+      showToast(apiErrorMessage(err, t('Could not claim — try refreshing')), false);
     } finally { setActing(false); }
   };
 
@@ -326,11 +328,11 @@ export default function MaintenancePage() {
     setActing(true);
     try {
       await api.post(`/api/v1/maintenance/requests/${req.id}/start/`, {});
-      showToast('Request started — good luck!');
+      showToast(t('Request started — good luck!'));
       await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to start request'), false);
+      showToast(apiErrorMessage(err, t('Failed to start request')), false);
     } finally { setActing(false); }
   };
 
@@ -338,11 +340,11 @@ export default function MaintenancePage() {
     setActing(true);
     try {
       await api.post(`/api/v1/maintenance/requests/${req.id}/on-hold/`, {});
-      showToast('Request put on hold');
+      showToast(t('Request put on hold'));
       if (viewReq?.id === req.id) await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to put on hold'), false);
+      showToast(apiErrorMessage(err, t('Failed to put on hold')), false);
     } finally { setActing(false); }
   };
 
@@ -350,11 +352,11 @@ export default function MaintenancePage() {
     setActing(true);
     try {
       await api.post(`/api/v1/maintenance/requests/${req.id}/resume/`, {});
-      showToast('Request resumed');
+      showToast(t('Request resumed'));
       if (viewReq?.id === req.id) await refreshView(req.id);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to resume request'), false);
+      showToast(apiErrorMessage(err, t('Failed to resume request')), false);
     } finally { setActing(false); }
   };
 
@@ -363,29 +365,29 @@ export default function MaintenancePage() {
     setActing(true);
     try {
       await api.post(`/api/v1/maintenance/requests/${viewReq.id}/assign/`, { assigned_to: Number(assignTo) });
-      showToast('Assigned successfully');
+      showToast(t('Assigned successfully'));
       setAssignTo('');
       await refreshView(viewReq.id);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to assign'), false);
+      showToast(apiErrorMessage(err, t('Failed to assign')), false);
     } finally { setActing(false); }
   };
 
   const handleNotesSubmit = async () => {
-    if (!viewReq || !notes.trim()) { showToast('Please enter resolution notes', false); return; }
+    if (!viewReq || !notes.trim()) { showToast(t('Please enter resolution notes'), false); return; }
     setActing(true);
     try {
       // Both "complete" and "resolve" go through the complete action; the
       // request's status cannot be set directly through the API.
       await api.post(`/api/v1/maintenance/requests/${viewReq.id}/complete/`, { resolution_notes: notes.trim() });
-      showToast(notesMode === 'resolve' ? 'Request resolved' : 'Request completed');
+      showToast(notesMode === 'resolve' ? t('Request resolved') : t('Request completed'));
       setNotesMode(null);
       setNotes('');
       await refreshView(viewReq.id);
       loadData();
     } catch (err: any) {
-      showToast(apiErrorMessage(err, 'Failed to update request'), false);
+      showToast(apiErrorMessage(err, t('Failed to update request')), false);
     } finally { setActing(false); }
   };
 
@@ -401,27 +403,27 @@ export default function MaintenancePage() {
 
         <PageHeader
           icon={WrenchScrewdriverIcon}
-          title="Maintenance"
+          title={t('Maintenance')}
           subtitle={!canView
-            ? 'Report a problem to the maintenance team'
-            : `${requests.length} request${requests.length !== 1 ? 's' : ''}`}
+            ? t('Report a problem to the maintenance team')
+            : (requests.length !== 1 ? t('{count} requests', { count: requests.length }) : t('{count} request', { count: requests.length }))}
           actions={canReport && (
             <button onClick={() => setShowCreate(true)} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" />
-              New Request
+              {t('New Request')}
             </button>
           )}
         />
 
         {!canView && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 max-w-xl">
-            <p className="text-sm font-semibold text-slate-800">Something broken or not working?</p>
+            <p className="text-sm font-semibold text-slate-800">{t('Something broken or not working?')}</p>
             <p className="text-sm text-slate-500 mt-1">
-              You can report problems to the maintenance team. Following up the requests is done by maintenance staff.
+              {t('You can report problems to the maintenance team. Following up the requests is done by maintenance staff.')}
             </p>
             <button onClick={() => setShowCreate(true)} className={clsx(btnPrimary, 'mt-4')}>
               <PlusIcon className="w-4 h-4" />
-              New Request
+              {t('New Request')}
             </button>
           </div>
         )}
@@ -430,13 +432,13 @@ export default function MaintenancePage() {
         {/* Stats */}
         {stats && (
           <StatGrid>
-            <StatCard label={canAssign ? 'In Pool' : 'In Pool (Available)'} value={stats.pool_requests} tone="violet" />
-            <StatCard label="Pending"     value={stats.pending_requests}     tone="amber" />
-            <StatCard label="Assigned"    value={stats.assigned_requests}    tone="brand" />
-            <StatCard label="In Progress" value={stats.in_progress_requests} tone="brand" />
-            <StatCard label="Done Today"  value={stats.completed_today}      tone="green" />
-            <StatCard label="Emergency"   value={stats.emergency_requests}   tone="red" />
-            <StatCard label="Overdue"     value={stats.overdue_requests}     tone="amber" />
+            <StatCard label={canAssign ? t('In Pool') : t('In Pool (Available)')} value={stats.pool_requests} tone="violet" />
+            <StatCard label={t('Pending')}     value={stats.pending_requests}     tone="amber" />
+            <StatCard label={t('Assigned')}    value={stats.assigned_requests}    tone="brand" />
+            <StatCard label={t('In Progress')} value={stats.in_progress_requests} tone="brand" />
+            <StatCard label={t('Done Today')}  value={stats.completed_today}      tone="green" />
+            <StatCard label={t('Emergency')}   value={stats.emergency_requests}   tone="red" />
+            <StatCard label={t('Overdue')}     value={stats.overdue_requests}     tone="amber" />
           </StatGrid>
         )}
 
@@ -445,15 +447,15 @@ export default function MaintenancePage() {
           active={statusFilter}
           onChange={setStatusFilter}
           tabs={[
-            { key: '', label: 'All', icon: Squares2X2Icon },
-            ...STATUSES.map((s) => ({ key: s.value, label: s.label, icon: STATUS_TAB_ICONS[s.value] })),
+            { key: '', label: t('All'), icon: Squares2X2Icon },
+            ...STATUSES.map((s) => ({ key: s.value, label: t(s.label), icon: STATUS_TAB_ICONS[s.value] })),
           ]}
         />
 
         {/* Priority filter */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1">Priority</span>
-          {[{ value: '', label: 'All' }, ...PRIORITIES].map((p) => (
+          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1">{t('Priority')}</span>
+          {[{ value: '', label: t('All') }, ...PRIORITIES].map((p) => (
             <button key={p.value || 'all'} type="button" onClick={() => setPriorityFilter(p.value)}
               className={clsx(
                 'px-3 py-1 rounded-full text-xs font-semibold border transition-colors',
@@ -461,38 +463,38 @@ export default function MaintenancePage() {
                   ? 'bg-brand-600 border-brand-600 text-white'
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50',
               )}>
-              {p.label}
+              {t(p.label)}
             </button>
           ))}
           {(statusFilter || priorityFilter) && (
             <button onClick={() => { setStatusFilter(''); setPriorityFilter(''); }}
               className="text-xs text-slate-500 hover:text-slate-700 underline ml-1">
-              Clear
+              {t('Clear')}
             </button>
           )}
-          <span className="text-xs text-slate-400 ml-auto">{requests.length} request{requests.length !== 1 ? 's' : ''}</span>
+          <span className="text-xs text-slate-400 ml-auto">{(requests.length !== 1 ? t('{count} requests', { count: requests.length }) : t('{count} request', { count: requests.length }))}</span>
         </div>
 
         {/* Table */}
         {loading ? (
           <LoadingState />
         ) : requests.length === 0 ? (
-          <EmptyState icon={WrenchScrewdriverIcon} title="No maintenance requests found" />
+          <EmptyState icon={WrenchScrewdriverIcon} title={t('No maintenance requests found')} />
         ) : (
           <>
             <TableCard>
               <table className="w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
-                    <th className={thClass}>Ref #</th>
-                    <th className={thClass}>Title</th>
-                    <th className={clsx(thClass, 'hidden sm:table-cell')}>Room / Location</th>
-                    <th className={clsx(thClass, 'hidden md:table-cell')}>Type</th>
-                    <th className={thClass}>Priority</th>
-                    <th className={thClass}>Status</th>
-                    <th className={clsx(thClass, 'hidden lg:table-cell')}>Assigned To</th>
-                    <th className={clsx(thClass, 'hidden lg:table-cell')}>Date</th>
-                    <th className={clsx(thClass, 'text-right')}>Actions</th>
+                    <th className={thClass}>{t('Ref #')}</th>
+                    <th className={thClass}>{t('Title')}</th>
+                    <th className={clsx(thClass, 'hidden sm:table-cell')}>{t('Room / Location')}</th>
+                    <th className={clsx(thClass, 'hidden md:table-cell')}>{t('Type')}</th>
+                    <th className={thClass}>{t('Priority')}</th>
+                    <th className={thClass}>{t('Status')}</th>
+                    <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Assigned To')}</th>
+                    <th className={clsx(thClass, 'hidden lg:table-cell')}>{t('Date')}</th>
+                    <th className={clsx(thClass, 'text-right')}>{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className={tbodyClass}>
@@ -506,7 +508,7 @@ export default function MaintenancePage() {
                         <td className={clsx(tdClass, 'font-medium text-slate-800 max-w-[200px] truncate')}>
                           {req.title}
                           {req.assigned_to === null && req.status === 'PENDING' && (
-                            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">POOL</span>
+                            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">{t('POOL')}</span>
                           )}
                         </td>
                         <td className={clsx(tdClass, 'text-slate-500 text-xs hidden sm:table-cell')}>
@@ -526,47 +528,47 @@ export default function MaintenancePage() {
                           </span>
                         </td>
                         <td className={clsx(tdClass, 'text-slate-500 text-xs hidden lg:table-cell')}>
-                          {req.assigned_to_name ?? <span className="italic text-slate-400">Unassigned</span>}
+                          {req.assigned_to_name ?? <span className="italic text-slate-400">{t('Unassigned')}</span>}
                         </td>
                         <td className={clsx(tdClass, 'text-xs text-slate-400 hidden lg:table-cell')}>{formatDate(req.created_at)}</td>
                         <td className={clsx(tdClass, 'text-right')}>
                           <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                            <button onClick={() => openView(req)} title="View"
+                            <button onClick={() => openView(req)} title={t('View')}
                               className="p-1.5 rounded-lg text-brand-500 hover:text-brand-700 hover:bg-brand-50 transition-colors">
                               <EyeIcon className="w-4 h-4" />
                             </button>
                             {canWorkOn(req, 'take') && !isDone && req.assigned_to === null && req.status === 'PENDING' && (
-                              <button onClick={() => handleClaim(req)} title="Claim this task"
+                              <button onClick={() => handleClaim(req)} title={t('Claim this task')}
                                 className="p-1.5 rounded-lg text-violet-600 hover:bg-violet-50 transition-colors">
                                 <HandRaisedIcon className="w-4 h-4" />
                               </button>
                             )}
                             {canWorkOn(req, 'take') && !isDone && req.status === 'ASSIGNED' && (
-                              <button onClick={() => handleStart(req)} title="Start work"
+                              <button onClick={() => handleStart(req)} title={t('Start work')}
                                 className="p-1.5 rounded-lg text-brand-500 hover:bg-brand-50 transition-colors">
                                 <PlayIcon className="w-4 h-4" />
                               </button>
                             )}
                             {canWorkOn(req) && !isDone && req.status === 'IN_PROGRESS' && (
                               <>
-                                <button onClick={() => handleOnHold(req)} title="Put on hold"
+                                <button onClick={() => handleOnHold(req)} title={t('Put On Hold')}
                                   className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors">
                                   <PauseIcon className="w-4 h-4" />
                                 </button>
-                                <button onClick={() => { openView(req); setNotesMode('complete'); }} title="Mark complete"
+                                <button onClick={() => { openView(req); setNotesMode('complete'); }} title={t('Mark complete')}
                                   className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors">
                                   <CheckCircleIcon className="w-4 h-4" />
                                 </button>
                               </>
                             )}
                             {canWorkOn(req) && !isDone && req.status === 'ON_HOLD' && (
-                              <button onClick={() => handleResume(req)} title="Resume work"
+                              <button onClick={() => handleResume(req)} title={t('Resume work')}
                                 className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-colors">
                                 <ArrowPathIcon className="w-4 h-4" />
                               </button>
                             )}
                             {canAssign && !isDone && (
-                              <button onClick={() => { openView(req); }} title="Assign / Resolve"
+                              <button onClick={() => { openView(req); }} title={t('Assign / Resolve')}
                                 className="p-1.5 rounded-lg text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors">
                                 <UserPlusIcon className="w-4 h-4" />
                               </button>
@@ -592,78 +594,77 @@ export default function MaintenancePage() {
         open={showCreate && canReport}
         onClose={() => setShowCreate(false)}
         icon={WrenchScrewdriverIcon}
-        title="New Maintenance Request"
-        subtitle="Fill in the details below"
+        title={t('New Maintenance Request')}
+        subtitle={t('Fill in the details below')}
         onSubmit={handleCreate}
         footer={<SlideOverActions
           onCancel={() => setShowCreate(false)}
           saving={saving}
-          savingLabel="Creating…"
-          saveLabel={form.assign_to ? 'Create & Assign' : 'Post to Pool'}
+          savingLabel={t('Creating…')}
+          saveLabel={form.assign_to ? t('Create & Assign') : t('Post to Pool')}
         />}
       >
-        <FormSection title="Location">
+        <FormSection title={t('Location')}>
           <div>
-            <label className={labelClass}>Room</label>
+            <label className={labelClass}>{t('Room')}</label>
             {roomsUnavailable ? (
               <p className="text-xs text-amber-600">
-                The room list is not available to you. Describe where the problem is in
-                &quot;Location&quot; below (e.g. &quot;Room 204, bathroom&quot;).
+                {t('The room list is not available to you. Describe where the problem is in "Location" below (e.g. "Room 204, bathroom").')}
               </p>
             ) : (
               <select value={form.room} onChange={(e) => setForm((p) => ({ ...p, room: e.target.value }))} className={inputClass}>
-                <option value="">— No specific room —</option>
+                <option value="">{t('— No specific room —')}</option>
                 {rooms.map((r) => <option key={r.id} value={r.id}>{roomChoiceLabel(r)}</option>)}
               </select>
             )}
           </div>
           <div>
             <label className={labelClass}>
-              Location <span className="font-normal text-gray-400">(optional)</span>
+              {t('Location')}{' '}<span className="font-normal text-gray-400">{t('(optional)')}</span>
             </label>
             <input type="text" value={form.location}
               onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))}
-              placeholder="e.g. Lobby, Pool area, Parking..."
+              placeholder={t('e.g. Lobby, Pool area, Parking...')}
               className={inputClass} />
           </div>
         </FormSection>
 
-        <FormSection title="Request Details">
+        <FormSection title={t('Request Details')}>
           <div>
-            <label className={labelClass}>Title *</label>
+            <label className={labelClass}>{t('Title *')}</label>
             <input type="text" required value={form.title}
               onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-              placeholder="e.g. AC not cooling, Pipe leak..."
+              placeholder={t('e.g. AC not cooling, Pipe leak...')}
               className={inputClass} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Type *</label>
+              <label className={labelClass}>{t('Type *')}</label>
               <select required value={form.request_type}
                 onChange={(e) => setForm((p) => ({ ...p, request_type: e.target.value }))}
                 className={inputClass}>
-                {REQUEST_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                {REQUEST_TYPES.map((rt) => <option key={rt.value} value={rt.value}>{t(rt.label)}</option>)}
               </select>
             </div>
             <div>
-              <label className={labelClass}>Priority *</label>
+              <label className={labelClass}>{t('Priority *')}</label>
               <select required value={form.priority}
                 onChange={(e) => setForm((p) => ({ ...p, priority: e.target.value }))}
                 className={inputClass}>
-                {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{t(p.label)}</option>)}
               </select>
             </div>
           </div>
           <div>
-            <label className={labelClass}>Description *</label>
+            <label className={labelClass}>{t('Description *')}</label>
             <textarea required rows={3} value={form.description}
               onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-              placeholder="Describe the issue in detail..."
+              placeholder={t('Describe the issue in detail...')}
               className={clsx(inputClass, 'resize-none')} />
           </div>
         </FormSection>
 
-        {canAssign && <FormSection title="Assignment">
+        {canAssign && <FormSection title={t('Assignment')}>
           <div className="grid grid-cols-2 gap-2">
             <button type="button"
               onClick={() => setForm((p) => ({ ...p, assign_to: '' }))}
@@ -674,8 +675,8 @@ export default function MaintenancePage() {
                   : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
               )}>
               <InboxArrowDownIcon className="w-5 h-5" />
-              Post to Pool
-              <span className="text-[10px] font-normal text-center leading-tight">First available worker claims it</span>
+              {t('Post to Pool')}
+              <span className="text-[10px] font-normal text-center leading-tight">{t('First available worker claims it')}</span>
             </button>
             <button type="button"
               onClick={() => setForm((p) => ({ ...p, assign_to: p.assign_to || (staff[0]?.id?.toString() ?? '') }))}
@@ -686,15 +687,15 @@ export default function MaintenancePage() {
                   : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
               )}>
               <UserPlusIcon className="w-5 h-5" />
-              Assign Directly
-              <span className="text-[10px] font-normal text-center leading-tight">Pick a specific worker</span>
+              {t('Assign Directly')}
+              <span className="text-[10px] font-normal text-center leading-tight">{t('Pick a specific worker')}</span>
             </button>
           </div>
           {form.assign_to !== '' && (
             <select value={form.assign_to}
               onChange={(e) => setForm((p) => ({ ...p, assign_to: e.target.value }))}
               className={inputClass}>
-              <option value="">— Select maintenance staff —</option>
+              <option value="">{t('— Select maintenance staff —')}</option>
               {staff.map((s) => <option key={s.id} value={s.id}>{s.name || s.email}</option>)}
             </select>
           )}
@@ -710,7 +711,7 @@ export default function MaintenancePage() {
         subtitle={<span className="font-mono">{viewReq?.request_number}</span>}
         footer={
           <button onClick={closeView} className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:bg-gray-100 transition-colors">
-            Close
+            {t('Close')}
           </button>
         }
       >
@@ -727,51 +728,51 @@ export default function MaintenancePage() {
               {choiceLabel(REQUEST_TYPES, viewReq.request_type)}
             </span>
             {viewReq.is_overdue && (
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-100 text-red-700">Overdue</span>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-red-100 text-red-700">{t('Overdue')}</span>
             )}
           </div>
 
-          <DetailSection title="Request Info" rows={[
-            ['Room', viewReq.room_number ?? '—'],
-            ['Location', viewReq.location || '—'],
-            ['Reported By', viewReq.reported_by_name ?? '—'],
-            ['Assigned To', viewReq.assigned_to_name ?? <span className="italic text-slate-400 font-normal">Unassigned</span>],
+          <DetailSection title={t('Request Info')} rows={[
+            [t('Room'), viewReq.room_number ?? '—'],
+            [t('Location'), viewReq.location || '—'],
+            [t('Reported By'), viewReq.reported_by_name ?? '—'],
+            [t('Assigned To'), viewReq.assigned_to_name ?? <span className="italic text-slate-400 font-normal">{t('Unassigned')}</span>],
           ]} />
 
-          <DetailSection title="Timeline" rows={[
-            ['Created', formatDate(viewReq.created_at)],
-            ['Started', formatDateTime(viewReq.started_at)],
-            ...(viewReq.completed_at ? [['Completed', formatDateTime(viewReq.completed_at)] as [string, string]] : []),
-            ...(viewReq.duration_hours != null ? [['Duration', `${viewReq.duration_hours}h`] as [string, string]] : []),
+          <DetailSection title={t('Timeline')} rows={[
+            [t('Created'), formatDate(viewReq.created_at)],
+            [t('Started'), formatDateTime(viewReq.started_at)],
+            ...(viewReq.completed_at ? [[t('Completed'), formatDateTime(viewReq.completed_at)] as [string, string]] : []),
+            ...(viewReq.duration_hours != null ? [[t('Duration'), `${viewReq.duration_hours}h`] as [string, string]] : []),
           ]} />
 
           {/* Description */}
           <section>
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Description</p>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Description')}</p>
             <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3 leading-relaxed">{viewReq.description}</p>
           </section>
 
           {/* Resolution notes */}
           {viewReq.resolution_notes && (
             <section>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Resolution Notes</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Resolution Notes')}</p>
               <p className="text-sm text-emerald-700 bg-emerald-50 rounded-xl px-4 py-3 leading-relaxed">{viewReq.resolution_notes}</p>
             </section>
           )}
 
           {/* Assign section */}
           {canAssign && viewReq.status !== 'COMPLETED' && viewReq.status !== 'CANCELLED' && (
-            <FormSection title="Assign to Staff">
+            <FormSection title={t('Assign to Staff')}>
               <div className="flex gap-2">
                 <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} className={clsx(inputClass, 'flex-1')}>
-                  <option value="">— Select maintenance staff —</option>
+                  <option value="">{t('— Select maintenance staff —')}</option>
                   {staff.map((s) => (
                     <option key={s.id} value={s.id}>{s.name || s.email}</option>
                   ))}
                 </select>
                 <button onClick={handleAssign} disabled={!assignTo || acting}
                   className="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors">
-                  {acting ? '…' : 'Assign'}
+                  {acting ? '…' : t('Assign')}
                 </button>
               </div>
             </FormSection>
@@ -784,14 +785,14 @@ export default function MaintenancePage() {
                 <button onClick={() => handleClaim(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <HandRaisedIcon className="w-4 h-4" />
-                  {acting ? 'Claiming…' : 'Claim This Task'}
+                  {acting ? t('Claiming…') : t('Claim This Task')}
                 </button>
               )}
               {canWorkOn(viewReq, 'take') && viewReq.status === 'ASSIGNED' && (
                 <button onClick={() => handleStart(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <PlayIcon className="w-4 h-4" />
-                  {acting ? 'Starting…' : 'Start Work'}
+                  {acting ? t('Starting…') : t('Start Work')}
                 </button>
               )}
               {canWorkOn(viewReq) && viewReq.status === 'IN_PROGRESS' && (
@@ -799,13 +800,13 @@ export default function MaintenancePage() {
                   <button onClick={() => handleOnHold(viewReq)} disabled={acting}
                     className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                     <PauseIcon className="w-4 h-4" />
-                    {acting ? '…' : 'Put On Hold'}
+                    {acting ? '…' : t('Put On Hold')}
                   </button>
                   {notesMode !== 'complete' && (
                     <button onClick={() => setNotesMode('complete')}
                       className="inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                       <CheckCircleIcon className="w-4 h-4" />
-                      Mark Complete
+                      {t('Mark Complete')}
                     </button>
                   )}
                 </div>
@@ -814,33 +815,33 @@ export default function MaintenancePage() {
                 <button onClick={() => handleResume(viewReq)} disabled={acting}
                   className="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <ArrowPathIcon className="w-4 h-4" />
-                  {acting ? 'Resuming…' : 'Resume Work'}
+                  {acting ? t('Resuming…') : t('Resume Work')}
                 </button>
               )}
               {canAssign && notesMode !== 'resolve' && (
                 <button onClick={() => setNotesMode('resolve')}
                   className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                   <CheckCircleIcon className="w-4 h-4" />
-                  Resolve Request
+                  {t('Resolve Request')}
                 </button>
               )}
 
               {notesMode && (
                 <div className="bg-slate-50 rounded-xl p-4 space-y-3">
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                    {notesMode === 'complete' ? 'Completion Notes' : 'Resolution Notes'}
+                    {notesMode === 'complete' ? t('Completion Notes') : t('Resolution Notes')}
                   </p>
                   <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Describe what was done to resolve this issue..."
+                    placeholder={t('Describe what was done to resolve this issue...')}
                     className={clsx(inputClass, 'resize-none')} />
                   <div className="flex gap-2">
                     <button onClick={handleNotesSubmit} disabled={acting}
                       className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
-                      {acting ? 'Saving…' : notesMode === 'complete' ? 'Mark Complete' : 'Mark Resolved'}
+                      {acting ? t('Saving…') : notesMode === 'complete' ? t('Mark Complete') : t('Mark Resolved')}
                     </button>
                     <button onClick={() => { setNotesMode(null); setNotes(''); }}
                       className="px-4 py-2.5 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-600 hover:bg-gray-50">
-                      Cancel
+                      {t('Cancel')}
                     </button>
                   </div>
                 </div>

@@ -61,6 +61,9 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 CELERY_TASK_ALWAYS_EAGER = True
 CELERY_TASK_EAGER_PROPAGATES = True
 
+# Never message real phones from a development machine (set True in .env to try it)
+PUSH_NOTIFICATIONS_ENABLED = os.environ.get('PUSH_NOTIFICATIONS_ENABLED', 'False').lower() == 'true'
+
 # Debug Toolbar (optional)
 # INSTALLED_APPS += ['debug_toolbar']
 # MIDDLEWARE += ['debug_toolbar.middleware.DebugToolbarMiddleware']

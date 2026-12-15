@@ -1,19 +1,24 @@
 """
 Views for Guests Enhanced Module
 """
-from rest_framework import generics, status
+from decimal import Decimal
+
+from rest_framework import generics, serializers, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
-from django.db.models import Sum, F
+from django.db.models import F, Q, Sum
 
+from apps.billing.loyalty import paying_program, set_point_value
+from apps.core.money import money, property_currency
 from apps.guests.models import (
     GuestPreference, GuestDocument, Company,
     LoyaltyProgram, LoyaltyTier, LoyaltyTransaction, Guest
 )
+from api.audit import audit
 from api.guest_id import GuestDocumentAccessMixin
 from .guests_serializers import (
     GuestPreferenceSerializer,
@@ -25,6 +30,7 @@ from .guests_serializers import (
     MAX_POINTS_PER_TRANSACTION,
 )
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.perms import HasPerm
 
 
 # ===== Guest Preferences =====
@@ -116,6 +122,11 @@ class GuestDocumentsByGuestView(GuestDocumentAccessMixin, generics.ListAPIView):
 
 # ===== Companies =====
 
+def company_of(prop):
+    """Filter: companies this hotel knows - through a guest or an account it opened for them."""
+    return Q(guests__home_property=prop) | Q(accounts__property=prop)
+
+
 class CompanyListCreateView(generics.ListCreateAPIView):
     """List all companies or create new company."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
@@ -129,7 +140,7 @@ class CompanyListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         qs = Company.objects.all().prefetch_related('guests')
         if self.request.user.assigned_property:
-            qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
+            qs = qs.filter(company_of(self.request.user.assigned_property)).distinct()
         return qs
 
 
@@ -161,7 +172,7 @@ class CompanyDetailView(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         qs = Company.objects.all()
         if self.request.user.assigned_property:
-            qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
+            qs = qs.filter(company_of(self.request.user.assigned_property)).distinct()
         return qs
 
     def _check_exclusive(self, company):
@@ -195,7 +206,7 @@ class ActiveCompaniesView(generics.ListAPIView):
     def get_queryset(self):
         qs = Company.objects.filter(is_active=True).order_by('name')
         if self.request.user.assigned_property:
-            qs = qs.filter(guests__home_property=self.request.user.assigned_property).distinct()
+            qs = qs.filter(company_of(self.request.user.assigned_property)).distinct()
         return qs
 
 
@@ -238,6 +249,37 @@ class ActiveLoyaltyProgramsView(generics.ListAPIView):
             property=self.request.user.assigned_property,
             is_active=True
         )
+
+
+class PointValueSerializer(serializers.Serializer):
+    # Empty (null): points cannot pay a bill
+    point_value = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal('0.01'), allow_null=True)
+
+
+class LoyaltyPointValueView(APIView):
+    """What one loyalty point is worth when a guest pays a bill with points: GET and PUT {"point_value": "50" | null}."""
+    permission_classes = [IsAuthenticated, HasPerm]
+
+    def _answer(self, prop):
+        program = paying_program(prop)
+        return Response({'point_value': str(program.point_value) if program else None,
+                         'currency': property_currency(prop)})
+
+    def get(self, request):
+        return self._answer(request.user.assigned_property)
+
+    def put(self, request):
+        prop = request.user.assigned_property
+        if prop is None:
+            return Response({'error': 'Choose a property first.'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = PointValueSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        before, after = set_point_value(prop, serializer.validated_data['point_value'])
+        if before != after:
+            old, new = (money(v, prop) if v else 'not set' for v in (before, after))
+            audit(request, 'UPDATE', f'Value of a loyalty point: {old} -> {new}', target=prop, prop=prop,
+                  extra={'before': before, 'after': after})
+        return self._answer(prop)
 
 
 # ===== Loyalty Tiers =====

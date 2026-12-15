@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from apps.notifications.models import (
     Notification, PushDeviceToken, NotificationTemplate,
-    EmailLog, SMSLog
+    EmailLog, SMSLog, GuestEmailSettings
 )
 
 
@@ -9,17 +9,42 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = [
-            'id', 'user', 'title', 'message', 'link', 'priority',
+            'id', 'user', 'kind', 'title', 'message', 'link', 'priority',
             'is_read', 'read_at', 'created_at'
         ]
-        read_only_fields = ['id', 'user', 'read_at', 'created_at']
+        read_only_fields = ['id', 'user', 'kind', 'read_at', 'created_at']
 
 
 class PushDeviceTokenSerializer(serializers.ModelSerializer):
     class Meta:
         model = PushDeviceToken
         fields = ['id', 'token', 'platform', 'device_name', 'is_active', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'is_active', 'created_at']
+        # The same phone registers again and again; the view updates its row.
+        extra_kwargs = {'token': {'validators': []}}
+
+
+# ============= Emails to guests =============
+
+class GuestEmailSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = GuestEmailSettings
+        fields = ['on_confirmed', 'on_changed', 'on_cancelled', 'reminder', 'channel_guests']
+
+
+class ReservationEmailSerializer(serializers.ModelSerializer):
+    """One line of the email history of a booking (without its text)."""
+    kind_display = serializers.CharField(source='get_kind_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    requested_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EmailLog
+        fields = ['id', 'kind', 'kind_display', 'status', 'status_display', 'to_email', 'error_message',
+                  'requested_by_name', 'created_at', 'sent_at']
+
+    def get_requested_by_name(self, obj):
+        return obj.requested_by.get_full_name() if obj.requested_by else None
 
 
 # ============= Enhanced Notifications Serializers =============
@@ -81,11 +106,12 @@ class EmailLogSerializer(serializers.ModelSerializer):
     """Email log read serializer."""
     template_name = serializers.CharField(source='template.name', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    kind_display = serializers.CharField(source='get_kind_display', read_only=True)
     
     class Meta:
         model = EmailLog
         fields = [
-            'id', 'template', 'template_name', 'to_email', 'cc_email',
+            'id', 'template', 'template_name', 'kind', 'kind_display', 'to_email', 'cc_email',
             'subject', 'body', 'status', 'status_display', 'error_message',
             'sent_at', 'created_at', 'related_object_type', 'related_object_id'
         ]

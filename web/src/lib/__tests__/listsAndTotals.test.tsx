@@ -6,7 +6,9 @@ jest.mock('@/lib/api', () => ({
   __esModule: true, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() },
 }));
 jest.mock('@/components/Layout', () => ({ __esModule: true, default: ({ children }: any) => <div>{children}</div> }));
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const mockRouter = { push: jest.fn(), back: jest.fn() };
+const mockParams = { id: '7' };
+jest.mock('next/navigation', () => ({ useRouter: () => mockRouter, useParams: () => mockParams }));
 const mockAuth = { can: () => true, permissions: new Set<string>(['reservations.view']), actingProperty: { id: 3 } };
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth, usePermissions: () => mockAuth }));
 
@@ -17,6 +19,8 @@ import AuditLogsPage from '@/app/audit-logs/page';
 import BillingPage from '@/app/billing/page';
 import GuestsPage from '@/app/guests/page';
 import NightAuditPage from '@/app/night-audit/page';
+import PaymentFields, { EMPTY_PAYMENT } from '@/components/billing/PaymentFields';
+import EditReservationPage from '@/app/reservations/[id]/edit/page';
 import RatesPage from '@/app/rates/page';
 import ReservationsPage from '@/app/reservations/page';
 import ReservationCalendarPage from '@/app/reservations/calendar/page';
@@ -102,6 +106,7 @@ describe('night audit', () => {
     render(<NightAuditPage />);
     await waitFor(() => expect(text()).toContain('TotalTZS 2,765,000'));
     expect(text()).not.toContain('17,341,300');
+    expect(text()).not.toContain('Dirty');   // not sent by the server: no "Dirty 0"
   });
 });
 
@@ -147,4 +152,22 @@ describe('rates', () => {
     expect(save.disabled).toBe(true);
     await act(async () => { done({ data: {} }); });
   });
+});
+
+it('the full balance is filled in as shillings, without cents', async () => {
+  api.get.mockResolvedValue({ data: { currency: 'TZS', balance: '40570.00', methods: [], company_accounts: [], second_currency: null } });
+  const onChange = jest.fn();
+  render(<PaymentFields folioId={1} form={EMPTY_PAYMENT} onChange={onChange} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Full balance' }));
+  expect(onChange).toHaveBeenCalledWith({ amount: '40570' });
+});
+
+it('an emptied number of children is saved as 0', async () => {
+  api.get.mockResolvedValue({ data: booking(7, { children: 2 }) });
+  api.patch.mockResolvedValue({ data: {} });
+  const { container } = render(<EditReservationPage />);
+  const children = await screen.findByDisplayValue('2');
+  fireEvent.change(children, { target: { value: '' } });
+  await act(async () => { fireEvent.submit(container.querySelector('form')!); });
+  expect(api.patch.mock.calls[0][1]).toMatchObject({ adults: 1, children: 0 });
 });

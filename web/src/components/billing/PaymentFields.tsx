@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, hasDecimals } from '@/lib/format';
 import {
   CARD_METHODS, MOBILE_MONEY_METHODS, needsReference, referenceLabel, type PaymentOptions,
 } from '@/lib/payments';
@@ -82,7 +82,8 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
   const second = options?.second_currency ?? null;
   const inSecond = !!second && form.currency === second.currency;
   const due = options ? options.amount_due ?? options.balance : '0';
-  const full = inSecond ? second.balance ?? '0' : due;
+  const own = options?.currency && !hasDecimals(options.currency) ? String(Number(due)) : due;   // 40570, not 40570.00
+  const full = inSecond ? second.balance ?? '0' : own;
   const step = inSecond ? stepOf(second) : '0.01';
 
   return (

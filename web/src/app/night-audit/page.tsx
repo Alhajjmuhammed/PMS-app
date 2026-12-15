@@ -238,9 +238,10 @@ export default function NightAuditPage() {
                 {[
                   { label: t('Occupied'),    value: summary?.occupied_rooms   ?? 0, dot: 'bg-indigo-500' },
                   { label: t('Available'),   value: summary?.available_rooms  ?? 0, dot: 'bg-emerald-500' },
-                  { label: t('Dirty'),       value: summary?.dirty_rooms      ?? 0, dot: 'bg-amber-400' },
-                  { label: t('Maintenance'), value: summary?.maintenance_rooms ?? 0, dot: 'bg-red-400' },
-                ].map(({ label, value, dot }) => (
+                  { label: t('Dirty'),       value: summary?.dirty_rooms, dot: 'bg-amber-400' },
+                  { label: t('Maintenance'), value: summary?.maintenance_rooms, dot: 'bg-red-400' },
+                  // a count the server does not send is left out, not shown as 0
+                ].filter(({ value }) => value != null).map(({ label, value, dot }) => (
                   <div key={label} className="px-6 py-5 flex items-center gap-3">
                     <span className={clsx('w-2.5 h-2.5 rounded-full flex-shrink-0', dot)} />
                     <div>

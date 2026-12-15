@@ -15,6 +15,7 @@ from apps.core.business_date import property_tz
 from apps.core.money import format_money, property_currency
 
 CENT = Decimal('0.01')
+NOT_FISCAL = 'This is not a fiscal receipt.'
 
 
 def _clean(*parts):
@@ -129,6 +130,7 @@ def build_document(folio, invoice=None):
     payments = sorted(folio.payments.all(), key=lambda p: (p.payment_date, p.pk))
     taxes = [t for t in hotel.taxes.all() if t.is_active] if hotel else []
     total = folio.total_charges + folio.total_taxes
+    receipts = [r for r in folio.fiscal_receipts.all() if not r.is_removed]
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
     return {
         'title': ('Cancelled invoice' if cancelled else 'Invoice') if invoice else 'Guest bill',
@@ -159,6 +161,12 @@ def build_document(folio, invoice=None):
         } for p in payments],
         'paid': str(folio.total_payments),
         'balance': str(folio.balance),
+        # Receipts staff issued on the hotel's EFD / VFD and recorded; this document is never one.
+        'fiscal_receipts': [{
+            'number': r.receipt_number, 'code': r.verification_code, 'url': r.verification_url,
+            'date': f'{r.receipt_date.isoformat()} {r.receipt_time:%H:%M}',
+        } for r in receipts],
+        'not_fiscal': '' if receipts else NOT_FISCAL,
         # The amount the invoice was made for, when the folio has changed since.
         'invoiced_total': str(invoice.total) if invoice and invoice.total != total else '',
     }
@@ -259,6 +267,15 @@ def render_pdf(doc):
         story.append(Table(rows, colWidths=[32 * mm, 45 * mm, width - 109 * mm, 32 * mm],
                            style=TableStyle([('LINEBELOW', (0, 0), (-1, -1), .4, grey),
                                              ('VALIGN', (0, 0), (-1, -1), 'TOP')])))
+    story.append(Spacer(1, 5 * mm))
+    for r in doc['fiscal_receipts']:
+        story.append(Paragraph(
+            f"<b>TRA receipt no.:</b> {escape(r['number'])} &nbsp; <b>Verification code:</b> {escape(r['code'])}"
+            f" &nbsp; <b>Date:</b> {r['date']}", normal))
+        if r['url']:
+            story.append(p(r['url'], small))
+    if doc['not_fiscal']:
+        story.append(p(doc['not_fiscal'], bold=True))
     if doc['invoiced_total']:
         story += [Spacer(1, 4 * mm), p(changed_note(doc), small)]
 

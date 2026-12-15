@@ -116,6 +116,8 @@ PERMISSIONS = [
     ('billing.charge', 'Post charges', 'Add charges to a folio.'),
     ('billing.payment', 'Take payments', 'Record payments on folios and invoices.'),
     ('billing.close', 'Close folios', 'Close (settle) a folio.'),
+    ('billing.fiscal_correct', 'Correct TRA receipts',
+     'Correct or remove a TRA receipt number recorded on a folio. Whoever takes payments or closes folios can record one.'),
     # cashier
     ('cashier.shift', 'Cashier shift', 'Open and close your own cashier shift and see shifts.'),
     ('cashier.reconcile', 'Reconcile shifts', 'Reconcile cashier shifts and see shift summaries.'),
@@ -200,6 +202,7 @@ IMPLIES = {
     'billing.charge': ('billing.view',),
     'billing.payment': ('billing.view',),
     'billing.close': ('billing.view',),
+    'billing.fiscal_correct': ('billing.view',),
     'cashier.reconcile': ('cashier.shift',),
     'cashier.close_others': ('cashier.shift',),
     'pos.order': ('pos.view',),

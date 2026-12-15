@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import cashier_shift_views
 from . import document_views
+from . import fiscal_views
 
 app_name = 'billing'
 
@@ -27,6 +28,13 @@ urlpatterns = [
     path('invoices/<int:pk>/export/', document_views.InvoiceExportView.as_view(), name='invoice_export'),
     path('invoices/<int:pk>/pay/', views.InvoicePayView.as_view(), name='invoice_pay'),
     
+    # TRA fiscal receipts (recorded by hand)
+    path('folios/<int:pk>/fiscal-receipts/', fiscal_views.FolioFiscalReceiptsView.as_view(), name='fiscal_receipts'),
+    path('fiscal-receipts/<int:pk>/', fiscal_views.FiscalReceiptCorrectView.as_view(), name='fiscal_receipt_correct'),
+    path('fiscal-receipts/<int:pk>/remove/', fiscal_views.FiscalReceiptRemoveView.as_view(),
+         name='fiscal_receipt_remove'),
+    path('fiscal-receipts/missing/', fiscal_views.MissingFiscalReceiptsView.as_view(), name='fiscal_missing'),
+
     # Payment endpoints
     path('payments/', views.PaymentListView.as_view(), name='payment_list'),
     path('payments/<int:pk>/', views.PaymentDetailView.as_view(), name='payment_detail'),

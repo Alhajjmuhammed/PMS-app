@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import FiscalReceipts from '@/components/FiscalReceipts';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { usePermissions } from '@/contexts/AuthContext';
 import { parseLocalDate } from '@/lib/dates';
@@ -359,6 +360,8 @@ export default function FolioDetailPage() {
           </div>
 
         </div>
+
+        <FiscalReceipts folioId={folio.id} />
 
       </div>
 

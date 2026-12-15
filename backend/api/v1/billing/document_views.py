@@ -25,7 +25,7 @@ def _loaded(request):
         'guest__home_property', 'company', 'reservation__hotel', 'reservation__company',
     ).prefetch_related(
         Prefetch('charges', FolioCharge.objects.select_related('charge_code')),
-        'payments', 'invoices', 'reservation__rooms__room',
+        'payments', 'invoices', 'fiscal_receipts', 'reservation__rooms__room',
     )
 
 

@@ -17,12 +17,13 @@ const DOC: BillDocument = {
   tax_total: '18000.00', total: '118000.00',
   payments: [{ date: '2026-12-15 10:00', method: 'Cash', reference: 'R1', amount: '18000.00', status: '' }],
   paid: '18000.00', balance: '100000.00', invoiced_total: '',
+  fiscal_receipts: [], not_fiscal: 'This is not a fiscal receipt.',
 };
 
 describe('InvoiceDocument', () => {
   it('prints hotel, guest, lines, taxes, payments and balance in the currency of the bill', () => {
     const { container } = render(<InvoiceDocument doc={DOC} />);
-    const text = container.textContent ?? '';
+    const text = (container.textContent || '').replace(/\u00a0/g, ' ');
     for (const part of ['Kilimani Hotel', 'Plot 5', 'TIN: 100-200-300', 'VRN: 40-1-A', 'Invoice no.: INV-KIL-000012',
       'Acme Ltd', 'Guest: Ann Lee', 'Room: 101, 102', 'Night 1', 'TZS 100,000', 'VAT 18% on TZS 100,000', 'TZS 18,000',
       'TZS 118,000', 'Balance due']) expect(text).toContain(part);
@@ -30,12 +31,23 @@ describe('InvoiceDocument', () => {
     expect(text).not.toContain('Total tax');   // one tax only: no second line saying the same
   });
 
+  it('says it is not a fiscal receipt until a TRA receipt is recorded', () => {
+    const { container, rerender } = render(<InvoiceDocument doc={DOC} />);
+    expect((container.textContent || '').replace(/\u00a0/g, ' ')).toContain('This is not a fiscal receipt.');
+    expect((container.textContent || '').replace(/\u00a0/g, ' ')).not.toContain('TRA receipt');
+    rerender(<InvoiceDocument doc={{
+      ...DOC, not_fiscal: '', fiscal_receipts: [{ number: '77', code: 'AB1', date: '2026-12-15 10:00', url: '' }],
+    }} />);
+    expect((container.textContent || '').replace(/\u00a0/g, ' ')).toContain('TRA receipt no.: 77');
+    expect((container.textContent || '').replace(/\u00a0/g, ' ')).not.toContain('not a fiscal receipt');
+  });
+
   it('leaves empty details out', () => {
     const { container } = render(<InvoiceDocument doc={{
       ...DOC, title: 'Guest bill', number: '', hotel: { name: 'Kilimani Hotel', address: [] },
       bill_to: { name: 'Ann Lee', address: [] }, stay: null, taxes: [], payments: [], lines: [],
     }} />);
-    const text = container.textContent ?? '';
+    const text = (container.textContent || '').replace(/\u00a0/g, ' ');
     for (const part of ['Phone', 'Email', 'TIN', 'VRN', 'no.:', 'Guest:', 'Stay', 'Payments']) expect(text).not.toContain(part);
     expect(screen.getByText('No charges')).toBeTruthy();
   });

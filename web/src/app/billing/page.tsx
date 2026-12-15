@@ -23,6 +23,7 @@ import {
   FolderOpenIcon,
   LockClosedIcon,
   CheckCircleIcon,
+  ReceiptPercentIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState, btnSecondary, btnPrimary,
@@ -111,6 +112,9 @@ export default function BillingPage() {
           title="Billing"
           subtitle={`${folios.length} folio${folios.length !== 1 ? 's' : ''}`}
           actions={<>
+            <Link href="/billing/fiscal-receipts" className={btnSecondary}>
+              <ReceiptPercentIcon className="w-4 h-4" /> Missing TRA receipts
+            </Link>
             {can('reports.financial') && (
               <Link href="/billing/reports" className={btnSecondary}>
                 <ChartBarIcon className="w-4 h-4" /> Reports

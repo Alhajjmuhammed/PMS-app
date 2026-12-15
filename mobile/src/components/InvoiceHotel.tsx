@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Card, Text } from 'react-native-paper';
 
-/** Hotel details and who is billed, from the server's invoice document; empty details are left out. */
+/** Hotel details, who is billed and the TRA receipt, from the server's invoice document; empty details are left out. */
 export function InvoiceHotel({ doc }: { doc: any }) {
   const hotel = doc?.hotel;
   if (!hotel?.name) return null;
@@ -26,6 +26,13 @@ export function InvoiceHotel({ doc }: { doc: any }) {
             {billed.map((line: string) => <Text key={line} variant="bodySmall">{line}</Text>)}
           </>
         )}
+        {/* Issued on the hotel's EFD / VFD and recorded on the web; this app never issues one */}
+        {(doc.fiscal_receipts ?? []).map((r: any) => (
+          <Text key={`${r.number}/${r.code}`} variant="bodySmall" style={styles.fiscal}>
+            TRA receipt no.: {r.number} · Verification code: {r.code} · {r.date}
+          </Text>
+        ))}
+        {!!doc.not_fiscal && <Text variant="bodySmall" style={styles.fiscal}>{doc.not_fiscal}</Text>}
       </Card.Content>
     </Card>
   );
@@ -34,5 +41,6 @@ export function InvoiceHotel({ doc }: { doc: any }) {
 const styles = StyleSheet.create({
   card: { margin: 16, marginBottom: 0 },
   bold: { fontWeight: '600' },
+  fiscal: { marginTop: 12 },
   billTo: { color: '#666', marginTop: 12 },
 });

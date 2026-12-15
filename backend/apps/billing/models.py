@@ -308,3 +308,6 @@ class CashierShift(models.Model):
     
     def __str__(self):
         return f"{self.user} - {self.shift_start.date()}"
+
+
+from .fiscal_models import FiscalReceipt, FiscalReceiptChange  # noqa: E402,F401

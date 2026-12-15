@@ -86,6 +86,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/billing/new': all('billing.edit', 'guests.view'),
   '/billing/[id]': any('billing.view'),
   '/billing/[id]/invoice': any('billing.view'),
+  '/billing/fiscal-receipts': any('billing.view'),
   '/billing/payments': any('billing.payment'),
   '/billing/reports': any('reports.financial'),
 

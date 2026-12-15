@@ -32,6 +32,9 @@ export interface BillDocument {
   paid: string;
   balance: string;
   invoiced_total: string;
+  fiscal_receipts: { number: string; code: string; date: string; url: string }[];
+  /** "This is not a fiscal receipt." until a TRA receipt is recorded. */
+  not_fiscal: string;
 }
 
 function Fact({ label, value }: { label: string; value?: ReactNode }) {
@@ -147,6 +150,19 @@ export default function InvoiceDocument({ doc }: { doc: BillDocument }) {
           </table>
         </section>
       )}
+
+      <section className="mt-5 [break-inside:avoid]">
+        {doc.fiscal_receipts.map((r) => (
+          <div key={`${r.number}/${r.code}`}>
+            <p>
+              <b>TRA receipt no.:</b> {r.number} <b className="ml-3">Verification code:</b> {r.code}{' '}
+              <b className="ml-3">Date:</b> {r.date}
+            </p>
+            {r.url && <p className="break-all text-xs text-slate-600">{r.url}</p>}
+          </div>
+        ))}
+        {doc.not_fiscal && <p className="font-semibold">{doc.not_fiscal}</p>}
+      </section>
 
       {doc.invoiced_total && (
         <p className="mt-4 text-xs text-slate-600">

@@ -6,6 +6,7 @@ import { PaperProvider } from 'react-native-paper';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import POSScreen from '../POSScreen';
 import ArrivalsScreen from '../frontdesk/ArrivalsScreen';
+import NotificationPreferencesScreen from '../notifications/NotificationPreferencesScreen';
 import NotificationProvider from '../../components/NotificationProvider';
 
 let mockWidth = 360;
@@ -14,7 +15,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 }));
 
 const mockApi = {
-  outlets: jest.fn(), menu: jest.fn(), create: jest.fn(), arrivals: jest.fn(), get: jest.fn(), markRead: jest.fn(),
+  preferences: jest.fn(), savePreferences: jest.fn(), outlets: jest.fn(), menu: jest.fn(), create: jest.fn(), arrivals: jest.fn(), get: jest.fn(), markRead: jest.fn(),
 };
 jest.mock('../../services/apiServices', () => ({
   posApi: {
@@ -23,7 +24,12 @@ jest.mock('../../services/apiServices', () => ({
     orders: { createWithItems: (b: any) => mockApi.create(b) },
   },
   frontdeskApi: { arrivals: () => mockApi.arrivals() },
-  notificationsApi: { get: (id: number) => mockApi.get(id), markRead: (id: number) => mockApi.markRead(id) },
+  notificationsApi: {
+    get: (id: number) => mockApi.get(id),
+    markRead: (id: number) => mockApi.markRead(id),
+    preferences: () => mockApi.preferences(),
+    savePreferences: (kinds: any) => mockApi.savePreferences(kinds),
+  },
 }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
@@ -200,5 +206,34 @@ describe('notifications on the phone', () => {
     mockUser = { id: 9, is_superuser: true, is_system_admin: true };
     await show(<NotificationProvider>{null}</NotificationProvider>);
     expect(mockPush.registerForPushNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe('notification preferences', () => {
+  const answer = (on: boolean, push = true) => ({
+    data: { push_ready: push, phones: 1, kinds: [{ kind: 'NEW_BOOKING', name: 'New booking', description: 'A booking comes in', on }] },
+  });
+  const choice = () => tree.root.findAll((n: any) => typeof n.props?.onValueChange === 'function')[0];
+  const change = async (on: boolean) => { await act(async () => { choice().props.onValueChange(on); }); await settle(400); };
+
+  it('saves the choice on the server', async () => {
+    mockApi.preferences.mockResolvedValue(answer(true));
+    mockApi.savePreferences.mockResolvedValue(answer(false));
+    await show(<NotificationPreferencesScreen />);
+    expect(texts()).toContain('New booking');
+    expect(choice().props.value).toBe(true);
+    await change(false);
+    expect(mockApi.savePreferences).toHaveBeenCalledWith({ NEW_BOOKING: false });
+    expect(choice().props.value).toBe(false);
+  });
+
+  it('a choice that was not saved goes back, with the reason', async () => {
+    mockApi.preferences.mockResolvedValue(answer(true, false));
+    mockApi.savePreferences.mockRejectedValue({ message: 'No connection' });
+    await show(<NotificationPreferencesScreen />);
+    expect(texts()).toContain('does not send notifications to phones');
+    await change(false);
+    expect(choice().props.value).toBe(true);
+    expect(texts()).toContain('No connection');
   });
 });

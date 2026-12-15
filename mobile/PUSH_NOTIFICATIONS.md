@@ -46,7 +46,8 @@ Apple account).
 2. Close the app. On the web, give that person a housekeeping task.
 3. The phone shows "New housekeeping task for you". A tap opens the task.
 
-If nothing comes: is the person's own choice on (web: Settings, Notification preferences)? Are
+If nothing comes: is the person's own choice on (app: Profile, Notification
+preferences; web: Settings, Notification preferences)? Are
 notifications allowed for the app in the phone's settings? Does the Celery worker run? In the
 Django admin, "Notifications" shows for each one whether it was sent to the phone.
 

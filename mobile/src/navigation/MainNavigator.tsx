@@ -59,6 +59,7 @@ import ReportsScreen from '../screens/reports/ReportsScreen';
 // Notifications
 import NotificationListScreen from '../screens/notifications/NotificationListScreen';
 import NotificationDetailScreen from '../screens/notifications/NotificationDetailScreen';
+import NotificationPreferencesScreen from '../screens/notifications/NotificationPreferencesScreen';
 
 // Properties
 import PropertyListScreen from '../screens/properties/PropertyListScreen';
@@ -101,6 +102,7 @@ const G = {
   POSScreen: guarded('POSScreen', POSScreen),
   NotificationList: guarded('NotificationList', NotificationListScreen),
   NotificationDetail: guarded('NotificationDetail', NotificationDetailScreen),
+  NotificationPreferences: guarded('NotificationPreferences', NotificationPreferencesScreen),
   PropertyList: guarded('PropertyList', PropertyListScreen),
   PropertyDetail: guarded('PropertyDetail', PropertyDetailScreen),
 };
@@ -360,6 +362,11 @@ function NotificationsNavigator() {
         name="NotificationDetail"
         component={G.NotificationDetail}
         options={{ title: t('Notification Details') }}
+      />
+      <NotificationsStack.Screen
+        name="NotificationPreferences"
+        component={G.NotificationPreferences}
+        options={{ title: 'What to tell me' }}
       />
     </NotificationsStack.Navigator>
   );

@@ -308,6 +308,7 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   // notifications
   NotificationList: AUTH,
   NotificationDetail: AUTH,
+  NotificationPreferences: AUTH,
 };
 
 /** A screen / action rule: AUTH, one code, any of a list, or {all: [...]}. */
@@ -381,7 +382,7 @@ export function ruleCodes(rule: PermRule): readonly string[] {
  */
 export const NO_PROPERTY_SCREENS: ReadonlySet<string> = new Set([
   'Dashboard', 'Properties', 'PropertyList', 'PropertyDetail',
-  'Notifications', 'NotificationList', 'NotificationDetail', 'Profile',
+  'Notifications', 'NotificationList', 'NotificationDetail', 'NotificationPreferences', 'Profile',
 ]);
 
 /** A system admin without a chosen property must pick one before this screen. */

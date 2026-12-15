@@ -1544,6 +1544,34 @@
    "ok": [
     200
    ]
+  },
+  {
+   "id": "notifications.preferences",
+   "screen": "NotificationPreferences",
+   "method": "GET",
+   "path": "/notifications/preferences/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "notifications.savePreferences",
+   "screen": "NotificationPreferences",
+   "method": "PATCH",
+   "path": "/notifications/preferences/",
+   "gate": "AUTH",
+   "server": "AUTH",
+   "ok": [
+    200
+   ],
+   "body": {
+    "kinds": {
+     "NEW_BOOKING": false
+    }
+   }
   }
  ]
 }

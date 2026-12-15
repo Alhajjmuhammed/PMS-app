@@ -279,6 +279,8 @@ export const notificationsApi = {
   unread: () => api.get('/notifications/unread/', { params: { page: 1, page_size: 50 } }),
   get: (id: number) => api.get(`/notifications/${id}/`),
   markRead: (id: number) => api.post(`/notifications/${id}/read/`),
+  preferences: () => api.get('/notifications/preferences/'),
+  savePreferences: (kinds: Record<string, boolean>) => api.patch('/notifications/preferences/', { kinds }),
 };
 
 // Reports API

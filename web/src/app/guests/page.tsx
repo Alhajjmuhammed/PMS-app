@@ -19,7 +19,6 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
-import { hotelTime } from '@/lib/dates';
 import { LANGUAGES, t, msg } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
@@ -82,15 +81,6 @@ const EMPTY_FORM = {
   country: '',
   postal_code: '',
 };
-
-/* ── Auto-generate guest ID ── */
-function generateGuestId(): string {
-  const now = hotelTime();
-  const yr = now.getFullYear();
-  const mo = String(now.getMonth() + 1).padStart(2, '0');
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `GX-${yr}${mo}-${rand}`;
-}
 
 /* ── Pagination ── */
 function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerPageChange }: any) {
@@ -195,7 +185,7 @@ export default function GuestsPage() {
 
   /* ── Panel helpers ── */
   const openNew = () => {
-    setForm(canSeeId ? { ...EMPTY_FORM, id_number: generateGuestId() } : EMPTY_FORM);
+    setForm(EMPTY_FORM);
     setEditingId('new');
   };
   const openEdit = (g: Guest) => {
@@ -478,14 +468,8 @@ export default function GuestsPage() {
             </select>
           </div>
           <div>
-            <label className={clsx(labelClass, 'flex items-center justify-between')}>
-              <span>{t('ID Number')}</span>
-              {editingId === 'new' && (
-                <button type="button" onClick={() => setForm((p) => ({ ...p, id_number: generateGuestId() }))}
-                  className="text-brand-600 hover:text-brand-700 text-xs font-medium">{t('↻ Regenerate')}</button>
-              )}
-            </label>
-            <input {...inp('id_number')} placeholder={t('Auto-generated')} className={clsx(inputClass, 'font-mono bg-gray-50')} />
+            <label className={labelClass}>{t('ID Number')}</label>
+            <input {...inp('id_number')} placeholder={t('As on the document; empty if not shown')} className={clsx(inputClass, 'font-mono')} />
           </div>
         </FormSection>}
 
@@ -562,7 +546,7 @@ export default function GuestsPage() {
           ]} />
           {canSeeId && <DetailSection title={t('Identity')} rows={[
             [t('ID Type'), idTypeLabel(viewingGuest.id_type)],
-            [t('ID Number'), viewingGuest.id_number ?? '—'],
+            [t('ID Number'), viewingGuest.id_number || '—'],
           ]} />}
           <DetailSection title={t('Address')} rows={[
             [t('Address'), viewingGuest.address ?? '—'],

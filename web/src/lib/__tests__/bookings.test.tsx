@@ -147,7 +147,7 @@ describe('groups', () => {
   it('an old group says that it keeps no rooms, and offers the room types', async () => {
     answers({ '/groups/4/': group });
     render(<GroupPage />);
-    expect((await screen.findByRole('status')).textContent).toContain('Keeps no rooms yet');
+    expect((await screen.findByRole('status')).textContent).toContain('keeps no rooms yet');
     fireEvent.click(screen.getByText('Choose room types'));
     expect(await screen.findByLabelText('Deluxe')).toBeTruthy();
   });

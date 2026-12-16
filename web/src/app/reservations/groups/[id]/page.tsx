@@ -18,7 +18,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { HOLD_TEXT, groupService, type Group } from '@/lib/bookings';
 import { showDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
-import { t } from '@/lib/i18n';
+import { msg, t } from '@/lib/i18n';
 import { canCancelReservation, canCreateReservation } from '@/lib/objectRules';
 
 const day = (value: string) => showDate(parseISO(value));
@@ -121,7 +121,7 @@ export default function GroupPage() {
             ? group.cutoff_date
               ? t('Rooms kept until {date}: {count}. After that day they are free for others.', { count: kept, date: day(group.cutoff_date) })
               : t('Rooms kept until the group leaves: {count}.', { count: kept })
-            : t(HOLD_TEXT[group.hold_state])}
+            : t(group.hold_state === 'NO_ROOMS' ? msg('This group keeps no rooms yet.') : HOLD_TEXT[group.hold_state])}
           {group.hold_state === 'HOLDING' && group.status === 'TENTATIVE' && ` ${t('The group is not confirmed yet.')}`}
           {group.hold_state === 'NO_ROOMS' && canEdit && can('rooms.view') && open && (
             <button onClick={() => setPanel('edit')} className="ml-2 font-semibold underline">{t('Choose room types')}</button>

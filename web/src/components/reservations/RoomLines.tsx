@@ -80,7 +80,7 @@ export default function RoomLines({ rooms, onChange, roomTypes, checkIn, checkOu
               <div>
                 <label className={labelClass} htmlFor={`guest-name-${i}`}>{t('Who sleeps here')} <span className="font-normal text-gray-400">{t('(optional)')}</span></label>
                 <input id={`guest-name-${i}`} value={room.guest_name} maxLength={200} className={inputClass}
-                  placeholder={t('Same as the guest above')} onChange={(e) => change(i, { guest_name: e.target.value })} />
+                  placeholder={t('Same as the guest of the booking')} onChange={(e) => change(i, { guest_name: e.target.value })} />
               </div>
               <div>
                 <label className={labelClass} htmlFor={`rate-${i}`}>{t('Agreed price per night')} <span className="font-normal text-gray-400">{t('(optional)')}</span></label>

@@ -293,12 +293,17 @@ export default function ReservationsPage() {
   }
   function openCancel(r: Reservation) { setSelected(r); setCancelReason(''); setPanel('cancel'); }
   function openCheckin(r: Reservation) { setSelected(r); setCheckInRoomId(''); setPanel('checkin'); }
-  function closePanel() { setPanel('none'); setSelected(null); }
-  /** After a check-in or check-out: back to the booking the person came from, if any. */
-  function done() {
-    closePanel();
+  /** Also goes back to the booking page that sent the person here for a check-in or check-out. */
+  function closePanel() {
+    setPanel('none');
+    setSelected(null);
     if (backTo.current) router.push(backTo.current);
-    else loadAll();
+    backTo.current = null;
+  }
+  function done() {
+    const leaving = !!backTo.current;
+    closePanel();
+    if (!leaving) loadAll();
   }
 
   /* form field change */

@@ -107,6 +107,14 @@ describe('the booking page', () => {
     expect(posts('/calculate-price/')).toEqual([]);
   });
 
+  it('a room is added on the dates of a room that stays on, not of one whose last night is over', async () => {
+    const rooms = [room(1, { status: 'CHECKED_IN', can_cancel: false, check_in_date: '2020-01-01', check_out_date: '2020-01-03' }), room(2, { status: 'CHECKED_IN', check_out_date: '2099-01-07' })];
+    answers({ '/bookings/4/': { ...booking, rooms } });
+    render(<BookingPage />);
+    fireEvent.click(await screen.findByText('Add a room'));
+    expect(within(screen.getByRole('dialog')).getByText('R-2')).toBeTruthy();
+  });
+
   it('who may only look has no buttons', async () => {
     mockPerms = new Set(['reservations.view']);
     answers({ '/bookings/4/': { ...booking, rooms: booking.rooms.map((r) => ({ ...r, bill: null })), totals: { ...booking.totals, bills: null } } });

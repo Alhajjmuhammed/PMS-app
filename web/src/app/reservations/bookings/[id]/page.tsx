@@ -18,7 +18,7 @@ import {
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { WHY_NOT_CANCELLED, bookingPaymentsUrl, bookingService, type BookedRoom, type Booking } from '@/lib/bookings';
-import { showDate } from '@/lib/dates';
+import { showDate, toLocalDateString } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { t, tCode } from '@/lib/i18n';
 import { canCheckInReservation, canCheckOutReservation, canCreateReservation } from '@/lib/objectRules';
@@ -77,7 +77,9 @@ export default function BookingPage() {
   const toConfirm = rooms.filter((r) => r.can_confirm);
   const toCancel = rooms.filter((r) => r.can_cancel);
   const stay = rooms.filter((r) => !r.can_cancel && r.status !== 'CANCELLED');
-  const active = rooms.find((r) => ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(r.status));
+  // the room whose dates an added room gets: not one whose last night is over, while another stays on
+  const on = rooms.filter((r) => ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(r.status));
+  const active = on.find((r) => r.check_out_date > toLocalDateString()) ?? on[0];
   const owed = Number(totals.bills?.balance ?? 0);
   const guest = `${booking.guest.first_name} ${booking.guest.last_name}`.trim();
   const close = () => { setPanel('none'); setTaking(null); setError(''); };

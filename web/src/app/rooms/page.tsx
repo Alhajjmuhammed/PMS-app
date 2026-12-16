@@ -366,7 +366,7 @@ export default function RoomsPage() {
                         ))}
                       </select>
                       {roomTypes.length === 0 && canEdit && (
-                        <p className="mt-1 text-xs text-amber-600">{t('No room types found.')}{' '}<a href="/rooms/types/new" className="underline">{t('Create one first.')}</a></p>
+                        <p className="mt-1 text-xs text-amber-700">{t('No room types found.')}{' '}<a href="/rooms/types/new" className="underline">{t('Create one first.')}</a></p>
                       )}
                     </div>
                   </div>

@@ -1314,7 +1314,7 @@ export default function HousekeepingPage() {
                 {rooms.map((r) => <option key={r.id} value={r.id}>{roomChoiceLabel(r)}</option>)}
               </select>
               {roomsUnavailable && (
-                <p className="mt-1 text-xs text-amber-600">
+                <p className="mt-1 text-xs text-amber-700">
                   {t('The room list could not be loaded (it may need the "View rooms" permission). Ask a supervisor to create the task, or to give you access to the room list.')}
                 </p>
               )}

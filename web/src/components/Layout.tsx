@@ -150,7 +150,9 @@ export default function Layout({ children, title }: LayoutProps) {
       pathname === item.href ||
       (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')),
   );
-  const currentTitle = title || t(currentItem?.name ?? 'Dashboard');
+  // The pages of the user menu are not in the side bar
+  const currentTitle = title || t(currentItem?.name ?? (pathname.startsWith('/profile') ? msg('My Profile')
+    : pathname.startsWith('/settings') ? msg('Settings') : pathname.startsWith('/quick-actions') ? msg('Quick Actions') : msg('Dashboard')));
 
   const userInitials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase()

@@ -160,7 +160,7 @@ function FrontOfficeOverview({
           <div className="space-y-4">
             {[
               { label: t('Check-ins'),    value: stats?.check_ins_today          ?? 0, color: 'bg-gradient-to-r from-emerald-400 to-emerald-500', text: 'text-emerald-600' },
-              { label: t('Check-outs'),   value: stats?.check_outs_today         ?? 0, color: 'bg-gradient-to-r from-amber-400 to-orange-400',    text: 'text-amber-600' },
+              { label: t('Check-outs'),   value: stats?.check_outs_today         ?? 0, color: 'bg-gradient-to-r from-amber-400 to-orange-400',    text: 'text-amber-700' },
               { label: t('Reservations'), value: stats?.total_reservations_today ?? 0, color: 'bg-gradient-to-r from-blue-400 to-blue-500',       text: 'text-blue-600' },
             ].map((item) => {
               const max = Math.max(stats?.total_rooms ?? 1, item.value, 1);
@@ -508,7 +508,7 @@ export default function DashboardPage() {
               <span className="ml-2 text-slate-400 font-medium">· {actingProperty.name}</span>
             )}
             {systemOverview && (
-              <span className="ml-2 text-amber-600 font-medium">· {t('System Administrator')}</span>
+              <span className="ml-2 text-amber-700 font-medium">· {t('System Administrator')}</span>
             )}
           </>}
           actions={<>

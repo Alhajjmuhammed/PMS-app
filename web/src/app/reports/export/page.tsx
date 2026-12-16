@@ -67,7 +67,7 @@ const ICONS: Record<string, React.ReactNode> = {
   revenue:      <CurrencyDollarIcon className="w-5 h-5 text-violet-600" />,
   occupancy:    <BuildingOfficeIcon  className="w-5 h-5 text-blue-600" />,
   guests:       <UsersIcon           className="w-5 h-5 text-emerald-600" />,
-  reservations: <CalendarDaysIcon    className="w-5 h-5 text-amber-600" />,
+  reservations: <CalendarDaysIcon    className="w-5 h-5 text-amber-700" />,
 };
 
 type Column = [header: string, value: (row: any) => unknown];

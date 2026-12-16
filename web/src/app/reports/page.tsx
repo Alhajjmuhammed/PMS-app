@@ -59,7 +59,7 @@ export default function ReportsPage() {
     { href: '/reports/revenue',   icon: CurrencyDollarIcon,   label: t('Revenue Report'),   desc: t('Daily revenue by category'), color: 'bg-violet-100 text-violet-600' },
     { href: '/reports/occupancy', icon: BuildingOfficeIcon,    label: t('Occupancy Report'), desc: t('Room occupancy & ADR trends'), color: 'bg-blue-100 text-blue-600' },
     { href: '/reports/guests',    icon: UsersIcon,             label: t('Guest Analytics'),  desc: t('Guest behaviour & demographics'), color: 'bg-emerald-100 text-emerald-600' },
-    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download report data as CSV files'), color: 'bg-amber-100 text-amber-600' },
+    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download report data as CSV files'), color: 'bg-amber-100 text-amber-700' },
   ].filter((l) => isRouteAllowed(l.href, user, permissions));
 
   return (

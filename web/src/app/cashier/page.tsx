@@ -31,7 +31,7 @@ const when = (value: string) => showDate(hotelTime(value), true);
 function Difference({ value: exact, currency }: { value: number; currency: string }) {
   const value = toCents(exact);
   return (
-    <span className={clsx('font-semibold', value === 0 ? 'text-emerald-600' : value < 0 ? 'text-red-600' : 'text-amber-600')}>
+    <span className={clsx('font-semibold', value === 0 ? 'text-emerald-600' : value < 0 ? 'text-red-600' : 'text-amber-700')}>
       {differenceText(value, currency)}
     </span>
   );

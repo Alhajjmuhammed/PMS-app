@@ -105,7 +105,7 @@ export function StatCard({
     default: 'text-slate-800',
     brand: 'text-brand-600',
     green: 'text-emerald-600',
-    amber: 'text-amber-600',
+    amber: 'text-amber-700',
     red: 'text-red-600',
     violet: 'text-violet-600',
   }[tone];
@@ -134,11 +134,12 @@ export function Tabs<K extends string>({
 }) {
   return (
     <div className="border-b border-gray-200 overflow-x-auto">
-      <nav className="-mb-px flex gap-4">
+      <nav className="-mb-px flex gap-x-4 lg:flex-wrap">
         {tabs.map(({ key, label, icon: TabIcon, count }) => (
           <button
             key={key}
             type="button"
+            aria-current={active === key ? 'true' : undefined}
             onClick={() => onChange(key)}
             className={clsx(
               'flex items-center gap-2 py-3 px-1 border-b-2 text-sm font-medium whitespace-nowrap transition-colors',

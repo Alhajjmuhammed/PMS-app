@@ -608,7 +608,7 @@ export default function MaintenancePage() {
           <div>
             <label className={labelClass}>{t('Room')}</label>
             {roomsUnavailable ? (
-              <p className="text-xs text-amber-600">
+              <p className="text-xs text-amber-700">
                 {t('The room list is not available to you. Describe where the problem is in "Location" below (e.g. "Room 204, bathroom").')}
               </p>
             ) : (

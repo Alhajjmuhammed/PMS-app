@@ -352,7 +352,7 @@ function Row({
     <div className="flex items-start gap-3 py-2 border-b border-slate-50 last:border-0">
       <span className="text-slate-400 mt-0.5 flex-shrink-0">{icon}</span>
       <dt className="text-xs font-semibold text-slate-500 w-28 flex-shrink-0 mt-0.5">{label}</dt>
-      <dd className="text-sm text-slate-800 font-medium">{children}</dd>
+      <dd className="min-w-0 break-words text-sm font-medium text-slate-800">{children}</dd>
     </div>
   );
 }

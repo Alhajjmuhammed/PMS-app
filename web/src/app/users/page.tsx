@@ -463,7 +463,7 @@ export default function UsersPage() {
           icon={UserGroupIcon}
           title={isSuperAdmin && !actingProperty ? t('System Users') : t('Users')}
           subtitle={[
-            filtered.length === 1 ? t('1 user') : t('{count} users', { count: filtered.length }),
+            filtered.length === 1 ? t('1 user besides you') : t('{count} users besides you', { count: filtered.length }),
             roleFilter && roleName(roleFilter), actingProperty?.name, !canManage && t('view only'),
           ].filter(Boolean).join(' · ')}
           actions={<>
@@ -694,7 +694,7 @@ export default function UsersPage() {
               </select>
               {editingUser && (editingUser.custom_role != null || form.custom_role !== '')
                 && String(form.assigned_property) !== String(propertyIdOf(editingUser)) && (
-                <p className="mt-1 text-[11px] text-amber-600">
+                <p className="mt-1 text-[11px] text-amber-700">
                   {t('Custom roles belong to one property: moving this account removes its custom role.')}
                 </p>
               )}

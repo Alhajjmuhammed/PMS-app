@@ -124,7 +124,7 @@ export default function CreateRoomPage() {
                   ))}
                 </select>
                 {roomTypes.length === 0 && (
-                  <p className="mt-1 text-xs text-amber-600">
+                  <p className="mt-1 text-xs text-amber-700">
                     {t('No room types found.')}{' '}
                     <a href="/rooms/types/new" className="underline">{t('Create a room type first')}</a>.
                   </p>

@@ -96,6 +96,10 @@ export default function ProfilePage() {
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!profileForm.first_name.trim()) {
+      showToast(t('First name is required'), false);
+      return;
+    }
     setSavingProfile(true);
     try {
       await api.patch('/api/v1/auth/me/', profileForm);
@@ -260,8 +264,9 @@ export default function ProfilePage() {
         <FormSection title={t('Personal Information')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>{t('First Name')}</label>
+              <label className={labelClass}>{t('First Name')} *</label>
               <input
+                required
                 value={profileForm.first_name}
                 onChange={(e) => setProfileForm((p) => ({ ...p, first_name: e.target.value }))}
                 className={inputClass}

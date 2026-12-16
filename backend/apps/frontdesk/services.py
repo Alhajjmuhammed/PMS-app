@@ -369,6 +369,7 @@ def _in_house(reservation):
 def check_out_bill(reservation):
     """What the guest owes if he left now. Changes nothing (nights not posted yet are counted in)."""
     from api.perms import module_on
+    from apps.billing.taxes import guests_of
     from apps.rates.services import PricingService
     from apps.reservations.pricing import night_rate
 
@@ -381,7 +382,7 @@ def check_out_bill(reservation):
     nights = []
     for line, night in _missing_nights(reservation, check_in, folio):
         rate = night_rate(line, night)
-        nights.append((line, night, rate, PricingService.room_tax(reservation.hotel, [rate])))
+        nights.append((line, night, rate, PricingService.room_tax(reservation.hotel, [rate], [guests_of(line)])))
     return {'billing': True, **_bill(reservation, check_in, folio, nights)['body']}
 
 

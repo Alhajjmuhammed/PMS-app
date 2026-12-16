@@ -707,7 +707,7 @@ class PaymentListView(generics.ListAPIView):
             )
         
         # Apply additional filters
-        folio_id = request.query_params.get('folio')
+        folio_id = parse_id(request.query_params.get('folio'), 'folio')
         if folio_id:
             payments = payments.filter(folio_id=folio_id)
         

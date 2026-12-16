@@ -19,6 +19,8 @@ class DailyStatisticsSerializer(serializers.ModelSerializer):
             'property',
             'date',
             'total_rooms',
+            'rooms_sold',
+            'occupancy_percent',
             'available_rooms',
             'complimentary_rooms',
             'room_revenue',

@@ -78,8 +78,8 @@ export default function PayslipDetailScreen({ route }: any) {
         <Card.Content>
           {([
             [t('Employee'), doc.employee.name], [t('Staff no.:'), doc.employee.number], [t('Job:'), doc.employee.job_title],
-            [t('Department:'), doc.employee.department], [t('TIN:'), doc.employee.tin], [t('NSSF no.:'), doc.employee.nssf_number],
-            [t('HESLB no.:'), doc.employee.student_loan_number],
+            [t('Department:'), doc.employee.department], [t(doc.labels?.tin ?? 'TIN:'), doc.employee.tin], [t(doc.labels?.pension ?? 'NSSF no.:'), doc.employee.nssf_number],
+            [t(doc.labels?.student_loan ?? 'HESLB no.:'), doc.employee.student_loan_number],
             [t('Paid by:'), [doc.pay_method && t(doc.pay_method), doc.account].filter(Boolean).join(' · ')], [t('Reference:'), doc.reference],
           ] as [string, string][]).filter(([, value]) => value).map(([label, value]) => row(label, value))}
         </Card.Content>

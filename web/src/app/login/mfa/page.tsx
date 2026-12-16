@@ -81,7 +81,8 @@ function MFAForm() {
             </div>
             <h1 className="text-2xl font-bold text-slate-900">{t('Verify your identity')}</h1>
             <p className="text-slate-500 mt-2 text-sm">
-              {t('Enter the 6-digit code sent to {methodLabel}, or one of your 8-character backup codes.', { methodLabel: methodLabel[method] ?? t('your device') })}
+              {params.get('sent') === '0' ? t('The code could not be sent. Enter one of your 8-character backup codes, or ask your administrator.')
+                : t('Enter the 6-digit code sent to {methodLabel}, or one of your 8-character backup codes.', { methodLabel: methodLabel[method] ?? t('your device') })}
             </p>
           </div>
 

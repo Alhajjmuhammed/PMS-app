@@ -56,7 +56,12 @@ class RateSet(models.Model):
     """
     FIGURES = ('bands', 'nonresident_rate', 'nonresident_after_pension', 'secondary_rate',
                'pension_employee_rate', 'pension_employer_rate', 'sdl_rate', 'sdl_min_employees',
-               'wcf_rate', 'wcf_fixed_only', 'student_loan_rate')
+               'wcf_rate', 'wcf_fixed_only', 'student_loan_rate', 'pension_base', 'health_on',
+               'health_employee_rate', 'health_employer_rate')
+
+    class PensionBase(models.TextChoices):
+        GROSS = 'GROSS', 'All pay that counts for the pension fund'
+        BASIC = 'BASIC', 'Basic pay only'
 
     property = models.ForeignKey('properties.Property', on_delete=models.CASCADE, related_name='payroll_rates')
     valid_from = models.DateField()   # the first day of a month
@@ -74,7 +79,15 @@ class RateSet(models.Model):
     # WCF counts the basic salary and the allowances paid every month, not overtime or one-off pay.
     wcf_fixed_only = models.BooleanField(default=True)
     student_loan_rate = models.DecimalField(max_digits=5, decimal_places=2)   # HESLB, of basic pay
+    pension_base = models.CharField(max_length=5, choices=PensionBase.choices, default=PensionBase.GROSS)
+    # A health fund paid by both sides (ZHSF in Zanzibar). Off until the owner switches it on.
+    health_on = models.BooleanField(default=False)
+    health_employee_rate = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
+    health_employer_rate = models.DecimalField(max_digits=5, decimal_places=2, default=ZERO)
     note = models.CharField(max_length=300, blank=True)
+    # Where the hotel was when they were entered (apps/properties/places.py): rates of the
+    # mainland are never used for a hotel that is set to Zanzibar, nor the other way round.
+    place = models.CharField(max_length=10, blank=True, default='', editable=False)
 
     created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
     created_by_name = models.CharField(max_length=200, blank=True)
@@ -89,6 +102,15 @@ class RateSet(models.Model):
 
     def snapshot(self):
         out = {f: getattr(self, f) for f in self.FIGURES}
+        # What differs from the mainland is written down only when it is used, so a run that was
+        # calculated before these figures existed is still the same calculation.
+        if not self.health_on:
+            for f in ('health_on', 'health_employee_rate', 'health_employer_rate'):
+                del out[f]
+        if self.pension_base == self.PensionBase.GROSS:
+            del out['pension_base']
+        if self.place:
+            out['place'] = self.place
         return {**{k: str(v) if isinstance(v, Decimal) else v for k, v in out.items()},
                 'id': self.pk, 'valid_from': self.valid_from.isoformat()}
 
@@ -263,6 +285,11 @@ class PayRun(models.Model):
         constraints = [models.UniqueConstraint(fields=['property', 'month'], name='payroll_one_run_per_month')]
 
     @computed
+    def place(self):
+        """Whose names the payslips of this run have (apps/properties/places.py)."""
+        return self.rates.get('place', '')
+
+    @computed
     def is_final(self):
         return self.status in self.FINAL
 
@@ -320,9 +347,12 @@ class Payslip(models.Model):
     net = _amount(default=ZERO)
     sdl = _amount(default=ZERO)
     wcf = _amount(default=ZERO)
+    health_employee = _amount(default=ZERO)
+    health_employer = _amount(default=ZERO)
 
     FIGURES = ('basic', 'gross', 'pension_base', 'wcf_base', 'taxable', 'paye', 'pension_employee', 'pension_employer',
-               'student_loan', 'advances', 'other_deductions', 'total_deductions', 'net', 'sdl', 'wcf')
+               'student_loan', 'advances', 'other_deductions', 'total_deductions', 'net', 'sdl', 'wcf',
+               'health_employee', 'health_employer')
 
     class Meta:
         ordering = ['id']

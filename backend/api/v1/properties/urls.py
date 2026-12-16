@@ -1,5 +1,6 @@
 from django.urls import path
 from api.v1.billing.exchange_views import ExchangeRateView
+from api.v1.billing.tax_views import TaxAdviceView
 from . import views
 
 app_name = 'properties'
@@ -31,6 +32,7 @@ urlpatterns = [
     # Tax Configuration endpoints
     path('taxes/', views.TaxConfigurationListCreateView.as_view(), name='tax_list'),
     path('taxes/<int:pk>/', views.TaxConfigurationDetailView.as_view(), name='tax_detail'),
+    path('taxes/advice/', TaxAdviceView.as_view(), name='tax_advice'),
     path('taxes/active/', views.ActiveTaxesView.as_view(), name='tax_active'),
 ]
 

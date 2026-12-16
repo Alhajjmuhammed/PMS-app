@@ -182,6 +182,11 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 REST_FRAMEWORK = {
     # deleting a record other records still need: 400, not 500 (api/exceptions.py)
     'EXCEPTION_HANDLER': 'api.exceptions.exception_handler',
+    'DEFAULT_PARSER_CLASSES': [
+        'api.parsers.JSONObjectParser',
+        'rest_framework.parsers.FormParser',
+        'rest_framework.parsers.MultiPartParser',
+    ],
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'api.authentication.ExpiringTokenAuthentication',  # Custom expiring tokens
         'rest_framework.authentication.SessionAuthentication',

@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from .models import Property, Building, Floor, Department, PropertyAmenity, TaxConfiguration, SystemSetting
 
@@ -22,8 +23,24 @@ class TaxConfigurationInline(admin.TabularInline):
     extra = 0
 
 
+class PropertyForm(forms.ModelForm):
+    def clean_currency(self):
+        currency = (self.cleaned_data.get('currency') or '').strip().upper()
+        if self.instance.pk:
+            from .currency import CurrencyRefused, check_change
+            try:
+                check_change(Property.objects.get(pk=self.instance.pk), currency)
+            except CurrencyRefused as exc:
+                text = str(exc)
+                if exc.code == 'confirm_currency':
+                    text += ' Change it on the Property page, which shows examples first.'
+                raise forms.ValidationError(text)
+        return currency
+
+
 @admin.register(Property)
 class PropertyAdmin(admin.ModelAdmin):
+    form = PropertyForm
     list_display = ('name', 'code', 'property_type', 'city', 'country', 'total_rooms', 'is_active')
     list_filter = ('property_type', 'is_active', 'country', 'star_rating')
     search_fields = ('name', 'code', 'city')

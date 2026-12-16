@@ -10,9 +10,10 @@ from rest_framework.views import APIView
 
 from api.audit import audit
 from api.perms import HasPerm
-from apps.billing.exchange import current_rate, rate_text, set_rate
+from apps.billing.exchange import convert, current_rate, rate_text, set_rate
 from apps.billing.models import ExchangeRate
-from apps.core.money import property_currency
+from apps.core.money import format_money, property_currency
+from apps.properties.currency import room_prices
 from apps.properties.models import Property
 
 from .serializers import person_name
@@ -54,6 +55,39 @@ class RateSerializer(serializers.Serializer):
         return {'second_currency': second, 'unit_currency': unit, 'rate': rate}
 
 
+# More than this away from the last rate of the same two currencies has to be confirmed
+FAR = Decimal('0.2')
+
+
+def rate_question(prop, data):
+    """
+    None, or what has to be confirmed before this rate is saved: the first rate of two
+    currencies, or one far from the last. With amounts, because a rate that is upside
+    down looks harmless as a number.
+    """
+    base, second = property_currency(prop), data['second_currency']
+    if not second:
+        return None
+    unit, rate = data['unit_currency'], data['rate']
+    last = ExchangeRate.objects.filter(property=prop, base_currency=base, second_currency=second).first()
+    if last is None:
+        code, text = 'first_rate', 'Check the rate before it is used for payments.'
+    else:
+        old = last.rate if last.unit_currency == unit else 1 / last.rate
+        if abs(rate / old - 1) <= FAR:
+            return None
+        code, text = 'far_rate', f'The new rate is very different from the last one ({last}).'
+        if abs(rate * old - 1) <= FAR:
+            text = f'This rate is the last one ({last}) turned round.'
+    prices = room_prices(prop, limit=2)
+    example = [
+        {'owed': format_money(price, base), 'paid': format_money(convert(price, rate, unit, second), second)}
+        for _name, price in prices] or [
+        {'owed': format_money(100, base), 'paid': format_money(convert(100, rate, unit, second), second)}]
+    return {'error': text, 'code': 'confirm_rate', 'reason': code, 'last': str(last) if last else None,
+            'new': rate_text(rate, unit, second if unit == base else base), 'examples': example}
+
+
 def rate_data(entry):
     if entry is None:
         return None
@@ -77,7 +111,8 @@ def rate_page(prop):
 class ExchangeRateView(APIView):
     """
     GET the rate and its history, POST a new one. A change never touches payments that
-    were already taken: they keep the rate they were taken at.
+    were already taken: they keep the rate they were taken at. The first rate and one far
+    from the last are answered with 409 and examples; send them again with "confirm": true.
     """
     permission_classes = [IsAuthenticated, HasPerm]
 
@@ -95,6 +130,9 @@ class ExchangeRateView(APIView):
             return Response({'error': 'Set the currency of the hotel first.'}, status=status.HTTP_400_BAD_REQUEST)
         serializer = RateSerializer(data=request.data, context={'base': property_currency(prop)})
         serializer.is_valid(raise_exception=True)
+        question = None if request.data.get('confirm') is True else rate_question(prop, serializer.validated_data)
+        if question:
+            return Response(question, status=status.HTTP_409_CONFLICT)
         before = current_rate(prop)
         entry, changed = set_rate(prop, user=request.user, **serializer.validated_data)
         if changed:

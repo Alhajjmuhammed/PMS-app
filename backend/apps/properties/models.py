@@ -2,10 +2,14 @@
 Property and Hotel Models for Hotel PMS
 """
 
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from .places import Place
 # Re-export SystemSetting so admin.py can import it from this module
 from .settings_models import SystemSetting  # noqa: F401
 
@@ -67,6 +71,11 @@ class Property(models.Model):
     # Taxes and Settings
     tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)   # TIN in Tanzania
     vrn = models.CharField(_('VAT registration number'), max_length=50, blank=True)
+    # Where the hotel is, which decides whose taxes and funds apply (places.py). '': not chosen
+    # yet, as on the mainland. Chosen by the owner or the system admin, never guessed.
+    location = models.CharField(_('where the hotel is'), max_length=10, choices=Place.choices, blank=True, default='')
+    # Any number the ZRA gave the hotel besides TIN and VRN; printed on bills when filled in.
+    zra_number = models.CharField(_('ZRA number'), max_length=50, blank=True, default='')
     # The currency of every amount of this property (see apps/core/money.py).
     currency = models.CharField(_('currency'), max_length=3, default='TZS')
     timezone = models.CharField(_('timezone'), max_length=50, default='Africa/Dar_es_Salaam')
@@ -238,8 +247,25 @@ class TaxConfiguration(models.Model):
     )
     name = models.CharField(_('tax name'), max_length=100)
     code = models.CharField(_('tax code'), max_length=20)
-    rate = models.DecimalField(_('rate (%)'), max_digits=5, decimal_places=2)
+    # a percentage, or an amount per charge (a levy per night) in the property's currency
+    rate = models.DecimalField(_('rate (%) or amount'), max_digits=12, decimal_places=2,
+                               validators=[MinValueValidator(0)])
     is_percentage = models.BooleanField(_('is percentage'), default=True)
+    class Kind(models.TextChoices):
+        VAT = 'VAT', _('VAT')
+        LEVY = 'LEVY', _('Hotel levy')
+        INFRASTRUCTURE = 'INFRASTRUCTURE', _('Infrastructure tax')
+
+    # Which known tax this is (tax_suggestions.py), for the warnings; '' any other.
+    kind = models.CharField(max_length=15, choices=Kind.choices, blank=True, default='')
+    # An amount for each guest and night of a room (apps/billing/taxes.py), in ``currency``
+    # ('': the hotel's own) at ``own_rate`` ("1 currency = own_rate of the hotel's"; None: the
+    # hotel's exchange rate).
+    per_person = models.BooleanField(_('per person and night'), default=False)
+    count_children = models.BooleanField(_('children count'), default=True)
+    currency = models.CharField(_('currency of the amount'), max_length=3, blank=True, default='')
+    own_rate = models.DecimalField(_('exchange rate for this tax'), max_digits=18, decimal_places=6, null=True,
+                                   blank=True, validators=[MinValueValidator(Decimal('0.000001'))])
     applies_to_room = models.BooleanField(_('applies to room'), default=True)
     applies_to_services = models.BooleanField(_('applies to services'), default=True)
     is_active = models.BooleanField(_('active'), default=True)
@@ -250,7 +276,11 @@ class TaxConfiguration(models.Model):
         unique_together = ['property', 'code']
     
     def __str__(self):
-        return f"{self.property.name} - {self.name} ({self.rate}%)"
+        return f"{self.property.name} - {self.name} ({self.rate}{'%' if self.is_percentage else ''})"
+
+    def clean(self):
+        if self.is_percentage and self.rate is not None and self.rate > 100:
+            raise ValidationError({'rate': _('Tax rate must be between 0 and 100.')})
 
 
 class SentRequest(models.Model):

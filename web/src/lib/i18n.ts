@@ -7,9 +7,13 @@
  *
  * A text without a Swahili entry stays English. The whole app is drawn again when the
  * language changes (components/LanguageBoundary.tsx), so t() needs no hook.
- * src/lib/__tests__/i18n.test.ts checks every t() / msg() text has an entry.
+ * src/lib/__tests__/i18n.test.tsx checks every t() / msg() text has an entry.
+ *
+ * Names follow the hotel's place: the keys are those of the Tanzanian mainland (TRA, NSSF),
+ * places.json has the texts of Zanzibar (ZRA, ZSSF) and of other countries.
  */
 import sw from './sw.json';
+import places from './places.json';
 
 export type Language = 'en' | 'sw';
 export const LANGUAGES: { code: Language; name: string }[] = [
@@ -65,8 +69,39 @@ export function translate(lang: Language, text: string, params?: Params): string
   return found.replace(/\{(\w+)\}/g, (whole, name) => (name in params ? String(params[name] ?? '') : whole));
 }
 
+/** Where a hotel is; '' = not chosen yet: called as on the mainland. */
+export type Place = '' | 'MAINLAND' | 'ZANZIBAR' | 'OTHER';
+const words: Record<string, Record<string, string>> = places;
+let place: Place = '';
+
+export function getPlace(): Place {
+  return place;
+}
+
+/** The place of the hotel worked on (AuthContext); the screen is drawn again when its words change. */
+export function setPlace(next: Place | null | undefined): void {
+  const now = next === 'ZANZIBAR' || next === 'OTHER' ? next : '';
+  if (now === place) return;
+  place = now;
+  listeners.forEach((fn) => fn());
+}
+
+/** Several hotels at once: the words of their place, or words that fit everywhere. */
+export function placeOf(locations: (string | null | undefined)[]): Place {
+  const all = Array.from(new Set(locations.map((x) => x || 'MAINLAND')));
+  return all.length > 1 ? 'OTHER' : (all[0] as Place) ?? '';
+}
+
+const inPlace = (where: string | null | undefined, text: string): string =>
+  (where && words[where] && Object.prototype.hasOwnProperty.call(words[where], text) ? words[where][text] : text);
+
 export function t(text: string, params?: Params): string {
-  return translate(language, text, params);
+  return translate(language, inPlace(place, text), params);
+}
+
+/** t() with the words of a given place: a pay run or a form of another hotel. */
+export function tIn(where: string | null | undefined, text: string, params?: Params): string {
+  return translate(language, inPlace(where, text), params);
 }
 
 export function msg(text: string): string {

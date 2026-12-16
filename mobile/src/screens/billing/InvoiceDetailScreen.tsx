@@ -178,7 +178,8 @@ export default function InvoiceDetailScreen() {
           {!doc?.invoiced_total && (doc?.taxes ?? []).map((tax: any) => (
             <View key={tax.name} style={styles.totalRow}>
               <Text variant="bodySmall" style={styles.label}>
-                {'   '}{t('{tax} on {amount}', { tax: `${tax.name}${tax.rate ? ` ${tax.rate}%` : ''}`, amount: money(tax.taxable, doc.currency) })}
+                {'   '}{tax.detail ? `${t(tax.name)}: ${t(tax.detail.text, tax.detail.values)}`
+                  : t('{tax} on {amount}', { tax: `${t(tax.name)}${tax.rate ? ` ${tax.rate}%` : ''}`, amount: money(tax.taxable, doc.currency) })}
               </Text>
               <Text variant="bodySmall" style={styles.label}>{money(tax.amount, doc.currency)}</Text>
             </View>

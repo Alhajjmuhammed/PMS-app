@@ -21,7 +21,11 @@ export interface BillDocument {
   currency: string;
   hotel: {
     name: string; address: string[]; phone?: string; email?: string; website?: string; tin?: string; vrn?: string;
+    /** Zanzibar, when the hotel has typed one. */
+    zra_number?: string;
   };
+  /** What the numbers are called where the hotel is; missing on old servers. */
+  labels?: { tin: string; vrn: string };
   bill_to: { name: string; address: string[]; tin?: string; guest?: string };
   stay: { rooms: string[]; check_in: string; check_out: string; confirmation_number: string } | null;
   lines: { date: string; description: string; quantity: string; unit_price: string; amount: string; note?: string;
@@ -31,7 +35,9 @@ export interface BillDocument {
   charges_total: string;
   discount_total: string;
   subtotal: string;
-  taxes: { name: string; rate: string | null; taxable: string; amount: string }[];
+  taxes: { name: string; rate: string | null; taxable: string; amount: string;
+    /** A tax per person: how many guest nights at which amount. */
+    detail?: { text: string; values: Record<string, string> } }[];
   tax_total: string;
   total: string;
   /** The same amounts in the second currency the hotel takes; null without one. */
@@ -49,10 +55,10 @@ export interface BillDocument {
   refunded: string;
   balance: string;
   invoiced_total: string;
-  fiscal_receipts: { number: string; code: string; date: string; url: string }[];
+  fiscal_receipts: { number: string; code: string; date: string; url: string; label?: string }[];
   /** Who gives the fiscal receipt of the restaurant's charges; only on a bill that has some. */
   restaurant_receipt?: string;
-  /** "This is not a fiscal receipt." until a TRA receipt is recorded. */
+  /** "This is not a fiscal receipt." until a fiscal receipt is recorded. */
   not_fiscal: string;
 }
 
@@ -72,6 +78,7 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
   const money = (value: string) => formatMoney(value, doc.currency);
   const { hotel, bill_to: to, stay } = doc;
   const { second } = doc;
+  const called = doc.labels ?? { tin: 'TIN:', vrn: 'VRN:' };
   const balance = Number(doc.balance);
   const inSecond = (value: string) => formatMoney(Math.abs(Number(value)), second?.currency);
   const totals: [string, string, boolean][] = [
@@ -80,7 +87,8 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
     ] as [string, string, boolean][] : []),
     [tr('Subtotal'), money(doc.subtotal), false],
     ...doc.taxes.map((x): [string, string, boolean] => [
-      tr('{name} on {amount}', { name: `${tr(x.name)}${x.rate ? ` ${x.rate}%` : ''}`, amount: money(x.taxable) }), money(x.amount), false]),
+      x.detail ? `${tr(x.name)}: ${tr(x.detail.text, x.detail.values)}`
+        : tr('{name} on {amount}', { name: `${tr(x.name)}${x.rate ? ` ${x.rate}%` : ''}`, amount: money(x.taxable) }), money(x.amount), false]),
     ...(doc.taxes.length > 1 ? [[tr('Total tax'), money(doc.tax_total), false] as [string, string, boolean]] : []),
     [tr('Total'), money(doc.total), true],
     ...(second ? [[tr('Total in {currency} ({rate})', { currency: second.currency, rate: second.rate_text }), inSecond(second.total), false] as [string, string, boolean]] : []),
@@ -99,8 +107,9 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
           <Fact label={tr('Phone:')} value={hotel.phone} />
           <Fact label={tr('Email:')} value={hotel.email} />
           <Fact label={tr('Website:')} value={hotel.website} />
-          <Fact label={tr('TIN:')} value={hotel.tin} />
-          <Fact label={tr('VRN:')} value={hotel.vrn} />
+          <Fact label={tr(called.tin)} value={hotel.tin} />
+          <Fact label={tr(called.vrn)} value={hotel.vrn} />
+          <Fact label={tr('ZRA no.:')} value={hotel.zra_number} />
         </div>
         <div className="text-right">
           <p className="text-xl font-bold uppercase text-slate-900">{tr(doc.title)}</p>
@@ -116,7 +125,7 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
           <p className="text-xs text-slate-500">{tr('Bill to')}</p>
           <p className="font-semibold">{to.name}</p>
           {to.address.map((line) => <p key={line}>{line}</p>)}
-          <Fact label={tr('TIN:')} value={to.tin} />
+          <Fact label={tr(called.tin)} value={to.tin} />
           <Fact label={tr('Guest:')} value={to.guest} />
         </div>
         {stay && (
@@ -199,7 +208,7 @@ export default function InvoiceDocument({ doc, lang = 'en' }: { doc: BillDocumen
         {doc.fiscal_receipts.map((r) => (
           <div key={`${r.number}/${r.code}`}>
             <p>
-              <b>{tr('TRA receipt no.:')}</b> {r.number} <b className="ml-3">{tr('Verification code:')}</b> {r.code}{' '}
+              <b>{tr(r.label ?? 'TRA receipt no.:')}</b> {r.number} <b className="ml-3">{tr('Verification code:')}</b> {r.code}{' '}
               <b className="ml-3">{tr('Date:')}</b> {r.date}
             </p>
             {r.url && <p className="break-all text-xs text-slate-600">{r.url}</p>}

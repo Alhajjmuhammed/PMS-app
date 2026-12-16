@@ -9,12 +9,14 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
-from django.db.models import Q, Count, Avg, Sum
+from django.db.models import Q, Count, Sum
 from datetime import date
 
 from apps.reports.models import (
     DailyStatistics, MonthlyStatistics, ReportTemplate, NightAudit, AuditLog
 )
+from apps.billing.reporting import revenue_by_date, sum_revenue
+from apps.reports.daily import daily_statistics, period_averages
 from apps.reservations.models import Reservation
 from .reports_serializers import (
     DailyStatisticsSerializer,
@@ -25,9 +27,13 @@ from .reports_serializers import (
     NightAuditSummarySerializer,
     GenerateReportSerializer
 )
-from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
+from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial, refuse_mixed
 from api.permissions import IsAdminOrManager, IsAccountantOrAbove
 from api.params import parse_date
+
+
+# A booking that was cancelled or whose guest did not come brings nothing.
+WORTH = ~Q(status__in=['CANCELLED', 'NO_SHOW'])
 
 
 # ===== Daily Statistics =====
@@ -190,6 +196,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
 
         # money reports need reports.financial (other reports show amounts as null without it,
         # FinancialRedactionMixin); night audit reports need night_audit.view (and the module on)
+        refuse_mixed(request.user)
         from api.perms import require_perm
         if report_type == 'REVENUE':
             require_perm(request, 'reports.financial')
@@ -204,17 +211,15 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
         }
 
         if report_type in ('DAILY', 'OCCUPANCY', 'REVENUE'):
-            stats = DailyStatistics.objects.filter(
-                property=prop,
-                date__range=[start_date, end_date]
-            ).order_by('date')
+            stats = daily_statistics(prop, start_date, end_date)
             report_data['data'] = DailyStatisticsSerializer(stats, many=True).data
-            report_data['summary'] = stats.aggregate(
-                total_revenue=Sum('total_revenue'),
-                total_room_revenue=Sum('room_revenue'),
-                avg_occupancy=Avg('occupancy_percent'),
-                avg_adr=Avg('adr'),
-            )
+            averages = period_averages(stats)
+            # the whole period, also the days that were not audited, as in the revenue report
+            revenue = sum_revenue(revenue_by_date(prop, start_date, end_date))
+            report_data['summary'] = {
+                'total_revenue': revenue['total'], 'total_room_revenue': revenue['room'],
+                'avg_occupancy': averages['occupancy'], 'avg_adr': averages['adr'],
+            }
 
         elif report_type == 'ARRIVAL':
             reservations = Reservation.objects.filter(
@@ -290,7 +295,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
             report_data['summary'] = {
                 'total_reservations': reservations.count(),
                 'total_revenue': reservations.aggregate(
-                    total=Sum('total_amount')
+                    total=Sum('total_amount', filter=WORTH)
                 )['total'],
             }
 
@@ -302,13 +307,13 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
             report_data['data'] = list(
                 reservations.values('source').annotate(
                     count=Count('id'),
-                    revenue=Sum('total_amount')
+                    revenue=Sum('total_amount', filter=WORTH)
                 ).order_by('-revenue')
             )
             report_data['summary'] = {
                 'total_reservations': reservations.count(),
                 'total_revenue': reservations.aggregate(
-                    total=Sum('total_amount')
+                    total=Sum('total_amount', filter=WORTH)
                 )['total'],
             }
 
@@ -325,10 +330,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
 
         else:
             # HOUSEKEEPING, CUSTOM
-            stats = DailyStatistics.objects.filter(
-                property=prop,
-                date__range=[start_date, end_date]
-            ).order_by('date')
+            stats = daily_statistics(prop, start_date, end_date)
             report_data['data'] = DailyStatisticsSerializer(stats, many=True).data
 
         return Response(report_data)

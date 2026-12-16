@@ -18,7 +18,11 @@ export interface User {
     currency?: string;
     /** The hotel's clock, e.g. Africa/Dar_es_Salaam. */
     timezone?: string;
+    /** MAINLAND, ZANZIBAR, OTHER; '' = not chosen yet. */
+    location?: string;
   } | null;
+  /** System admin without a chosen property: the places his hotels are in. */
+  locations?: string[];
   mfa_enabled?: boolean;
   mfa_method?: string;
   /** Effective permission codes (implied ones included). Missing on old servers. */
@@ -47,6 +51,7 @@ export interface LoginResponse {
   user?: User;
   mfa_required?: boolean;
   mfa_method?: string;
+  code_sent?: boolean;
   mfa_token?: string;
 }
 
@@ -76,6 +81,7 @@ export const authService = {
       user: data.user,
       mfa_required: data.mfa_required,
       mfa_method: data.mfa_method,
+      code_sent: data.code_sent,
       mfa_token: data.mfa_token,
     };
   },

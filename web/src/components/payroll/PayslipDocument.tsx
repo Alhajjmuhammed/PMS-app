@@ -12,6 +12,8 @@ interface Line { label: string; name: string; note: string; values: Record<strin
 export interface PayslipDoc {
   id: number; run: number; status: string; final: boolean; year: number; month: string; currency: string;
   hotel: { name: string; address: string[]; phone?: string; email?: string; tin?: string };
+  /** What the numbers are called where the pay run was made for; missing on old servers. */
+  labels?: { tin: string; pension: string; student_loan: string };
   employee: {
     name: string; number: string; job_title: string; department: string; tin: string; nssf_number: string; student_loan_number: string;
   };
@@ -30,6 +32,7 @@ export default function PayslipDocument({ doc, lang }: { doc: PayslipDoc; lang: 
   const tr = (text: string, params?: Record<string, unknown>) => translate(lang, text, params);
   const money = (value: string) => formatMoney(value, doc.currency);
   const { hotel, employee: who } = doc;
+  const called = doc.labels ?? { tin: 'TIN:', pension: 'NSSF no.:', student_loan: 'HESLB no.:' };
 
   const table = (title: string, lines: Line[], total?: [string, string], hint?: string) => (
     <section className="mt-5 [break-inside:avoid]">
@@ -60,7 +63,7 @@ export default function PayslipDocument({ doc, lang }: { doc: PayslipDoc; lang: 
           {hotel.address.map((line) => <p key={line}>{line}</p>)}
           <Fact label={tr('Phone:')} value={hotel.phone} />
           <Fact label={tr('Email:')} value={hotel.email} />
-          <Fact label={tr('TIN:')} value={hotel.tin} />
+          <Fact label={tr(called.tin)} value={hotel.tin} />
         </div>
         <div className="text-right">
           <p className="text-xl font-bold uppercase text-slate-900">{tr('Payslip')}</p>
@@ -77,9 +80,9 @@ export default function PayslipDocument({ doc, lang }: { doc: PayslipDoc; lang: 
           <Fact label={tr('Department:')} value={who.department} />
         </div>
         <div>
-          <Fact label={tr('TIN:')} value={who.tin} />
-          <Fact label={tr('NSSF no.:')} value={who.nssf_number} />
-          <Fact label={tr('HESLB no.:')} value={who.student_loan_number} />
+          <Fact label={tr(called.tin)} value={who.tin} />
+          <Fact label={tr(called.pension)} value={who.nssf_number} />
+          <Fact label={tr(called.student_loan)} value={who.student_loan_number} />
           <Fact label={tr('Paid by:')} value={[tr(doc.pay_method), doc.account].filter(Boolean).join(' · ')} />
           <Fact label={tr('Paid on:')} value={doc.paid_on} />
           <Fact label={tr('Reference:')} value={doc.reference} />

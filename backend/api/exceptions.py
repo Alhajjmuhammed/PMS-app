@@ -2,9 +2,10 @@
 DRF exception handler (Dec 2026): DRF's own handling, plus deleting something that other
 records still need (on_delete=PROTECT / RESTRICT) is a 400 with a clear message instead
 of a 500. A unique-constraint IntegrityError (a duplicate code the serializer did not
-catch, or a race between two requests) is a 400 {detail, code: "duplicate"}.
+catch, or a race between two requests) is a 400 {detail, code: "duplicate"}. Text or a
+number the database cannot hold is a 400 too.
 """
-from django.db import IntegrityError
+from django.db import DataError, IntegrityError
 from django.db.models import ProtectedError, RestrictedError
 from rest_framework import status
 from rest_framework.response import Response
@@ -28,6 +29,11 @@ def is_unique_violation(exc):
     return 'unique constraint' in text or 'duplicate key' in text or 'duplicate entry' in text
 
 
+def is_unstorable(exc):
+    """A NUL character, half a character, a number / text too long for its column, a date past the year 9999."""
+    return isinstance(exc, (DataError, UnicodeEncodeError, OverflowError)) or isinstance(exc, ValueError) and 'NUL' in str(exc)
+
+
 def exception_handler(exc, context):
     if isinstance(exc, IntegrityError) and is_unique_violation(exc):
         set_rollback()
@@ -35,4 +41,8 @@ def exception_handler(exc, context):
                         status=status.HTTP_400_BAD_REQUEST)
     if isinstance(exc, (ProtectedError, RestrictedError)):
         return Response({'detail': in_use_message(exc), 'code': 'in_use'}, status=status.HTTP_400_BAD_REQUEST)
+    if is_unstorable(exc):
+        set_rollback()
+        return Response({'detail': 'A value that was sent is too large or has characters that cannot be stored.',
+                         'code': 'invalid_value'}, status=status.HTTP_400_BAD_REQUEST)
     return drf_exception_handler(exc, context)

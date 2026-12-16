@@ -30,10 +30,13 @@ import {
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
+import CurrencyDialog, { currencyQuestion, type CurrencyQuestion } from './CurrencyDialog';
 import ExchangeRate from './ExchangeRate';
+import HotelPlace, { TaxNumbers, ZanzibarNotice, placeName } from './HotelPlace';
+import HotelTaxes from './HotelTaxes';
 import LoyaltyPointValue from './LoyaltyPointValue';
 import { timeZoneChoices } from '@/lib/dates';
-import { msg, t, tCode } from '@/lib/i18n';
+import { msg, t, tCode, tIn } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
 interface Property {
@@ -58,6 +61,10 @@ interface Property {
   timezone: string;
   tax_id: string;
   vrn: string;
+  /** MAINLAND, ZANZIBAR, OTHER; '' = not chosen yet. */
+  location: string;
+  location_suggestion?: string;
+  zra_number: string;
   is_active: boolean;
 }
 
@@ -66,7 +73,7 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   address: '', city: '', state: '', country: '', postal_code: '',
   phone: '', email: '', website: '',
   star_rating: 3, check_in_time: '14:00', check_out_time: '12:00', no_show_percent: '0',
-  currency: 'TZS', timezone: 'Africa/Dar_es_Salaam', tax_id: '', vrn: '', is_active: true,
+  currency: 'TZS', timezone: 'Africa/Dar_es_Salaam', tax_id: '', vrn: '', location: '', zra_number: '', is_active: true,
 };
 
 const TAX_HINT = msg('Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.');
@@ -242,6 +249,7 @@ function PropertiesManager() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [ask, setAsk] = useState<CurrencyQuestion | null>(null);
   const [editingId, setEditingId] = useState<number | 'new' | null>(null);
   const [form, setForm] = useState<typeof EMPTY_FORM & { id?: number }>(EMPTY_FORM);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -285,22 +293,25 @@ function PropertiesManager() {
   const openNew  = () => { setForm({ ...EMPTY_FORM }); setEditingId('new'); };
   const closePanel = () => setEditingId(null);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent, confirmed?: string) => {
+    e?.preventDefault();
     setSaving(true);
+    setAsk(null);
     try {
       if (editingId === 'new') {
         await api.post('/api/v1/properties/', form);
         showToast(t('Property created successfully'));
       } else {
-        await api.patch(`/api/v1/properties/${editingId}/`, form);
+        await api.patch(`/api/v1/properties/${editingId}/`, confirmed ? { ...form, confirm_currency: confirmed } : form);
         showToast(t('Property updated successfully'));
         refreshUser();   // the currency or time zone may have changed
       }
       await load();
       closePanel();
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to save property')), false);
+      const question = currencyQuestion(err);
+      if (question) setAsk(question);
+      else showToast(apiErrorMessage(err, t('Failed to save property')), false);
     } finally {
       setSaving(false);
     }
@@ -340,6 +351,7 @@ function PropertiesManager() {
   return (
     <>
       <Toast toast={toast} />
+      <CurrencyDialog question={ask} busy={saving} onConfirm={() => handleSave(undefined, ask?.to)} onCancel={() => setAsk(null)} />
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BuildingOfficeIcon}
@@ -552,6 +564,9 @@ function PropertiesManager() {
           </div>
         </FormSection>
 
+        <HotelPlace value={form.location} suggestion={form.location_suggestion} isNew={editingId === 'new'}
+          saved={properties.find((p) => p.id === editingId)?.location} onChange={(location) => setForm((prev) => ({ ...prev, location }))} />
+
         <FormSection title={t('Contact')}>
           <div>
             <label className={labelClass}>{t('Phone')}</label>
@@ -568,16 +583,7 @@ function PropertiesManager() {
         </FormSection>
 
         <FormSection title={t('Tax Registration')}>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelClass}>{t('TIN')}</label>
-              <input {...f('tax_id')} maxLength={50} placeholder={t('Taxpayer number')} className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>{t('VRN')}</label>
-              <input {...f('vrn')} maxLength={50} placeholder={t('VAT registration number')} className={inputClass} />
-            </div>
-          </div>
+          <TaxNumbers place={form.location} field={f} />
           <p className="text-xs text-gray-500">{t(TAX_HINT)}</p>
         </FormSection>
 
@@ -683,8 +689,10 @@ function PropertiesManager() {
               [t('Website'), viewingProp.website],
             ]},
             { label: t('Tax Registration'), rows: [
-              ['TIN', viewingProp.tax_id],
-              ['VRN', viewingProp.vrn],
+              [t('Where the hotel is'), placeName(viewingProp.location)],
+              [tIn(viewingProp.location, 'TIN'), viewingProp.tax_id],
+              [tIn(viewingProp.location, 'VRN'), viewingProp.vrn],
+              [t('Another ZRA number'), viewingProp.location === 'ZANZIBAR' ? viewingProp.zra_number : ''],
             ]},
             { label: t('Operations'), rows: [
               [t('Check-in'), viewingProp.check_in_time],
@@ -695,6 +703,8 @@ function PropertiesManager() {
             const filled = (rows as [string, string][]).filter(([, v]) => v);
             return filled.length ? <DetailSection key={label} title={label} rows={filled} /> : null;
           })}
+          {viewingProp.location === 'ZANZIBAR' && <ZanzibarNotice />}
+          <HotelTaxes key={`taxes-${viewingProp.id}`} propertyId={viewingProp.id} currency={viewingProp.currency} canManage={canEditSettings} />
           <ExchangeRate key={viewingProp.id} propertyId={viewingProp.id} canManage={canEditSettings} />
         </>}
       </SlideOver>
@@ -716,6 +726,7 @@ function SinglePropertySettings() {
   const { can, actingProperty, refreshUser } = useAuth();
   const propertyId = actingProperty?.id;
   const [saving, setSaving] = useState(false);
+  const [ask, setAsk] = useState<CurrencyQuestion | null>(null);
   const [property, setProperty] = useState<any>(null);
   const [form, setForm] = useState<any>({});
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -740,16 +751,19 @@ function SinglePropertySettings() {
       setForm((prev: any) => ({ ...prev, [key]: e.target.value })),
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent, confirmed?: string) => {
+    e?.preventDefault();
     setSaving(true);
+    setAsk(null);
     try {
-      const saved = await api.patch(`/api/v1/properties/${property.id}/`, form);
+      const saved = await api.patch(`/api/v1/properties/${property.id}/`, confirmed ? { ...form, confirm_currency: confirmed } : form);
       setProperty(saved.data);
       showToast(t('Settings saved successfully'));
       refreshUser();   // the currency or time zone may have changed
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to save settings')), false);
+      const question = currencyQuestion(err);
+      if (question) setAsk(question);
+      else showToast(apiErrorMessage(err, t('Failed to save settings')), false);
     } finally {
       setSaving(false);
     }
@@ -760,6 +774,7 @@ function SinglePropertySettings() {
   return (
     <>
       <Toast toast={toast} />
+      <CurrencyDialog question={ask} busy={saving} onConfirm={() => handleSubmit(undefined, ask?.to)} onCancel={() => setAsk(null)} />
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BuildingOfficeIcon}
@@ -839,17 +854,13 @@ function SinglePropertySettings() {
               </div>
 
               <div className={cardClass}>
+                <HotelPlace value={form.location ?? ''} suggestion={property.location_suggestion} saved={property.location}
+                  onChange={(location) => setForm((prev: any) => ({ ...prev, location }))} />
+              </div>
+
+              <div className={cardClass}>
                 <FormSection title={t('Tax Registration')}>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className={labelClass}>{t('TIN')}</label>
-                      <input {...f('tax_id')} maxLength={50} placeholder={t('Taxpayer number')} className={inputClass} />
-                    </div>
-                    <div>
-                      <label className={labelClass}>{t('VRN')}</label>
-                      <input {...f('vrn')} maxLength={50} placeholder={t('VAT registration number')} className={inputClass} />
-                    </div>
-                  </div>
+                  <TaxNumbers place={form.location} field={f} />
                   <p className="text-xs text-gray-500">{t(TAX_HINT)}</p>
                 </FormSection>
               </div>
@@ -899,6 +910,9 @@ function SinglePropertySettings() {
             </div>
           </fieldset>
           </form>
+          <div className={cardClass}>
+            <HotelTaxes key={`${property.currency}${property.location}`} propertyId={property.id} currency={property.currency} canManage={canManage} />
+          </div>
           <div className={cardClass}>
             {/* a rate belongs to the hotel's currency: load it again when that changes */}
             <ExchangeRate key={property.currency} propertyId={property.id} canManage={canManage} />

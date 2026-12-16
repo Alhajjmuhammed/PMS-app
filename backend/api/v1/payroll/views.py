@@ -15,6 +15,7 @@ from api.perms import HasPerm, PermissionDenied, has_perm, is_full_editor
 from apps.accounts.models import User
 from apps.core.business_date import property_today
 from apps.payroll import reports, services
+from apps.payroll.defaults import CERTAINTY
 from apps.payroll.documents import build_payslip, render_payslips
 from apps.payroll.models import Employee, PayItem, PayrollSettings, PayRun, Payslip, RateSet, RunInput, StaffLoan
 from apps.payroll.services import PayrollError, first_day, month_name
@@ -108,17 +109,23 @@ class RatesView(PayrollView):
 
     def get(self, request):
         rows = list(RateSet.objects.filter(property=self.prop))
-        suggested = None if rows else services.suggested_rates(self.prop)
+        suggested = services.suggested_sets(self.prop)
         now = services.rates_for(self.prop, first_day(property_today(self.prop)))
         return Response({
             'current': now.pk if now else None,
-            'results': s.RateSetSerializer(rows or ([suggested] if suggested else []), many=True).data,
+            'results': s.RateSetSerializer(rows or suggested, many=True).data,
+            # the hotel was put somewhere else since: what would be suggested for its new place
+            'other_place': bool(now and services.for_another_place(self.prop, now)),
+            'suggested': s.RateSetSerializer(suggested, many=True).data if rows else [],
+            'certainty': [{'what': what, 'level': level, 'why': why}
+                          for what, level, why in CERTAINTY.get(self.prop.location, ())],
             'may_confirm': is_full_editor(request.user, self.prop.pk) and has_perm(request.user, 'payroll.rates'),
         })
 
     def post(self, request):
         data = self.read(s.RateSetSerializer)
-        row = data.save(property=self.prop, created_by=request.user, created_by_name=services.name_of(request.user))
+        row = data.save(property=self.prop, place=self.prop.location, created_by=request.user,
+                        created_by_name=services.name_of(request.user))
         self.log('CREATE', f'statutory rates from {month_name(row.valid_from)} saved', row)
         return Response(s.RateSetSerializer(row).data, status=201)
 
@@ -334,6 +341,8 @@ def run_data(run, prop, user):
         rates = services.rates_for(prop, first_day(run.month))
         if rates and rates.confirmed_at is None or not rates and not RateSet.objects.filter(property=prop).exists():
             blockers.append('The owner must check and confirm the statutory rates before this pay run can be approved.')
+        if rates and services.for_another_place(prop, rates):
+            blockers.append(services.OTHER_PLACE)
     return {
         **s.RunSerializer(run).data,
         'outdated': run.status == 'CALCULATED' and services.is_outdated(run),

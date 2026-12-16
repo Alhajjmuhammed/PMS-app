@@ -135,3 +135,37 @@ def test_figures_are_whole_shillings(h):
         assert getattr(slip, f) == getattr(slip, f).to_integral_value(), f
     assert slip.gross - slip.total_deductions == slip.net
     assert date(2026, 11, 12) == slip.employee.start_date
+
+
+def warned(data, level):
+    return [(w['level'], w['text']) for s in data['slips'] for w in s['warnings'] if w['level'] == level]
+
+
+def test_days_without_a_salary_stop_the_approval(h):
+    """The first day put earlier: those days were left out of the pay without a word."""
+    asha = h.employee(start='2026-11-16')
+    h.ok('patch', f'employees/{asha}/', {'start_date': '2026-11-01'})
+    run = h.run()
+    data = h.calc(run)
+    assert data['slips'][0]['warnings'][0]['values'] == {'days': '15'}
+    h.refused('post', f'runs/{run}/approve/', code='stopped')
+    h.ok('post', f'employees/{asha}/salary/', {'basis': 'MONTHLY', 'amount': '600000', 'valid_from': '2026-11-01'})
+    data = h.calc(run)
+    assert not warned(data, 'stop') and D(data['slips'][0]['basic']) == 600_000
+
+
+def test_a_kind_of_pay_changed_under_a_later_salary_stops_the_approval(h):
+    asha = h.employee()
+    h.ok('post', f'employees/{asha}/salary/', {'basis': 'MONTHLY', 'amount': '700000', 'valid_from': '2026-11-15'})
+    h.ok('post', f'employees/{asha}/salary/', {'basis': 'DAILY', 'amount': '30000', 'valid_from': '2026-11-01'})
+    assert warned(h.calc(h.run()), 'stop')
+
+
+def test_a_rise_per_day_within_the_month_is_pointed_out(h):
+    asha = h.employee(basis='DAILY', salary=10_000)
+    h.ok('post', f'employees/{asha}/salary/', {'basis': 'DAILY', 'amount': '20000', 'valid_from': '2026-11-16'})
+    run = h.run()
+    h.ok('put', f'runs/{run}/inputs/', {'rows': [{'employee': asha, 'units': '20'}]})
+    data = h.calc(run)
+    assert not warned(data, 'stop') and any('new amount' in t for _l, t in warned(data, 'check'))
+    h.ok('post', f'runs/{run}/approve/')

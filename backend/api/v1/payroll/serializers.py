@@ -61,12 +61,14 @@ class RateSetSerializer(serializers.ModelSerializer):
     sdl_min_employees = serializers.IntegerField(min_value=0, max_value=10000)
     nonresident_after_pension = serializers.BooleanField()
     wcf_fixed_only = serializers.BooleanField()
+    health_employee_rate = rate(required=False)
+    health_employer_rate = rate(required=False)
 
     class Meta:
         model = RateSet
         fields = ['id', 'valid_from', *RateSet.FIGURES, 'note', 'created_by_name', 'created_at', 'confirmed_by_name',
-                  'confirmed_at']
-        read_only_fields = ['created_by_name', 'created_at', 'confirmed_by_name', 'confirmed_at']
+                  'confirmed_at', 'place']
+        read_only_fields = ['place', 'created_by_name', 'created_at', 'confirmed_by_name', 'confirmed_at']
 
     def validate_bands(self, bands):
         if not 1 <= len(bands) <= 12:
@@ -274,7 +276,7 @@ class ReasonSerializer(serializers.Serializer):
 class RunSerializer(serializers.ModelSerializer):
     class Meta:
         model = PayRun
-        fields = ['id', 'month', 'status', 'currency', 'sdl_applies', 'totals', 'calculated_by_name', 'calculated_at',
+        fields = ['id', 'month', 'status', 'currency', 'sdl_applies', 'totals', 'place', 'calculated_by_name', 'calculated_at',
                   'approved_by_name', 'approved_at', 'paid_by_name', 'paid_at', 'paid_on', 'paid_method', 'paid_reference']
 
 

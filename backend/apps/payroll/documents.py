@@ -7,6 +7,7 @@ import calendar
 from apps.billing.documents import hotel_block, printable
 from apps.billing.invoice_sw import translator
 from apps.core.money import format_money
+from apps.properties.places import word
 
 from .models import Employee, PayRun
 from .payslip_sw import TEXTS
@@ -18,6 +19,13 @@ NAMES = {
 }
 
 
+def name_of_line(code, place):
+    """In the words of the place the run was made for; they stay when the hotel's setting changes."""
+    if code == 'HEALTH':
+        return 'ZHSF (health fund)' if place == 'ZANZIBAR' else 'Health fund'
+    return word(place, NAMES.get(code, ''))
+
+
 def _lines(slip, group):
     """label: a word of the system (translated); name: typed by the hotel (as it is)."""
     out = []
@@ -25,7 +33,7 @@ def _lines(slip, group):
         if x['group'] != group:
             continue
         note = dict(x.get('note') or {})
-        out.append({'label': NAMES.get(x['code'], ''), 'name': x['name'], 'note': note.pop('text', ''),
+        out.append({'label': name_of_line(x['code'], slip.run.place), 'name': x['name'], 'note': note.pop('text', ''),
                     'values': note, 'amount': x['amount']})
     return out
 
@@ -35,6 +43,7 @@ def build_payslip(slip):
     hotel = hotel_block(run.property)
     hotel.pop('vrn', None)
     hotel.pop('website', None)
+    hotel.pop('zra_number', None)
     methods = dict(Employee.PayMethod.choices)
     account = {'BANK': ' '.join(filter(None, (person.get('bank_name'), person.get('bank_account')))),
                'MOBILE': person.get('mobile_number', '')}.get(person.get('pay_method'), '')
@@ -43,6 +52,8 @@ def build_payslip(slip):
         'id': slip.pk, 'run': run.pk, 'status': run.status, 'final': run.is_final,
         'year': run.month.year, 'month': calendar.month_name[run.month.month], 'currency': run.currency,
         'hotel': hotel,
+        'labels': {key: word(run.place, text) for key, text in (
+            ('tin', 'TIN:'), ('pension', 'NSSF no.:'), ('student_loan', 'HESLB no.:'))},
         'employee': {k: person.get(k, '') for k in (
             'name', 'number', 'job_title', 'department', 'tin', 'nssf_number', 'student_loan_number')},
         'pay_method': methods.get(person.get('pay_method'), ''), 'account': account,
@@ -107,12 +118,13 @@ def render_payslips(docs, lang='en'):
         plain = TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (-1, -1), 0),
                             ('RIGHTPADDING', (0, 0), (-1, -1), 0)])
         left = [p(hotel['name'], big, bold=True)] + [p(line) for line in hotel['address']]
-        left += [fact(label, hotel[key]) for key, label in (('phone', 'Phone:'), ('email', 'Email:'), ('tin', 'TIN:')) if key in hotel]
+        left += [fact(label, hotel[key]) for key, label in (('phone', 'Phone:'), ('email', 'Email:'), ('tin', doc['labels']['tin'])) if key in hotel]
         head = [p(title.upper(), ParagraphStyle('t', parent=big, alignment=TA_RIGHT), bold=True), fact('Month:', month, right)]
         person = [p(tr('Employee'), small), p(who['name'], bold=True)] + [fact(label, who[key]) for key, label in (
             ('number', 'Staff no.:'), ('job_title', 'Job:'), ('department', 'Department:')) if who[key]]
         numbers = [fact(label, value) for label, value in (
-            ('TIN:', who['tin']), ('NSSF no.:', who['nssf_number']), ('HESLB no.:', who['student_loan_number']),
+            (doc['labels']['tin'], who['tin']), (doc['labels']['pension'], who['nssf_number']),
+            (doc['labels']['student_loan'], who['student_loan_number']),
             ('Paid by:', ' · '.join(filter(None, (tr(doc['pay_method']), doc['account'])))),
             ('Paid on:', doc['paid_on']), ('Reference:', doc['reference'])) if value]
 

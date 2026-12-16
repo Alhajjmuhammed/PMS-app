@@ -286,7 +286,8 @@ export default function Layout({ children, title }: LayoutProps) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-[1.0625rem] font-semibold tracking-tight text-ink-900 sm:hidden">{currentTitle}</p>
             <p className="hidden truncate text-sm text-ink-500 lg:block" suppressHydrationWarning>{todayLabel}</p>
-            <p className="hidden truncate text-sm text-ink-500 sm:max-lg:block" suppressHydrationWarning>{showDate(hotelTime())}</p>
+            {/* A system admin's hotel switch takes this place on a tablet: half a date helps nobody. */}
+            {!isSuperAdmin && <p className="hidden truncate text-sm text-ink-500 sm:max-lg:block" suppressHydrationWarning>{showDate(hotelTime())}</p>}
           </div>
 
           <PropertySwitcher className="hidden sm:flex" />

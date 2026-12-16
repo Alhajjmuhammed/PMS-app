@@ -12,6 +12,7 @@ import {
 import { usePermissions } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { sendOnce } from '@/lib/requestKey';
 import { msg, t } from '@/lib/i18n';
 import { parseLocalDate, showDate, toLocalDateString } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
@@ -184,14 +185,19 @@ export default function EmployeesPage() {
 
   const addPerson = () => setForm({
     title: t('Add employee'), saveLabel: t('Add employee'), ...personForm(options),
-    save: async (v) => {
-      const { data } = await api.post(PEOPLE, { ...personBody(v), first_salary: { basis: v.basis, amount: v.amount } });
+    save: async (v, confirmed) => {
+      const { data } = await api.post(PEOPLE, {
+        ...personBody(v), first_salary: { basis: v.basis, amount: v.amount }, ...(confirmed ? { confirm: true } : {}),
+      });
       await saved(data.id, t('Employee added'));
     },
   });
   const editPerson = (e: EmployeeFile) => setForm({
     title: e.name, subtitle: t('Change details'), ...personForm(options, e),
-    save: async (v) => { await api.patch(`${PEOPLE}${e.id}/`, personBody(v)); await saved(e.id, t('Saved')); },
+    save: async (v, confirmed) => {
+      await api.patch(`${PEOPLE}${e.id}/`, { ...personBody(v), ...(confirmed ? { confirm: true } : {}) });
+      await saved(e.id, t('Saved'));
+    },
   });
   const changeSalary = (e: EmployeeFile) => setForm({
     title: t('Change salary'), subtitle: e.name, saveLabel: t('Change salary'),
@@ -269,7 +275,11 @@ export default function EmployeesPage() {
       ],
     }],
     initial: { name: t('Salary advance'), amount: '', instalment: '', given_on: toLocalDateString(), first_month: thisMonth() },
-    save: async (v) => { await api.post(`${PAYROLL}advances/`, { ...v, employee: e.id }); await saved(e.id, t('Advance added')); },
+    once: true, save: async (v) => {
+      const { data } = await sendOnce(`advance:${e.id}`, (key) =>
+        api.post(`${PAYROLL}advances/`, { ...v, employee: e.id, idempotency_key: key }));
+      await saved(e.id, data?.replayed ? t('This advance was already saved.') : t('Advance added'));
+    },
   });
   const changeInstalment = (e: EmployeeFile, a: Advance) => setForm({
     title: t('Change instalment'), subtitle: `${a.name} · ${t('{amount} left', { amount: money(a.balance) })}`,
@@ -285,7 +295,11 @@ export default function EmployeesPage() {
       fields: [{ name: 'amount', label: t('Amount in TZS'), type: 'amount', required: true }, { name: 'note', label: t('Note'), required: true }],
     }],
     initial: { amount: '', note: '' },
-    save: async (v) => { await api.post(`${PAYROLL}advances/${a.id}/repay/`, v); await saved(e.id, t('Repayment recorded')); },
+    once: true, save: async (v) => {
+      const { data } = await sendOnce(`repay:${a.id}`, (key) =>
+        api.post(`${PAYROLL}advances/${a.id}/repay/`, { ...v, idempotency_key: key }));
+      await saved(e.id, data?.replayed ? t('This repayment was already recorded.') : t('Repayment recorded'));
+    },
   });
 
   const remove = async () => {

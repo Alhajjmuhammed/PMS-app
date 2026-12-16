@@ -245,8 +245,9 @@ export function SlideOver({
 
   const bodyClass = 'flex-1 min-h-0 overflow-y-auto p-6 space-y-5';
 
+  // !m-0: a page's own spacing between blocks would push the panel down and cut off its buttons
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className="fixed inset-0 !m-0 z-50 flex">
       <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <aside className={clsx(
         'w-full bg-white shadow-2xl flex flex-col overflow-hidden h-[100dvh]',

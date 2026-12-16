@@ -2,6 +2,7 @@
 Property and Hotel Models for Hotel PMS
 """
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -59,6 +60,9 @@ class Property(models.Model):
     total_floors = models.PositiveIntegerField(_('total floors'), default=1)
     check_in_time = models.TimeField(_('check-in time'), default='14:00')
     check_out_time = models.TimeField(_('check-out time'), default='12:00')
+    # What the night audit charges a guest who did not come, as a share of the room price.
+    no_show_percent = models.DecimalField(_('no-show charge (%)'), max_digits=5, decimal_places=2, default=0,
+                                          validators=[MinValueValidator(0), MaxValueValidator(100)])
     
     # Taxes and Settings
     tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)   # TIN in Tanzania
@@ -247,3 +251,21 @@ class TaxConfiguration(models.Model):
     
     def __str__(self):
         return f"{self.property.name} - {self.name} ({self.rate}%)"
+
+
+class SentRequest(models.Model):
+    """
+    What a request with an ``idempotency_key`` has made, so that the same request sent
+    again after a lost answer gets that entry back instead of a second one
+    (api/idempotency.py). Old rows are cleaned up with the activity logs.
+    """
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, null=True, related_name='+')
+    kind = models.CharField(max_length=20)
+    key = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64)   # of everything that was sent
+    object_id = models.PositiveBigIntegerField(null=True)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['kind', 'key'], name='sent_request_once')]

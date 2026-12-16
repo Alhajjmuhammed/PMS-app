@@ -11,7 +11,7 @@ import { usePermissions } from '@/contexts/AuthContext';
 import { hotelTime, parseLocalDate, showDate } from '@/lib/dates';
 import { isRefund, isVoided, type FolioDiscount, type FolioPayment } from '@/lib/payments';
 import type { SecondCurrency } from '@/lib/secondCurrency';
-import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
+import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendError, sendOnce } from '@/lib/requestKey';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
 import FolioCorrections, { type Correction } from '@/components/billing/FolioCorrections';
 import clsx from 'clsx';
@@ -36,10 +36,15 @@ interface Charge {
   quantity: string;
   unit_price: string;
   amount: string;
+  tax_amount: string;
   charge_date: string;
   discount: number | null;
   /** Only on charges of a connected restaurant. */
   restaurant?: { note: string; taken_back: boolean; reason: string };
+  /** The charge this line takes back. */
+  void_of: number | null;
+  /** Posted by mistake and taken back by a line of its own. */
+  voided: { reason: string; by: string; date: string } | null;
 }
 interface Folio {
   id: number;
@@ -139,21 +144,22 @@ export default function FolioDetailPage() {
 
   const handleAddCharge = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chargeForm.charge_code_id || !chargeForm.unit_price) return;
+    if (!chargeForm.charge_code_id || !chargeForm.unit_price || savingCharge) return;
     setSavingCharge(true);
     try {
-      await api.post(`/api/v1/billing/folios/${params.id}/add-charge/`, {
+      await sendOnce(`charge:${params.id}`, (key) => api.post(`/api/v1/billing/folios/${params.id}/add-charge/`, {
+        idempotency_key: key,
         charge_code_id: parseInt(chargeForm.charge_code_id),
         description: chargeForm.description || undefined,
         quantity: parseInt(chargeForm.quantity),
         unit_price: chargeForm.unit_price,
-      });
+      }));
       showToast(t('Charge added'));
       setChargeForm({ charge_code_id: '', description: '', quantity: '1', unit_price: '' });
       setShowChargeForm(false);
       await load();
     } catch (e: any) {
-      showToast(apiErrorMessage(e, t('Failed to add charge')), false);
+      showToast(sendError(e, t('Failed to add charge')), false);
     } finally {
       setSavingCharge(false);
     }
@@ -364,14 +370,25 @@ export default function FolioDetailPage() {
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{showDate(parseLocalDate(c.charge_date))}</td>
                       <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
-                        <span className={c.restaurant?.taken_back ? 'line-through' : undefined}>{tServer(c.description)}</span>
+                        <span className={c.restaurant?.taken_back || c.voided ? 'line-through' : undefined}>{tServer(c.description)}</span>
                         {c.restaurant && (
                           <span className="block text-xs text-slate-500">
                             {!c.restaurant.taken_back ? tServer(c.restaurant.note)
                               : c.restaurant.reason ? t('Taken back: {reason}', { reason: c.restaurant.reason }) : t('Taken back')}
                           </span>
                         )}
+                        {c.voided && (
+                          <span className="block text-xs text-red-600">
+                            {c.voided.by ? t('Voided by {name}: {reason}', { name: c.voided.by, reason: c.voided.reason })
+                              : t('Voided: {reason}', { reason: c.voided.reason })}
+                          </span>
+                        )}
                         {Number(c.quantity) !== 1 && <span className="sm:hidden"> × {Number(c.quantity)}</span>}
+                        {canVoid && folio.status === 'OPEN' && !c.voided && !c.void_of && !c.discount && !c.restaurant && (
+                          <button onClick={() => setCorrection({ kind: 'void-charge', charge: c })}
+                            aria-label={t('Void {name}', { name: tServer(c.description) })}
+                            className="block text-xs font-semibold text-red-600 hover:text-red-700">{t('Void Charge')}</button>
+                        )}
                       </td>
                       <td className={clsx(tdClass, 'text-right text-slate-500 max-sm:hidden')}>{Number(c.quantity)}</td>
                       <td className={clsx(tdClass, 'text-right font-medium text-slate-800 whitespace-nowrap')}>{formatMoney(c.amount)}</td>
@@ -558,8 +575,9 @@ export default function FolioDetailPage() {
       {/* ── Void, refund, discount ── */}
       {correction && (
         <FolioCorrections
-          key={`${correction.kind}-${'payment' in correction ? correction.payment.id : 'discount' in correction ? correction.discount.id : ''}`}
+          key={`${correction.kind}-${'payment' in correction ? correction.payment.id : 'discount' in correction ? correction.discount.id : 'charge' in correction ? correction.charge.id : ''}`}
           folioId={folio.id}
+          amountDue={folio.amount_due}
           correction={correction}
           onClose={() => setCorrection(null)}
           onDone={(changed, message) => { setFolio(changed); setCorrection(null); showToast(message); }}

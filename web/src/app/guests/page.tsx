@@ -19,7 +19,6 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
-import { hotelTime } from '@/lib/dates';
 import { LANGUAGES, t, msg } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
@@ -82,15 +81,6 @@ const EMPTY_FORM = {
   country: '',
   postal_code: '',
 };
-
-/* ── Auto-generate guest ID ── */
-function generateGuestId(): string {
-  const now = hotelTime();
-  const yr = now.getFullYear();
-  const mo = String(now.getMonth() + 1).padStart(2, '0');
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `GX-${yr}${mo}-${rand}`;
-}
 
 /* ── Pagination ── */
 function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerPageChange }: any) {
@@ -195,7 +185,7 @@ export default function GuestsPage() {
 
   /* ── Panel helpers ── */
   const openNew = () => {
-    setForm(canSeeId ? { ...EMPTY_FORM, id_number: generateGuestId() } : EMPTY_FORM);
+    setForm(EMPTY_FORM);
     setEditingId('new');
   };
   const openEdit = (g: Guest) => {
@@ -233,25 +223,28 @@ export default function GuestsPage() {
     if (!form.last_name.trim()) { showToast(t('Last name is required'), false); return; }
     if (!form.phone.trim()) { showToast(t('Phone number is required'), false); return; }
     setSaving(true);
+    // An emptied field of an existing guest is sent empty: left out, the old value would stay.
+    const isNew = editingId === 'new';
+    const text = (value: string) => value || (isNew ? undefined : '');
     try {
       const payload: any = withoutGuestIdUnlessAllowed({
         first_name: form.first_name,
         last_name: form.last_name,
         phone: form.phone,
         language: form.language,
-        gender: form.gender || undefined,
-        date_of_birth: form.date_of_birth || undefined,
-        nationality: form.nationality || undefined,
-        id_type: form.id_type || undefined,
-        id_number: form.id_number || undefined,
-        address: form.address || undefined,
-        city: form.city || undefined,
-        state: form.state || undefined,
-        country: form.country || undefined,
-        postal_code: form.postal_code || undefined,
+        gender: text(form.gender),
+        date_of_birth: form.date_of_birth || (isNew ? undefined : null),
+        nationality: text(form.nationality),
+        id_type: text(form.id_type),
+        id_number: text(form.id_number),
+        address: text(form.address),
+        city: text(form.city),
+        state: text(form.state),
+        country: text(form.country),
+        postal_code: text(form.postal_code),
       }, canSeeId);
-      if (form.email) payload.email = form.email;
-      if (editingId === 'new') {
+      if (form.email || !isNew) payload.email = form.email;
+      if (isNew) {
         await guestService.create(payload);
         showToast(t('Guest created successfully'));
       } else {
@@ -475,14 +468,8 @@ export default function GuestsPage() {
             </select>
           </div>
           <div>
-            <label className={clsx(labelClass, 'flex items-center justify-between')}>
-              <span>{t('ID Number')}</span>
-              {editingId === 'new' && (
-                <button type="button" onClick={() => setForm((p) => ({ ...p, id_number: generateGuestId() }))}
-                  className="text-brand-600 hover:text-brand-700 text-xs font-medium">{t('↻ Regenerate')}</button>
-              )}
-            </label>
-            <input {...inp('id_number')} placeholder={t('Auto-generated')} className={clsx(inputClass, 'font-mono bg-gray-50')} />
+            <label className={labelClass}>{t('ID Number')}</label>
+            <input {...inp('id_number')} placeholder={t('As on the document')} className={clsx(inputClass, 'font-mono')} />
           </div>
         </FormSection>}
 
@@ -559,7 +546,7 @@ export default function GuestsPage() {
           ]} />
           {canSeeId && <DetailSection title={t('Identity')} rows={[
             [t('ID Type'), idTypeLabel(viewingGuest.id_type)],
-            [t('ID Number'), viewingGuest.id_number ?? '—'],
+            [t('ID Number'), viewingGuest.id_number || '—'],
           ]} />}
           <DetailSection title={t('Address')} rows={[
             [t('Address'), viewingGuest.address ?? '—'],

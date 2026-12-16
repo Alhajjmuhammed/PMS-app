@@ -406,7 +406,7 @@ class EarnLoyaltyPointsView(APIView):
             
             # Create transaction and update balance atomically (select_for_update prevents double-earn)
             with transaction.atomic():
-                guest = guest_qs.select_for_update().get(id=guest_id)
+                guest = guest_qs.select_for_update(no_key=True).get(id=guest_id)
                 tx = LoyaltyTransaction.objects.create(
                     guest=guest,
                     transaction_type='EARN',
@@ -450,7 +450,7 @@ class RedeemLoyaltyPointsView(APIView):
             
             # Redeem atomically — select_for_update prevents double-spend race condition
             with transaction.atomic():
-                guest = guest_qs.select_for_update().get(id=guest_id)
+                guest = guest_qs.select_for_update(no_key=True).get(id=guest_id)
                 if guest.loyalty_points < points:
                     return Response(
                         {'error': 'Insufficient loyalty points'},

@@ -126,9 +126,17 @@ describe('order screen, 360 wide', () => {
     expect(texts()).toContain('Current Order');
     await press(label('One less Ugali'));
     expect(texts()).toContain('1 items');
+    jest.spyOn(RN.Alert, 'alert').mockImplementation(() => undefined);
+    // no answer: the order stays and is sent again with the same key
+    mockApi.create.mockRejectedValueOnce(new Error('Network Error'));
     await press(child('Checkout'));
-    expect(mockApi.create).toHaveBeenCalledTimes(1);
-    expect(mockApi.create).toHaveBeenCalledWith({ outlet: 1, items: [{ menu_item: 10, quantity: 1 }] });
+    expect(texts()).toContain('Current Order');
+    expect(RN.Alert.alert).toHaveBeenLastCalledWith('Error', expect.stringContaining('will not be recorded twice'));
+    await press(child('Checkout'));
+    expect(mockApi.create).toHaveBeenCalledTimes(2);
+    const [first, second] = mockApi.create.mock.calls.map(([body]: any[]) => body);
+    expect(second).toEqual({ outlet: 1, items: [{ menu_item: 10, quantity: 1 }], idempotency_key: expect.stringMatching(/^[\w-]{8,64}$/) });
+    expect(first).toEqual(second);
     expect(texts()).not.toContain('Order: ');
   });
 

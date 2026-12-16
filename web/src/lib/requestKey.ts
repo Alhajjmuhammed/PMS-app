@@ -1,11 +1,12 @@
-import { msg } from './i18n';
+import { apiErrorMessage } from './apiErrors';
+import { msg, t } from './i18n';
 
 /**
- * Keys that stop a payment from being recorded twice.
+ * Keys that stop a payment, a booking, an order or a salary advance from being recorded twice.
  *
- * Every form that records money sends an `idempotency_key`. The key is kept (also over a
+ * Every form that makes such an entry sends an `idempotency_key`. The key is kept (also over a
  * reload of the page) until the server has given a definite answer: when the connection
- * drops, "Record" can be pressed again and the server answers with the payment it already
+ * drops, "Record" can be pressed again and the server answers with the entry it already
  * has instead of recording a second one.
  */
 const PREFIX = 'pms:request-key:';
@@ -63,3 +64,7 @@ export function forgetRecordedKey(scope: string, entries: { idempotency_key?: st
 
 /** Message after a lost answer: pressing again is safe. */
 export const NO_ANSWER_TEXT = msg('No answer from the server. Press the button again: the entry will not be recorded twice.');
+
+/** What to show when `sendOnce` failed: the refusal of the server, or that pressing again is safe. */
+export const sendError = (err: any, fallback?: string): string =>
+  (isDefiniteAnswer(err) ? apiErrorMessage(err, fallback) : t(NO_ANSWER_TEXT));

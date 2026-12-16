@@ -7,7 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from django.db import connection, connections
+from django.db import connection, connections, transaction
 
 from apps.billing.models import ChargeCode
 from apps.frontdesk.models import CheckOut
@@ -188,3 +188,83 @@ def test_first_look_at_a_guest_by_two_tills_at_once(c):
     assert {s for s, _a in answers} == {200} and len({a['stays'][0]['stay'] for _s, a in answers}) == 1
 
 
+@pytest.mark.parametrize('by', ['timer', 'hand'])
+def test_charges_and_reversals_during_the_night_audit(c, by):
+    """
+    Charges, a reversal, a payment and a check-out while the audit of the day runs: nobody
+    waits for each other for ever, every total is right, the hotel's revenue is the nights.
+    """
+    from decimal import Decimal
+
+    from django.db.models import Sum
+
+    from apps.billing.models import Folio, FolioCharge
+    from apps.billing.payments import take_payment
+    from apps.billing.reporting import day_revenue, revenue_by_date
+    from apps.core.tasks import _audit_property_date
+    from apps.reports.models import DailyStatistics, NightAudit
+    from api.v1.reports.views import StartNightAuditView
+    _res, _in, second = c.guest_in(1, rate=50000)
+    leaving, _in, third = c.guest_in(2, rate=50000)
+    # the night of the audit is not on the bills yet: the audit posts it while the others wait
+    FolioCharge.objects.filter(folio__in=(second, third)).delete()
+    for folio in (second, third):
+        folio.recalculate_totals()
+    stays = [c.stay(), c.stay('102'), c.stay('103')]
+
+    def audit(day):
+        if by == 'timer':
+            return _audit_property_date(c.hotel, day)
+        row = NightAudit.objects.create(property=c.hotel, business_date=day, status='IN_PROGRESS')
+        with transaction.atomic():   # as its view does (which refuses a day that is not over)
+            StartNightAuditView()._run_audit_steps(row, c.manager)
+        return row.total_revenue
+
+    def leave():
+        try:
+            check_out_guest(leaving.pk, c.manager)
+            return 'out'
+        except FrontDeskError as e:
+            return e.code
+
+    for n in range(ROUNDS):
+        NightAudit.objects.all().delete()
+        DailyStatistics.objects.all().delete()
+        old = f'old-charge-{n}'
+        assert c.pos.charge(stays[0], '300.00', key=old)[0] == 201
+        answers = together(
+            lambda: audit(c.today),
+            lambda: after(n * 2, lambda: c.pos.charge(stays[0], '1000.00')[0]),
+            lambda: after(n * 2, lambda: c.pos.charge(stays[1], '700.00')[0]),
+            lambda: after(n * 3, lambda: c.pos.charge(stays[2], '500.00')[0]),
+            lambda: after(n, lambda: c.pos.reverse(old)[0]),
+            lambda: take_payment(Folio.objects.get(pk=second.pk), amount=Decimal('100'), method='CASH').pk,
+            leave)
+        assert answers[1:5] == [201, 201, 201, 200], answers
+        assert answers[6] == 'UNPAID_BALANCE'
+        assert NightAudit.objects.get().total_revenue == 100000
+    for folio in (c.folio, second, third):
+        folio.refresh_from_db()
+        assert folio.total_charges == folio.charges.aggregate(x=Sum('amount'))['x']
+    assert (c.folio.total_charges, second.total_payments) == (1000 * ROUNDS, 100 * ROUNDS)
+    assert c.folio.charges.filter(charge_code__code='POS-REST').aggregate(x=Sum('amount'))['x'] == 1000 * ROUNDS
+    nights = FolioCharge.objects.filter(folio__in=(second, third), charge_code__category='ROOM')
+    assert nights.count() == 2   # once for each guest, whoever posted it
+    assert day_revenue(c.hotel, c.today)['total'] == revenue_by_date(c.hotel, c.today, c.today)[c.today]['total'] == 100000
+
+
+def test_charge_against_a_closing_of_the_bill_by_payment(c):
+    """The last payment closes nothing under a charge that arrives at the same moment."""
+    from decimal import Decimal
+
+    from apps.billing.models import Folio
+    from apps.billing.payments import take_payment
+    stay = c.stay()
+    for n in range(ROUNDS):
+        assert c.pos.charge(stay, '1000.00')[0] == 201
+        (status, _a), _paid = together(
+            lambda: after(n * 2, lambda: c.pos.charge(stay, '500.00')),
+            lambda: take_payment(Folio.objects.get(pk=c.folio.pk), amount=Decimal('1000'), method='CASH').pk)
+        assert status == 201 and c.balance() == 500
+        take_payment(Folio.objects.get(pk=c.folio.pk), amount=Decimal('500'), method='CASH')
+        assert c.balance() == 0

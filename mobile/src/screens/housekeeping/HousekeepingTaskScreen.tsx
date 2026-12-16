@@ -146,6 +146,7 @@ export default function HousekeepingTaskScreen() {
             mode="contained"
             onPress={() => startMutation.mutate()}
             loading={startMutation.isPending}
+            disabled={startMutation.isPending}
             icon="play"
             style={styles.button}
           >
@@ -158,6 +159,7 @@ export default function HousekeepingTaskScreen() {
             mode="contained"
             onPress={() => completeMutation.mutate()}
             loading={completeMutation.isPending}
+            disabled={completeMutation.isPending}
             icon="check"
             style={styles.button}
           >

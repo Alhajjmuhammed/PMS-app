@@ -6,9 +6,10 @@ import { formatMoney } from '@/lib/format';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import api from '@/lib/api';
+import { downloadCsv } from '@/lib/csv';
 import { canWorkOnHkTask } from '@/lib/objectRules';
 import { RoomChoice, loadRoomChoices, roomChoiceLabel } from '@/lib/roomChoices';
-import { parseLocalDate, toLocalDateString, hotelTime } from '@/lib/dates';
+import { parseLocalDate, toLocalDateString, hotelTime, showDate } from '@/lib/dates';
 import clsx from 'clsx';
 import {
   PlusIcon,
@@ -625,19 +626,10 @@ export default function HousekeepingPage() {
       m.created_by_name ?? '',
       formatDateTime(m.created_at),
     ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `stock-movements-${toLocalDateString()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`stock-movements-${toLocalDateString()}.csv`, header, rows);
   };
 
-  const exportPDF = () => {
+  const exportSvg = () => {
     const data = filteredMovements.map((m) => ({
       id: String(m.id),
       type: choiceLabel(choices.movement_types, m.movement_type),
@@ -661,7 +653,7 @@ export default function HousekeepingPage() {
     const svgLines: string[] = [];
     let y = paddingY;
     svgLines.push(`<text x="${paddingX}" y="${y + 16}" font-family="Arial" font-size="14" font-weight="bold" fill="#1e293b">${t('Stock Movements Export')}</text>`);
-    svgLines.push(`<text x="${paddingX + totalW - 10}" y="${y + 16}" font-family="Arial" font-size="10" fill="#94a3b8" text-anchor="end">${hotelTime().toLocaleDateString()}</text>`);
+    svgLines.push(`<text x="${paddingX + totalW - 10}" y="${y + 16}" font-family="Arial" font-size="10" fill="#94a3b8" text-anchor="end">${showDate(hotelTime())}</text>`);
     y += titleH;
     svgLines.push(`<rect x="${paddingX}" y="${y}" width="${totalW}" height="${headerH}" fill="#f1f5f9" rx="4"/>`);
     let x = paddingX + 4;
@@ -1094,10 +1086,10 @@ export default function HousekeepingPage() {
                   <ArrowDownTrayIcon className="w-3.5 h-3.5" />
                   {t('CSV')}
                 </button>
-                <button onClick={exportPDF} disabled={filteredMovements.length === 0}
+                <button onClick={exportSvg} disabled={filteredMovements.length === 0}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors">
                   <ArrowDownTrayIcon className="w-3.5 h-3.5" />
-                  {t('PDF')}
+                  {t('SVG picture')}
                 </button>
               </div>
             </div>

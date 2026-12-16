@@ -115,6 +115,22 @@ def _user_property(request):
     return getattr(user, 'assigned_property', None)
 
 
+def _companies_for(model, prop):
+    """
+    Companies are shared rows without a property. A hotel may use the ones it already works
+    with and new ones nobody uses yet; naming any id would show the customers of others.
+    """
+    ours, used = Q(), Q()
+    for rel in model._meta.related_objects:
+        path = property_path(rel.related_model)
+        if path is None:
+            continue
+        rows = rel.related_model._base_manager.filter(**{f'{rel.field.name}__isnull': False})
+        ours |= Q(pk__in=rows.filter(**{path: prop}).values(rel.field.name))
+        used |= Q(pk__in=rows.values(rel.field.name))
+    return ours | ~used
+
+
 def _scope_related(field, prop, is_update):
     """Restrict one related field in place."""
     target = field.child_relation if isinstance(field, serializers.ManyRelatedField) else field
@@ -128,6 +144,9 @@ def _scope_related(field, prop, is_update):
             field.read_only = True
         else:
             target.queryset = qs.filter(pk=prop.pk)
+        return
+    if model._meta.label == 'guests.Company':
+        target.queryset = qs.filter(_companies_for(model, prop))
         return
     path = property_path(model)
     if path is None:

@@ -19,7 +19,12 @@ export default function MaintenanceListScreen() {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['maintenanceRequests', status],
-    queryFn: () => maintenanceApi.getRequests({ status }),
+    queryFn: async () => {
+      // Open = not started yet: also the ones given to somebody or put on hold
+      const statuses = status === 'PENDING' ? ['PENDING', 'ASSIGNED', 'ON_HOLD'] : [status];
+      const lists = await Promise.all(statuses.map((s) => maintenanceApi.getRequests({ status: s })));
+      return { data: lists.flatMap((l) => l.data) };
+    },
   });
 
   const { refreshing, onRefresh } = useAutoRefresh([refetch]);

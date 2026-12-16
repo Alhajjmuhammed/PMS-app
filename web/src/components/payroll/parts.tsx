@@ -12,6 +12,7 @@ import {
 } from '@/components/ui';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { sendError } from '@/lib/requestKey';
 import { msg, t } from '@/lib/i18n';
 import { MONTHS, RunStatus } from '@/lib/payroll';
 
@@ -136,7 +137,9 @@ export interface FormSpec {
   sections: { title: string; fields: Field[] }[];
   initial: Values;
   /** Saves; what it throws is shown in the panel, which then stays open. */
-  save: (values: Values) => Promise<void>;
+  save: (values: Values, confirmed: boolean) => Promise<void>;
+  /** `save` uses `sendOnce`: when no answer came, say that pressing again is safe. */
+  once?: boolean;
 }
 
 /** One panel for every payroll form. Give it a new `key` for each form that is opened. */
@@ -144,8 +147,16 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
   const [values, setValues] = useState<Values>(spec.initial);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // What the server wants the person to have read before it saves
+  const [warning, setWarning] = useState('');
+  const notes = useRef<HTMLDivElement>(null);
+  // The form is long: what there is to read must be seen next to the button just pressed
+  useEffect(() => { if (error || warning) notes.current?.scrollIntoView?.({ block: 'center' }); }, [error, warning]);
   const busy = useRef(false);
-  const set = (name: string, value: string | boolean) => setValues((v) => ({ ...v, [name]: value }));
+  const set = (name: string, value: string | boolean) => {
+    setWarning('');
+    setValues((v) => ({ ...v, [name]: value }));
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,10 +165,11 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
     setSaving(true);
     setError('');
     try {
-      await spec.save(values);
+      await spec.save(values, !!warning);
       onClose();
-    } catch (err) {
-      setError(apiErrorMessage(err, t('This could not be saved.')));
+    } catch (err: any) {
+      if (err?.response?.data?.code === 'approved_month') setWarning(apiErrorMessage(err));
+      else setError((spec.once ? sendError : apiErrorMessage)(err, t('This could not be saved.')));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -187,8 +199,7 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
 
   return (
     <SlideOver open onClose={onClose} icon={BanknotesIcon} title={spec.title} subtitle={spec.subtitle} onSubmit={submit}
-      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={spec.saveLabel ?? t('Save')} />}>
-      {error && <Notice tone="red">{error}</Notice>}
+      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={warning ? t('Save anyway') : spec.saveLabel ?? t('Save')} />}>
       {spec.intro}
       {spec.sections.map((s) => (
         <FormSection key={s.title} title={s.title}>
@@ -207,6 +218,10 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
           )))}
         </FormSection>
       ))}
+      <div ref={notes} role="alert" className="empty:hidden">
+        {error && <Notice tone="red">{error}</Notice>}
+        {warning && <Notice tone="amber">{warning}</Notice>}
+      </div>
     </SlideOver>
   );
 }

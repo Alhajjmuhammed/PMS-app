@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, FlatList, Alert, useWindowDimensions } from 'react-native';
 import { Text, Card, Button, Chip, IconButton, Modal, Portal, Searchbar } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import { Loading, ErrorMessage } from '../components';
 import { money, toNumber } from '../utils/format';
 import { C } from '../theme';
 import { t, tCode } from '../i18n';
+import { clearRequestKey, sendError, sendOnce } from '../utils/requestKey';
 import { buildOrderLines, cartCount, posLayout } from '../utils/pos';
 
 export default function POSScreen() {
@@ -33,13 +34,17 @@ export default function POSScreen() {
     enabled: !!selectedOutlet,
   });
 
+  // An emptied order is finished: the same items for the next guest are a new one
+  useEffect(() => { if (cart.length === 0) clearRequestKey('order'); }, [cart.length]);
+
   // One atomic call (POST /pos/orders/ with items): either the whole order is
   // created or nothing is, so a failure can never leave a half-filled order
   // behind that a retry would duplicate.
   const createOrder = useMutation({
     mutationFn: async (lines: { menu_item: number; quantity: number }[]) => {
       if (!selectedOutlet) throw new Error(t('Select an outlet first'));
-      return (await posApi.orders.createWithItems({ outlet: selectedOutlet, items: lines })).data;
+      return (await sendOnce('order', (key) =>
+        posApi.orders.createWithItems({ outlet: selectedOutlet, items: lines, idempotency_key: key }))).data;
     },
     onSettled: () => {
       submittingRef.current = false;
@@ -49,10 +54,10 @@ export default function POSScreen() {
       queryClient.invalidateQueries({ queryKey: ['posOrders'] });
       setCart([]);
       setCartOpen(false);
-      Alert.alert(t('Order Created'), t('Order {number} total {total}', { number: order?.order_number ?? '', total: money(order?.total) }));
+      Alert.alert(order?.replayed ? t('This order was already placed') : t('Order Created'), t('Order {number} total {total}', { number: order?.order_number ?? '', total: money(order?.total) }));
     },
     onError: (err: any) => {
-      Alert.alert(t('Error'), err?.message || t('Failed to create order'));
+      Alert.alert(t('Error'), sendError(err, t('Failed to create order')));
     },
   });
 

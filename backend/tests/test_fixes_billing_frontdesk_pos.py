@@ -170,7 +170,7 @@ class TestFolioAndInvoice:
         c, _ = client_for(a['hotel'], 'acct@a.example.com', 'ACCOUNTANT')
         body = {'folio': folio.id, 'bill_to_name': 'Ann', 'total': '1.00', 'status': 'PAID'}
         r1 = c.post('/api/v1/billing/invoices/', body, format='json')
-        r2 = c.post('/api/v1/billing/invoices/', body, format='json')
+        r2 = c.post('/api/v1/billing/invoices/', {**body, 'bill_to_name': 'Ann Ltd'}, format='json')
         assert r1.status_code == 201 and r2.status_code == 201, (r1.data, r2.data)
         assert r1.data['invoice_number'] != r2.data['invoice_number']
         assert r1.data['invoice_number'].startswith('INV-AAA-')

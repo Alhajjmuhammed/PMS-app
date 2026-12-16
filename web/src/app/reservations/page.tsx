@@ -14,6 +14,7 @@ import GuestEmails from '@/components/GuestEmails';
 import StayRoomCharges from '@/components/StayRoomCharges';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
+import { sendError, sendOnce } from '@/lib/requestKey';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { parseISO } from 'date-fns';
@@ -250,17 +251,17 @@ export default function ReservationsPage() {
   /* filtering */
   const filtered = reservations.filter(r => {
     const matchStatus = statusFilter === 'ALL' || r.status === statusFilter;
-    const q = search.toLowerCase();
-    const matchSearch = !q
-      || r.confirmation_number?.toLowerCase().includes(q)
-      || r.guest?.first_name?.toLowerCase().includes(q)
-      || r.guest?.last_name?.toLowerCase().includes(q)
-      || r.guest?.email?.toLowerCase().includes(q);
-    return matchStatus && matchSearch;
+    // every word typed, in any order: "Asha Mushi", "mushi 401"
+    const about = [
+      r.confirmation_number, r.guest?.first_name, r.guest?.last_name, r.guest?.email, r.guest?.phone,
+      r.assigned_room_number, r.external_id,
+    ].join(' ').toLowerCase();
+    return matchStatus && search.toLowerCase().split(/\s+/).every((word) => about.includes(word));
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const paged = paginate(filtered, page);
+  const safePage = Math.min(page, totalPages);   // the list got shorter (check-in from the last page of a tab)
+  const paged = paginate(filtered, safePage);
 
   const createDenied = deniedLookups.filter((n) => n !== 'rooms');
 
@@ -287,7 +288,8 @@ export default function ReservationsPage() {
 
     setSaving(true);
     try {
-      await reservationService.create({
+      const made = await sendOnce('booking', (key) => reservationService.create({
+        idempotency_key: key,
         guest_id: parseInt(form.guest_id),
         room_type_id: parseInt(form.room_type_id),
         check_in_date: form.check_in_date,
@@ -296,12 +298,14 @@ export default function ReservationsPage() {
         children: parseInt(form.children) || 0,
         source: form.source,
         special_requests: form.special_requests,
-      });
-      showToast(t('Reservation created successfully'));
+      }));
+      showToast(made?.replayed
+        ? t('This booking was already saved: {number}', { number: made.confirmation_number })
+        : t('Reservation created successfully'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      setFormError(apiErrorMessage(err, t('Failed to create reservation')));
+      setFormError(sendError(err, t('Failed to create reservation')));
     } finally {
       setSaving(false);
     }
@@ -548,12 +552,12 @@ export default function ReservationsPage() {
               <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
                 <span className="text-sm text-slate-500">{t('{count} total', { count: filtered.length })}</span>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                  <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
-                  <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page, total: totalPages })}</span>
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                  <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page: safePage, total: totalPages })}</span>
+                  <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>
@@ -622,7 +626,7 @@ export default function ReservationsPage() {
         {selected && <>
           <div className="flex items-center gap-3">
             <StatusBadge status={selected.status} />
-            <span className="text-sm text-slate-500">{selected.source?.replace('_', ' ')}</span>
+            <span className="text-sm text-slate-500">{t(SOURCE_OPTIONS.find((o) => o.value === selected.source)?.label ?? tCode(selected.source))}</span>
             {selected.channel_name && (
               <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-200">
                 {t('via {name}', { name: selected.channel_name })}
@@ -688,7 +692,7 @@ export default function ReservationsPage() {
 
           {/* Financial */}
           <div className="bg-brand-50 rounded-xl px-4 py-3 flex justify-between items-center">
-            <span className="text-sm text-slate-600">{t('Total Amount')}</span>
+            <span className="text-sm text-slate-600">{t('Total before tax')}</span>
             <span className="text-xl font-bold text-slate-900">{formatMoney(selected.total_amount)}</span>
           </div>
 

@@ -7,7 +7,7 @@ import api from '@/lib/api';
 import { fieldErrors, formatMoney } from '@/lib/format';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import type { SecondCurrency } from '@/lib/secondCurrency';
-import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
+import { forgetRecordedKey, sendError, sendOnce } from '@/lib/requestKey';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
 import clsx from 'clsx';
 import { CreditCardIcon, ArrowLeftIcon, DocumentTextIcon } from '@heroicons/react/24/outline';
@@ -74,7 +74,7 @@ function PaymentForm() {
       submittingRef.current = false;
       setErrors(fieldErrors(e?.response?.data));
       if (e?.response?.status === 409) setReload((n) => n + 1);   // another rate: show the new amount
-      showToast(isDefiniteAnswer(e) ? apiErrorMessage(e, t('Payment failed')) : t(NO_ANSWER_TEXT), false);
+      showToast(sendError(e, t('Payment failed')), false);
     } finally {
       setLoading(false);
     }

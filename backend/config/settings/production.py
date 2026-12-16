@@ -188,7 +188,9 @@ REST_FRAMEWORK.update({
 # Deep-merge throttle rates so webhook/mfa_verify/mfa_send rates from base are kept
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'].update({
     'anon': '50/hour',
-    'user': '500/hour',
+    # Every page, list and the notification bell (one a minute) counts: at 500 a receptionist or
+    # cashier was shut out for the rest of the hour after some 30 guests or orders.
+    'user': os.getenv('THROTTLE_USER_RATE', '5000/hour'),
     'login': '10/hour',
     'admin': '2000/hour',
 })

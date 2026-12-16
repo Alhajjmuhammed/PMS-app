@@ -139,8 +139,9 @@ def day_revenue(prop, day):
 def revenue_by_date(prop, start, end):
     """
     {date: {'room', 'fb', 'other', 'total'}} for the reports and dashboards. "Total" is always
-    the charge lines, never the money received: a day the night audit closed as the audit
-    stored it, any other day from its charge lines, counted the same way.
+    the charge lines, never the money received, also after the night audit: what is charged
+    between the audit and midnight still belongs to the day. The figures an audit stored
+    count only for a day without charge lines (history taken over from another system).
     """
     from apps.reports.models import DailyStatistics
     if prop is None:   # all hotels: each one has its own closed days
@@ -153,7 +154,7 @@ def revenue_by_date(prop, start, end):
                     have[kind] += amount
         return out
     out = charges_by_date(prop, start, end)
-    for stat in DailyStatistics.objects.filter(property=prop, date__gte=start, date__lte=end):
+    for stat in DailyStatistics.objects.filter(property=prop, date__gte=start, date__lte=end).exclude(date__in=list(out)):
         out[stat.date] = {'room': stat.room_revenue, 'fb': stat.fb_revenue, 'other': stat.other_revenue,
                           'total': stat.total_revenue}
     return out

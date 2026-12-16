@@ -173,7 +173,7 @@ def create_run(prop, month, user):
 
 
 def locked_run(prop, pk):
-    run = PayRun.objects.select_for_update(of=('self',)).filter(property=prop, pk=pk).first()
+    run = PayRun.objects.select_for_update(of=('self',), no_key=True).filter(property=prop, pk=pk).first()
     if run is None:
         raise PayrollError('This pay run does not exist.', 'not_found', 404)
     run.property = prop
@@ -328,7 +328,8 @@ def is_outdated(run, worked=None):
         _set, rates, settings, sdl, slips = worked or work_out_run(run)
     except PayrollError:
         return True
-    return (_fingerprint(slips) != _fingerprint(run.slips.all()) or _plain(rates) != _plain(run.rates)
+    # the totals too: the payslip of a deleted employee is gone, his pay is still in them
+    return (totals_of(slips) != run.totals or _fingerprint(slips) != _fingerprint(run.slips.all()) or _plain(rates) != _plain(run.rates)
             or _plain(settings) != _plain(run.settings) or sdl != run.sdl_applies)
 
 
@@ -368,7 +369,7 @@ def approve(prop, pk, user):
     if run.status != PayRun.Status.CALCULATED:
         raise PayrollError('Calculate the pay run first.', 'not_calculated', 409)
     # nobody can take an instalment, or pay one by hand, while this is going on
-    list(StaffLoan.objects.select_for_update(of=('self',)).filter(employee__property=prop).values_list('pk', flat=True))
+    list(StaffLoan.objects.select_for_update(of=('self',), no_key=True).filter(employee__property=prop).values_list('pk', flat=True))
     if is_outdated(run):
         raise PayrollError('Something changed since the calculation (a salary, an advance, the hours or the rates). '
                            'Calculate again and check the new figures.', 'outdated', 409)
@@ -480,11 +481,20 @@ def share_service_charge(prop, pk, total):
     return run
 
 
+# ── single payments ──
+
+def refuse_fixed_month(employee, last_month):
+    """An allowance, deduction or correction that ends in an approved month would never be paid."""
+    if last_month and PayRun.objects.filter(
+            property=employee.property_id, month=last_month, status__in=PayRun.FINAL).exists():
+        raise PayrollError(f'The pay of {month_name(last_month)} is already approved. Choose a later month.', 'month_approved')
+
+
 # ── advances ──────────────────────────────────────────────────────────────────
 
 @transaction.atomic
 def repay_by_hand(prop, pk, *, amount, note, user):
-    loan = StaffLoan.objects.select_for_update(of=('self',)).filter(employee__property=prop, pk=pk).first()
+    loan = StaffLoan.objects.select_for_update(of=('self',), no_key=True).filter(employee__property=prop, pk=pk).first()
     if loan is None:
         raise PayrollError('This advance does not exist.', 'not_found', 404)
     if amount > loan.balance:

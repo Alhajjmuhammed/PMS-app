@@ -287,7 +287,7 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'guest': 'Guest not found at your property.'})
 
         with transaction.atomic():
-            guest = Guest.objects.select_for_update().get(pk=guest.pk)
+            guest = Guest.objects.select_for_update(no_key=True).get(pk=guest.pk)
             validated_data['guest'] = guest
             return self._apply(guest, points, validated_data)
 

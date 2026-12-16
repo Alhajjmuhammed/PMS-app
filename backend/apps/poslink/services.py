@@ -2,7 +2,8 @@
 The rules of "charge to room": who may be charged, posting and taking back a charge, the
 connection itself, and what the hotel's staff see.
 
-Rows are locked in the order used everywhere: reservation, then folio. A charge and its
+Rows are locked in the order used everywhere: reservation, then folio (no_key: rows that point
+to them may still be added). A charge and its
 reversal only change while the folio is locked, and (link, key) is unique in the database,
 so the same charge sent twice at the same moment is posted once.
 """
@@ -25,6 +26,7 @@ from apps.billing.exchange import convert, current_rate
 from apps.billing.models import RESTAURANT_CATEGORY, ChargeCode, Folio, FolioCharge, Invoice
 from apps.billing.payments import _after_change, lock_folio
 from apps.billing.reporting import day_bounds
+from apps.billing.services import MAX_BILL
 from apps.core.background import after_commit, run_later
 from apps.core.business_date import property_today, property_tz
 from apps.core.money import property_currency
@@ -315,7 +317,7 @@ def _post_charge(link, key, data):
 
     _require_on(link)
     stay = LinkedStay.objects.filter(link=link, token=data['stay']).select_related('check_in').first()
-    reservation = stay and Reservation.objects.select_for_update().filter(pk=stay.check_in.reservation_id).first()
+    reservation = stay and Reservation.objects.select_for_update(no_key=True).filter(pk=stay.check_in.reservation_id).first()
     if not reservation:
         raise LinkRefused('This guest is not staying in the hotel.', 'NOT_IN_HOUSE')
     # Behind the lock: the same charge may have arrived while we waited.
@@ -340,7 +342,7 @@ def _post_charge(link, key, data):
     amount, rate = _in_hotel_currency(link, data['amount'], data['currency'])
     if amount <= 0:
         raise LinkRefused("This amount is too small for the hotel's currency.", 'CURRENCY')
-    if amount >= Decimal('1e8'):
+    if amount >= Decimal('1e8') or folio.total_charges + folio.total_taxes + amount > MAX_BILL:
         raise _bad('This amount is too large.', 'amount')
     left = limit_left(check_in)
     if left is not None and amount > left:
@@ -408,7 +410,7 @@ def reverse_charge(link, key, *, reason='', by=''):
         raise _not_received()
     with transaction.atomic():
         folio = found.folio and lock_folio(found.folio)
-        found = RoomCharge.objects.select_for_update(of=('self',)).select_related('folio_charge').get(pk=found.pk)
+        found = RoomCharge.objects.select_for_update(of=('self',), no_key=True).select_related('folio_charge').get(pk=found.pk)
         if found.state == RoomCharge.State.REVERSED:
             return found
         line = found.folio_charge
@@ -512,7 +514,7 @@ def connect(link_pk, key, data):
     name = _text(data, 'name', 120, required=True)
     currency = _text(data, 'currency', 3, required=True).upper()
     with transaction.atomic():
-        link = PosLink.objects.select_for_update(of=('self',)).select_related('property').get(pk=link_pk)
+        link = PosLink.objects.select_for_update(of=('self',), no_key=True).select_related('property').get(pk=link_pk)
         now = timezone.now()
         fresh = bool(link.pending_key) and secrets.compare_digest(link.pending_key, key) and link.pending_until > now
         if not fresh:
@@ -595,7 +597,7 @@ def waiting_charges(link):
 def disconnect(link):
     """New charges stop. The key still settles open ones for DISCONNECTED_DAYS."""
     with transaction.atomic():
-        link = PosLink.objects.select_for_update().get(pk=link.pk)
+        link = PosLink.objects.select_for_update(no_key=True).get(pk=link.pk)
         if link.is_connected:
             link.disconnected_at = timezone.now()
         link.pending_key, link.pending_until = '', None
@@ -869,7 +871,7 @@ def set_plan(prop, plan, *, confirm=False):
     if plan not in Property.Plan.values:
         raise LinkRefused('Choose one of the plans.', 'INVALID', 400, field='plan')
     with transaction.atomic():
-        prop = Property.objects.select_for_update().get(pk=prop.pk)
+        prop = Property.objects.select_for_update(no_key=True).get(pk=prop.pk)
         before = prop.plan
         if before == plan:
             return before

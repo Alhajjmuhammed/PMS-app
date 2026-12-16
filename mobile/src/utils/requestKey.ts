@@ -1,12 +1,12 @@
 import * as SecureStore from 'expo-secure-store';
-import { msg } from '../i18n';
+import { msg, t } from '../i18n';
 
 /**
- * Keys that stop a payment from being recorded twice (same as web/src/lib/requestKey.ts).
+ * Keys that stop a payment, a booking or an order from being recorded twice (same as web/src/lib/requestKey.ts).
  *
- * The key of a payment is kept, also when the app is closed, until the server has given
+ * The key of an entry is kept, also when the app is closed, until the server has given
  * a definite answer. When the connection drops, the button can be pressed again and the
- * server answers with the payment it already has.
+ * server answers with the entry it already has.
  */
 const memory = new Map<string, string>();
 const storeName = (scope: string) => `request-key.${scope}`;   // letters, digits, . - _ only
@@ -59,4 +59,8 @@ export async function forgetRecordedKey(
 }
 
 export const NO_ANSWER_TEXT =
-  msg('No answer from the server. Press the button again: the payment will not be recorded twice.');
+  msg('No answer from the server. Press the button again: the entry will not be recorded twice.');
+
+/** What to show when `sendOnce` failed: the refusal of the server, or that pressing again is safe. */
+export const sendError = (error: any, fallback: string): string =>
+  (isDefiniteAnswer(error) ? error?.message || fallback : t(NO_ANSWER_TEXT));

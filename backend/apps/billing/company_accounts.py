@@ -16,7 +16,7 @@ from apps.core.money import format_money, property_currency
 
 from .exchange import amount_due, unit_of
 from .models import CompanyAccount, CompanySettlement, Payment
-from .payments import PaymentError, check_reference, clean_reason, to_cents, replay_of
+from .payments import PaymentError, check_reference, clean_reason, hold_shift, to_cents, replay_of
 
 
 def with_balances(accounts):
@@ -101,6 +101,7 @@ def settle(account, *, amount, method, reference='', notes='', user=None, key=No
         shown = format_money(max(amount_due(debt, currency), Decimal('0')), currency)
         raise PaymentError(f'{account.company.name} owes {shown}; the payment cannot be more.',
                            'SETTLEMENT_TOO_HIGH', field='amount', owed=str(debt))
+    hold_shift(user)
     return CompanySettlement.objects.create(
         account=account, amount=amount, payment_method=method, reference=reference, notes=notes or '',
         received_by=user, idempotency_key=key or None)

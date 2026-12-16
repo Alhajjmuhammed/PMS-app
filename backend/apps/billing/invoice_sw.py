@@ -57,6 +57,7 @@ TEXTS = {
     'Given back {amount} ({rate})': 'Imerudishwa {amount} ({rate})',
     'Received {amount} ({rate})': 'Imepokelewa {amount} ({rate})',
     'Voided': 'Imefutwa',
+    'Voided: {description}': 'Imefutwa: {description}',
     'M-Pesa': 'M-Pesa',
     'Mixx by Yas (Tigo Pesa)': 'Mixx by Yas (Tigo Pesa)',
     'Airtel Money': 'Airtel Money',

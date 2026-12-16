@@ -210,7 +210,7 @@ def save_role_set(actor, prop, role_code, codes, request=None):
         codes |= set(before) - set(P.effective_permissions(actor))
     _check_grant(actor, prop, set(codes) - set(before))
     from apps.accounts.models import RolePermissionSet
-    row, _ = RolePermissionSet.objects.select_for_update().get_or_create(property=prop, role_code=role_code)
+    row, _ = RolePermissionSet.objects.select_for_update(no_key=True).get_or_create(property=prop, role_code=role_code)
     row.permissions = sorted(codes)
     row.updated_by = actor
     row.save()
@@ -364,7 +364,7 @@ def set_disabled_modules(actor, prop, modules, request=None):
     if core:
         raise PermError('These modules cannot be switched off: ' + ', '.join(core), 400)
     # The row as it is now: the plan may have changed since the page was opened
-    now = type(prop).objects.select_for_update().get(pk=prop.pk)
+    now = type(prop).objects.select_for_update(no_key=True).get(pk=prop.pk)
     for code in sorted(P.plan_hides(now) - set(modules)):
         raise PermError(f'The plan of this hotel does not use the module {MODULES[code][0]}. It stays off.', 400)
     before = P.disabled_modules(now)

@@ -47,9 +47,9 @@ class FolioChargeSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'charge_code', 'charge_code_name', 'description',
             'quantity', 'unit_price', 'amount', 'tax_amount', 'total',
-            'charge_date', 'is_posted', 'reference', 'discount'
+            'charge_date', 'is_posted', 'reference', 'discount', 'void_of'
         ]
-        read_only_fields = ['discount']
+        read_only_fields = ['discount', 'void_of']
     
     def get_total(self, obj):
         """Calculate total including tax."""
@@ -57,6 +57,9 @@ class FolioChargeSerializer(serializers.ModelSerializer):
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
+        line = getattr(obj, 'voided_by_line', None)
+        data['voided'] = line and {'reason': line.void_reason, 'by': person_name(line.posted_by),
+                                   'date': line.charge_date.isoformat()}
         if obj.charge_code.category == RESTAURANT_CATEGORY:   # charged by a connected restaurant
             from apps.poslink.services import TAX_NOTE
             first = getattr(obj, 'pos_charge', None)
@@ -256,8 +259,8 @@ class FolioCreateSerializer(serializers.ModelSerializer):
 
 class AddChargeSerializer(serializers.Serializer):
     charge_code_id = serializers.IntegerField()
-    description = serializers.CharField(required=False, allow_blank=True)
-    quantity = serializers.IntegerField(default=1, min_value=1)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    quantity = serializers.IntegerField(default=1, min_value=1, max_value=9999)
     unit_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0'))
 
 

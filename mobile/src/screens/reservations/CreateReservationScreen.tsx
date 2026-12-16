@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, Card, Chip, SegmentedButtons, HelperText, List } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { reservationsApi, guestsApi, roomsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { guestName, money, toNumber } from '../../utils/format';
+import { sendError, sendOnce } from '../../utils/requestKey';
 import { isForbidden } from '../../services/api';
 import { createReservationParams, lookupDeniedText } from '../../utils/reservations';
 import { C } from '../../theme';
@@ -95,18 +96,23 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     [form.check_in_date, form.check_out_date]
   );
 
+  const sending = useRef(false);   // a second tap before the button is disabled
   const createMutation = useMutation({
-    mutationFn: (data: any) => reservationsApi.create(data),
+    mutationFn: (data: any) => sendOnce('booking', (key) => reservationsApi.create({ ...data, idempotency_key: key })),
     onSuccess: (resp: any) => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       const conf = resp?.data?.confirmation_number;
-      Alert.alert(t('Reservation created'), conf ? t('Confirmation #{number}', { number: conf }) : t('The reservation was created.'));
+      Alert.alert(
+        resp?.data?.replayed ? t('This booking was already saved') : t('Reservation created'),
+        conf ? t('Confirmation #{number}', { number: conf }) : t('The reservation was created.'),
+      );
       navigation.goBack();
     },
     onError: (error: any) => {
-      Alert.alert(t('Could not create reservation'), error?.message || t('Please try again.'));
+      Alert.alert(t('Could not create reservation'), sendError(error, t('Please try again.')));
     },
+    onSettled: () => { sending.current = false; },
   });
 
   const validDates = (): boolean => {
@@ -202,6 +208,8 @@ export default function CreateReservationScreen({ navigation, route }: any) {
             ...(newGuest.phone.trim() ? { guest_phone: sanitizeInput.trim(newGuest.phone) } : {}),
           };
 
+    if (sending.current) return;
+    sending.current = true;
     createMutation.mutate({
       ...guestFields,
       room_type_id: roomTypeId,

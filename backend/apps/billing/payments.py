@@ -18,7 +18,7 @@ from django.utils import timezone
 from apps.core.money import format_money, property_currency
 
 from .exchange import amount_due, convert, current_rate, folio_due, round_to_unit, second_currency, to_base, unit_of
-from .models import Folio, Invoice, Payment
+from .models import CashierShift, Folio, Invoice, Payment
 
 
 class PaymentError(ValueError):
@@ -47,6 +47,17 @@ def lock_folio(folio):
     list(Folio.objects.select_for_update(no_key=True).filter(pk=folio.pk).values_list('pk', flat=True))
     folio.refresh_from_db()
     return folio
+
+
+def hold_shift(user):
+    """
+    Wait for a closing of this person's shift, and keep it from being closed until the
+    payment is saved: money is then either in the shift that was counted or after it.
+    Last lock before the payment is created.
+    """
+    if user is not None:
+        list(CashierShift.objects.select_for_update(no_key=True).filter(
+            user=user, shift_end__isnull=True).order_by('pk').values_list('pk', flat=True))
 
 
 def method_label(method):
@@ -222,7 +233,7 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
             raise PaymentError(f'This amount is worth less than {format_money(unit_of(rate.base_currency), rate.base_currency)}'
                                '.', 'INVALID_AMOUNT', field='amount')
     received['amount'] = amount
-    if amount >= Decimal('1e10'):
+    if folio.total_payments + amount >= Decimal('1e10'):
         raise PaymentError('This amount is too large.', 'INVALID_AMOUNT', field='amount')
 
     points = 0
@@ -237,6 +248,7 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
         _check_not_more_than_balance(folio, amount, 'Loyalty points')
         points = points_for(folio, amount)
 
+    hold_shift(user)
     payment = Payment.objects.create(
         folio=folio, payment_method=method, reference=reference, **received,
         card_last_four=card_last_four or '', notes=notes or '', received_by=user,
@@ -381,6 +393,7 @@ def refund_payment(payment, *, amount, reason, method=None, reference='', user=N
         given = -sum(r.loyalty_points for r in payment.refunds.filter(status=Payment.Status.COMPLETED))
         points = int(payment.loyalty_points * (payment.amount - left + amount) / payment.amount) - given
 
+    hold_shift(user)
     refund = Payment.objects.create(
         folio=folio, payment_method=method, reference=reference, refund_of=payment, **received,
         refund_reason=reason, received_by=user, idempotency_key=key or None,

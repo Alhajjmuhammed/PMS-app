@@ -11,6 +11,7 @@ import {
   EmptyState, LoadingState, PageBody, PageHeader, StatCard, StatGrid, TableCard, btnPrimary, btnSecondary, inputClass,
   labelClass, stackCell, stackHead, stackRow, tbodyClass, tdClass, thClass, theadRowClass, trClass,
 } from '@/components/ui';
+import { OrderNumber, RestaurantOrderPanel } from '@/components/billing/RestaurantOrder';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { hotelTime, showDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
@@ -30,6 +31,9 @@ export default function RestaurantChargesPage() {
   const [error, setError] = useState('');
   const [found, setFound] = useState<{ name: string; differences: Difference[]; matched: number; error: string }[] | null>(null);
   const [busy, setBusy] = useState('');
+  const [order, setOrder] = useState<{ id: number; number: string } | null>(null);
+
+  const closeOrder = useCallback(() => setOrder(null), []);
 
   const load = useCallback(async () => {
     setError('');
@@ -145,7 +149,7 @@ export default function RestaurantChargesPage() {
                     <tr key={c.id} className={clsx(trClass, stackRow)}>
                       <td className={clsx(tdClass, stackCell, 'whitespace-nowrap text-slate-500')}>{when(c.at)}</td>
                       <td className={clsx(tdClass, stackCell)}>
-                        <span className="block break-words font-medium text-slate-800">{c.order_number}</span>
+                        <OrderNumber text={c.order_number} number={c.order_number} onOpen={() => setOrder({ id: c.id, number: c.order_number })} />
                         <span className="block text-xs text-slate-500">{c.outlet || c.restaurant}{c.cashier && `, ${c.cashier}`}</span>
                       </td>
                       <td className={clsx(tdClass, stackCell, 'text-slate-700')}>{t('Room {number}', { number: c.room })}, {c.guest}</td>
@@ -171,6 +175,7 @@ export default function RestaurantChargesPage() {
             )}
           </TableCard>
         </>}
+        {order && <RestaurantOrderPanel chargeId={order.id} number={order.number} onClose={closeOrder} />}
       </PageBody>
     </Layout>
   );

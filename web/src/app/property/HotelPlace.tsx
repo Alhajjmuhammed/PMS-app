@@ -66,7 +66,8 @@ export default function HotelPlace({ value, suggestion, saved, isNew, onChange }
         message={(
           <div className="space-y-2">
             <p>{t('Bills, invoices, receipts and approved payslips stay exactly as they are, with the names they have.')}</p>
-            <p>{t('No tax and no rate is changed by itself. Afterwards look at the taxes on this page and at the payroll rates: the rates have to be entered and confirmed for the new place before the next pay run.')}</p>
+            {(value || 'MAINLAND') === asking ? <p>{t('It already works that way, so nothing else changes.')}</p>
+              : <p>{t('No tax and no rate is changed by itself. Afterwards look at the taxes on this page and at the payroll rates: the rates have to be entered and confirmed for the new place before the next pay run.')}</p>}
             <p>{t('Then press Save.')}</p>
           </div>
         )}

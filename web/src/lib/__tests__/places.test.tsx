@@ -116,6 +116,11 @@ describe('the setting', () => {
     fireEvent.change(select, { target: { value: 'ZANZIBAR' } });
     expect(select.value).toBe('');
     expect(body()).toContain('Bills, invoices, receipts and approved payslips stay exactly as they are');
+    expect(body()).toContain('the rates have to be entered and confirmed for the new place');
+    fireEvent.click(button('Cancel'));
+    fireEvent.change(select, { target: { value: 'MAINLAND' } });
+    expect(body()).toContain('It already works that way');
+    fireEvent.change(select, { target: { value: 'ZANZIBAR' } });
     fireEvent.click(button('Yes, it is there'));
     expect(select.value).toBe('ZANZIBAR');
     expect(screen.getByLabelText('Another ZRA number (optional)')).toBeTruthy();

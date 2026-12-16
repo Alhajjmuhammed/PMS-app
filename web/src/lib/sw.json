@@ -1375,6 +1375,7 @@
   "Issue the receipt in the VFMS of the ZRA first, then record it here. This system is not connected to the VFMS and does not send anything to the ZRA.": "Toa kwanza risiti kwenye VFMS ya ZRA, kisha iandike hapa. Mfumo huu haujaunganishwa na VFMS na hautumi chochote ZRA.",
   "Issue the receipt on the EFD machine or VFD app first, then record it here. This system does not send anything to the TRA.": "Toa kwanza risiti kwenye mashine ya EFD au programu ya VFD, kisha iandike hapa. Mfumo huu hautumi chochote TRA.",
   "Issued": "Imetolewa",
+  "It already works that way, so nothing else changes.": "Tayari inafanya kazi hivyo, kwa hiyo hakuna kingine kinachobadilika.",
   "It also needs \"{code}\": {reason}": "Inahitaji pia \"{code}\": {reason}",
   "It decides the names on receipts and payslips (TRA or ZRA, NSSF or ZSSF), and which taxes and payroll rates are suggested.": "Huamua majina kwenye risiti na hati za mishahara (TRA au ZRA, NSSF au ZSSF), na kodi na viwango vya mishahara vinavyopendekezwa.",
   "It is not clear whether the ZSSF is worked out on basic pay or on gross pay. Gross pay is filled in.": "Haijulikani wazi kama ZSSF hukokotolewa kwa mshahara wa msingi au kwa mapato yote. Imewekwa mapato yote.",

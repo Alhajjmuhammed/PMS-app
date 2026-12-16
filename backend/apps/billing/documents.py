@@ -6,6 +6,7 @@ Lines, payments and totals are the folio's current ones. An invoice gives the do
 its number and dates; without one it is the guest's bill of the folio (no number is
 made up). Nothing here is saved or recalculated.
 """
+import unicodedata
 from collections import OrderedDict
 from decimal import Decimal
 
@@ -224,6 +225,26 @@ def build_document(folio, invoice=None):
     }
 
 
+# letters that are not a plain letter with a mark
+PLAIN = str.maketrans({'Ł': 'L', 'ł': 'l', 'Đ': 'D', 'đ': 'd', 'ı': 'i', 'Ŋ': 'N', 'ŋ': 'n', 'Ɓ': 'B', 'ɓ': 'b', 'Ɗ': 'D',
+                       'ɗ': 'd', 'Ħ': 'H', 'ħ': 'h', 'ʼ': "'", 'ʻ': "'"})
+
+
+def printable(text):
+    """
+    The PDF font has the Western European letters only and prints a black box for any other.
+    A name like Ngũgĩ or Łukasz is printed as Ngugi, Lukasz; other scripts cannot be helped here.
+    """
+    def one(char):
+        try:
+            char.encode('cp1252')
+            return char
+        except UnicodeEncodeError:
+            plain = ''.join(c for c in unicodedata.normalize('NFKD', char.translate(PLAIN)) if not unicodedata.combining(c))
+            return plain if plain.isascii() else char
+    return ''.join(one(c) for c in unicodedata.normalize('NFC', str(text)))
+
+
 def render_pdf(doc, lang='en'):
     """The document as an A4 PDF (bytes), in English or Swahili (lang='sw')."""
     from io import BytesIO
@@ -246,11 +267,11 @@ def render_pdf(doc, lang='en'):
     grey, light = colors.HexColor('#94a3b8'), colors.HexColor('#f1f5f9')
 
     def p(text, style=normal, bold=False):
-        text = escape(str(text))
+        text = escape(printable(text))
         return Paragraph(f'<b>{text}</b>' if bold else text, style)
 
     def labelled(label, value, style=normal):
-        return Paragraph(f'<b>{escape(tr(label))}</b> {escape(str(value))}', style)
+        return Paragraph(f'<b>{escape(tr(label))}</b> {escape(printable(value))}', style)
 
     def cash(value):
         return format_money(value, doc['currency'])

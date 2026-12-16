@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from datetime import date
 import re
+import unicodedata
 from api.guest_id import GuestIdFieldsMixin
 from api.perms import has_perm
 from apps.billing.models import RESTAURANT_CATEGORY, FolioCharge
@@ -118,6 +119,17 @@ class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
         return f'{total or 0:.2f}'
 
 
+def clean_name(value, label):
+    """Names of any language (José, St. John, O’Neill), also a single letter; no digits or markup."""
+    value = value.strip()
+    if not value:
+        raise serializers.ValidationError(f'{label} is required.')
+    if not any(c.isalpha() for c in value) or any(
+            not (c.isalpha() or c in " .'’‘`-" or unicodedata.category(c).startswith('M')) for c in value):
+        raise serializers.ValidationError(f'{label} contains invalid characters.')
+    return value
+
+
 class GuestCreateSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     """The ID may be entered on create; it is echoed only with guests.documents."""
     language = serializers.ChoiceField(choices=EMAIL_LANGUAGES, required=False, allow_blank=True)
@@ -134,28 +146,20 @@ class GuestCreateSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     
     def validate_first_name(self, value):
         """Validate first name."""
-        if not value or len(value.strip()) < 2:
-            raise serializers.ValidationError("First name must be at least 2 characters.")
-        if len(value) > 100:
-            raise serializers.ValidationError("First name is too long.")
-        if not re.match(r'^[a-zA-Z\s\'-]+$', value):
-            raise serializers.ValidationError("First name contains invalid characters.")
-        return value.strip()
+        return clean_name(value, 'First name')
     
     def validate_last_name(self, value):
         """Validate last name."""
-        if not value or len(value.strip()) < 2:
-            raise serializers.ValidationError("Last name must be at least 2 characters.")
-        if len(value) > 100:
-            raise serializers.ValidationError("Last name is too long.")
-        if not re.match(r'^[a-zA-Z\s\'-]+$', value):
-            raise serializers.ValidationError("Last name contains invalid characters.")
-        return value.strip()
+        return clean_name(value, 'Last name')
     
     def validate_email(self, value):
         """Validate email uniqueness and format."""
         if value:  # only validate if provided
-            if Guest.objects.filter(email=value).exists():
+            # only this hotel's guests: the same person may be a guest of another hotel,
+            # and whether he is must not be told here
+            prop = getattr(getattr(self.context.get('request'), 'user', None), 'assigned_property', None)
+            known = Guest.objects.filter(email__iexact=value)
+            if (known.filter(home_property=prop) if prop else known).exists():
                 raise serializers.ValidationError("A guest with this email already exists.")
             return value.lower()
         return value

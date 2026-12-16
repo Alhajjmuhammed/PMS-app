@@ -58,8 +58,11 @@ export default function NightAuditPage() {
     try {
       const response = await api.get('/api/v1/reports/daily/', { params: { date: auditDate } });
       const d = response.data;
+      const parts = [d.room_revenue, d.fb_revenue, d.other_revenue];
       setSummary({
         ...d,
+        // The total of the three lines above it (before the audit the server's own total is money received).
+        total_revenue: parts.some((v) => v == null) ? d.total_revenue : parts.reduce((sum, v) => sum + Number(v), 0),
         total_checkins: d.arrivals ?? d.total_checkins ?? 0,
         total_checkouts: d.departures ?? d.total_checkouts ?? 0,
         occupied_rooms: d.in_house ?? d.occupied_rooms ?? 0,

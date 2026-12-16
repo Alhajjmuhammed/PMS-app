@@ -29,6 +29,7 @@ from .checkin_serializers import (
 logger = logging.getLogger(__name__)
 
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
+from api.locking import LockedUpdateMixin
 from api.params import parse_date
 from .checkout import check_out, refusal
 from api.v1.reports.financial import FinancialRedactionMixin
@@ -73,7 +74,7 @@ class CheckInListCreateView(generics.ListCreateAPIView):
             raise DRFValidationError(str(e))
 
 
-class CheckInDetailView(generics.RetrieveUpdateAPIView):
+class CheckInDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
     """Retrieve or update a check-in (no delete: it would leave room/reservation states wrong)."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = CheckInSerializer
@@ -267,7 +268,7 @@ class ConvertWalkInView(APIView):
     @transaction.atomic
     def post(self, request, pk):
         try:
-            walk_in = WalkIn.objects.select_for_update().get(
+            walk_in = WalkIn.objects.select_for_update(no_key=True).get(
                 pk=pk,
                 property=request.user.assigned_property
             )
@@ -300,7 +301,7 @@ class ConvertWalkInView(APIView):
             # type row is locked so two bookings can't take the last room.
             from apps.rooms.models import RoomType
             from apps.reservations.services import AvailabilityService
-            room_type = RoomType.objects.select_for_update().get(pk=walk_in.room_type_id)
+            room_type = RoomType.objects.select_for_update(no_key=True).get(pk=walk_in.room_type_id)
             free = AvailabilityService.room_type_free_count(
                 walk_in.property_id, room_type.id, check_in_date, check_out_date
             )

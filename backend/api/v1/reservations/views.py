@@ -23,12 +23,14 @@ from apps.rates.models import RatePlan
 from apps.guests.models import Guest
 from apps.rooms.models import RoomType
 from apps.channels.models import Channel
+from apps.frontdesk.models import CheckIn
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from .serializers import (
     ReservationSerializer, ReservationCreateSerializer, with_reservation_details,
     GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer
 )
-from api.params import parse_date
+from api.locking import LockedUpdateMixin
+from api.params import MAX_AMOUNT, parse_date
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +157,7 @@ def refuse_status_change(request, instance, actions):
         raise DRFValidationError({'status': f'The status cannot be edited here; use {actions}.'})
 
 
-class ReservationDetailView(generics.RetrieveUpdateAPIView):
+class ReservationDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     required_perms = {'GET': 'reservations.view', 'PUT': 'reservations.edit', 'PATCH': 'reservations.edit'}
     serializer_class = ReservationSerializer
@@ -167,7 +169,6 @@ class ReservationDetailView(generics.RetrieveUpdateAPIView):
         and keep the price in line with the new number of nights.
         """
         reservation = serializer.instance
-        Reservation.objects.select_for_update().filter(pk=reservation.pk).first()   # one change at a time
         refuse_status_change(self.request, reservation, 'confirm, check-in, check-out, cancel or no-show')
         data = serializer.validated_data
         old_in, old_out = reservation.check_in_date, reservation.check_out_date
@@ -178,6 +179,12 @@ class ReservationDetailView(generics.RetrieveUpdateAPIView):
 
         if new_out <= new_in:
             raise DRFValidationError({'check_out_date': 'Check-out date must be after check-in date.'})
+        if dates_changed and (new_out - new_in).days > 365:
+            raise DRFValidationError({'check_out_date': 'Maximum stay is 365 nights.'})
+        if dates_changed and reservation.status == 'CHECKED_OUT':
+            raise DRFValidationError({'check_out_date': 'The guest has left: the dates of this stay cannot be changed.'})
+        if new_in != old_in and reservation.status == 'CHECKED_IN':
+            raise DRFValidationError({'check_in_date': 'The guest is in the house: only the check-out date can be changed.'})
 
         holds_inventory = new_status in AvailabilityService.INVENTORY_STATUSES
         reactivated = holds_inventory and reservation.status not in AvailabilityService.INVENTORY_STATUSES
@@ -187,7 +194,7 @@ class ReservationDetailView(generics.RetrieveUpdateAPIView):
                 needed[rr.room_type_id] = needed.get(rr.room_type_id, 0) + 1
             # Lock the room types (same lock as new bookings) so a concurrent
             # booking can't take the room while this change is being checked.
-            room_types = RoomType.objects.select_for_update().filter(id__in=needed).order_by('id')
+            room_types = RoomType.objects.select_for_update(no_key=True).filter(id__in=needed).order_by('id')
             for rt in room_types:
                 free = AvailabilityService.room_type_free_count(
                     reservation.hotel_id, rt.id, new_in, new_out,
@@ -206,6 +213,7 @@ class ReservationDetailView(generics.RetrieveUpdateAPIView):
         # Agreed nights keep their price, new ones get the hotel's price
         if dates_changed:
             change_dates(reservation)
+            CheckIn.objects.filter(reservation=reservation).update(expected_check_out=new_out)
 
     def get_queryset(self):
         qs = Reservation.objects.select_related(
@@ -247,7 +255,7 @@ class ReservationCreateView(APIView):
         # Room type must belong to the user's property. select_for_update locks
         # the room type row so two bookings for the same type are processed one
         # at a time - this is what stops double-booking the last room.
-        room_type_qs = RoomType.objects.select_for_update()
+        room_type_qs = RoomType.objects.select_for_update(no_key=True)
         if prop:
             room_type_qs = room_type_qs.filter(hotel=prop)
         room_type = get_object_or_404(room_type_qs, pk=data['room_type_id'])
@@ -286,6 +294,8 @@ class ReservationCreateView(APIView):
         if data.get('rate_plan_id') and rate_plan is None and nightly_rate is None and channel is None:
             return Response({'error': 'Rate plan not found', 'code': 'NO_RATE_PLAN'},
                             status=status.HTTP_400_BAD_REQUEST)
+        if nightly_rate and nightly_rate * (check_out - check_in).days > MAX_AMOUNT:
+            return Response({'error': 'This amount is too large.'}, status=status.HTTP_400_BAD_REQUEST)
         nightly = None
         if nightly_rate is None:
             try:
@@ -379,6 +389,7 @@ class CancelReservationView(APIView):
     """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
+    @transaction.atomic
     def post(self, request, pk):
         # Check if rate limited
         if getattr(request, 'limited', False):
@@ -388,7 +399,7 @@ class CancelReservationView(APIView):
             )
         
         try:
-            qs = Reservation.objects.all()
+            qs = Reservation.objects.select_for_update(no_key=True)   # he may be checked in right now
             if request.user.assigned_property:
                 qs = qs.filter(hotel=request.user.assigned_property)
             reservation = qs.get(pk=pk)
@@ -423,9 +434,10 @@ class ConfirmReservationView(APIView):
     """Set reservation status to CONFIRMED. Only valid from PENDING."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
+    @transaction.atomic
     def post(self, request, pk):
         try:
-            qs = Reservation.objects.all()
+            qs = Reservation.objects.select_for_update(no_key=True)   # he may be checked in right now
             if request.user.assigned_property:
                 qs = qs.filter(hotel=request.user.assigned_property)
             reservation = qs.get(pk=pk)
@@ -448,9 +460,10 @@ class NoShowView(APIView):
     """Mark a reservation as NO_SHOW. Only valid from CONFIRMED or PENDING."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
+    @transaction.atomic
     def post(self, request, pk):
         try:
-            qs = Reservation.objects.all()
+            qs = Reservation.objects.select_for_update(no_key=True)   # he may be checked in right now
             if request.user.assigned_property:
                 qs = qs.filter(hotel=request.user.assigned_property)
             reservation = qs.get(pk=pk)
@@ -483,7 +496,7 @@ class ReinstateNoShowView(APIView):
         from apps.core.business_date import property_today
         from apps.reservations.models import ReservationLog
 
-        qs = Reservation.objects.select_for_update()
+        qs = Reservation.objects.select_for_update(no_key=True)
         if request.user.assigned_property:
             qs = qs.filter(hotel=request.user.assigned_property)
         reservation = qs.filter(pk=pk).first()
@@ -504,7 +517,7 @@ class ReinstateNoShowView(APIView):
         needed = {}
         for rr in reservation.rooms.all():
             needed[rr.room_type_id] = needed.get(rr.room_type_id, 0) + 1
-        room_types = RoomType.objects.select_for_update().filter(id__in=needed).order_by('id')
+        room_types = RoomType.objects.select_for_update(no_key=True).filter(id__in=needed).order_by('id')
         for rt in room_types:
             free = AvailabilityService.room_type_free_count(
                 reservation.hotel_id, rt.id, reservation.check_in_date, reservation.check_out_date,

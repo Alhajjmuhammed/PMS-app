@@ -139,21 +139,22 @@ export default function FolioDetailPage() {
 
   const handleAddCharge = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chargeForm.charge_code_id || !chargeForm.unit_price) return;
+    if (!chargeForm.charge_code_id || !chargeForm.unit_price || savingCharge) return;
     setSavingCharge(true);
     try {
-      await api.post(`/api/v1/billing/folios/${params.id}/add-charge/`, {
+      await sendOnce(`charge:${params.id}`, (key) => api.post(`/api/v1/billing/folios/${params.id}/add-charge/`, {
+        idempotency_key: key,
         charge_code_id: parseInt(chargeForm.charge_code_id),
         description: chargeForm.description || undefined,
         quantity: parseInt(chargeForm.quantity),
         unit_price: chargeForm.unit_price,
-      });
+      }));
       showToast(t('Charge added'));
       setChargeForm({ charge_code_id: '', description: '', quantity: '1', unit_price: '' });
       setShowChargeForm(false);
       await load();
     } catch (e: any) {
-      showToast(apiErrorMessage(e, t('Failed to add charge')), false);
+      showToast(isDefiniteAnswer(e) ? apiErrorMessage(e, t('Failed to add charge')) : t(NO_ANSWER_TEXT), false);
     } finally {
       setSavingCharge(false);
     }

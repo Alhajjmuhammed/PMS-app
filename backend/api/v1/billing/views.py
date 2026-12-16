@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from apps.billing.company_accounts import why_not, with_balances
 from apps.billing.loyalty import points_info
@@ -21,10 +22,11 @@ from apps.billing.services import (
 from apps.core.money import property_currency
 from apps.billing.adjustments import DISCOUNT_CODES, apply_discount, cancel_discount
 from apps.billing.payments import (
-    PaymentError, refund_payment, take_payment, void_payment,
+    PaymentError, lock_folio, refund_payment, take_payment, void_payment,
 )
 from api.audit import audit
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
+from api.locking import LockedUpdateMixin
 from api.params import parse_id
 from api.perms import HasPerm, PermissionDenied, has_perm
 from api.endpoint_perms import SUPERUSER
@@ -133,7 +135,7 @@ class FolioListCreateView(generics.ListCreateAPIView):
         return Response(full.data, status=status.HTTP_201_CREATED)
 
 
-class FolioDetailView(generics.RetrieveUpdateAPIView):
+class FolioDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
     """Retrieve or update a folio."""
     permission_classes = [IsAuthenticated, CanViewBilling]
     serializer_class = FolioSerializer
@@ -249,8 +251,11 @@ class AddChargeView(APIView):
                 unit_price=data['unit_price'],
                 quantity=data.get('quantity', 1),
                 description=data.get('description'),
-                posted_by=request.user
+                posted_by=request.user,
+                key=idempotency_key(request)
             )
+        except PaymentError as e:
+            return Response(e.body(), status=e.status)
         except FolioClosedError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
         
@@ -670,8 +675,15 @@ class InvoiceListView(generics.ListCreateAPIView):
         
         serializer = InvoiceSerializer(data=request.data)
         if serializer.is_valid():
-            invoice = serializer.save()
-            return Response(InvoiceSerializer(invoice).data, status=status.HTTP_201_CREATED)
+            with transaction.atomic():
+                folio = lock_folio(serializer.validated_data['folio'])
+                # pressed twice: the same bill for the same person is one invoice
+                same = folio.invoices.exclude(status='CANCELLED').filter(
+                    total=folio.total_charges + folio.total_taxes,
+                    **{k: serializer.validated_data.get(k, '') for k in ('bill_to_name', 'bill_to_address')}).first()
+                invoice = same or serializer.save()
+            return Response(InvoiceSerializer(invoice).data,
+                            status=status.HTTP_200_OK if same else status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 

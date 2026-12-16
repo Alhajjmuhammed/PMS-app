@@ -263,6 +263,7 @@ export default function MaintenanceRequestScreen() {
             mode="contained"
             onPress={() => startMutation.mutate()}
             loading={startMutation.isPending}
+            disabled={startMutation.isPending}
             icon="play"
             style={styles.button}
           >
@@ -288,6 +289,7 @@ export default function MaintenanceRequestScreen() {
               completeMutation.mutate();
             }}
             loading={completeMutation.isPending}
+            disabled={completeMutation.isPending}
             icon="check"
             style={styles.button}
           >

@@ -256,8 +256,8 @@ class FolioCreateSerializer(serializers.ModelSerializer):
 
 class AddChargeSerializer(serializers.Serializer):
     charge_code_id = serializers.IntegerField()
-    description = serializers.CharField(required=False, allow_blank=True)
-    quantity = serializers.IntegerField(default=1, min_value=1)
+    description = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    quantity = serializers.IntegerField(default=1, min_value=1, max_value=9999)
     unit_price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0'))
 
 

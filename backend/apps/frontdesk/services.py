@@ -47,7 +47,7 @@ UNAVAILABLE_ROOM_STATUSES = {
 
 def _lock(model, **match):
     """The row, locked until the end of the transaction (None if there is none)."""
-    return model.objects.select_for_update().filter(**match).first()
+    return model.objects.select_for_update(no_key=True).filter(**match).first()
 
 
 def _stay_in(room, reservation):
@@ -212,7 +212,7 @@ def move_guest(check_in_id, new_room_id, reason, user, notes=''):
         raise FrontDeskError('Check-in not found', 'NOT_FOUND', 404)
     reservation = _lock(Reservation, pk=found['reservation_id'])
     check_in = CheckIn.objects.select_related('guest').get(pk=check_in_id)   # read again behind the lock
-    rooms = {r.pk: r for r in Room.objects.select_for_update().filter(
+    rooms = {r.pk: r for r in Room.objects.select_for_update(no_key=True).filter(
         pk__in={check_in.room_id, new_room_id}).order_by('pk')}
     old_room, new_room = rooms.get(check_in.room_id), rooms.get(new_room_id)
     if new_room is None:

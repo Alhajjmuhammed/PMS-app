@@ -2,7 +2,7 @@
 Billing Models for Hotel PMS
 """
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
@@ -138,9 +138,10 @@ class FolioCharge(models.Model):
     
     description = models.CharField(_('description'), max_length=200)
     quantity = models.DecimalField(_('quantity'), max_digits=8, decimal_places=2, default=1)
-    unit_price = models.DecimalField(_('unit price'), max_digits=10, decimal_places=2)
-    amount = models.DecimalField(_('amount'), max_digits=12, decimal_places=2)
-    tax_amount = models.DecimalField(_('tax amount'), max_digits=10, decimal_places=2, default=0)
+    # wide enough for shillings: a discount or the tax of a large bill is one line
+    unit_price = models.DecimalField(_('unit price'), max_digits=14, decimal_places=2)
+    amount = models.DecimalField(_('amount'), max_digits=14, decimal_places=2)
+    tax_amount = models.DecimalField(_('tax amount'), max_digits=14, decimal_places=2, default=0)
     
     charge_date = models.DateField(_('charge date'), default=timezone.localdate)
     reference = models.CharField(_('reference'), max_length=100, blank=True)
@@ -152,11 +153,17 @@ class FolioCharge(models.Model):
     # Lines of a discount (negative amounts) and of its cancellation.
     discount = models.ForeignKey('billing.FolioDiscount', on_delete=models.RESTRICT, null=True, blank=True,
                                  related_name='lines', editable=False)
+
+    # As on Payment: the same charge sent again after a dropped connection is posted once.
+    idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
     
     class Meta:
         verbose_name = _('folio charge')
         verbose_name_plural = _('folio charges')
         ordering = ['-charge_date', '-posted_at']
+        constraints = [
+            models.UniqueConstraint(fields=['folio', 'idempotency_key'], name='uniq_charge_idempotency_key'),
+        ]
     
     def __str__(self):
         return f"{self.folio.folio_number} - {self.description}: {self.amount}"
@@ -194,7 +201,8 @@ class FolioCharge(models.Model):
                             tax_total += self.amount * tax.rate / Decimal('100')
                         else:
                             tax_total += tax.rate
-                    self.tax_amount = tax_total
+                    # half up, as in the quote (PricingService.room_tax)
+                    self.tax_amount = tax_total.quantize(Decimal('0.01'), ROUND_HALF_UP)
         except Exception:
             pass  # Never crash a charge save over tax lookup
 
@@ -451,7 +459,7 @@ class Invoice(models.Model):
     
     # Amounts
     subtotal = models.DecimalField(_('subtotal'), max_digits=12, decimal_places=2, default=0)
-    tax_amount = models.DecimalField(_('tax amount'), max_digits=10, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(_('tax amount'), max_digits=14, decimal_places=2, default=0)
     total = models.DecimalField(_('total'), max_digits=12, decimal_places=2, default=0)
     
     # Billing info
@@ -503,7 +511,7 @@ class CashierShift(models.Model):
     other_currencies = models.JSONField(_('other currencies'), default=dict, blank=True)
 
     is_balanced = models.BooleanField(_('balanced'), null=True)
-    variance = models.DecimalField(_('variance'), max_digits=10, decimal_places=2, default=0)
+    variance = models.DecimalField(_('variance'), max_digits=14, decimal_places=2, default=0)
     
     notes = models.TextField(_('notes'), blank=True)
     

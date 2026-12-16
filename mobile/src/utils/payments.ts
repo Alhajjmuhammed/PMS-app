@@ -61,6 +61,10 @@ export function referenceLabel(method: string): string {
 
 /** What is wrong with the form, or null. */
 export function paymentFormError(form: PaymentForm): string | null {
+  // parseFloat('50,000') is 50: an amount that is not a plain number is never sent
+  if (form.amount.trim() && !/^\d*\.?\d*$/.test(form.amount.trim())) {
+    return t('Write the amount with digits only, without commas or spaces: 50000');
+  }
   if (!(parseFloat(form.amount) > 0)) return t('Please enter a valid payment amount');
   if (form.currency && !hasDecimals(form.currency) && !Number.isInteger(parseFloat(form.amount))) {
     return t('{currency} has no decimals. Enter a whole amount.', { currency: form.currency });

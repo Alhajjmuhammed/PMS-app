@@ -15,7 +15,7 @@ from apps.accounts.models import User
 from apps.core.business_date import property_today
 from apps.payroll import reports, services
 from apps.payroll.documents import build_payslip, render_payslips
-from apps.payroll.models import Employee, PayItem, PayrollSettings, PayRun, Payslip, RateSet, StaffLoan
+from apps.payroll.models import Employee, PayItem, PayrollSettings, PayRun, Payslip, RateSet, RunInput, StaffLoan
 from apps.payroll.services import PayrollError, first_day, month_name
 from apps.properties.models import Department
 
@@ -69,7 +69,7 @@ class SettingsView(PayrollView):
     @transaction.atomic
     def patch(self, request):
         PayrollSettings.objects.get_or_create(property=self.prop)
-        row = PayrollSettings.objects.select_for_update().get(property=self.prop)
+        row = PayrollSettings.objects.select_for_update(no_key=True).get(property=self.prop)
         data = self.read(s.SettingsSerializer, instance=row, partial=True)
         data.save()
         self.log('UPDATE', 'settings changed', row)
@@ -176,10 +176,12 @@ class EmployeeView(PayrollView):
     @transaction.atomic
     def delete(self, request, pk):
         """Only somebody added by mistake; with payslips or advances he stays (give a last day instead)."""
+        services._lock_property(self.prop)   # not while a run is being approved
         employee = self.found(pk)
         name = employee.name
         # figures of a run that is not approved yet are not a reason to keep him
-        Payslip.objects.filter(employee=employee).exclude(run__status__in=PayRun.FINAL).delete()
+        for rows in (Payslip, RunInput):
+            rows.objects.filter(employee=employee).exclude(run__status__in=PayRun.FINAL).delete()
         employee.delete()
         self.log('DELETE', f'employee {name} deleted')
         return Response(status=204)
@@ -205,6 +207,7 @@ class ItemsView(PayrollView):
 
     def post(self, request):
         data = self.read(s.ItemSerializer)
+        services.refuse_fixed_month(data.validated_data['employee'], data.validated_data.get('last_month'))
         row = data.save(by=request.user, by_name=services.name_of(request.user))
         self.log('CREATE', f'{row.get_kind_display().lower()} for {row.employee.name} added', row)
         return Response(s.ItemSerializer(row).data, status=201)
@@ -219,6 +222,9 @@ class ItemView(PayrollView):
     def patch(self, request, pk):
         row = self.found(pk)
         data = self.read(s.ItemSerializer, instance=row, partial=True)
+        new = {'first_month': row.first_month, 'last_month': row.last_month, **data.validated_data}
+        if new['first_month'] == new['last_month']:   # (a monthly one may well be stopped after an approved month)
+            services.refuse_fixed_month(row.employee, new['last_month'])
         data.save()
         self.log('UPDATE', f'{row.get_kind_display().lower()} of {row.employee.name} changed', row)
         return Response(data.data)
@@ -249,7 +255,7 @@ class LoanView(PayrollView):
     required_perms = {'PATCH': 'payroll.employees', 'DELETE': 'payroll.employees'}
 
     def found(self, pk):
-        return self.one(StaffLoan.objects.select_for_update(of=('self',)).filter(employee__property=self.prop), pk)
+        return self.one(StaffLoan.objects.select_for_update(of=('self',), no_key=True).filter(employee__property=self.prop), pk)
 
     @transaction.atomic
     def patch(self, request, pk):

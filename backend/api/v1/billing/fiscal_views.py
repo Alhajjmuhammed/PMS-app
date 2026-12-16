@@ -125,7 +125,7 @@ class _ReceiptView(APIView):
     def receipt(self, request, pk):
         """Locked for the change; a removed receipt is not found."""
         return get_object_or_404(
-            FiscalReceipt.objects.select_for_update().filter(is_removed=False, folio__in=own_folios(request)), pk=pk)
+            FiscalReceipt.objects.select_for_update(no_key=True).filter(is_removed=False, folio__in=own_folios(request)), pk=pk)
 
     def reason(self, request):
         serializer = ReasonSerializer(data=request.data)

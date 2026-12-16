@@ -85,7 +85,7 @@ class OpenCashierShiftView(APIView):
     @transaction.atomic
     def post(self, request):
         # One at a time, also when the button is pressed twice
-        list(type(request.user).objects.select_for_update().filter(pk=request.user.pk).values_list('pk', flat=True))
+        list(type(request.user).objects.select_for_update(no_key=True).filter(pk=request.user.pk).values_list('pk', flat=True))
         open_shift = CashierShift.objects.filter(
             user=request.user,
             property=request.user.assigned_property,
@@ -116,7 +116,7 @@ class CloseCashierShiftView(APIView):
     @transaction.atomic
     def post(self, request, pk):
         try:
-            shift = CashierShift.objects.select_for_update(of=('self',)).select_related('property', 'user').get(
+            shift = CashierShift.objects.select_for_update(of=('self',), no_key=True).select_related('property', 'user').get(
                 pk=pk,
                 property=request.user.assigned_property
             )
@@ -178,9 +178,11 @@ class ReconcileCashierShiftView(APIView):
     """Reconcile cash and card transactions for a shift."""
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     
+    @transaction.atomic
     def post(self, request, pk):
         try:
-            shift = CashierShift.objects.get(
+            # Locked: it may be closed at this moment, and must not be opened again by this
+            shift = CashierShift.objects.select_for_update(of=('self',), no_key=True).get(
                 pk=pk,
                 property=request.user.assigned_property
             )
@@ -223,7 +225,12 @@ class ReconcileCashierShiftView(APIView):
         if serializer.validated_data.get('notes'):
             shift.notes += f"\n\nReconciliation: {serializer.validated_data['notes']}"
         
-        shift.save()
+        if shift.shift_end:
+            # What was counted at the closing, with its difference, stays as it was signed
+            shift.save(update_fields=['notes'])
+            shift.refresh_from_db()
+        else:
+            shift.save()
         
         return Response({
             'shift': CashierShiftSerializer(shift).data,

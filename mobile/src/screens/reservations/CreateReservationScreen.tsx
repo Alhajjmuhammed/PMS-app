@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, Card, Chip, SegmentedButtons, HelperText, List } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
@@ -95,6 +95,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     [form.check_in_date, form.check_out_date]
   );
 
+  const sending = useRef(false);   // a second tap before the button is disabled
   const createMutation = useMutation({
     mutationFn: (data: any) => reservationsApi.create(data),
     onSuccess: (resp: any) => {
@@ -107,6 +108,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     onError: (error: any) => {
       Alert.alert(t('Could not create reservation'), error?.message || t('Please try again.'));
     },
+    onSettled: () => { sending.current = false; },
   });
 
   const validDates = (): boolean => {
@@ -202,6 +204,8 @@ export default function CreateReservationScreen({ navigation, route }: any) {
             ...(newGuest.phone.trim() ? { guest_phone: sanitizeInput.trim(newGuest.phone) } : {}),
           };
 
+    if (sending.current) return;
+    sending.current = true;
     createMutation.mutate({
       ...guestFields,
       room_type_id: roomTypeId,

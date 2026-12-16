@@ -274,6 +274,7 @@ def _import_fresh(modname, env):
         'import json, importlib\n'
         f'm = importlib.import_module({modname!r})\n'
         'print(json.dumps({"auth": m.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"],'
+        ' "rates": m.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"],'
         ' "debug": getattr(m, "DEBUG", None),'
         ' "swagger_public": getattr(m, "SWAGGER_PUBLIC", None)}))\n'
     )
@@ -294,6 +295,8 @@ class TestProductionSettings:
         assert res['auth'] == ['api.authentication.ExpiringTokenAuthentication']
         assert res['swagger_public'] is False
         assert res['debug'] is False
+        # a busy reception or bar makes 1,000 and more requests an hour
+        assert int(res['rates']['user'].split('/')[0]) >= 3000
 
 
 # --------------------------------------------------------------------------

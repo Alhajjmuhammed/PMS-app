@@ -193,8 +193,8 @@ class CheckInView(LoginRequiredMixin, View):
     def _check_in(self, request, reservation, form):
         # Lock the room and reservation and re-check them inside the
         # transaction so two desks can't check guests into the same room.
-        room = Room.objects.select_for_update().get(pk=form.cleaned_data['room'].pk)
-        reservation = Reservation.objects.select_for_update().get(pk=reservation.pk)
+        room = Room.objects.select_for_update(no_key=True).get(pk=form.cleaned_data['room'].pk)
+        reservation = Reservation.objects.select_for_update(no_key=True).get(pk=reservation.pk)
         busy = (
             not room.is_active
             or room.status in ('OC', 'OD', 'OOO', 'OOS')

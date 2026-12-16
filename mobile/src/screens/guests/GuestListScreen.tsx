@@ -29,8 +29,7 @@ export default function GuestListScreen({ navigation }: any) {
   const term = searchQuery.toLowerCase();
   const allGuests: any[] = Array.isArray(guests?.data) ? guests.data : [];
   const filteredGuests = allGuests.filter((guest: any) =>
-    String(guest.first_name ?? '').toLowerCase().includes(term) ||
-    String(guest.last_name ?? '').toLowerCase().includes(term) ||
+    `${guest.first_name ?? ''} ${guest.last_name ?? ''}`.toLowerCase().includes(term.trim()) ||
     String(guest.email ?? '').toLowerCase().includes(term) ||
     String(guest.phone ?? '').includes(searchQuery)
   );

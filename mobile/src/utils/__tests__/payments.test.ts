@@ -123,3 +123,10 @@ describe('second currency', () => {
       .toBe('Given back TZS 5,000 (1 USD = 2,500 TZS)');
   });
 });
+
+it('an amount with commas or spaces is refused, never cut off at the comma', () => {
+  for (const amount of ['50,000', '50 000', '1.000.000', '50000/=']) {
+    expect(paymentFormError({ ...form, amount })).toContain('digits only');
+  }
+  for (const amount of ['50000', ' 50000 ', '10.50', '.5']) expect(paymentFormError({ ...form, amount })).toBeNull();
+});

@@ -462,7 +462,7 @@ class ClaimMaintenanceView(APIView):
     def post(self, request, pk):
         with transaction.atomic():
             try:
-                maintenance_request = MaintenanceRequest.objects.select_for_update().get(
+                maintenance_request = MaintenanceRequest.objects.select_for_update(no_key=True).get(
                     pk=pk,
                     property=request.user.assigned_property,
                     assigned_to__isnull=True,

@@ -71,7 +71,7 @@ export default function EditReservationPage() {
         check_in_date: formData.check_in_date,
         check_out_date: formData.check_out_date,
         adults: formData.adults,
-        children: formData.children,
+        children: formData.children || 0,   // the emptied field is NaN
         special_requests: formData.special_requests,
       });
       setMessage({ text: t('Reservation updated successfully!'), ok: true });

@@ -134,9 +134,10 @@ class RoomCharge(models.Model):
 
     check_in = models.ForeignKey('frontdesk.CheckIn', on_delete=models.SET_NULL, null=True, related_name='pos_charges')
     folio = models.ForeignKey('billing.Folio', on_delete=models.SET_NULL, null=True, related_name='pos_charges')
-    folio_charge = models.OneToOneField('billing.FolioCharge', on_delete=models.SET_NULL, null=True,
+    # RESTRICT: a line on the bill cannot be deleted behind the restaurant's back (Django admin)
+    folio_charge = models.OneToOneField('billing.FolioCharge', on_delete=models.RESTRICT, null=True,
                                         related_name='pos_charge')
-    reversal = models.OneToOneField('billing.FolioCharge', on_delete=models.SET_NULL, null=True,
+    reversal = models.OneToOneField('billing.FolioCharge', on_delete=models.RESTRICT, null=True,
                                     related_name='pos_reversal')
     room = models.CharField(max_length=20, blank=True, default='')
     guest = models.CharField(max_length=120, blank=True, default='')

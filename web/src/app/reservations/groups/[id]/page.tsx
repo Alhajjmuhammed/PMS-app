@@ -158,6 +158,12 @@ export default function GroupPage() {
           </TableCard>
         )}
 
+        {group.hold_state === 'HOLDING' && group.rooms.some((r) => r.picked_up > 0 && r.left > r.rooms - r.picked_up) && (
+          <p className="text-sm text-slate-500">
+            {t('Some rooms are booked for fewer nights than the group stays. On the other nights their rooms are still kept.')}
+          </p>
+        )}
+
         <section className="space-y-2">
           <h2 className="font-semibold text-slate-800">{t('Bookings of this group')}</h2>
           <TableCard>

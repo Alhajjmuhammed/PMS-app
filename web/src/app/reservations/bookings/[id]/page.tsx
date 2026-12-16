@@ -235,7 +235,7 @@ export default function BookingPage() {
       </SlideOver>
 
       {panel === 'add' && active && (
-        <AddRoomsPanel reservation={active} roomTypes={roomTypes} onClose={close}
+        <AddRoomsPanel reservation={active} groupId={booking.group?.id} roomTypes={roomTypes} onClose={close}
           onDone={(made) => { if (made.booking) setBooking(made.booking); setToast({ msg: t('Room added'), ok: true }); close(); }} />
       )}
 

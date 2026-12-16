@@ -1,5 +1,5 @@
 import { describeLog } from '../auditText';
-import { setLanguage } from '../i18n';
+import { setLanguage, tServer } from '../i18n';
 import { roomChoiceLabel } from '../roomChoices';
 
 afterEach(() => setLanguage('en'));
@@ -18,4 +18,13 @@ it('the audit log has no codes and is in the user\'s language', () => {
 it('a floor with a name is not called "Floor First Floor"', () => {
   expect(roomChoiceLabel({ id: 1, room_number: '101', floor: 'First Floor', room_type: 'Standard' } as any)).toBe('101 · First Floor · Standard');
   expect(roomChoiceLabel({ id: 1, room_number: '101', floor: '1', room_type: 'Standard' } as any)).toBe('101 · Floor 1 · Standard');
+});
+
+describe('texts the server has written', () => {
+  afterEach(() => setLanguage('en'));
+  it('dates and the cleaning after a check-out are read in Swahili too', () => {
+    setLanguage('sw');
+    expect(tServer('KIBO1: 30 Dec 2026 - 03 Aug 2027, Standard.')).toBe('KIBO1: 30 Des 2026 - 03 Ago 2027, Standard.');
+    expect(tServer('Post-checkout cleaning — Asha Juma checked out')).toBe('Usafi baada ya mgeni kuondoka — Asha Juma');
+  });
 });

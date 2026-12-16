@@ -10,7 +10,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { parseLocalDate, hotelTime } from '@/lib/dates';
 import { ArrowLeftIcon, ClipboardDocumentListIcon, PlayIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import { PageHeader, LoadingState, DetailSection, btnPrimary, btnSecondary } from '@/components/ui';
-import { dateLocale, t, tCode } from '@/lib/i18n';
+import { dateLocale, t, tCode, tServer } from '@/lib/i18n';
 
 export default function TaskDetailPage() {
   const params = useParams();
@@ -132,7 +132,7 @@ export default function TaskDetailPage() {
         {task?.notes && (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Notes')}</p>
-            <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{task.notes}</p>
+            <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{tServer(task.notes)}</p>
           </div>
         )}
 

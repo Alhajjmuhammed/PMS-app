@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, Card, SegmentedButtons } from 'react-native-paper';
+import { Text, TextInput, Button, Card } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
@@ -150,7 +151,7 @@ export default function CreateGuestScreen({ navigation }: any) {
           />
           
           <Text variant="labelMedium" style={styles.label}>{t('Gender')}</Text>
-          <SegmentedButtons
+          <Segments
             value={formData.gender}
             onValueChange={(value) => setFormData({ ...formData, gender: value })}
             buttons={[
@@ -184,7 +185,7 @@ export default function CreateGuestScreen({ navigation }: any) {
             style={styles.input}
           />
           <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
-          <SegmentedButtons
+          <Segments
             value={formData.language}
             onValueChange={(language) => setFormData({ ...formData, language })}
             buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}

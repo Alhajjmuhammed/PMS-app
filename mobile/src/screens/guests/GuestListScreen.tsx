@@ -74,6 +74,8 @@ export default function GuestListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
         placeholder={t('Search guests...')}
         onChangeText={setSearchQuery}
         value={searchQuery}

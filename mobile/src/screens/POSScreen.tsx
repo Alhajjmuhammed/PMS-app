@@ -205,6 +205,8 @@ export default function POSScreen() {
     <View style={[styles.container, layout.sideCart && styles.sideBySide]}>
       <View style={styles.menu}>
         <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
           placeholder={t('Search products...')}
           onChangeText={setSearchQuery}
           value={searchQuery}

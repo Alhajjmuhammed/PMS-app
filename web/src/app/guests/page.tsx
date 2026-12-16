@@ -464,6 +464,8 @@ export default function GuestsPage() {
           <div>
             <label className={labelClass}>{t('ID Type')}</label>
             <select {...inp('id_type')} className={inputClass}>
+              {/* (the phone app takes any text) */}
+              {!ID_TYPE_OPTIONS.some((o) => o.value === form.id_type) && <option value={form.id_type}>{form.id_type}</option>}
               {ID_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
             </select>
           </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { TextInput, Button, SegmentedButtons, Text } from 'react-native-paper';
+import { TextInput, Button, Text } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
 import { findRoomByNumber, loadRoomChoices } from '../../services/roomChoices';
@@ -162,7 +163,7 @@ export default function CreateMaintenanceScreen() {
         />
 
         <Text variant="labelLarge" style={styles.label}>{t('Category')}</Text>
-        <SegmentedButtons
+        <Segments
           value={category}
           onValueChange={setCategory}
           buttons={[
@@ -170,12 +171,12 @@ export default function CreateMaintenanceScreen() {
             { value: 'ELECTRICAL', label: t('Elec') },
             { value: 'HVAC', label: 'HVAC' },
             { value: 'GENERAL', label: t('General') },
-          ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
+          ]}
           style={styles.segments}
         />
 
         <Text variant="labelLarge" style={styles.label}>{t('Priority')}</Text>
-        <SegmentedButtons
+        <Segments
           value={priority}
           onValueChange={setPriority}
           buttons={[
@@ -183,7 +184,7 @@ export default function CreateMaintenanceScreen() {
             { value: 'MEDIUM', label: t('Medium') },
             { value: 'HIGH', label: t('High') },
             { value: 'EMERGENCY', label: t('Urgent') },
-          ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
+          ]}
           style={styles.segments}
         />
 
@@ -239,10 +240,5 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 16,
     paddingVertical: 8,
-  },
-  // room for the longer Swahili words on a narrow phone
-  segmentLabel: {
-    fontSize: 13,
-    marginHorizontal: -8,
   },
 });

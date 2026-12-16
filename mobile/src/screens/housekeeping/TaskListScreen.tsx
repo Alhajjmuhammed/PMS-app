@@ -15,7 +15,7 @@ import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ErrorMessage } from '../../components';
 import { displayDate, hotelTime } from '../../utils/dates';
-import { t, tCode } from '../../i18n';
+import { t, tCode, tServer } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C, TONES, toneOf } from '../../theme';
 
@@ -143,7 +143,7 @@ export default function TaskListScreen() {
         {/* Notes if available */}
         {!!item.notes && (
           <Text style={styles.notes} numberOfLines={2}>
-            {item.notes}
+            {tServer(item.notes)}
           </Text>
         )}
 

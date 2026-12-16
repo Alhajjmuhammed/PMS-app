@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, SegmentedButtons, Switch } from 'react-native-paper';
+import { Text, TextInput, Button, Switch } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
@@ -133,7 +134,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
           keyboardType="phone-pad"
         />
         <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
-        <SegmentedButtons
+        <Segments
           value={formData.language}
           onValueChange={(language) => setFormData({ ...formData, language })}
           buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
@@ -250,8 +251,8 @@ export default function GuestEditScreen({ route, navigation }: any) {
           mode="contained"
           onPress={handleSubmit}
           loading={updateMutation.isPending}
-          disabled={!formData.first_name || !formData.last_name || !formData.phone}
-          style={styles.button}
+          disabled={updateMutation.isPending || !formData.first_name || !formData.last_name || !formData.phone}
+          style={styles.save}
         >
           {t('Save Changes')}
         </Button>
@@ -296,5 +297,9 @@ const styles = StyleSheet.create({
   },
   button: {
     flex: 1,
+  },
+  // the longer word of the two
+  save: {
+    flex: 2,
   },
 });

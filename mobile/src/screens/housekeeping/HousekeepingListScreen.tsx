@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Card, Text, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, FAB, Searchbar } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useQuery } from '@tanstack/react-query';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
@@ -73,12 +74,14 @@ export default function HousekeepingListScreen() {
     <View style={styles.container}>
       <View style={styles.filters}>
         <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
           placeholder={t('Search room...')}
           onChangeText={setSearch}
           value={search}
           style={styles.searchbar}
         />
-        <SegmentedButtons
+        <Segments
           value={status}
           onValueChange={setStatus}
           buttons={[

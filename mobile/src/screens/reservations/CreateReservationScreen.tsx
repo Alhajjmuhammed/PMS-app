@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, Card, Chip, SegmentedButtons, HelperText, List } from 'react-native-paper';
+import { Text, TextInput, Button, Card, Chip, HelperText, List } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { reservationsApi, guestsApi, roomsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
@@ -231,7 +232,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
       <Card style={styles.card}>
         <Card.Title title={t('Guest')} />
         <Card.Content>
-          <SegmentedButtons
+          <Segments
             value={guestMode}
             onValueChange={(v) => setGuestMode(v as GuestMode)}
             buttons={[

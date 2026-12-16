@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { TextInput, Button, Text, HelperText, SegmentedButtons } from 'react-native-paper';
+import { TextInput, Button, Text, HelperText } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useAuth } from '../../contexts/AuthContext';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { LANGUAGES, Language, getLanguage, msg, setDeviceLanguage, t } from '../../i18n';
@@ -64,7 +65,7 @@ export default function LoginScreen() {
         </View>
 
         {/* Kept on this phone; a user's own choice (Profile) wins once he is signed in. */}
-        <SegmentedButtons
+        <Segments
           value={getLanguage()}
           onValueChange={(code) => setDeviceLanguage(code as Language)}
           buttons={LANGUAGES.map(({ code, name }) => ({ value: code, label: name }))}

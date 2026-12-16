@@ -32,7 +32,7 @@ import {
   SlideOver, SlideOverActions, FormSection, DetailSection, ConfirmDialog, Toast,
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
-import { dateLocale, msg, t } from '@/lib/i18n';
+import { dateLocale, msg, t, tServer } from '@/lib/i18n';
 import { useLatest } from '@/lib/useLatest';
 import { tNodes } from '@/lib/i18nNodes';
 
@@ -1534,7 +1534,7 @@ export default function HousekeepingPage() {
             {viewTask.notes && (
               <section>
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Notes')}</p>
-                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{viewTask.notes}</p>
+                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{tServer(viewTask.notes)}</p>
               </section>
             )}
             {viewTask.special_instructions && (

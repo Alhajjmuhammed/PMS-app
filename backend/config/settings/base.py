@@ -364,6 +364,7 @@ if SENTRY_DSN:
         integrations=[DjangoIntegration()],
         traces_sample_rate=0.1,
         send_default_pii=False,
+        include_local_variables=False,   # they can hold keys, passwords and guests' data
         environment=os.getenv('ENVIRONMENT', 'development'),
     )
 

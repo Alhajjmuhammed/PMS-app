@@ -3030,6 +3030,8 @@
   "Void {name}": "Futa {name}",
   "Voided": "Imefutwa",
   "Voided by {name}: {reason}": "Imefutwa na {name}: {reason}",
+  "Voided: No-show penalty for {number}": "Imefutwa: Adhabu ya kutofika, nafasi {number}",
+  "Voided: Room rate for {date} - Room {room}": "Imefutwa: Bei ya chumba kwa {date} - Chumba {room}",
   "Voided: {description}": "Imefutwa: {description}",
   "Voided: {reason}": "Imefutwa: {reason}",
   "Voucher": "Vocha",

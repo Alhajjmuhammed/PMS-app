@@ -6,6 +6,7 @@ Lines, payments and totals are the folio's current ones. An invoice gives the do
 its number and dates; without one it is the guest's bill of the folio (no number is
 made up). Nothing here is saved or recalculated.
 """
+import re
 import unicodedata
 from collections import OrderedDict
 from decimal import Decimal
@@ -22,6 +23,11 @@ from .models import RESTAURANT_CATEGORY
 CENT = Decimal('0.01')
 NOT_FISCAL = 'This is not a fiscal receipt.'
 VOIDED, VOIDED_START = 'Voided: {description}', 'Voided: '
+# The lines the PMS writes itself; everything else is the hotel's own text and is printed as stored.
+OWN_LINES = (
+    (re.compile(r'Room rate for (?P<date>\d{4}-\d\d-\d\d) - Room (?P<room>.+)'), 'Room rate for {date} - Room {room}'),
+    (re.compile(r'No-show penalty for (?P<number>\S+)'), 'No-show penalty for {number}'),
+)
 # Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
 RESTAURANT_RECEIPT = {
     'restaurant': 'Restaurant charges: fiscal receipt issued by the restaurant.',
@@ -31,6 +37,16 @@ RESTAURANT_RECEIPT = {
 
 def _clean(*parts):
     return [p.strip() for p in parts if p and p.strip()]
+
+
+def _words(charge):
+    """The text of a line the PMS wrote itself as {'text', 'values'}, for a bill in the guest's language; or None."""
+    voided = bool(charge.void_of_id) and charge.description.startswith(VOIDED_START)
+    description = charge.description[len(VOIDED_START):] if voided else charge.description
+    for pattern, text in OWN_LINES:
+        if found := pattern.fullmatch(description):
+            return {'text': VOIDED_START + text if voided else text, 'values': found.groupdict()}
+    return {'text': VOIDED, 'values': {'description': description}} if voided else None
 
 
 def _num(value):
@@ -198,8 +214,7 @@ def build_document(folio, invoice=None):
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
             'discount': c.discount_id is not None,
             **({'note': TAX_NOTE} if c.pk in restaurant else {}),
-            **({'words': {'text': VOIDED, 'values': {'description': c.description[len(VOIDED_START):]}}}
-               if c.void_of_id and c.description.startswith(VOIDED_START) else {}),
+            **({'words': own} if (own := _words(c)) else {}),
             **({'words': words} if c.pk in restaurant and (words := line_words(c.description)) else {}),
         } for c in charges],
         **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),

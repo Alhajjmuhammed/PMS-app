@@ -30,6 +30,7 @@ import {
   btnPrimary, labelClass, inputClass, thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import BuildingsFloors from './BuildingsFloors';
+import CurrencyDialog, { currencyQuestion, type CurrencyQuestion } from './CurrencyDialog';
 import ExchangeRate from './ExchangeRate';
 import LoyaltyPointValue from './LoyaltyPointValue';
 import { timeZoneChoices } from '@/lib/dates';
@@ -242,6 +243,7 @@ function PropertiesManager() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [ask, setAsk] = useState<CurrencyQuestion | null>(null);
   const [editingId, setEditingId] = useState<number | 'new' | null>(null);
   const [form, setForm] = useState<typeof EMPTY_FORM & { id?: number }>(EMPTY_FORM);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -285,22 +287,25 @@ function PropertiesManager() {
   const openNew  = () => { setForm({ ...EMPTY_FORM }); setEditingId('new'); };
   const closePanel = () => setEditingId(null);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent, confirmed?: string) => {
+    e?.preventDefault();
     setSaving(true);
+    setAsk(null);
     try {
       if (editingId === 'new') {
         await api.post('/api/v1/properties/', form);
         showToast(t('Property created successfully'));
       } else {
-        await api.patch(`/api/v1/properties/${editingId}/`, form);
+        await api.patch(`/api/v1/properties/${editingId}/`, confirmed ? { ...form, confirm_currency: confirmed } : form);
         showToast(t('Property updated successfully'));
         refreshUser();   // the currency or time zone may have changed
       }
       await load();
       closePanel();
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to save property')), false);
+      const question = currencyQuestion(err);
+      if (question) setAsk(question);
+      else showToast(apiErrorMessage(err, t('Failed to save property')), false);
     } finally {
       setSaving(false);
     }
@@ -340,6 +345,7 @@ function PropertiesManager() {
   return (
     <>
       <Toast toast={toast} />
+      <CurrencyDialog question={ask} busy={saving} onConfirm={() => handleSave(undefined, ask?.to)} onCancel={() => setAsk(null)} />
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BuildingOfficeIcon}
@@ -716,6 +722,7 @@ function SinglePropertySettings() {
   const { can, actingProperty, refreshUser } = useAuth();
   const propertyId = actingProperty?.id;
   const [saving, setSaving] = useState(false);
+  const [ask, setAsk] = useState<CurrencyQuestion | null>(null);
   const [property, setProperty] = useState<any>(null);
   const [form, setForm] = useState<any>({});
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
@@ -740,16 +747,19 @@ function SinglePropertySettings() {
       setForm((prev: any) => ({ ...prev, [key]: e.target.value })),
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent, confirmed?: string) => {
+    e?.preventDefault();
     setSaving(true);
+    setAsk(null);
     try {
-      const saved = await api.patch(`/api/v1/properties/${property.id}/`, form);
+      const saved = await api.patch(`/api/v1/properties/${property.id}/`, confirmed ? { ...form, confirm_currency: confirmed } : form);
       setProperty(saved.data);
       showToast(t('Settings saved successfully'));
       refreshUser();   // the currency or time zone may have changed
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to save settings')), false);
+      const question = currencyQuestion(err);
+      if (question) setAsk(question);
+      else showToast(apiErrorMessage(err, t('Failed to save settings')), false);
     } finally {
       setSaving(false);
     }
@@ -760,6 +770,7 @@ function SinglePropertySettings() {
   return (
     <>
       <Toast toast={toast} />
+      <CurrencyDialog question={ask} busy={saving} onConfirm={() => handleSubmit(undefined, ask?.to)} onCancel={() => setAsk(null)} />
       <div className="p-5 lg:p-6 space-y-5">
         <PageHeader
           icon={BuildingOfficeIcon}

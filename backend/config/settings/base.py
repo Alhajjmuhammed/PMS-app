@@ -75,6 +75,7 @@ LOCAL_APPS = [
     'apps.channels',
     'apps.reports',
     'apps.notifications',
+    'apps.poslink',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -210,6 +211,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/hour',  # Anonymous users: 100 requests per hour
         'user': '1000/hour',  # Authenticated users: 1000 requests per hour
+        'pos_link_ip': '1200/minute',  # Calls from restaurants, per address (many restaurants share one server)
+        'pos_link': '300/minute',  # The same per connected restaurant, only calls with a good signature
         'webhook': '60/minute',  # Webhook endpoints: 60 requests per minute per channel
         'mfa_verify': '5/minute',  # MFA verification: 5 attempts per minute (brute force protection)
         'mfa_send': '3/minute',  # MFA code sending: 3 per minute (SMS bombing protection)
@@ -458,6 +461,12 @@ EXPO_ACCESS_TOKEN = os.getenv('EXPO_ACCESS_TOKEN', '')
 # Booking sites: dotted path of the class that really sends rooms and prices (see
 # apps/channels/providers.py). Empty: not connected, and the screens say so.
 CHANNEL_PROVIDER = os.getenv('CHANNEL_PROVIDER', '')
+
+# Connection with a restaurant POS (apps/poslink). The address under which restaurants reach
+# this API, e.g. https://api.example.com; without it no connection code can be made.
+EASYFIX_LINK_PUBLIC_URL = os.getenv('EASYFIX_LINK_PUBLIC_URL', '')
+# Lets both systems talk over http://127.0.0.1. Development only: ignored when DEBUG is off.
+EASYFIX_LINK_ALLOW_LOCAL = os.getenv('EASYFIX_LINK_ALLOW_LOCAL', 'False').lower() in ['true', '1', 'yes']
 
 # Email Configuration
 # Use console backend for development, SMTP for production

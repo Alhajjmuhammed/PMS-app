@@ -14,6 +14,7 @@ import {
   MoonIcon,
 } from '@heroicons/react/24/outline';
 import ReceivedByCurrency from '@/components/billing/ReceivedByCurrency';
+import { RestaurantLine, receivedNote } from '@/components/billing/RestaurantFigures';
 import { PageHeader, StatGrid, StatCard, ConfirmDialog, Toast, inputClass } from '@/components/ui';
 import { hotelTime, showDate, parseLocalDate } from '@/lib/dates';
 import { t } from '@/lib/i18n';
@@ -128,6 +129,7 @@ export default function NightAuditPage() {
     }
   };
 
+  const restaurant = summary ?? existingAudit ?? {};
   const isCompleted = existingAudit?.status === 'COMPLETED';
   // A rolled-back audit cannot be started again (the server refuses), nor can a second
   // audit be created for the same business date.
@@ -275,14 +277,17 @@ export default function NightAuditPage() {
                     {moneyOrDash(summary?.total_revenue)}
                   </span>
                 </div>
+                <RestaurantLine figures={restaurant} />
                 <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                  <span className="text-sm text-slate-500">{t('Money received')}</span>
+                  <span className="text-sm text-slate-500">{t('Money received')}
+                    {receivedNote(restaurant) && <span className="block text-xs text-slate-400">{receivedNote(restaurant)}</span>}
+                  </span>
                   <span className="text-sm font-semibold text-slate-800">{moneyOrDash(summary?.money_received)}</span>
                 </div>
               </div>
             </div>}
 
-            {financial && <ReceivedByCurrency rows={summary?.received_by_currency ?? existingAudit?.payments_by_currency} />}
+            {financial && <ReceivedByCurrency rows={summary?.received_by_currency ?? existingAudit?.payments_by_currency} note={receivedNote(restaurant)} />}
 
           </div>
 

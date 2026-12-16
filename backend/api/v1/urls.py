@@ -28,6 +28,10 @@ urlpatterns = [
     path('pos/', include('api.v1.pos.urls')),
     path('payroll/', include('api.v1.payroll.urls')),
     
+    # Connection with a separate restaurant POS: its signed calls, and the staff's side
+    path('pos-link/', include('api.v1.poslink.signed_urls')),
+    path('restaurant-link/', include('api.v1.poslink.urls')),
+
     # Revenue Management
     path('rates/', include('api.v1.rates.urls')),
     path('channels/', include('api.v1.channels.urls')),

@@ -1,5 +1,5 @@
 """
-Discounts on a folio.
+Discounts on a folio, and taking back a charge that was posted by mistake (void_charge).
 
 A discount is worked out on the charges before tax and is posted as negative charge
 lines, one per kind of revenue (room, food, other), each with its share of the tax
@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from apps.core.money import format_money, property_currency
 
-from .models import ChargeCode, FolioCharge, FolioDiscount, Invoice
+from .models import RESTAURANT_CATEGORY, ChargeCode, FolioCharge, FolioDiscount, Invoice
 from .payments import PaymentError, _after_change, clean_reason, lock_folio, to_cents, replay_of
 
 # charge category -> the code its discount lines carry. The codes are inactive so
@@ -39,9 +39,13 @@ def _charge_code(group):
 
 
 def net_charges(folio):
-    """{group: [net amount, tax]} of everything on the folio, discounts included."""
+    """
+    {group: [net amount, tax]} of the hotel's own charges on the folio, discounts
+    included. What a connected restaurant charged to the room is not the hotel's to reduce.
+    """
     out = {group: [Decimal('0'), Decimal('0')] for group in GROUPS}
-    rows = FolioCharge.objects.filter(folio_id=folio.pk).values_list('charge_code__category', 'amount', 'tax_amount')
+    rows = FolioCharge.objects.filter(folio_id=folio.pk).exclude(
+        charge_code__category=RESTAURANT_CATEGORY).values_list('charge_code__category', 'amount', 'tax_amount')
     for category, amount, tax in rows:
         group = out[_group(category)]
         group[0] += amount
@@ -154,3 +158,41 @@ def cancel_discount(discount, *, reason, user=None):
     _shift_invoice(folio, discount.amount, discount.tax_amount)
     _after_change(folio, user)
     return discount
+
+
+@transaction.atomic
+def void_charge(charge, *, reason, user=None):
+    """
+    Take back one of the hotel's own charges: an opposite line of today, with the same
+    tax, so the folio, the tax and the revenue go down by what the mistake had added and
+    both lines stay to be seen. Returns that line. An invoice that was given to the guest
+    stays as it is; a draft follows.
+    """
+    reason = clean_reason(reason)
+    folio = lock_folio(charge.folio)
+    charge.refresh_from_db()
+    charge.folio = folio
+    if charge.charge_code.category == RESTAURANT_CATEGORY:
+        raise PaymentError('Only the restaurant can take this charge back.', 'RESTAURANT_CHARGE', 409)
+    if charge.discount_id:
+        raise PaymentError('This line is part of a discount. Cancel the discount instead.', 'IS_DISCOUNT', 409)
+    if charge.void_of_id:
+        raise PaymentError('This line takes back a charge. It cannot be voided itself.', 'IS_VOID', 409)
+    if FolioCharge.objects.filter(void_of=charge).exists():
+        raise PaymentError('This charge is already voided.', 'ALREADY_VOIDED', 409)
+    if folio.status != folio.Status.OPEN:
+        raise PaymentError('This bill is closed, so its charges cannot be voided.', 'FOLIO_CLOSED', 409)
+    if folio.discounts.filter(cancelled_at=None, created_at__gte=charge.posted_at).exists():
+        raise PaymentError('A discount was given on this charge. Cancel the discount first, then void the charge '
+                           'and give the discount again.', 'HAS_DISCOUNT', 409)
+    line = FolioCharge(
+        folio=folio, charge_code=charge.charge_code, description=f'Voided: {charge.description}'[:200],
+        quantity=charge.quantity, unit_price=-charge.unit_price, tax_amount=-charge.tax_amount,
+        charge_date=_today(folio), reference=f'VOID:{charge.pk}', posted_by=user, void_of=charge, void_reason=reason)
+    line.save(keep_tax_amount=True)
+    folio.refresh_from_db()
+    if not Invoice.objects.filter(folio_id=folio.pk).exclude(
+            status__in=(Invoice.Status.CANCELLED, Invoice.Status.DRAFT)).exists():
+        _shift_invoice(folio, line.amount, line.tax_amount)
+    _after_change(folio, user)
+    return line

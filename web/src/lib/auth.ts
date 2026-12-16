@@ -25,6 +25,8 @@ export interface User {
   permissions?: string[];
   /** Modules switched on for the user's property. */
   modules?: string[];
+  /** A restaurant is connected with the hotel (missing for every other hotel). */
+  restaurant_link?: boolean;
   custom_role?: { id: number; name: string; base_role: string } | null;
   /** Hotel owner (ADMIN of his property). */
   is_property_admin?: boolean;

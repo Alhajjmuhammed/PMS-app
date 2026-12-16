@@ -80,6 +80,11 @@ def disabled_modules(prop):
     return clean_modules(getattr(prop, 'disabled_modules', None) or [])
 
 
+def plan_hides(prop):
+    """Modules that the plan of a hotel keeps off: the small restaurant module. No plan chosen: none."""
+    return {'pos'} if prop is not None and prop.plan else set()
+
+
 def without_modules(codes, modules):
     modules = set(modules or ())
     if not modules:

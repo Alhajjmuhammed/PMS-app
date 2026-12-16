@@ -51,6 +51,11 @@ class PropertyAdmin(admin.ModelAdmin):
     
     inlines = [BuildingInline, DepartmentInline, PropertyAmenityInline, TaxConfigurationInline]
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change:
+            obj.start_new()
+
 
 @admin.register(Building)
 class BuildingAdmin(admin.ModelAdmin):

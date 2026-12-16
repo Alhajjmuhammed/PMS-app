@@ -57,6 +57,15 @@ describe('InvoiceDocument', () => {
     expect(container.textContent).toContain('Deni la kampuni · Acme Ltd');
   });
 
+  it('restaurant charges say that the tax is included and who gives the receipt', () => {
+    const note = 'Tax included, charged by the restaurant.';
+    const receipt = 'Fiscal receipt for the restaurant charges: issued by the restaurant.';
+    const { container } = render(<InvoiceDocument doc={{ ...DOC, restaurant_receipt: receipt, lines: [{ ...DOC.lines[0], note }] }} />);
+    expect(container.textContent).toContain(note);
+    expect(container.textContent).toContain(receipt);
+    expect(render(<InvoiceDocument doc={DOC} />).container.textContent).not.toContain('restaurant');
+  });
+
   it('a credit is what the hotel owes', () => {
     const { container } = render(<InvoiceDocument doc={{ ...DOC, balance: '-5000.00' }} />);
     expect((container.textContent || '').replace(/\u00a0/g, ' ')).toContain('The hotel owes the guestTZS 5,000');

@@ -7,14 +7,13 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
-from apps.billing.models import Folio
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 from apps.reservations.models import Reservation
 from api.locking import LockedUpdateMixin
 from api.permissions import IsFrontDeskOrAbove
 from api.guest_id import GuestDocumentAccessMixin, may_see_guest_id
 from .serializers import (
-    STAYED,
+    STAYED, hotel_charges,
     GuestSerializer, GuestCreateSerializer, GuestDocumentSerializer,
     GuestPreferenceSerializer, GuestPreferenceCreateSerializer,
     CompanySerializer, CompanyListSerializer,
@@ -39,8 +38,8 @@ def with_history(guests):
     """The stays and charges of every guest of a list, read at once."""
     stays = Reservation.objects.filter(guest=OuterRef('pk'), status__in=STAYED).order_by().values('guest').annotate(
         n=Count('pk')).values('n')
-    charges = Folio.objects.filter(guest=OuterRef('pk')).order_by().values('guest').annotate(
-        x=Sum('total_charges')).values('x')
+    charges = hotel_charges(folio__guest=OuterRef('pk')).order_by().values('folio__guest').annotate(
+        x=Sum('amount')).values('x')
     return guests.annotate(stays_count=Coalesce(Subquery(stays), 0), charges_total=Subquery(charges))
 
 

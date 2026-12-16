@@ -97,6 +97,10 @@ def cleanup_old_activity_logs(days=90):
     old_logs = ActivityLog.objects.filter(timestamp__lt=cutoff_date)
     count = old_logs.count()
     old_logs.delete()
+
+    # keys of entries sent long ago (api/idempotency.py): nobody sends those again
+    from apps.properties.models import SentRequest
+    SentRequest.objects.filter(at__lt=cutoff_date).delete()
     
     logger.info(f"Cleaned up {count} old activity logs (older than {days} days)")
     return f"Deleted {count} old activity logs"
@@ -185,6 +189,7 @@ def _audit_property_date(prop, audit_date):
     from apps.billing.exchange import folio_due
     from apps.billing.reporting import day_revenue, received_by_currency, received_total
     from apps.billing.services import get_room_charge_code, in_house_on, post_audit_night
+    from apps.reservations.services import mark_no_shows
 
     audit = None
     try:
@@ -240,6 +245,14 @@ def _audit_property_date(prop, audit_date):
             ).count()
 
             # ----------------------------------------------------------------
+            # Guests who did not come: first, as in the manual audit, so that what
+            # they are charged is in the revenue of the day
+            # ----------------------------------------------------------------
+            no_show_count = mark_no_shows(prop, audit_date)
+            audit.no_shows_processed = True
+            audit.save(update_fields=['no_shows_processed'])
+
+            # ----------------------------------------------------------------
             # Step 1 — Post nightly room rate charges to every open folio
             # ----------------------------------------------------------------
             room_charge_code = get_room_charge_code()
@@ -272,23 +285,7 @@ def _audit_property_date(prop, audit_date):
             audit.save(update_fields=['departures_checked'])
 
             # ----------------------------------------------------------------
-            # Step 3 — Process no-shows
-            # Arrivals due on or before this date that never checked in and
-            # whose stay is not over yet: they would otherwise keep holding
-            # inventory. Covers unconfirmed (PENDING) bookings too. A manager
-            # can reinstate a late arrival (POST /reservations/<id>/reinstate/).
-            # ----------------------------------------------------------------
-            no_show_count = Reservation.objects.filter(
-                hotel=prop,
-                check_in_date__lte=audit_date,
-                check_out_date__gt=audit_date,
-                status__in=['PENDING', 'CONFIRMED'],
-            ).update(status='NO_SHOW', updated_at=timezone.now())
-            audit.no_shows_processed = True
-            audit.save(update_fields=['no_shows_processed'])
-
-            # ----------------------------------------------------------------
-            # Step 4 — Check folio settlement for today's check-outs
+            # Step 3 — Check folio settlement for today's check-outs
             # ----------------------------------------------------------------
             unsettled_count = 0
             for res in Reservation.objects.filter(

@@ -33,6 +33,7 @@ class PropertyListView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         prop = serializer.save()
+        prop.start_new()
         audit(self.request, 'CREATE', f'Property {prop.name} created', target=prop, prop=prop)
 
 

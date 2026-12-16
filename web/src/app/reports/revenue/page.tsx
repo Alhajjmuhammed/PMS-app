@@ -14,6 +14,7 @@ import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState, Toast, btnPrimary, btnSecondary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { RestaurantCard, RestaurantFigures, receivedNote } from '@/components/billing/RestaurantFigures';
 import { t } from '@/lib/i18n';
 
 interface RevenueRow {
@@ -24,7 +25,7 @@ interface RevenueRow {
   total: number;
   money_received: number;
 }
-interface RevenueTotals {
+interface RevenueTotals extends RestaurantFigures {
   room_revenue: number;
   fb_revenue: number;
   other_revenue: number;
@@ -109,6 +110,7 @@ export default function RevenueReportPage() {
             <StatCard label={t('Room Revenue')} value={formatMoney(totals.room_revenue)} tone="brand" />
             <StatCard label={t('F&B Revenue')} value={formatMoney(totals.fb_revenue)} tone="amber" />
             <StatCard label={t('Other Revenue')} value={formatMoney(totals.other_revenue)} />
+            <RestaurantCard figures={totals} />
           </StatGrid>
         )}
 
@@ -150,6 +152,7 @@ export default function RevenueReportPage() {
                 </tfoot>
               )}
             </table>
+            {receivedNote(totals) && <p className="px-5 py-3 text-xs text-slate-500">{t('Money received')}: {receivedNote(totals)}</p>}
           </TableCard>
         )}
 

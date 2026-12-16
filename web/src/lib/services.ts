@@ -1,3 +1,4 @@
+import type { OpenAtRestaurant } from './restaurantLink';
 import api from './api';
 import type { SecondCurrency } from './secondCurrency';
 
@@ -65,6 +66,8 @@ export interface CheckOutBill {
   open_orders: { id: number; order_number: string; outlet: string; total: string }[];
   open_orders_total: string;
   can_allow_unpaid: boolean;
+  /** Connected restaurants that still have something open or could not be asked. */
+  restaurants?: OpenAtRestaurant[];
 }
 
 export interface Quote {
@@ -123,7 +126,7 @@ export const reservationService = {
   },
 
   /** 409 UNPAID_BALANCE / OPEN_ORDERS while money is open, unless someone who may allows it. */
-  async checkOut(id: number, data: { allow_unpaid?: boolean; reason?: string } = {}) {
+  async checkOut(id: number, data: { allow_unpaid?: boolean; reason?: string; restaurant_checked?: boolean } = {}) {
     const response = await api.post(`/api/v1/reservations/${id}/checkout/`, data);
     return response.data;
   },

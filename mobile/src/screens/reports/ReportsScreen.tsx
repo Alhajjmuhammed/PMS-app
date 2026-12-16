@@ -108,10 +108,18 @@ export default function ReportsScreen() {
               </View>
             </View>
 
+            {stats.restaurant_charged != null && (
+              <View style={styles.row}>
+                <Text variant="bodyMedium" style={styles.rowName}>{t('Restaurant, charged to room')}</Text>
+                <Text variant="titleMedium">{money(stats.restaurant_charged)}</Text>
+              </View>
+            )}
+            {stats.restaurant_charged != null && <Text variant="bodySmall" style={styles.lineNote}>{t('Not part of the hotel revenue')}</Text>}
             <View style={styles.row}>
               <Text variant="bodyMedium">{t('Money received')}</Text>
               <Text variant="titleMedium">{money(stats.money_received)}</Text>
             </View>
+            {!!stats.received_with_restaurant && <Text variant="bodySmall" style={styles.lineNote}>{t('Includes payments of bills with restaurant charges')}</Text>}
             <View style={styles.row}>
               <Text variant="bodyMedium">{t('ADR:')}</Text>
               <Text variant="titleMedium" style={styles.revenue}>
@@ -241,6 +249,14 @@ export default function ReportsScreen() {
                 <DataTable.Cell numeric>{money(data.money_received)}</DataTable.Cell>
               </DataTable.Row>
             </DataTable>
+            {data.restaurant_charged != null && (
+              <View style={styles.row}>
+                <Text variant="bodyMedium" style={styles.rowName}>{t('Restaurant, charged to room')}</Text>
+                <Text variant="titleMedium">{money(data.restaurant_charged)}</Text>
+              </View>
+            )}
+            {data.restaurant_charged != null && <Text variant="bodySmall" style={styles.lineNote}>{t('Not part of the hotel revenue')}</Text>}
+            {!!data.received_with_restaurant && <Text variant="bodySmall" style={styles.lineNote}>{t('Money received')}: {t('Includes payments of bills with restaurant charges')}</Text>}
           </Card.Content>
         </Card>
 
@@ -324,6 +340,9 @@ const styles = StyleSheet.create({
     color: C.muted,
     textAlign: 'center',
   },
+  lineNote: {
+    color: C.muted,
+  },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -331,6 +350,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
   },
+  rowName: { flexShrink: 1 },
   revenue: {
     color: C.ok,
     fontWeight: 'bold',

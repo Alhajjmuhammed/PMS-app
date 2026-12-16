@@ -104,6 +104,13 @@ def test_endpoint_access_matches_rule(route, method, cls, people):
     assert policy is not P._MISSING, f'{route} {method} has no permission rule'
     url = _url(route)
     problems = []
+    if route.startswith('pos-link/'):   # signed by a connected restaurant, not for people: nobody gets in
+        for who in (*PEOPLE, None):
+            client = APIClient()
+            if who:
+                client.force_authenticate(users[who])
+            assert _call(client, method, url).status_code == 401, who
+        return
     for who in PEOPLE:
         user = users[who]
         client = APIClient()

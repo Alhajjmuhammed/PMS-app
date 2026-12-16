@@ -29,6 +29,7 @@ from .serializers import (
     ReservationSerializer, ReservationCreateSerializer, with_reservation_details,
     GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer
 )
+from api.idempotency import send_once
 from api.locking import LockedUpdateMixin
 from api.params import MAX_AMOUNT, parse_date
 
@@ -242,8 +243,20 @@ class ReservationCreateView(APIView):
                 return str(value).strip()[:100]
         return ''
 
-    @transaction.atomic
     def post(self, request):
+        # A connector account repeats a booking with its own booking number (below), not with a key
+        if Channel.objects.filter(connector_user=request.user, is_active=True).exists():
+            return self._create(request)
+        prop = request.user.assigned_property
+
+        def again(pk):
+            found = Reservation.objects.filter(pk=pk, **({'hotel': prop} if prop else {})).first()
+            return found and ReservationSerializer(found).data
+
+        return send_once(request, 'booking', prop, lambda: self._create(request), again)
+
+    @transaction.atomic
+    def _create(self, request):
         serializer = ReservationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

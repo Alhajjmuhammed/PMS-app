@@ -9,7 +9,9 @@ from decimal import Decimal
 from apps.pos.models import Outlet, MenuCategory, MenuItem, POSOrder, POSOrderItem
 from apps.billing.models import Folio, FolioCharge, ChargeCode
 from apps.frontdesk.models import CheckIn
+from api.idempotency import send_once
 from api.permissions import IsPOSStaff, IsFrontDeskOrAbove
+from .pos_views import order_again
 from .serializers import (
     OutletSerializer, MenuCategorySerializer, MenuItemSerializer,
     POSOrderSerializer, OrderCreateSerializer, AddOrderItemSerializer
@@ -99,6 +101,10 @@ class OrderCreateView(APIView):
     permission_classes = [IsAuthenticated, IsPOSStaff]
     
     def post(self, request):
+        prop = request.user.assigned_property
+        return send_once(request, 'order', prop, lambda: self._create(request), lambda pk: order_again(prop, pk))
+
+    def _create(self, request):
         serializer = OrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

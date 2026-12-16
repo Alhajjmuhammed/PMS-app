@@ -26,6 +26,7 @@ from .pos_serializers import (
 )
 from api.perms import require_perm
 from api.permissions import IsAdminOrManager, IsPOSStaff, IsFrontDeskOrPOS
+from api.idempotency import send_once
 from api.locking import LockedUpdateMixin
 from api.params import parse_date
 
@@ -195,6 +196,12 @@ class AvailableMenuItemsView(generics.ListAPIView):
 
 # ===== POS Orders =====
 
+def order_again(prop, pk):
+    """The order an earlier try of the same request has made (see api/idempotency.py)."""
+    order = POSOrder.objects.filter(pk=pk, outlet__property=prop).first()
+    return order and POSOrderSerializer(order).data
+
+
 class POSOrderListCreateView(generics.ListCreateAPIView):
     """List all POS orders or create new order."""
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -230,6 +237,10 @@ class POSOrderListCreateView(generics.ListCreateAPIView):
         return queryset
     
     def create(self, request, *args, **kwargs):
+        prop = request.user.assigned_property
+        return send_once(request, 'order', prop, lambda: self._create(request), lambda pk: order_again(prop, pk))
+
+    def _create(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         

@@ -306,3 +306,33 @@ class AvailabilityService:
                 }
         
         return suggestions
+
+
+def mark_no_shows(hotel, day, user=None):
+    """
+    The no-show step of both night audits. Arrivals due on or before ``day`` that never
+    checked in, unconfirmed (PENDING) bookings too, become no-shows as long as their stay
+    is not over: they would otherwise keep holding a room. A manager can put a late
+    arrival back (POST /reservations/<id>/reinstate/). Returns how many there were.
+
+    A hotel that set ``no_show_percent`` charges that share of the room price, on the
+    bill of those bookings that have one (nobody else has anywhere to put it).
+    """
+    from api.perms import module_on
+    from apps.billing.models import Folio
+    from apps.billing.services import post_no_show
+
+    charging = hotel.no_show_percent > 0 and module_on(hotel, 'billing')
+    count = 0
+    # locked: somebody may be checking a late guest in right now
+    for reservation in Reservation.objects.select_for_update(no_key=True).filter(
+            hotel=hotel, check_in_date__lte=day, check_out_date__gt=day,
+            status__in=[Reservation.Status.PENDING, Reservation.Status.CONFIRMED]).order_by('pk'):
+        reservation.status = Reservation.Status.NO_SHOW
+        reservation.save(update_fields=['status', 'updated_at'])
+        count += 1
+        if charging:
+            folio = Folio.objects.select_for_update(no_key=True).filter(reservation=reservation).first()
+            if folio is not None and folio.status == Folio.Status.OPEN:
+                post_no_show(folio, reservation, hotel.no_show_percent, day, posted_by=user)
+    return count

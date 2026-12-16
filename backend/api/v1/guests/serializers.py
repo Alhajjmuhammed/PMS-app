@@ -6,6 +6,7 @@ import re
 import unicodedata
 from api.guest_id import GuestIdFieldsMixin
 from api.perms import has_perm
+from apps.billing.models import RESTAURANT_CATEGORY, FolioCharge
 from apps.guests.models import Guest, GuestPreference, GuestDocument, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 
 
@@ -69,6 +70,12 @@ class GuestPreferenceCreateSerializer(serializers.ModelSerializer):
 # A guest who stayed, or stays now
 STAYED = ('CHECKED_IN', 'CHECKED_OUT')
 
+
+def hotel_charges(**of):
+    """Charges of the hotel on the bills of a guest; not what a connected restaurant charged to the room."""
+    return FolioCharge.objects.filter(**of).exclude(charge_code__category=RESTAURANT_CATEGORY)
+
+
 # The languages the emails to guests exist in (apps/notifications/guest_email_texts.py);
 # empty: the one the hotel chose for its guests
 EMAIL_LANGUAGES = [('en', 'English'), ('sw', 'Kiswahili')]
@@ -108,7 +115,7 @@ class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
         request = self.context.get('request')
         if request is None or not has_perm(request.user, 'billing.view'):
             return None
-        total = obj.charges_total if hasattr(obj, 'charges_total') else obj.folios.aggregate(x=Sum('total_charges'))['x']
+        total = obj.charges_total if hasattr(obj, 'charges_total') else hotel_charges(folio__guest=obj).aggregate(x=Sum('amount'))['x']
         return f'{total or 0:.2f}'
 
 

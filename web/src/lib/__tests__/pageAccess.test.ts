@@ -59,6 +59,8 @@ const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/settings/email-templates': ['notifications.templates'],
   // Each part of the page asks only for what the person may see.
   '/settings/guest-emails': [],
+  '/restaurant': ['property.settings'],
+  '/restaurant-charges': ['billing.view'],
   '/quick-actions': ['frontdesk.view'],                       // frontdesk/dashboard-stats/
   '/checkin': ['reservations.view', 'frontdesk.checkin'],     // -> /reservations?status=CONFIRMED
   '/checkout': ['reservations.view', 'frontdesk.checkout'],   // -> /reservations?status=CHECKED_IN
@@ -149,8 +151,25 @@ describe('pages per built-in role', () => {
   it('the owner opens every property page; a manager all but Roles & Permissions and the salaries', () => {
     const all = Object.keys(ROUTE_PERMISSIONS)
       .filter((r) => !['public', 'superuser'].includes(ROUTE_PERMISSIONS[r].kind)).sort();
-    expect(openPages(rolePerms('ADMIN'))).toEqual(all);
-    expect(openPages(rolePerms('MANAGER'))).toEqual(all.filter((r) => r !== '/roles' && !/^\/(payroll|my-payslips)/.test(r)));
+    // A hotel without a restaurant connection has no trace of its pages
+    const usual = all.filter((r) => !['/restaurant', '/restaurant-charges'].includes(r));
+    expect(openPages(rolePerms('ADMIN'))).toEqual(usual);
+    expect(openPages(rolePerms('MANAGER'))).toEqual(usual.filter((r) => r !== '/roles' && !/^\/(payroll|my-payslips)/.test(r)));
+    const linked = { ...staff, restaurant_link: true };
+    expect(all.filter((r) => isRouteAllowed(r, linked, rolePerms('ADMIN')))).toEqual(all);
+  });
+
+  it('restaurant pages: only with a connected restaurant, and the set-up for the system admin', () => {
+    const every = new Set(ALL_CODES);
+    const linked = { restaurant_link: true };
+    expect(isRouteAllowed('/restaurant', staff, every)).toBe(false);
+    expect(isRouteAllowed('/restaurant', linked, new Set<PermissionCode>(['property.settings']))).toBe(true);
+    expect(isRouteAllowed('/restaurant', linked, new Set<PermissionCode>(['billing.view']))).toBe(false);
+    expect(isRouteAllowed('/restaurant-charges', linked, new Set<PermissionCode>(['billing.view']))).toBe(true);
+    expect(isRouteAllowed('/restaurant', { is_superuser: true }, every)).toBe(true);
+    expect(isRouteAllowed('/restaurant-charges', { is_superuser: true }, every)).toBe(false);
+    expect(isRouteAllowed('/plan', linked, every)).toBe(false);
+    expect(isRouteAllowed('/plan', { is_superuser: true }, every)).toBe(true);
   });
 
   it('the Modules page is for the system admin only', () => {
@@ -182,7 +201,7 @@ describe('an open page can load its data', () => {
   for (const [who, perms] of permissionSets()) {
     it(`${who}: every page that opens has what its calls need`, () => {
       const broken = Object.entries(PAGE_NEEDS)
-        .filter(([page]) => isRouteAllowed(page, staff, perms))
+        .filter(([page]) => isRouteAllowed(page, { ...staff, restaurant_link: true }, perms))
         .filter(([, needs]) => !needs.every((p) => perms.has(p)))
         .map(([page, needs]) => `${page} needs ${needs.filter((p) => !perms.has(p)).join(', ')}`);
       expect(broken).toEqual([]);

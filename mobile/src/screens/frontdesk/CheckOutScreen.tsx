@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, Card, Button, TextInput, HelperText } from 'react-native-paper';
+import { Text, Card, Button, Checkbox, TextInput, HelperText } from 'react-native-paper';
 import { useFocusEffect } from '@react-navigation/native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi, frontdeskApi } from '../../services/apiServices';
@@ -19,6 +19,8 @@ export default function CheckOutScreen({ route, navigation }: any) {
   const [keys, setKeys] = useState('0');
   const [allowing, setAllowing] = useState(false);
   const [reason, setReason] = useState('');
+  // The answer of the restaurants the person has checked; a new answer asks again
+  const [checkedFor, setCheckedFor] = useState('');
 
   const resQuery = useQuery({
     queryKey: ['reservations', reservationId],
@@ -36,12 +38,16 @@ export default function CheckOutScreen({ route, navigation }: any) {
   const refetchBill = billQuery.refetch;
   useFocusEffect(useCallback(() => { if (inHouse) refetchBill(); }, [inHouse, refetchBill]));
   const bill = billQuery.data;
+  const restaurants: any[] = bill?.restaurants || [];
+  const restaurantState = JSON.stringify(restaurants);
+  const unchecked = restaurants.length > 0 && checkedFor !== restaurantState;
 
   const checkOut = useMutation({
     mutationFn: () =>
       frontdeskApi.checkOutReservation(reservationId, {
         key_cards_returned: Math.max(0, parseInt(keys, 10) || 0),
         ...(allowing ? { allow_unpaid: true, reason: reason.trim() } : {}),
+        ...(restaurants.length > 0 ? { restaurant_checked: true } : {}),
       }),
     onSuccess: (resp: any) => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
@@ -160,6 +166,38 @@ export default function CheckOutScreen({ route, navigation }: any) {
         </Card>
       )}
 
+      {restaurants.length > 0 && (
+        <Card style={[styles.card, styles.warning]}>
+          <Card.Content>
+            {restaurants.map((r, n) => (
+              <View key={n}>
+                <Text variant="titleMedium">{r.restaurant}</Text>
+                {!r.asked && <Text variant="bodyMedium">{t('Could not check the restaurant. Ask them before the guest leaves.')}</Text>}
+                {(r.orders || []).length > 0 && <Text variant="bodySmall" style={styles.heading}>{t('Open orders that are not paid')}</Text>}
+                {(r.orders || []).map((o: any) => (
+                  <View key={o.number} style={styles.row}>
+                    <Text variant="bodySmall">{o.number}</Text>
+                    <Text variant="bodySmall">{money(o.total, r.currency)}</Text>
+                  </View>
+                ))}
+                {(r.pending || []).length > 0 && <Text variant="bodySmall" style={styles.heading}>{t('Charges on their way to this bill')}</Text>}
+                {(r.pending || []).map((p: any, i: number) => (
+                  <Text key={i} variant="bodySmall" style={styles.amount}>{money(p.amount, r.currency)}</Text>
+                ))}
+              </View>
+            ))}
+            <Checkbox.Item
+              label={t('I checked with the restaurant. The guest may leave.')}
+              status={unchecked ? 'unchecked' : 'checked'}
+              onPress={() => setCheckedFor(unchecked ? restaurantState : '')}
+              position="leading"
+              labelStyle={styles.checkLabel}
+              style={styles.check}
+            />
+          </Card.Content>
+        </Card>
+      )}
+
       {(!blocked || allowing) && (
         <Card style={styles.card}>
           <Card.Content>
@@ -202,7 +240,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
           </Button>
         )}
         {(!blocked || allowing) && (
-          <Button mode="contained" onPress={confirm} loading={checkOut.isPending} disabled={busy || (blocked && !reason.trim())}>
+          <Button mode="contained" onPress={confirm} loading={checkOut.isPending} disabled={busy || unchecked || (blocked && !reason.trim())}>
             {blocked ? t('Allow and Check Out') : t('Check Out')}
           </Button>
         )}
@@ -221,5 +259,9 @@ const styles = StyleSheet.create({
   due: { color: C.err, fontWeight: '600' },
   paid: { color: C.ok, fontWeight: '600' },
   reason: { marginTop: 12 },
+  warning: { backgroundColor: C.warn100 },
+  amount: { textAlign: 'right', marginTop: 4 },
+  check: { paddingHorizontal: 0, marginTop: 8 },
+  checkLabel: { textAlign: 'left' },
   actions: { margin: 16, gap: 8 },
 });

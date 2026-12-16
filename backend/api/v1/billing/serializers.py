@@ -1,6 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
-from apps.billing.models import Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
+from apps.billing.models import RESTAURANT_CATEGORY, Folio, FolioCharge, FolioDiscount, Payment, ChargeCode
 from apps.billing.exchange import folio_currencies, folio_due, payment_received
 from apps.billing.payments import refundable_amount, refundable_received
 from django.db import transaction
@@ -47,13 +47,25 @@ class FolioChargeSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'charge_code', 'charge_code_name', 'description',
             'quantity', 'unit_price', 'amount', 'tax_amount', 'total',
-            'charge_date', 'is_posted', 'reference', 'discount'
+            'charge_date', 'is_posted', 'reference', 'discount', 'void_of'
         ]
-        read_only_fields = ['discount']
+        read_only_fields = ['discount', 'void_of']
     
     def get_total(self, obj):
         """Calculate total including tax."""
         return obj.amount + obj.tax_amount
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        line = getattr(obj, 'voided_by_line', None)
+        data['voided'] = line and {'reason': line.void_reason, 'by': person_name(line.posted_by),
+                                   'date': line.charge_date.isoformat()}
+        if obj.charge_code.category == RESTAURANT_CATEGORY:   # charged by a connected restaurant
+            from apps.poslink.services import TAX_NOTE
+            first = getattr(obj, 'pos_charge', None)
+            data['restaurant'] = {'note': TAX_NOTE, 'taken_back': bool(first and first.reversed_at),
+                                  'reason': first.reverse_reason if first else ''}
+        return data
 
 
 def person_name(user):

@@ -192,6 +192,10 @@ class NightAuditSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'business_date': error})
         return attrs
     
+    def to_representation(self, obj):
+        from apps.poslink.services import report_line
+        return {**super().to_representation(obj), **report_line(obj.property, obj.business_date)}
+
     def get_duration_minutes(self, obj):
         """Calculate audit duration in minutes."""
         if obj.started_at and obj.completed_at:

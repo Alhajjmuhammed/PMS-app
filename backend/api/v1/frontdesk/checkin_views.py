@@ -496,5 +496,7 @@ class FrontDeskDashboardView(FinancialRedactionMixin, APIView):
             'housekeeping_pending': room_stats['dirty'] or 0,
         }
         
+        from apps.poslink.services import report_line
         serializer = CheckInDashboardSerializer(data)
-        return Response(serializer.data)
+        restaurant = report_line(property_obj, property_today(property_obj)) if property_obj is not None else {}
+        return Response({**serializer.data, **restaurant})

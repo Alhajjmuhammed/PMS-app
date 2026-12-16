@@ -2,36 +2,39 @@
 
 import { useState } from 'react';
 import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/apiErrors';
 import { formatMoney } from '@/lib/format';
 import {
   MONEY_METHODS, NOT_MONEY, needsReference, referenceLabel, type FolioDiscount, type FolioPayment,
 } from '@/lib/payments';
 import { stepFor } from '@/lib/secondCurrency';
-import { isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
+import { sendError, sendOnce } from '@/lib/requestKey';
 import { ArrowUturnLeftIcon, NoSymbolIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { DetailSection, FormSection, SlideOver, SlideOverActions, inputClass, labelClass } from '@/components/ui';
-import { msg, t } from '@/lib/i18n';
+import { msg, t, tServer } from '@/lib/i18n';
+import { parseLocalDate, showDate } from '@/lib/dates';
 
 export type Correction =
   | { kind: 'void'; payment: FolioPayment }
+  | { kind: 'void-charge'; charge: { id: number; description: string; amount: string; tax_amount: string; charge_date: string } }
   | { kind: 'refund'; payment: FolioPayment }
   | { kind: 'discount' }
   | { kind: 'cancel-discount'; discount: FolioDiscount };
 
 const TITLES = {
-  void: msg('Void Payment'), refund: msg('Refund Payment'), discount: msg('Give Discount'), 'cancel-discount': msg('Cancel Discount'),
+  void: msg('Void Payment'), 'void-charge': msg('Void Charge'), refund: msg('Refund Payment'), discount: msg('Give Discount'), 'cancel-discount': msg('Cancel Discount'),
 };
 const DONE = {
-  void: msg('Payment voided'), refund: msg('Refund recorded'), discount: msg('Discount given'), 'cancel-discount': msg('Discount cancelled'),
+  void: msg('Payment voided'), 'void-charge': msg('Charge voided'), refund: msg('Refund recorded'), discount: msg('Discount given'), 'cancel-discount': msg('Discount cancelled'),
 };
 const ICONS = {
-  void: NoSymbolIcon, refund: ArrowUturnLeftIcon, discount: ReceiptPercentIcon, 'cancel-discount': NoSymbolIcon,
+  void: NoSymbolIcon, 'void-charge': NoSymbolIcon, refund: ArrowUturnLeftIcon, discount: ReceiptPercentIcon, 'cancel-discount': NoSymbolIcon,
 };
 
-/** Void or refund a payment, give or cancel a discount. Mount it with a `key` per correction. */
-export default function FolioCorrections({ folioId, correction, onClose, onDone }: {
+/** Void a payment or a charge, refund a payment, give or cancel a discount. Mount it with a `key` per correction. */
+export default function FolioCorrections({ folioId, amountDue, correction, onClose, onDone }: {
   folioId: number;
+  /** What the guest owes now, in the hotel's currency (below zero: the hotel owes him). */
+  amountDue?: string;
   correction: Correction;
   onClose: () => void;
   /** Called with the changed folio. */
@@ -52,10 +55,17 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Giving money of a settled bill back leaves the guest owing it again
+  const inBill = received ? (Number(amount) * Number(payment!.refundable_amount)) / Number(refundable) : Number(amount);
+  const owesAgain = kind === 'refund' && amountDue !== undefined && Number(amountDue) <= 0
+    ? Math.max(Math.round((Number(amountDue) + (inBill || 0)) * 100) / 100, 0) : 0;
+
   const send = () => {
     switch (correction.kind) {
       case 'void':
         return api.post(`/api/v1/billing/payments/${correction.payment.id}/void/`, { reason });
+      case 'void-charge':
+        return api.post(`/api/v1/billing/charges/${correction.charge.id}/void/`, { reason });
       case 'refund':
         return sendOnce(`refund:${correction.payment.id}`, (key) =>
           api.post(`/api/v1/billing/payments/${correction.payment.id}/refund/`, {
@@ -82,7 +92,7 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
       const r = await send();
       onDone(r.data, t(DONE[kind]));
     } catch (err) {
-      setError(isDefiniteAnswer(err) ? apiErrorMessage(err, t('Not possible')) : t(NO_ANSWER_TEXT));
+      setError(sendError(err, t('Not possible')));
     } finally {
       setSaving(false);
     }
@@ -90,6 +100,7 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
 
   const explain = {
     void: t('Use this for a payment that was recorded by mistake. It stays in the list, marked as voided, and no longer counts.'),
+    'void-charge': t('Use this for a charge that was posted by mistake. It stays on the bill, and a second line of today takes the amount and its tax off again. An invoice that was already issued does not change.'),
     refund: t('Record money given back to the guest. The first payment stays as it is.'),
     discount: t('The discount is taken off the charges that are on the folio now, before tax. The tax goes down with it.'),
     'cancel-discount': t('The discount is taken back and the charges count in full again.'),
@@ -115,6 +126,12 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
               : formatMoney(refundable),
           ] as [string, string]] : []),
           ...(payment.reference ? [[t('Reference'), payment.reference] as [string, string]] : []),
+        ]} />
+      )}
+      {correction.kind === 'void-charge' && (
+        <DetailSection title={t('Charge')} rows={[
+          [t('Description'), tServer(correction.charge.description)], [t('Date'), showDate(parseLocalDate(correction.charge.charge_date))],
+          [t('Amount before tax'), formatMoney(correction.charge.amount)], [t('Tax'), formatMoney(correction.charge.tax_amount)],
         ]} />
       )}
       {correction.kind === 'cancel-discount' && (
@@ -145,6 +162,12 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
             <label className={labelClass} htmlFor="ref-amount">{received ? t('Amount given back in {currency} *', { currency: received.currency }) : t('Amount given back *')}</label>
             <input id="ref-amount" type="number" min={step} step={step} max={refundable} required
               value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
+            {owesAgain > 0 && (
+              <p role="alert" className="mt-2 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-3">
+                {t('This bill is settled. After this refund the guest owes {amount} again and the bill is open.', { amount: formatMoney(owesAgain) })}
+                {' '}{t('Was a charge wrong? Then void that charge too, so that nothing stays owed.')}
+              </p>
+            )}
           </div>
         )}
         {kind === 'refund' && !noMoney && (

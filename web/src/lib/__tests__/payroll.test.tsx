@@ -155,6 +155,34 @@ it('adds an employee with the first salary', async () => {
   expect(sent).not.toHaveProperty('nonresident');
 });
 
+it('asks again when the first day is in an approved month', async () => {
+  api.get.mockImplementation((url: string) => Promise.resolve({
+    data: url.endsWith('/options/') ? { departments: [], users: [] } : url.endsWith('/5/')
+      ? { id: 5, name: 'Asha', salaries: [], items: [], loans: [], salary: null } : [],
+  }));
+  const error = 'Pay is already approved up to November 2026, so this employee is not in it. Days worked until then are not paid by themselves: after saving, add what is owed as a single payment under "Allowances and deductions".';
+  api.post.mockRejectedValueOnce({ response: { status: 409, data: { error, code: 'approved_month' } } });
+  setLanguage('sw');
+  render(<EmployeesPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Ongeza mfanyakazi' }));
+  const form = document.getElementById('slideover-form')!;
+  const send = () => fireEvent.submit(form);
+  send();
+  await screen.findByText(/imeshaidhinishwa hadi Novemba 2026/);
+  expect(api.post.mock.calls[0][1]).not.toHaveProperty('confirm');
+  expect(button('Hifadhi hata hivyo')).toBeTruthy();
+  // another change: the question is open again
+  fireEvent.change(document.getElementById('pay-name')!, { target: { value: 'Asha' } });
+  expect(button('Hifadhi hata hivyo')).toBeNull();
+  api.post.mockRejectedValueOnce({ response: { status: 409, data: { error, code: 'approved_month' } } });
+  send();
+  await screen.findByText(/imeshaidhinishwa hadi Novemba 2026/);
+  api.post.mockResolvedValue({ data: { id: 5 } });
+  send();
+  await waitFor(() => expect(api.post).toHaveBeenCalledTimes(3));
+  expect(api.post.mock.calls.map(([, sent]) => sent.confirm)).toEqual([undefined, undefined, true]);
+});
+
 const rates = (id: number | null) => ({
   id, valid_from: '2025-07-01', bands: [{ over: '0', rate: '0' }, { over: '270000', rate: '8' }], nonresident_rate: '15', nonresident_after_pension: false,
   secondary_rate: '30', pension_employee_rate: '10', pension_employer_rate: '10', sdl_rate: '3.5', sdl_min_employees: 10, wcf_rate: '0.5',

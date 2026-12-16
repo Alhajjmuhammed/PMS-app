@@ -48,6 +48,7 @@ PATH_OVERRIDES = {
     'frontdesk.CheckOut': 'check_in__reservation__hotel',
     'frontdesk.GuestMessage': 'check_in__reservation__hotel',
     'frontdesk.RoomMove': 'check_in__reservation__hotel',
+    'poslink.StaySettings': 'check_in__reservation__hotel',
     'accounts.StaffProfile': 'user__assigned_property',
     'rates.DateRate': 'room_type__hotel',
 }

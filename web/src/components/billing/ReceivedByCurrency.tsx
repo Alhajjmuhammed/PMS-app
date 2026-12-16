@@ -8,7 +8,7 @@ import { t } from '@/lib/i18n';
  * Money received by method, each currency on its own line as a drawer holds it. It is no
  * part of the revenue (the charges). Nothing while no money came in.
  */
-export default function ReceivedByCurrency({ rows }: { rows?: CurrencyRow[] | null }) {
+export default function ReceivedByCurrency({ rows, note }: { rows?: CurrencyRow[] | null; note?: string }) {
   if (!rows?.length || (rows.length === 1 && Number(rows[0].amount) === 0)) return null;
   const several = rows.length > 1;
   const own = rows[0].currency;
@@ -18,7 +18,7 @@ export default function ReceivedByCurrency({ rows }: { rows?: CurrencyRow[] | nu
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
       <div className="px-6 py-4 border-b border-slate-100">
         <h2 className="font-semibold text-slate-800">{t('Money received')}</h2>
-        <p className="text-xs text-slate-400 mt-0.5">{t('Refunds are taken off. Each payment counts at the rate it was taken at.')}</p>
+        <p className="text-xs text-slate-400 mt-0.5">{t('Refunds are taken off. Each payment counts at the rate it was taken at.')}{note && ` ${note}.`}</p>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

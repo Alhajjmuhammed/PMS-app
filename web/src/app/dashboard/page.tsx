@@ -1,5 +1,6 @@
 'use client';
 
+import { receivedHint } from '@/components/billing/RestaurantFigures';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
@@ -42,6 +43,7 @@ interface DashboardStats {
   check_outs_today: number;
   revenue_today: number;
   money_received_today?: number;
+  received_with_restaurant?: boolean;
   pending_maintenance: number;
   housekeeping_pending: number;
   expected_departures: number;
@@ -116,7 +118,7 @@ function FrontOfficeOverview({
         <StatCard label={t('Check-ins Today')}  value={stats?.check_ins_today ?? 0}          hint={t('{total_reservations_today} total reservations', { total_reservations_today: stats?.total_reservations_today ?? 0 })} tone="green" />
         <StatCard label={t('Check-outs Today')} value={stats?.check_outs_today ?? 0}         hint={t('{count} still to leave', { count: stats?.expected_departures ?? 0 })} tone="amber" />
         {showRevenue
-          ? <StatCard label={t('Revenue Today')} value={formatMoney(stats?.revenue_today ?? 0)} hint={t('Money received: {amount}', { amount: formatMoney(stats?.money_received_today ?? 0) })} tone="violet" />
+          ? <StatCard label={t('Revenue Today')} value={formatMoney(stats?.revenue_today ?? 0)} hint={receivedHint(formatMoney(stats?.money_received_today ?? 0), stats)} tone="violet" />
           : <StatCard label={t('Reservations')}  value={stats?.total_reservations_today ?? 0} hint={t('Today\'s bookings')} tone="violet" />}
       </StatGrid>
 
@@ -443,6 +445,7 @@ interface FinanceStats {
   revenue?: number;
   total_revenue?: number;
   money_received?: number;
+  received_with_restaurant?: boolean;
 }
 
 /* --- Main Dashboard Page ----------------------------------- */
@@ -543,7 +546,7 @@ export default function DashboardPage() {
         {showFinance && !loading && finance && (
           <StatGrid>
             {can('reports.financial') && (
-              <StatCard label={t('Revenue Today')} value={formatMoney(finance.revenue ?? finance.total_revenue ?? 0)} hint={t('Money received: {amount}', { amount: formatMoney(finance.money_received ?? 0) })} tone="green" />
+              <StatCard label={t('Revenue Today')} value={formatMoney(finance.revenue ?? finance.total_revenue ?? 0)} hint={receivedHint(formatMoney(finance.money_received ?? 0), finance)} tone="green" />
             )}
             <StatCard label={t('Occupancy')} value={`${finance.occupancy_percent ?? 0}%`} hint={t('{occupied} of {total_rooms} rooms', { occupied: finance.occupied ?? finance.rooms_sold ?? 0, total_rooms: finance.total_rooms ?? 0 })} tone="violet" />
             <StatCard label={t('Arrivals')}    value={finance.arrivals ?? 0}   hint={t('Expected today')} tone="brand" />

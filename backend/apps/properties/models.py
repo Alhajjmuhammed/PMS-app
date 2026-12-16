@@ -2,6 +2,7 @@
 Property and Hotel Models for Hotel PMS
 """
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -26,6 +27,10 @@ class Property(models.Model):
         APARTMENT = 'APARTMENT', _('Apartment')
         VILLA = 'VILLA', _('Villa')
         GUESTHOUSE = 'GUESTHOUSE', _('Guest House')
+
+    class Plan(models.TextChoices):
+        HOTEL_ONLY = 'hotel_only', _('Hotel only')
+        ALL_IN_ONE = 'all_in_one', _('All in one (hotel and restaurant)')
     
     name = models.CharField(_('property name'), max_length=200)
     code = models.CharField(_('property code'), max_length=20, unique=True, blank=True)
@@ -55,6 +60,9 @@ class Property(models.Model):
     total_floors = models.PositiveIntegerField(_('total floors'), default=1)
     check_in_time = models.TimeField(_('check-in time'), default='14:00')
     check_out_time = models.TimeField(_('check-out time'), default='12:00')
+    # What the night audit charges a guest who did not come, as a share of the room price.
+    no_show_percent = models.DecimalField(_('no-show charge (%)'), max_digits=5, decimal_places=2, default=0,
+                                          validators=[MinValueValidator(0), MaxValueValidator(100)])
     
     # Taxes and Settings
     tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)   # TIN in Tanzania
@@ -73,6 +81,9 @@ class Property(models.Model):
     # api/permission_registry.py MODULES). Nobody there has their permissions, the
     # owner included. Changed only through the permissions API (superuser).
     disabled_modules = models.JSONField(_('disabled modules'), default=off_at_first, blank=True)
+    # What the hotel uses, chosen by the system admin (apps/poslink). Empty: a hotel from
+    # before the plans, nothing changed for it.
+    plan = models.CharField(_('plan'), max_length=12, choices=Plan.choices, blank=True, default='')
     created_at = models.DateTimeField(_('created at'), auto_now_add=True)
     updated_at = models.DateTimeField(_('updated at'), auto_now=True)
     
@@ -81,6 +92,12 @@ class Property(models.Model):
         verbose_name_plural = _('properties')
         ordering = ['name']
     
+    def start_new(self):
+        """A hotel made now has the plan "hotel only", without the small restaurant module."""
+        self.plan = self.Plan.HOTEL_ONLY
+        self.disabled_modules = sorted({*(self.disabled_modules or []), 'pos'})
+        self.save(update_fields=['plan', 'disabled_modules', 'updated_at'])
+
     def save(self, *args, **kwargs):
         if not self.code:
             import re
@@ -234,3 +251,21 @@ class TaxConfiguration(models.Model):
     
     def __str__(self):
         return f"{self.property.name} - {self.name} ({self.rate}%)"
+
+
+class SentRequest(models.Model):
+    """
+    What a request with an ``idempotency_key`` has made, so that the same request sent
+    again after a lost answer gets that entry back instead of a second one
+    (api/idempotency.py). Old rows are cleaned up with the activity logs.
+    """
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, null=True, related_name='+')
+    kind = models.CharField(max_length=20)
+    key = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64)   # of everything that was sent
+    object_id = models.PositiveBigIntegerField(null=True)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['kind', 'key'], name='sent_request_once')]

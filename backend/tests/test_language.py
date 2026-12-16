@@ -195,3 +195,44 @@ def test_staff_notifications_have_a_swahili_text():
     labels = [str(x) for c in (EmailLog.Kind, EmailLog.Status, SyncLog.Status, SyncLog.SyncType) for x in c.labels]
     assert [x for x in texts + labels if x not in WEB] == []
     assert [x for x in texts if x not in MOBILE] == []
+
+
+def _texts_of(path, calls):
+    """Every sentence a module gives to one of these calls, or puts under 'message' / 'reason' / 'text' / 'error'."""
+    texts = set()
+    for node in ast.walk(ast.parse((REPO / 'backend' / path).read_text(encoding='utf-8'))):
+        found = []
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, 'id', getattr(node.func, 'attr', ''))
+            if name in calls:
+                found = node.args[calls[name]:calls[name] + 1]
+        elif isinstance(node, ast.Assign) and any(getattr(x, 'id', '').isupper() or getattr(x, 'id', '') == 'message'
+                                                  for x in node.targets):
+            found = [node.value]
+        elif isinstance(node, ast.Dict):
+            found = [v for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and k.value == 'message']
+        for x in found:
+            for part in ((x.body, x.orelse) if isinstance(x, ast.IfExp) else (x,)):
+                texts.add(english(part))
+    return {x for x in texts if x and ' ' in x}
+
+
+# What only the restaurant system reads: the answers to its signed calls (it translates them itself).
+TO_THE_RESTAURANT = re.compile(
+    r'^"(?!from)|^The charge must|must be a JSON|^This charge was cancelled|^This key|^The Idempotency-Key|^The hotel '
+    r'(does not|never)|^This guest is not|^The guest has|^This amount|^This is more than|^The guest\'s hotel bill|^The restaurant uses')
+
+
+def test_restaurant_connection_has_a_swahili_text():
+    texts = _texts_of('apps/poslink/services.py', {'LinkRefused': 0, 'LinkError': 0, '_bad': 0, 'add': 1, 'append': 0})
+    texts |= _texts_of('apps/poslink/client.py', {'LinkError': 0})
+    texts |= _texts_of('api/v1/poslink/views.py', {'LinkRefused': 0})
+    texts = {x for x in texts if not TO_THE_RESTAURANT.search(x)}
+    assert len(texts) > 25
+    known = {re.sub(r'\{\w+\}', '{}', k) for k in WEB}
+    assert sorted(texts - known) == []
+    assert [str(x) for x in Property.Plan.labels if str(x) not in WEB] == []
+    from apps.billing.documents import RESTAURANT_RECEIPT
+    from apps.poslink.services import NO_ANSWER, TAX_NOTE
+    for text in (NO_ANSWER, TAX_NOTE, *RESTAURANT_RECEIPT.values()):   # check-out and the bill: the app too
+        assert text in WEB and text in MOBILE

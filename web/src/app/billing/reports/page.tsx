@@ -13,6 +13,7 @@ import {
   PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState, Toast, btnPrimary,
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { RestaurantCard, RestaurantFigures, receivedNote } from '@/components/billing/RestaurantFigures';
 import { t } from '@/lib/i18n';
 
 interface RevenueDay {
@@ -27,6 +28,7 @@ interface RevenueDay {
 export default function BillingReportsPage() {
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<RevenueDay[]>([]);
+  const [restaurant, setRestaurant] = useState<RestaurantFigures>({});
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
     start: format(subMonths(hotelTime(), 1), 'yyyy-MM-dd'),
@@ -42,6 +44,7 @@ export default function BillingReportsPage() {
     setLoading(true);
     try {
       const resp = await api.get('/api/v1/reports/revenue/', { params: { start: dates.start, end: dates.end } });
+      setRestaurant(resp.data.totals ?? {});
       setRows(resp.data.data ?? resp.data.results ?? resp.data);
     } catch (err) {
       showToast(apiErrorMessage(err, t('Failed to generate report')), false);
@@ -97,6 +100,7 @@ export default function BillingReportsPage() {
             <StatCard label={t('F&B Revenue')} value={formatMoney(totals.fb)} tone="amber" />
             <StatCard label={t('Other Revenue')} value={formatMoney(totals.other)} />
             <StatCard label={t('Total Revenue')} value={formatMoney(totals.total)} tone="violet" />
+            <RestaurantCard figures={restaurant} />
           </StatGrid>
         )}
 
@@ -136,6 +140,7 @@ export default function BillingReportsPage() {
                 </tr>
               </tfoot>
             </table>
+            {receivedNote(restaurant) && <p className="px-5 py-3 text-xs text-slate-500">{t('Money received')}: {receivedNote(restaurant)}</p>}
           </TableCard>
         )}
 

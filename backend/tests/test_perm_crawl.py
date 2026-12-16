@@ -26,7 +26,7 @@ The system admin acts on the home property (X-Property-Id); he may reach both.
 Rows in the state each action needs (an arrival to check in, an open POS order, a
 request on hold ...) come from _states(); hand-written bodies from ACTION_BODIES, the
 rest is what the system admin reads at the same URL. Database changes are counted with
-SQLite's total_changes(); every request runs in a savepoint that is rolled back.
+db_changes(); every request runs in a savepoint that is rolled back.
 PERM_CRAWL_LOG=/path writes every answer (person, target, body kind, status) there.
 """
 import io
@@ -119,7 +119,7 @@ PK_MODELS = {
     'housekeeping/schedules/': 'housekeeping.HousekeepingSchedule',
     'maintenance/': 'maintenance.MaintenanceRequest', 'maintenance/assets/': 'maintenance.Asset',
     'billing/folios/': 'billing.Folio', 'billing/charge-codes/': 'billing.ChargeCode',
-    'billing/invoices/': 'billing.Invoice', 'billing/payments/': 'billing.Payment',
+    'billing/invoices/': 'billing.Invoice', 'billing/payments/': 'billing.Payment', 'billing/charges/': 'billing.FolioCharge',
     'billing/fiscal-receipts/': 'billing.FiscalReceipt',
     'billing/cashier-shifts/': 'billing.CashierShift', 'billing/discounts/': 'billing.FolioDiscount',
     'billing/company-accounts/': 'billing.CompanyAccount', 'billing/company-settlements/': 'billing.CompanySettlement',
@@ -139,12 +139,14 @@ PK_MODELS = {
     'reports/templates/': 'reports.ReportTemplate', 'reports/night-audits/': 'reports.NightAudit',
     'notifications/guest-emails/reservations/': 'reservations.Reservation',
     'notifications/': 'notifications.Notification', 'notifications/templates/': 'notifications.NotificationTemplate',
+    'restaurant-link/links/': 'poslink.PosLink', 'restaurant-link/stays/': 'reservations.Reservation',
     'notifications/emails/': 'notifications.EmailLog', 'notifications/sms/': 'notifications.SMSLog',
 }
 
 # Which row to pick for a route (state matters for actions): route regex -> state key
 # (rows made by _states for both properties). First match wins.
 PICK = [
+    (r'^restaurant-link/stays/<int:pk>/', 'res_inhouse'),
     (r'^reservations/<int:pk>/(cancel|confirm|no-show)/', 'res_pending'),
     (r'^reservations/<int:pk>/reinstate/', 'res_noshow'),
     (r'^reservations/<int:pk>/checkout/', 'res_inhouse'),
@@ -179,6 +181,10 @@ PICK = [
 # A key 'METHOD route' wins over 'route'.
 RATES = MAINLAND
 ACTION_BODIES = {
+    'restaurant-link/': {'enabled': True, 'stay_limit': '5000.00', 'receipt_by': 'hotel'},
+    'restaurant-link/plan/': {'plan': 'hotel_only', 'confirm': True},
+    'restaurant-link/stays/<int:pk>/': {'no_charges': True, 'limit': '10.00'},
+    'restaurant-link/links/<int:pk>/disconnect/': {'confirm': True},
     'billing/folios/<int:pk>/add-charge/': {'charge_code_id': '@billing.ChargeCode', 'description': 'Minibar',
                                             'unit_price': '12.50', 'quantity': 1},
     'billing/folios/<int:pk>/payments/': {'amount': '5.00', 'payment_method': 'CASH'},
@@ -189,6 +195,7 @@ ACTION_BODIES = {
     'billing/company-accounts/<int:pk>/settle/': {'amount': '1.00', 'payment_method': 'CASH'},
     'billing/company-settlements/<int:pk>/void/': {'reason': 'crawl'},
     'billing/payments/<int:pk>/void/': {'reason': 'crawl'},
+    'billing/charges/<int:pk>/void/': {'reason': 'crawl'},
     'billing/payments/<int:pk>/refund/': {'amount': '1.00', 'reason': 'crawl'},
     'guests/loyalty/point-value/': {'point_value': '50'},
     'properties/<int:pk>/exchange-rate/': {'second_currency': 'TZS', 'unit_currency': 'USD', 'rate': '2500'},
@@ -438,6 +445,11 @@ def _states(prop):
     st['season_free'] = Season.objects.create(property=prop, name='Crawl season', start_date=today,
                                               end_date=today + timedelta(9)).pk
     st.update(_payroll_states(prop, fd, mgr))
+    # a restaurant is connected (without an address: nothing can be called);
+    # after the payroll rows, which save the whole property
+    Property.objects.filter(pk=prop.pk).update(plan='all_in_one')
+    from apps.poslink.models import PosLink
+    PosLink.objects.filter(property=prop).update(connected_at=timezone.now(), key='crawl-key', base_url='')
     for k, v in st.items():
         STATES[(prop.pk, k)] = v
 
@@ -666,10 +678,36 @@ def build_world():
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def db_changes():
-    """Rows inserted, updated or deleted on this connection so far (SQLite total_changes)."""
+    """
+    Rows inserted, updated or deleted on this connection so far, those of a savepoint that
+    was rolled back included. PostgreSQL keeps that count for the open transaction only.
+    """
+    if connection.vendor == 'postgresql':
+        assert connection.in_atomic_block, 'without a transaction the count is always 0'
+        sql = 'SELECT COALESCE(SUM(n_tup_ins + n_tup_upd + n_tup_del), 0) FROM pg_stat_xact_user_tables'
+    else:
+        sql = 'SELECT total_changes()'
     with connection.cursor() as c:
-        c.execute('SELECT total_changes()')
-        return c.fetchone()[0]
+        c.execute(sql)
+        return int(c.fetchone()[0])
+
+
+@pytest.mark.django_db
+def test_every_kind_of_change_is_counted():
+    """The crawl finds forbidden writes with this count, so it may not miss one on either database."""
+    from apps.rooms.models import RoomAmenity
+    start = db_changes()
+    sp = transaction.savepoint()
+    rows = [RoomAmenity.objects.create(code=f'CNT{i}', name='x') for i in range(3)]
+    assert db_changes() - start == 3
+    RoomAmenity.objects.filter(pk__in=[x.pk for x in rows]).update(name='y')
+    assert db_changes() - start == 6
+    RoomAmenity.objects.filter(pk=rows[0].pk).delete()
+    assert db_changes() - start == 7
+    transaction.savepoint_rollback(sp)
+    assert db_changes() - start == 7
+    list(RoomAmenity.objects.all())
+    assert db_changes() - start == 7
 
 
 def _untangle(home, other):

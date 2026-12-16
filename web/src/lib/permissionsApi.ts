@@ -54,7 +54,7 @@ export interface PermissionPreview {
 export interface ModuleInfo {
   property: { id: number; name: string };
   disabled_modules: string[];
-  modules: { code: string; label: string; enabled: boolean; switchable: boolean }[];
+  modules: { code: string; label: string; enabled: boolean; switchable: boolean; off_by_plan?: boolean }[];
 }
 
 type CustomRoleInput = { name: string; description: string; base_role: string; permissions: string[] };

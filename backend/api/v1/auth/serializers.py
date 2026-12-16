@@ -66,6 +66,13 @@ class MeSerializer(UserSerializer):
             'permissions', 'modules', 'custom_role', 'is_property_admin', 'is_system_admin', 'acting_property',
         ]
 
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        from apps.poslink.services import feature_on
+        if feature_on(obj.assigned_property):   # nothing about it for any other hotel
+            data['restaurant_link'] = True
+        return data
+
     def get_permissions(self, obj):
         from api.perms import effective_permissions
         return sorted(effective_permissions(obj))

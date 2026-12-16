@@ -57,16 +57,43 @@ TEXTS = {
     'Given back {amount} ({rate})': 'Imerudishwa {amount} ({rate})',
     'Received {amount} ({rate})': 'Imepokelewa {amount} ({rate})',
     'Voided': 'Imefutwa',
+    'Voided: {description}': 'Imefutwa: {description}',
     'M-Pesa': 'M-Pesa',
     'Mixx by Yas (Tigo Pesa)': 'Mixx by Yas (Tigo Pesa)',
     'Airtel Money': 'Airtel Money',
     'HaloPesa': 'HaloPesa',
     'TRA receipt no.:': 'Namba ya risiti ya TRA:',
     'Verification code:': 'Namba ya uthibitisho:',
+    'Restaurant ({name}), order {number}': 'Mgahawa ({name}), oda {number}',
+    'Restaurant, order {number}': 'Mgahawa, oda {number}',
+    'Taken back: Restaurant ({name}), order {number}': 'Imeondolewa: Mgahawa ({name}), oda {number}',
+    'Taken back: Restaurant, order {number}': 'Imeondolewa: Mgahawa, oda {number}',
+    'Tax included, charged by the restaurant.': 'Kodi imejumuishwa, imetozwa na mgahawa.',
+    'Restaurant charges: fiscal receipt issued by the restaurant.':
+        'Gharama za mgahawa: risiti ya EFD inatolewa na mgahawa.',
+    'Restaurant charges: fiscal receipt issued by the hotel.':
+        'Gharama za mgahawa: risiti ya EFD inatolewa na hoteli.',
     'This is not a fiscal receipt.': 'Hii si risiti ya EFD.',
     'This invoice was made for {amount}. The bill has changed since; the amounts above are the current ones.':
         'Ankara hii ilitengenezwa kwa {amount}. Bili imebadilika tangu wakati huo; viwango vilivyo juu ni vya sasa.',
     'Page {page}': 'Ukurasa {page}',
+    # the file of the restaurant charges (api/v1/poslink/views.StatementView)
+    'Restaurant': 'Mgahawa',
+    'Outlet': 'Sehemu ya mauzo',
+    'Order': 'Oda',
+    'Room': 'Chumba',
+    'Guest': 'Mgeni',
+    'Folio': 'Folio',
+    'Cashier': 'Mtunza fedha',
+    'Currency': 'Sarafu',
+    'Amount on the bill': 'Kiasi kwenye bili',
+    'Hotel currency': 'Sarafu ya hoteli',
+    'Status': 'Hali',
+    'Taken back': 'Imeondolewa',
+    'Reason': 'Sababu',
+    'Key': 'Ufunguo',
+    'On the bill': 'Ipo kwenye bili',
+    'Total on bills': 'Jumla kwenye bili',
 }
 
 

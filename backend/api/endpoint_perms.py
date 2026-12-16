@@ -282,6 +282,7 @@ VIEW_PERMS = {
     'billing.company_views.SettleCompanyAccountView': {'POST': 'billing.payment'},
     'billing.company_views.VoidSettlementView': {'POST': 'billing.void'},
     'billing.views.VoidPaymentView': {'POST': 'billing.void'},
+    'billing.views.VoidChargeView': {'POST': 'billing.void'},
     'billing.views.RefundPaymentView': {'POST': 'billing.refund'},
     'billing.views.FolioDiscountView': {'POST': 'billing.discount'},
     'billing.views.CancelDiscountView': {'POST': 'billing.discount'},

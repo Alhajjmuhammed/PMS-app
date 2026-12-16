@@ -109,10 +109,11 @@ export const frontdeskApi = {
   // Check-in / check-out by reservation ID (same rules as above)
   checkInReservation: (reservationId: number, data: { room_id: number; key_cards_issued?: number }) =>
     api.post(`/frontdesk/check-in/${reservationId}/`, data),
-  // 409 UNPAID_BALANCE / OPEN_ORDERS while money is open, unless someone who may allows it
+  // 409 UNPAID_BALANCE / OPEN_ORDERS while money is open, unless someone who may allows it;
+  // 409 RESTAURANT_OPEN while a connected restaurant has something open, until restaurant_checked
   checkOutReservation: (
     reservationId: number,
-    data?: { key_cards_returned?: number; allow_unpaid?: boolean; reason?: string },
+    data?: { key_cards_returned?: number; allow_unpaid?: boolean; reason?: string; restaurant_checked?: boolean },
   ) =>
     api.post(`/frontdesk/check-out/${reservationId}/`, data || {}),
   

@@ -17,7 +17,7 @@ from django.db.models.functions import TruncDate
 from apps.core.business_date import property_tz
 from apps.core.money import property_currency
 
-from .models import CompanySettlement, FolioCharge, Payment
+from .models import RESTAURANT_CATEGORY, CompanySettlement, FolioCharge, Payment
 
 
 def _of_property(prop, prefix='folio__'):
@@ -114,9 +114,14 @@ _KIND_OF = {'ROOM': 'room', 'FOOD': 'fb'}
 
 
 def charges_by_date(prop, start, end):
-    """{date: {'room', 'fb', 'other', 'total'}}: revenue before tax, from the charge lines."""
+    """
+    {date: {'room', 'fb', 'other', 'total'}}: revenue before tax, from the charge lines (not
+    what a connected restaurant charged to rooms: that is its own sale, see
+    apps/poslink/services.report_line).
+    """
     out = {}
-    rows = FolioCharge.objects.filter(_of_property(prop), charge_date__gte=start, charge_date__lte=end).order_by().values(
+    rows = FolioCharge.objects.filter(_of_property(prop), charge_date__gte=start, charge_date__lte=end).exclude(
+        charge_code__category=RESTAURANT_CATEGORY).order_by().values(
         'charge_date', 'charge_code__category').annotate(total=Sum('amount'))
     for row in rows:
         day = out.setdefault(row['charge_date'], dict(NO_REVENUE))

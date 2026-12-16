@@ -17,9 +17,16 @@ from apps.core.money import format_money
 
 from .exchange import folio_currencies
 from .invoice_sw import translator
+from .models import RESTAURANT_CATEGORY
 
 CENT = Decimal('0.01')
 NOT_FISCAL = 'This is not a fiscal receipt.'
+VOIDED, VOIDED_START = 'Voided: {description}', 'Voided: '
+# Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
+RESTAURANT_RECEIPT = {
+    'restaurant': 'Restaurant charges: fiscal receipt issued by the restaurant.',
+    'hotel': 'Restaurant charges: fiscal receipt issued by the hotel.',
+}
 
 
 def _clean(*parts):
@@ -109,7 +116,7 @@ def tax_breakdown(charges, taxes):
             continue
         is_room = charge.charge_code.category == 'ROOM'
         mine = [t for t in taxes if (t.applies_to_room if is_room else t.applies_to_services)]
-        parts = [charge.amount * t.rate / 100 if t.is_percentage else t.rate for t in mine]
+        parts = [charge.amount * t.rate / 100 if t.is_percentage else -t.rate if charge.void_of_id else t.rate for t in mine]
         # The tax of a discount is its share of taxes that were each rounded: some cents more or less.
         slack = 1 if charge.discount_id else CENT
         if not parts or abs(sum(parts) - total) >= slack:
@@ -119,7 +126,7 @@ def tax_breakdown(charges, taxes):
         parts[-1] = total - sum(parts[:-1])   # the rows add up to the tax charged
         for tax, part in zip(mine, parts):
             add(tax.pk, tax.name, _num(tax.rate) if tax.is_percentage else None, charge.amount, part)
-    out = list(rows.values())
+    out = [row for row in rows.values() if row['amount'] or row['taxable']]   # a voided charge leaves nothing
     if len(out) > 1:
         for row in out:
             if row['name'] == 'Tax' and row['rate'] is None:
@@ -170,6 +177,9 @@ def build_document(folio, invoice=None):
     refunded = -sum((p.amount for p in payments if p.status == 'COMPLETED' and p.refund_of_id), Decimal('0'))
     receipts = [r for r in folio.fiscal_receipts.all() if not r.is_removed]
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
+    restaurant = {c.pk for c in charges if c.charge_code.category == RESTAURANT_CATEGORY}
+    if restaurant:
+        from apps.poslink.services import TAX_NOTE, line_words, settings_of
     return {
         'title': ('Cancelled invoice' if cancelled else 'Invoice') if invoice else 'Guest bill',
         'number': invoice.invoice_number if invoice else '',
@@ -187,7 +197,12 @@ def build_document(folio, invoice=None):
             'date': c.charge_date.isoformat(), 'description': c.description, 'quantity': _num(c.quantity),
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
             'discount': c.discount_id is not None,
+            **({'note': TAX_NOTE} if c.pk in restaurant else {}),
+            **({'words': {'text': VOIDED, 'values': {'description': c.description[len(VOIDED_START):]}}}
+               if c.void_of_id and c.description.startswith(VOIDED_START) else {}),
+            **({'words': words} if c.pk in restaurant and (words := line_words(c.description)) else {}),
         } for c in charges],
+        **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),
         # Charges before discounts, and the discounts (below zero); '' without a discount.
         'charges_total': str(folio.total_charges - discounts) if discounts else '',
         'discount_total': str(discounts) if discounts else '',
@@ -301,7 +316,9 @@ def render_pdf(doc, lang='en'):
     rows = [[p(tr('Date'), bold=True), p(tr('Description'), bold=True), p(tr('Qty'), right, True),
              p(tr('Unit price'), right, True), p(tr('Amount'), right, True)]]
     for line in doc['lines']:
-        rows.append([p(line['date']), p(line['description']), p(line['quantity'], right),
+        words = line.get('words')
+        what = [p(tr(words['text'], **words['values']) if words else line['description'])] + ([p(tr(line['note']), small)] if line.get('note') else [])
+        rows.append([p(line['date']), what, p(line['quantity'], right),
                      p(cash(line['unit_price']), right), p(cash(line['amount']), right)])
     if not doc['lines']:
         rows.append([p(''), p(tr('No charges')), '', '', ''])
@@ -364,6 +381,8 @@ def render_pdf(doc, lang='en'):
             f" &nbsp; <b>{tr('Date:')}</b> {r['date']}", normal))
         if r['url']:
             story.append(p(r['url'], small))
+    if doc.get('restaurant_receipt'):
+        story.append(p(tr(doc['restaurant_receipt']), small))
     if doc['not_fiscal']:
         story.append(p(tr(doc['not_fiscal']), bold=True))
     if doc['invoiced_total']:

@@ -15,6 +15,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { hotelTime, showDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { t, tServer } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { Difference, Statement, restaurantLink } from '@/lib/restaurantLink';
 
 const when = (time: string) => {
@@ -31,17 +32,21 @@ export default function RestaurantChargesPage() {
   const [found, setFound] = useState<{ name: string; differences: Difference[]; matched: number; error: string }[] | null>(null);
   const [busy, setBusy] = useState('');
 
+  const asking = useLatest();
   const load = useCallback(async () => {
+    const current = asking();
     setError('');
     setFound(null);
     if (!days.from || !days.to) return;
     try {
-      setData(await restaurantLink.statement({ ...days, link: link || undefined }));
+      const statement = await restaurantLink.statement({ ...days, link: link || undefined });
+      if (current()) setData(statement);
     } catch (err) {
+      if (!current()) return;
       setData(null);
       setError(apiErrorMessage(err, t('Could not load the charges.')));
     }
-  }, [days, link]);
+  }, [days, link, asking]);
   useEffect(() => { load(); }, [load]);
 
   const download = async () => {

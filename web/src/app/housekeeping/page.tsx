@@ -33,6 +33,7 @@ import {
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { tNodes } from '@/lib/i18nNodes';
 
 // ── Types ─────────────────────────────────────────────────────────
@@ -343,7 +344,9 @@ export default function HousekeepingPage() {
   }, []);
 
   // ── Load tasks + stats ─────────────────────────────────────────
+  const asking = useLatest();
   const loadTasks = useCallback(async () => {
+    const current = asking();
     setLoading(true);
     try {
       const params: any = {};
@@ -353,11 +356,12 @@ export default function HousekeepingPage() {
         api.get('/api/v1/housekeeping/tasks/', { params }),
         api.get('/api/v1/housekeeping/dashboard/'),
       ]);
+      if (!current()) return;
       setTasks(Array.isArray(tRes.data?.results ?? tRes.data) ? (tRes.data?.results ?? tRes.data) : []);
       setStats(sRes.data);
-    } catch (err) { showToast(apiErrorMessage(err, t('Failed to load tasks')), false); }
-    finally { setLoading(false); }
-  }, [statusFilter, priorityFilter]);
+    } catch (err) { if (current()) showToast(apiErrorMessage(err, t('Failed to load tasks')), false); }
+    finally { if (current()) setLoading(false); }
+  }, [statusFilter, priorityFilter, asking]);
 
   // ── Load inventory ─────────────────────────────────────────────
   const loadInventory = useCallback(async () => {

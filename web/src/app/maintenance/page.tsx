@@ -32,6 +32,7 @@ import {
 } from '@/components/ui';
 import { hotelTime, parseLocalDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface MaintenanceRequest {
@@ -222,7 +223,9 @@ export default function MaintenancePage() {
   };
 
   // ── Load data ──────────────────────────────────────────────────────────────
+  const asking = useLatest();
   const loadData = useCallback(async () => {
+    const current = asking();
     if (!canView) { setLoading(false); return; }
     setLoading(true);
     try {
@@ -233,15 +236,16 @@ export default function MaintenancePage() {
         api.get('/api/v1/maintenance/requests/', { params }),
         api.get('/api/v1/maintenance/dashboard/'),
       ]);
+      if (!current()) return;
       const data = rRes.data?.results ?? rRes.data;
       setRequests(Array.isArray(data) ? data : []);
       setStats(sRes.data);
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to load requests')), false);
+      if (current()) showToast(apiErrorMessage(err, t('Failed to load requests')), false);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [statusFilter, priorityFilter, canView]);
+  }, [statusFilter, priorityFilter, canView, asking]);
 
   useEffect(() => { loadData(); }, [loadData]);
   useEffect(() => { setPage(1); }, [statusFilter, priorityFilter]);

@@ -30,6 +30,7 @@ import {
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import { t, tCode } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 interface Folio {
   id: number;
@@ -75,7 +76,9 @@ export default function BillingPage() {
     load();
   }, [statusFilter]);
 
+  const asking = useLatest();
   const load = async (q?: string) => {
+    const current = asking();
     try {
       setLoading(true);
       setError('');
@@ -84,12 +87,13 @@ export default function BillingPage() {
       if (q !== undefined) params.search = q;
       else if (search) params.search = search;
       const resp = await api.get('/api/v1/billing/folios/', { params });
+      if (!current()) return;
       setFolios(resp.data.results ?? resp.data);
       setPage(1);
     } catch (err) {
-      setError(apiErrorMessage(err, t('Failed to load folios.')));
+      if (current()) setError(apiErrorMessage(err, t('Failed to load folios.')));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 

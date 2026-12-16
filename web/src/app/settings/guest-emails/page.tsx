@@ -15,6 +15,7 @@ import {
   thClass, stackCell, stackHead, stackRow, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import { LANGUAGES, msg, t, tServer } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { tNodes } from '@/lib/i18nNodes';
 
 const SWITCHES: { key: GuestEmailSwitch; title: string; text: string }[] = [
@@ -42,16 +43,19 @@ export default function GuestEmailsPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const asking = useLatest();
   const loadLog = useCallback(async (wanted: number) => {
+    const current = asking();
     try {
       const r = await guestEmailService.log(wanted);
+      if (!current()) return;
       setLog(r.results);
       setMore(!!r.next);
       setPage(wanted);
     } catch (err) {
       setToast({ msg: apiErrorMessage(err, t('The list of emails cannot be loaded.')), ok: false });
     }
-  }, []);
+  }, [asking]);
 
   useEffect(() => {
     guestEmailService.settings().then(setSettings).catch((err) => setProblem(apiErrorMessage(err, t('The settings cannot be loaded.'))));

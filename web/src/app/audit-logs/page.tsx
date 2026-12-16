@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { hotelTime, toLocalDateString } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { describeLog } from '@/lib/auditText';
 
 interface AuditLog {
@@ -72,7 +73,9 @@ export default function AuditLogsPage() {
     loadLogs();
   }, [page, filters]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const asking = useLatest();
   const loadLogs = async () => {
+    const current = asking();
     setLoading(true);
     try {
       const params = {
@@ -82,12 +85,13 @@ export default function AuditLogsPage() {
       };
 
       const response = await api.get('/api/v1/accounts/activity-logs/', { params });
+      if (!current()) return;
       setLogs(response.data.results || response.data);
       setTotalPages(Math.ceil((response.data.count || 1) / 20));
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to load audit logs')), false);
+      if (current()) showToast(apiErrorMessage(err, t('Failed to load audit logs')), false);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 

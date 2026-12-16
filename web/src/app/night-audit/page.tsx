@@ -18,6 +18,7 @@ import { RestaurantLine, receivedNote } from '@/components/billing/RestaurantFig
 import { PageHeader, StatGrid, StatCard, ConfirmDialog, Toast, inputClass } from '@/components/ui';
 import { hotelTime, showDate, parseLocalDate } from '@/lib/dates';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 export default function NightAuditPage() {
   const { can, actingProperty } = useAuth();
@@ -40,23 +41,30 @@ export default function NightAuditPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
+  const askingStatus = useLatest();
   const loadAuditStatus = async (date: string) => {
+    const current = askingStatus();
     try {
       const resp = await api.get('/api/v1/reports/night-audits/', { params: { business_date: date } });
+      if (!current()) return;
       const allList: any[] = resp.data.results ?? resp.data;
       const forDate = allList.filter((a: any) => a.business_date === date);
       setExistingAudit(forDate.length > 0 ? forDate[0] : null);
     } catch (err) {
+      if (!current()) return;
       setExistingAudit(null);
       showToast(apiErrorMessage(err, t('Could not load the night audit.')), false);
     }
   };
 
+  const askingSummary = useLatest();
   const loadSummary = async () => {
+    const current = askingSummary();
     // The daily figures come from the reports module.
     if (!canReports) return;
     try {
       const response = await api.get('/api/v1/reports/daily/', { params: { date: auditDate } });
+      if (!current()) return;
       const d = response.data;
       const parts = [d.room_revenue, d.fb_revenue, d.other_revenue];
       setSummary({
@@ -72,6 +80,8 @@ export default function NightAuditPage() {
         fnb_revenue: d.fb_revenue ?? d.fnb_revenue ?? null,
       });
     } catch (err) {
+      if (!current()) return;
+      setSummary(null);   // not the numbers of another day
       showToast(apiErrorMessage(err, t('Could not load the daily summary.')), false);
     }
   };

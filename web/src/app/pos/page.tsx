@@ -21,6 +21,7 @@ import {
   PageHeader, StatGrid, StatCard, Tabs, EmptyState, Toast, labelClass, inputClass,
 } from '@/components/ui';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { useUnsaved } from '@/lib/unsaved';
 
 interface Outlet { id: number; name: string; outlet_type: string; }
@@ -101,14 +102,16 @@ export default function POSPage() {
     } catch (e) { setCategories([]); showToast(apiErrorMessage(e, t('Failed to load the menu categories')), 'error'); }
   }, []);
 
+  const asking = useLatest();
   const loadMenuItems = useCallback(async (outletId: number, categoryId?: number | null) => {
+    const current = asking();
     try {
       const params = new URLSearchParams({ outlet: String(outletId) });
       if (categoryId) params.set('category', String(categoryId));
       const r = await api.get(`/api/v1/pos/menu-items/available/?${params}`);
-      setMenuItems(r.data.results || r.data);
-    } catch (e) { setMenuItems([]); showToast(apiErrorMessage(e, t('Failed to load the menu')), 'error'); }
-  }, []);
+      if (current()) setMenuItems(r.data.results || r.data);
+    } catch (e) { if (!current()) return; setMenuItems([]); showToast(apiErrorMessage(e, t('Failed to load the menu')), 'error'); }
+  }, [asking]);
 
   const loadOpenOrders = useCallback(async () => {
     try {

@@ -18,6 +18,7 @@ import { RestaurantCard, receivedHint, receivedNote } from '@/components/billing
 import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from '@/components/ui';
 import { hotelTime, parseLocalDate, showDate } from '@/lib/dates';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 export default function ReportsPage() {
   const router = useRouter();
@@ -38,17 +39,21 @@ export default function ReportsPage() {
 
   useEffect(() => { load(); }, [dateRange]);
 
+  const asking = useLatest();
   const load = async () => {
+    const current = asking();
     try {
       setLoading(true);
       const resp = await api.get('/api/v1/reports/summary/', {
         params: { start: dateRange.start, end: dateRange.end },
       });
-      setSummary(resp.data);
+      if (current()) setSummary(resp.data);
     } catch (err) {
+      if (!current()) return;
+      setSummary(null);   // not the numbers of other dates
       showToast(apiErrorMessage(err, t('Failed to load summary')), false);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 

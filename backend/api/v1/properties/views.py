@@ -91,7 +91,7 @@ class PropertyDetailView(generics.RetrieveUpdateDestroyAPIView):
                   target=saved, prop=saved, extra={'changes': changes})
 
     def destroy(self, request, *args, **kwargs):
-        from django.db.models import ProtectedError
+        from django.db.models import ProtectedError, RestrictedError
         prop = self.get_object()
         users = prop.users.count()
         if users:
@@ -99,12 +99,17 @@ class PropertyDetailView(generics.RetrieveUpdateDestroyAPIView):
                 {'detail': f'This property still has {users} user account(s). Move or delete them first.',
                  'code': 'property_in_use'},
                 status=status.HTTP_400_BAD_REQUEST)
+        if any(link.is_connected for link in prop.pos_links.all()):
+            return Response(
+                {'detail': 'A restaurant is connected to this property. Disconnect it first.', 'code': 'property_in_use'},
+                status=status.HTTP_400_BAD_REQUEST)
         name, pk = prop.name, prop.pk
         try:
             with transaction.atomic():
                 prop.delete()
-        except ProtectedError as exc:
-            kinds = sorted({type(o)._meta.verbose_name_plural for o in list(exc.protected_objects)[:50]})
+        except (ProtectedError, RestrictedError) as exc:
+            found = getattr(exc, 'protected_objects', None) or getattr(exc, 'restricted_objects', [])
+            kinds = sorted({str(type(o)._meta.verbose_name_plural) for o in list(found)[:50]})
             return Response(
                 {'detail': 'This property cannot be deleted while it still has: ' + ', '.join(kinds)
                            + '. Deactivate it instead.', 'code': 'property_in_use'},

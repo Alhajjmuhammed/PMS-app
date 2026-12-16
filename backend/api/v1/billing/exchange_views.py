@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from api.audit import audit
 from api.perms import HasPerm
-from apps.billing.exchange import convert, current_rate, rate_text, set_rate
+from apps.billing.exchange import convert, current_rate, rate_text, set_rate, usual_rate
 from apps.billing.models import ExchangeRate
 from apps.core.money import format_money, property_currency
 from apps.properties.currency import room_prices
@@ -23,6 +23,7 @@ class RateSerializer(serializers.Serializer):
     """
     {"second_currency": "TZS", "unit_currency": "USD", "rate": "2500"}: 1 USD = 2,500 TZS.
     {"second_currency": ""}: take only the property's currency.
+    A first rate and one far from the last need "confirm": true (409 confirm_rate without it).
     """
     second_currency = serializers.CharField(allow_blank=True, max_length=3)
     unit_currency = serializers.CharField(required=False, allow_blank=True, max_length=3)
@@ -68,10 +69,14 @@ def rate_question(prop, data):
     base, second = property_currency(prop), data['second_currency']
     if not second:
         return None
-    unit, rate = data['unit_currency'], data['rate']
+    unit, rate, usual = data['unit_currency'], data['rate'], ''
+    new = rate_text(rate, unit, second if unit == base else base)
     last = ExchangeRate.objects.filter(property=prop, base_currency=base, second_currency=second).first()
     if last is None:
         code, text = 'first_rate', 'Check the rate before it is used for payments.'
+        usual = usual_rate(rate, unit, second if unit == base else base)
+        if usual:
+            code, text = 'unusual_rate', f'{new} is far from the usual rate (about {usual}). Is it right?'
     else:
         old = last.rate if last.unit_currency == unit else 1 / last.rate
         if abs(rate / old - 1) <= FAR:
@@ -85,7 +90,7 @@ def rate_question(prop, data):
         for _name, price in prices] or [
         {'owed': format_money(100, base), 'paid': format_money(convert(100, rate, unit, second), second)}]
     return {'error': text, 'code': 'confirm_rate', 'reason': code, 'last': str(last) if last else None,
-            'new': rate_text(rate, unit, second if unit == base else base), 'examples': example}
+            'usual': usual or None, 'new': new, 'examples': example}
 
 
 def rate_data(entry):

@@ -153,7 +153,7 @@ describe('exchange rate setting', () => {
       { second_currency: 'TZS', unit_currency: 'USD', rate: '2500' });
   });
 
-  it('asks again when the rate jumps', async () => {
+  it('asks again when the server finds the rate strange, and then sends it as meant', async () => {
     jest.spyOn(api, 'get').mockResolvedValue(page(rate));
     const post = jest.spyOn(api, 'post').mockRejectedValueOnce({ response: { status: 409, data: {
       code: 'confirm_rate', error: 'x', reason: 'far_rate', last: '1 USD = 2,500 TZS', new: '1 USD = 250 TZS',
@@ -168,6 +168,21 @@ describe('exchange rate setting', () => {
     await screen.findByText('Change Rate');
     expect(post).toHaveBeenLastCalledWith('/api/v1/properties/3/exchange-rate/',
       { second_currency: 'TZS', unit_currency: 'USD', rate: '250', confirm: true });
+  });
+
+  it('names the usual rate when the first one is far from it', async () => {
+    jest.spyOn(api, 'get').mockResolvedValue(page(rate));
+    const post = jest.spyOn(api, 'post').mockRejectedValue({ response: { status: 409, data: {
+      code: 'confirm_rate', error: 'x', reason: 'unusual_rate', last: null, usual: '1 USD = 2,500 TZS', new: '1 TZS = 2,500 USD',
+      examples: [{ owed: 'TZS 90,000', paid: 'USD 225,000,000.00' }] } } });
+    render(<ExchangeRate propertyId={3} canManage />);
+    fireEvent.click(await screen.findByText('Change Rate'));
+    fireEvent.change(screen.getByLabelText(/is worth/), { target: { value: '2500' } });
+    fireEvent.click(screen.getByText('Save Rate'));
+    expect((await screen.findByText('1 TZS = 2,500 USD')).parentElement!.textContent).toMatch(/about 1 USD = 2,500 TZS/);
+    expect(screen.getByText('A bill of TZS 90,000 is paid with USD 225,000,000.00')).toBeTruthy();
+    fireEvent.click(screen.getAllByText('Cancel').pop()!);
+    expect(post.mock.calls[0][1]).not.toHaveProperty('confirm');
   });
 
   it('is read only without the permission', async () => {

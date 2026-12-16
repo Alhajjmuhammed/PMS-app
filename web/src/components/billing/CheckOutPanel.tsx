@@ -131,7 +131,7 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
                   <p key={o.number} className="flex justify-between gap-3"><span className="break-all">{o.number}</span><span className="whitespace-nowrap">{formatMoney(o.total, r.currency)}</span></p>
                 ))}
                 {r.pending.length > 0 && <p>{t('Charges on their way to this bill')}</p>}
-                {r.pending.map((x, i) => <p key={i} className="text-right">{formatMoney(x.amount, r.currency)}</p>)}
+                {r.pending.map((x, i) => <p key={i} className="text-right">{formatMoney(x.amount, x.currency || r.currency)}</p>)}
               </div>
             ))}
             <label className="flex cursor-pointer items-start gap-2 font-medium">

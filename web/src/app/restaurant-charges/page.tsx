@@ -129,6 +129,12 @@ export default function RestaurantChargesPage() {
             <StatCard label={t('Taken back')} value={formatMoney(data.taken_back, data.currency)} tone="amber" />
             <StatCard label={t('On the bills')} value={formatMoney(data.net_total, data.currency)} tone="brand" hint={t('Not part of the hotel revenue')} />
           </StatGrid>
+          {data.other_totals?.map((o) => (
+            <p key={o.currency} className="rounded-2xl border border-slate-100 bg-white p-4 text-sm text-slate-700 shadow-sm">
+              {t('Before, in {currency}: charged {total}, taken back {back}, on the bills {net}. It is not part of the totals above.', {
+                currency: o.currency, total: formatMoney(o.total, o.currency), back: formatMoney(o.taken_back, o.currency), net: formatMoney(o.net_total, o.currency) })}
+            </p>
+          ))}
           <TableCard>
             {data.charges.length === 0 ? (
               <EmptyState icon={ReceiptPercentIcon} title={t('No restaurant charges on these days')} />
@@ -154,7 +160,7 @@ export default function RestaurantChargesPage() {
                       </td>
                       <td className={clsx(tdClass, stackCell, 'whitespace-nowrap sm:text-right')}>
                         <span className={clsx('font-semibold', c.reversed ? 'text-slate-400 line-through' : 'text-slate-900')}>{formatMoney(c.amount_posted, c.currency_posted)}</span>
-                        {c.currency !== c.currency_posted && <span className="block text-xs text-slate-500">{formatMoney(c.amount, c.currency)}</span>}
+                        {c.currency !== c.currency_posted && <span className="block text-xs text-slate-500">{formatMoney(c.amount, c.currency)}{c.rate_text && ` · ${c.rate_text}`}</span>}
                       </td>
                       <td className={clsx(tdClass, stackCell)}>
                         <span className={clsx('rounded-full px-2 py-0.5 text-xs font-bold', c.reversed ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700')}>

@@ -64,6 +64,10 @@ class PosLink(models.Model):
     connected_at = models.DateTimeField(null=True, blank=True)
     disconnected_at = models.DateTimeField(null=True, blank=True)
     last_call_at = models.DateTimeField(null=True, blank=True)   # the POS called us
+    # What the POS last learned about our side: 'on', or why it is off (services.why_off). Empty: nothing yet.
+    told_state = models.CharField(max_length=20, blank=True, default='', editable=False)
+    tell_at = models.DateTimeField(null=True, blank=True, editable=False)   # not told again before this time
+    tell_tries = models.PositiveSmallIntegerField(default=0, editable=False)
     created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
 

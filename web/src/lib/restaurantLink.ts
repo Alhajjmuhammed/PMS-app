@@ -23,6 +23,8 @@ export interface LinkSettings { enabled: boolean; stay_limit: string | null; rec
 export interface Overview {
   settings: LinkSettings; currency: string; second_currency: string | null; links: Link[];
   can_connect: boolean; can_see_statement: boolean;
+  /** The hotel itself takes no charges, whatever its switch says. */
+  off_because?: '' | 'inactive' | 'billing';
 }
 export interface WaitingCharge { key: string; order_number: string; amount: string; currency: string }
 export interface StayCharges {
@@ -33,10 +35,14 @@ export interface StatementRow {
   id: number; at: string; restaurant: string; outlet: string; cashier: string; order_number: string; room: string;
   guest: string; folio_id: number | null; folio_number: string; amount: string; currency: string;
   amount_posted: string; currency_posted: string; reversed: boolean; reversed_by: string; reverse_reason: string;
+  rate_text?: string;
 }
 export interface Statement {
   from: string; to: string; charges: StatementRow[]; currency: string; total: string; taken_back: string;
-  net_total: string; links: { id: number; name: string; connected: boolean }[];
+  net_total: string;
+  /** Charges of a time when the hotel had another currency. */
+  other_totals?: { currency: string; total: string; taken_back: string; net_total: string }[];
+  links: { id: number; name: string; connected: boolean }[];
 }
 export interface Difference {
   kind: string; text: string; key: string; order_number: string; room: string; guest: string; at: string;
@@ -45,7 +51,7 @@ export interface Difference {
 /** What a restaurant still has open for a guest who wants to leave (part of the check-out bill). */
 export interface OpenAtRestaurant {
   restaurant: string; asked: boolean; currency: string;
-  orders: { number: string; total: string; status: string }[]; pending: { amount: string }[];
+  orders: { number: string; total: string; status: string }[]; pending: { amount: string; currency?: string }[];
 }
 
 export const restaurantLink = {

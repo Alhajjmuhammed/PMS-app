@@ -143,7 +143,8 @@ class ConnectView(_SignedView):
         return Response(answer)
 
 
-class PingView(_SignedView):
+class PingView(_AlsoDisconnected):
+    """Answers a disconnected restaurant for some weeks too: it then shows the true reason."""
     required_perms = {'GET': PUBLIC}
 
     def get(self, request):
@@ -155,6 +156,18 @@ class RoomsView(_AlsoDisconnected):
 
     def get(self, request):
         return Response(services.find_rooms(self.link, request.query_params.get('q')))
+
+
+class QuoteView(_AlsoDisconnected):
+    """What an amount of the restaurant would be on the bill now; the cashier's order in ``order_ref``."""
+    required_perms = {'GET': PUBLIC}
+
+    def get(self, request):
+        if not self.link.is_connected:
+            raise LinkRefused('The connection with the hotel was ended.', 'LINK_OFF', why='disconnected')
+        params = request.query_params
+        return Response(services.quote(
+            self.link, params.get('currency'), params.getlist('amount'), params.get('order_ref', '')))
 
 
 class ChargesView(_AlsoDisconnected):

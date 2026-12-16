@@ -156,6 +156,7 @@ class OverviewView(_StaffView):
             'settings': SettingsSerializer(services.settings_of(prop)).data,
             'currency': property_currency(prop), 'second_currency': rate.second_currency if rate else None,
             'links': [link_info(link) for link in prop.pos_links.all()],
+            'off_because': services.hotel_off(prop),
             'can_connect': is_system_admin(request.user),
             'can_see_statement': has_perm(request.user, 'billing.view'),
         })
@@ -244,6 +245,7 @@ CSV_COLUMNS = (
     ('Date', 'at'), ('Restaurant', 'restaurant'), ('Outlet', 'outlet'), ('Order', 'order_number'), ('Room', 'room'),
     ('Guest', 'guest'), ('Folio', 'folio_number'), ('Cashier', 'cashier'), ('Amount', 'amount'),
     ('Currency', 'currency'), ('Amount on the bill', 'amount_posted'), ('Hotel currency', 'currency_posted'),
+    ('Exchange rate', 'rate_text'),
     ('Status', None), ('Taken back', 'reversed_at'), ('Reason', 'reverse_reason'), ('Key', 'key'),
 )
 
@@ -281,8 +283,9 @@ class StatementView(_StaffView):
         for row in data['charges']:
             writer.writerow([tr('Taken back' if row['reversed'] else 'On the bill') if name is None else _cell(row[name])
                              for _title, name in CSV_COLUMNS])
-        for title, name in (('Total', 'total'), ('Taken back', 'taken_back'), ('Total on bills', 'net_total')):
-            writer.writerow([tr(title), *[''] * 9, data[name], data['currency']])
+        for of in (data, *data['other_totals']):
+            for title, name in (('Total', 'total'), ('Taken back', 'taken_back'), ('Total on bills', 'net_total')):
+                writer.writerow([tr(title), *[''] * 9, of[name], of['currency']])
         response = HttpResponse('﻿' + out.getvalue(), content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="restaurant_charges_{start}_{end}.csv"'
         return response
@@ -302,5 +305,5 @@ class DifferencesView(_StaffView):
         except client.LinkError as exc:
             raise LinkRefused(
                 'The restaurant system cannot send its list yet. Check the differences there.'
-                if exc.status == 404 else str(exc), 'NO_ANSWER') from None
+                if exc.status == 404 else services.trouble(link, exc), 'NO_ANSWER') from None
         return Response({**found, 'from': start.isoformat(), 'to': end.isoformat()})

@@ -233,6 +233,7 @@ def test_restaurant_connection_has_a_swahili_text():
     assert sorted(texts - known) == []
     assert [str(x) for x in Property.Plan.labels if str(x) not in WEB] == []
     from apps.billing.documents import RESTAURANT_RECEIPT
-    from apps.poslink.services import NO_ANSWER, TAX_NOTE
+    from apps.poslink.services import NO_ANSWER, TAX_NOTE, WHY_RESTAURANT
+    assert [x for x in WHY_RESTAURANT.values() if x not in WEB] == []
     for text in (NO_ANSWER, TAX_NOTE, *RESTAURANT_RECEIPT.values()):   # check-out and the bill: the app too
         assert text in WEB and text in MOBILE

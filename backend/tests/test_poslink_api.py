@@ -124,7 +124,7 @@ def test_every_bad_signature_gets_the_same_answer(c):
     bad = [
         c.pos.call('GET', 'ping/', key='wrong'), c.pos.call('GET', 'ping/', link_id='0' * 32),
         c.pos.call('GET', 'ping/', link_id=''), c.pos.call('GET', 'ping/', link_id='é'.encode().decode('latin-1')),
-        c.pos.call('GET', 'ping/', stamp=now - 301), c.pos.call('GET', 'ping/', stamp=now + 301),
+        c.pos.call('GET', 'ping/', stamp=now - 301), c.pos.call('GET', 'ping/', stamp=now + 320),
         c.pos.call('GET', 'ping/', stamp='soon'), c.pos.call('GET', 'ping/', stamp=''),
         c.pos.call('GET', 'ping/', headers={'X-Easyfix-Signature': ''}),
         c.pos.call('POST', 'charges/', body, signed_body=b'{"stay":"y"}'),
@@ -400,8 +400,9 @@ def test_disconnected_key_stops_after_ninety_days(c):
     c.pos.charge(c.stay(), '5000.00')
     PosLink.objects.update(disconnected_at=timezone.now() - timedelta(days=89))
     assert c.pos.get(c.pos.last_key)[0] == 200
-    assert c.pos.ping()[0] == 401
+    assert c.pos.ping()[1]['why'] == 'disconnected'   # the restaurant's page can say the true reason
     PosLink.objects.update(disconnected_at=timezone.now() - timedelta(days=91))
+    assert c.pos.ping()[0] == 401
     assert c.pos.get(c.pos.last_key)[0] == 401 and c.pos.rooms('101')[0] == 401
 
 

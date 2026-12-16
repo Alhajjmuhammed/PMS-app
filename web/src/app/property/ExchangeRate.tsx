@@ -29,6 +29,7 @@ interface Question {
   code: 'confirm_rate';
   error: string;
   last: string | null;
+  usual?: string | null;
   new: string;
   examples: { owed: string; paid: string }[];
 }
@@ -183,7 +184,9 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
         open={!!question} title={t('Check the Rate')} confirmLabel={t('Yes, save this rate')} danger={false} busy={saving}
         message={question && (
           <div className="space-y-2">
-            <p>{question.last
+            <p>{question.usual
+              ? tNodes('{rate} is far from the usual rate (about {usual}). Is it right?', { rate: <span className="font-semibold">{question.new}</span>, usual: question.usual })
+              : question.last
               ? tNodes('The new rate is very different: {old} → {new}. Is it right?', { old: question.last, new: <span className="font-semibold">{question.new}</span> })
               : tNodes('New rate: {new}. Is it right?', { new: <span className="font-semibold">{question.new}</span> })}</p>
             {question.examples.map((e) => (

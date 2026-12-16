@@ -173,3 +173,133 @@ def test_a_stay_can_be_shortened_in_a_full_type(h):
     assert r.status_code == 200, r.data
     r = h['api'].patch(f'{API}/reservations/{res.pk}/', {'check_out_date': str(h['today'] + timedelta(3))}, format='json')
     assert r.status_code == 409, r.data
+
+
+def zanzibar(h):
+    """VAT 15 %, and a tax per adult and night in dollars at the hotel's rate."""
+    from apps.properties.models import TaxConfiguration
+    from apps.billing.exchange import set_rate
+    set_rate(h['hotel'], second_currency='USD', unit_currency='USD', rate=D('2615'), user=h['user'])
+    TaxConfiguration.objects.create(property=h['hotel'], name='VAT', code='VAT', rate=15, is_percentage=True,
+                                    applies_to_room=True, applies_to_services=True)
+    TaxConfiguration.objects.create(property=h['hotel'], name='Infrastructure', code='INFRA', rate=5, is_percentage=False,
+                                    per_person=True, currency='USD', applies_to_room=True, applies_to_services=False)
+
+
+def at_day(h, n):
+    from datetime import datetime, timezone as tz
+    from unittest import mock
+    noon = datetime.combine(h['today'] + timedelta(days=n), datetime.min.time(), tz.utc) + timedelta(hours=9)
+    return mock.patch('django.utils.timezone.now', return_value=noon)
+
+
+@pytest.mark.parametrize('seed', range(6))
+def test_the_bill_is_what_the_desk_said(h, seed):
+    """Walk-in and move prices with tax = what ends up on the bill, also with a tax per person and season prices."""
+    from apps.billing.services import post_audit_night
+    rnd = random.Random(seed)
+    zanzibar(h)
+    for n in range(8):
+        for t in ('rt', 'sea'):
+            if rnd.random() < .5:
+                DateRate.objects.create(room_type=h[t], date=h['today'] + timedelta(n), rate=rnd.randint(30000, 300000))
+    nights, adults, children = rnd.randint(2, 5), rnd.randint(1, 3), rnd.randint(0, 2)
+    rate = rnd.choice([None, '77777'])
+    q = {'nights': nights, 'adults': adults, 'children': children, **({'rate': rate} if rate else {})}
+    shown = next(x for x in h['api'].get(f'{API}/frontdesk/walk-ins/check-in/', q).data['types'] if x['id'] == h['rt'].pk)
+    usd = rnd.random() < .5
+    pay = {'amount': shown['second_currency']['balance'], 'currency': 'USD', 'rate_id': shown['second_currency']['rate_id']} \
+        if usd else {'amount': shown['price']['total']}
+    r = h['api'].post(f'{API}/frontdesk/walk-ins/check-in/', {
+        **q, 'guest': {'first_name': 'W', 'last_name': 'I', 'phone': '0712345678'}, 'room_id': shown['rooms'][0]['id'],
+        'expected_total': shown['price']['total'], 'payment': {**pay, 'payment_method': 'CASH'}}, format='json')
+    assert r.status_code == 201, r.data
+    res, total = Reservation.objects.get(), D(shown['price']['total'])
+    moved = rnd.randint(0, nights - 1)
+    keep = rnd.random() < .4
+    for n in range(nights):
+        with at_day(h, n):
+            if n == moved:
+                c = h['api'].get(f'{API}/frontdesk/room-move/', {'reservation': res.pk}).data
+                sea = next(x for x in c['types'] if x['id'] == h['sea'].pk)
+                new = not keep and sea['new_price']
+                r = h['api'].post(f'{API}/frontdesk/room-move/', {
+                    'check_in_id': c['check_in_id'], 'new_room_id': h['seas'][0].pk, 'reason': 'x', 'new_price': bool(new),
+                    **({'expected_total': new['total']} if new else {})}, format='json')
+                assert r.status_code == 200, r.data
+                if new:
+                    total += D(new['total_with_tax']) - D(c['price_now']['total_with_tax'])
+            post_audit_night(Reservation.objects.get(), h['today'] + timedelta(n))
+    folio = Folio.objects.get()
+    assert folio.total_charges + folio.total_taxes == total
+    assert folio.total_payments == D(shown['price']['total'])
+
+
+@pytest.mark.parametrize('seed', range(8))
+def test_paying_all_rooms_bit_by_bit(h, seed):
+    """Cash, dollars and a company, on bills with restaurant charges, discounts and advances: nothing lost, nothing twice."""
+    from apps.billing.exchange import current_rate, folio_due
+    from apps.billing.models import CompanyAccount
+    from apps.guests.models import Company
+    rnd = random.Random(seed)
+    zanzibar(h)
+    company = CompanyAccount.objects.create(property=h['hotel'], company=Company.objects.create(name='Tours', code='T'),
+                                            credit_limit=200000)
+    rooms = book(h, *['rt'] * 3, 'sea', nights=3)
+    for res, room in zip(rooms, [*h['rooms'][:3], h['seas'][0]]):
+        check_in_guest(res.pk, room.pk, h['user'])
+    folios = list(Folio.objects.order_by('pk'))
+    for folio in folios:
+        if rnd.random() < .7:
+            charge(folio, rnd.randint(100, 90000), 'FOOD', 'FOOD')
+        if rnd.random() < .5:
+            r = h['api'].post(f'{API}/billing/folios/{folio.pk}/discounts/', {
+                'discount_type': 'PERCENT', 'value': str(rnd.randint(1, 30)), 'reason': 'x'}, format='json')
+            assert r.status_code in (200, 201), r.data
+        if rnd.random() < .3:
+            h['api'].post(f'{API}/billing/folios/{folio.pk}/payments/', {'amount': '999999', 'payment_method': 'CASH'}, format='json')
+    url = f'{API}/billing/bookings/{rooms[0].booking_id}/payments/'
+
+    def due():
+        return [folio_due(Folio.objects.get(pk=f.pk)) for f in folios]
+
+    def owed():
+        return sum(Folio.objects.get(pk=f.pk).balance for f in folios)   # to the cent
+    advance = [min(x, 0) for x in due()]
+    for step in range(30):
+        o = h['api'].get(url).data
+        open_now = D(o['amount_due'])
+        assert open_now == sum(x for x in due() if x > 0)
+        if not open_now:
+            break
+        kind = rnd.choice(['cash', 'usd', 'company'])
+        before = owed()
+        if kind == 'usd':
+            second = D(o['second_currency']['balance'])
+            amount = second if rnd.random() < .4 else max(D('0.01'), (second * D(str(round(rnd.random(), 3)))).quantize(D('0.01')))
+            body = {'amount': str(amount), 'currency': 'USD', 'rate_id': o['second_currency']['rate_id'], 'payment_method': 'CASH'}
+        elif kind == 'company':
+            body = {'amount': str(rnd.randint(1, int(open_now))), 'payment_method': 'CITY_LEDGER', 'company_account': company.pk}
+        else:
+            body = {'amount': str(rnd.choice([int(open_now), rnd.randint(1, int(open_now))])), 'payment_method': 'CASH'}
+        r = h['api'].post(url, {**body, 'idempotency_key': f'step-{seed}-{step:04}'}, format='json')
+        if kind == 'company' and r.status_code != 200:
+            assert owed() == before   # over the limit: nothing at all is booked
+            continue
+        if r.status_code != 200:
+            assert kind == 'usd' and r.data['code'] == 'INVALID_AMOUNT' and owed() == before, r.data
+            continue
+        again = h['api'].post(url, {**body, 'idempotency_key': f'step-{seed}-{step:04}'}, format='json')
+        assert again.data['replayed'] and [p['id'] for p in again.data['payments']] == [p['id'] for p in r.data['payments']]
+        paid = sum(D(p['amount']) for p in r.data['payments'])
+        assert owed() == before - paid
+        if kind == 'usd':
+            assert sum(D(p['received']['amount']) for p in r.data['payments']) == amount
+            if amount == second:
+                assert not any(x > 0 for x in due())
+        else:
+            assert paid == D(body['amount'])
+        assert [min(x, 0) for x in due()] == advance
+    for folio in folios:
+        folio.refresh_from_db()
+        assert folio.total_payments == sum(p.amount for p in folio.payments.filter(status='COMPLETED'))

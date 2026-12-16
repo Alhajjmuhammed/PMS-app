@@ -147,7 +147,9 @@ export default function WalkInPage() {
   const money = useCallback((amount: string | number) => formatMoney(amount, currency), [currency]);
   const price = type?.price ?? null;
   const options = useMemo<PaymentOptions | undefined>(() => (choices && price ? {
-    folio: 0, balance: price.total, amount_due: price.total, currency: choices.currency, methods: choices.methods,
+    folio: 0, balance: price.total, currency: choices.currency,
+    // what can really be paid, as on a bill: whole shillings
+    amount_due: hasDecimals(choices.currency) ? price.total : String(Math.round(Number(price.total))), methods: choices.methods,
     second_currency: type?.second_currency ?? null, company_accounts: [],
     loyalty: { available: false, reason: '', points: 0, point_value: null, max_amount: '0' },
   } : undefined), [choices, price, type]);

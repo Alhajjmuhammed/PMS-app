@@ -74,6 +74,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: msg('Front Office'),
     items: [
       { name: msg('Reservations'), href: '/reservations', icon: CalendarDaysIcon },
+      { name: msg('Groups'),       href: '/reservations/groups', icon: UserGroupIcon },
       { name: msg('Rooms'),        href: '/rooms',        icon: BuildingOfficeIcon },
       { name: msg('Guests'),       href: '/guests',       icon: UsersIcon },
     ],
@@ -206,7 +207,8 @@ export default function Layout({ children, title }: LayoutProps) {
             {group.items.map((item) => {
               const active =
                 pathname === item.href ||
-                (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'));
+                (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')
+                  && !(item.href === '/reservations' && pathname.startsWith('/reservations/groups')));
               return (
                 <Link
                   key={item.href}

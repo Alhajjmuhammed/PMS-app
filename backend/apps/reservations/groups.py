@@ -45,7 +45,8 @@ def picked_up(group):
 
 def _kept(group):
     """{room type id: {night: rooms kept now}}"""
-    mine = {h.room_type_id for h in group.holds.all()}
+    # read again: ``group`` may carry the list from before a change (prefetched)
+    mine = set(GroupRoomHold.objects.filter(group=group).values_list('room_type_id', flat=True))
     args = group.hotel_id, group.check_in_date, group.check_out_date, mine
     everything, others = AvailabilityService.nights(*args), AvailabilityService.nights(*args, for_group_id=group.pk)
     return {rt: {day: held - others.get(rt, {}).get(day, (0, 0))[1] for day, (_booked, held) in days.items()}

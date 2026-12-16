@@ -303,3 +303,21 @@ def test_paying_all_rooms_bit_by_bit(h, seed):
     for folio in folios:
         folio.refresh_from_db()
         assert folio.total_payments == sum(p.amount for p in folio.payments.filter(status='COMPLETED'))
+
+
+def test_a_group_changed_to_keep_another_type_is_checked(db):
+    """The list of kept types was read before the change: a type new to the group was not checked."""
+    h = make_hotel('NT', rooms=2)
+    c = client(user_for(h['hotel'], 'MANAGER'))
+    sea = RoomType.objects.create(hotel=h['hotel'], name='Sea', code='SEA', base_rate=200)
+    Room.objects.create(hotel=h['hotel'], room_type=sea, room_number='S1', status='VC')
+    today = h['today']
+    group = c.post(f'{API}/reservations/groups/', {
+        'name': 'g', 'contact_name': 'x', 'check_in_date': str(today), 'check_out_date': str(today + timedelta(2)),
+        'cutoff_date': str(today), 'rooms': [{'room_type': sea.pk, 'rooms': 1}]}, format='json')
+    assert group.status_code == 201, group.data
+    url = f"{API}/reservations/groups/{group.data['id']}/"
+    more = c.patch(url, {'rooms': [{'room_type': sea.pk, 'rooms': 1}, {'room_type': h['rt'].pk, 'rooms': 3}]}, format='json')
+    assert more.status_code == 409 and more.data['available'] == 2, more.data
+    assert [(x['room_type'], x['rooms']) for x in c.get(url).data['rooms']] == [(sea.pk, 1)]
+    assert c.patch(url, {'rooms': [{'room_type': h['rt'].pk, 'rooms': 2}]}, format='json').status_code == 200

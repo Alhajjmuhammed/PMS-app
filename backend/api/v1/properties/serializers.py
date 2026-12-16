@@ -281,12 +281,15 @@ class TaxConfigurationSerializer(serializers.ModelSerializer):
     
     def validate_rate(self, value):
         """Validate tax rate."""
-        if value < 0 or value > 100:
+        if value < 0:
             raise serializers.ValidationError("Tax rate must be between 0 and 100.")
         return value
     
     def validate(self, data):
-        """Check uniqueness of tax code within property."""
+        """Check uniqueness of tax code within property; a percentage is at most 100."""
+        percentage = data.get('is_percentage', getattr(self.instance, 'is_percentage', True))
+        if percentage and data.get('rate', getattr(self.instance, 'rate', 0)) > 100:
+            raise serializers.ValidationError({'rate': "Tax rate must be between 0 and 100."})
         property_obj = _effective_property(self, data)
         code = data.get('code', getattr(self.instance, 'code', None))
         

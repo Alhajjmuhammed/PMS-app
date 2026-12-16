@@ -2,6 +2,7 @@
 Property and Hotel Models for Hotel PMS
 """
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -238,7 +239,9 @@ class TaxConfiguration(models.Model):
     )
     name = models.CharField(_('tax name'), max_length=100)
     code = models.CharField(_('tax code'), max_length=20)
-    rate = models.DecimalField(_('rate (%)'), max_digits=5, decimal_places=2)
+    # a percentage, or an amount per charge (a levy per night) in the property's currency
+    rate = models.DecimalField(_('rate (%) or amount'), max_digits=12, decimal_places=2,
+                               validators=[MinValueValidator(0)])
     is_percentage = models.BooleanField(_('is percentage'), default=True)
     applies_to_room = models.BooleanField(_('applies to room'), default=True)
     applies_to_services = models.BooleanField(_('applies to services'), default=True)
@@ -250,7 +253,11 @@ class TaxConfiguration(models.Model):
         unique_together = ['property', 'code']
     
     def __str__(self):
-        return f"{self.property.name} - {self.name} ({self.rate}%)"
+        return f"{self.property.name} - {self.name} ({self.rate}{'%' if self.is_percentage else ''})"
+
+    def clean(self):
+        if self.is_percentage and self.rate is not None and self.rate > 100:
+            raise ValidationError({'rate': _('Tax rate must be between 0 and 100.')})
 
 
 class SentRequest(models.Model):

@@ -42,7 +42,8 @@ def _charge_code(group):
 def net_charges(folio):
     """
     {group: [net amount, tax, tax parts of each taxed charge]} of the hotel's own charges on
-    the folio, discounts included, without taxes per person: a discount does not lower those. What a connected restaurant charged to the room is not the hotel's to reduce.
+    the folio, discounts included, without taxes per person: a discount does not lower those.
+    What a connected restaurant charged to the room is not the hotel's to reduce.
     """
     out = {group: [Decimal('0'), Decimal('0'), []] for group in GROUPS}
     rows = FolioCharge.objects.filter(folio_id=folio.pk).exclude(
@@ -200,4 +201,7 @@ def void_charge(charge, *, reason, user=None):
             status__in=(Invoice.Status.CANCELLED, Invoice.Status.DRAFT)).exists():
         _shift_invoice(folio, line.amount, line.tax_amount)
     _after_change(folio, user)
+    # a tax per person that was put right because the number of guests changed goes with its night
+    for more in FolioCharge.objects.filter(folio=folio, reference=f'GUESTS:{charge.pk}', voided_by_line=None, void_of=None):
+        void_charge(more, reason=reason, user=user)
     return line

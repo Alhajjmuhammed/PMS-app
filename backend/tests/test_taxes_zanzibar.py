@@ -217,8 +217,11 @@ def test_quote_and_check_out_preview_are_what_the_bill_will_be():
 
 def test_voiding_a_night_takes_all_its_taxes_back():
     s = Stay(VAT, {**INFRA, 'rate': '2'}).check_in()
-    void_charge(s.folio.charges.get(), reason='x', user=s.user)
+    s.guests(adults=3)                            # a line of its own, which goes as well
+    assert s.taxes() == {'VAT': 15_000, 'Infrastructure tax': 15_000}
+    void_charge(s.folio.charges.get(reference__startswith='ROOMNIGHT'), reason='x', user=s.user)
     assert s.total() == 0 and s.taxes() == {}
+    assert s.folio.charges.count() == 4
 
 
 def test_a_free_room_still_has_the_tax_per_person():

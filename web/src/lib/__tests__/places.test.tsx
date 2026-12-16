@@ -274,9 +274,10 @@ describe('payroll', () => {
       kind: 'summary', title: 'Summary', period: '', note: '', currency: 'TZS', found: true, paid_to: 'Paid to the ZSSF. Ask your accountant by which day.',
       columns: [{ key: 'name', label: 'Employee', money: false }, { key: 'x', label: 'NSSF employee', money: true }], rows: [{ name: 'Asha', x: '1' }], totals: { x: '1' } } });
     render(<ReportsPage />);
-    expect(await screen.findByText('NSSF employee')).toBeTruthy();   // made while the hotel was on the mainland
-    expect(body()).toContain('Paid to the ZSSF.');
+    // the pay runs arrive and move the page to their month: the list is loaded once more
     expect(await screen.findByRole('button', { name: /Health fund/ })).toBeTruthy();
+    await waitFor(() => expect(body()).toContain('Paid to the ZSSF.'));
+    expect(body()).toContain('NSSF employee');   // made while the hotel was on the mainland
     expect(screen.queryByRole('button', { name: /WCF/ })).toBeNull();
   });
 

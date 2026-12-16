@@ -7,7 +7,7 @@ import { FormSection, btnSecondary } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { currencyChoices, formatMoney } from '@/lib/format';
+import { currencyChoices, formatMoney, usualSecondCurrency } from '@/lib/format';
 import { msg, t } from '@/lib/i18n';
 
 interface Tax {
@@ -75,7 +75,7 @@ export default function HotelTaxes({ propertyId, currency, canManage }: { proper
           { name: 'amount', label: t('Amount for one guest and night'), type: 'number', required: true, shown: person },
           { name: 'fixed', label: t('Amount in {currency}', { currency }), type: 'number', required: true, shown: (v) => v.how === 'CHARGE' },
           { name: 'currency', label: t('Currency of the amount'), type: 'select', shown: person,
-            options: Array.from(new Set([currency, 'USD', ...currencyChoices(tax.currency || currency)])).map((c) => ({ value: c, label: c })) },
+            options: Array.from(new Set([currency, usualSecondCurrency(currency), ...currencyChoices(tax.currency || currency)])).map((c) => ({ value: c, label: c })) },
           { name: 'own_rate', label: t('Exchange rate for this tax'), type: 'number', step: '0.000001', shown: foreign,
             hint: t('What one unit is worth in {currency}. Leave it empty to use the exchange rate of the hotel.', { currency }) },
           { name: 'count_children', label: t('Children count too'), type: 'check', shown: person },

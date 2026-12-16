@@ -38,7 +38,7 @@ import {
   Squares2X2Icon,
   UserCircleIcon,
 } from '@heroicons/react/24/outline';
-import { hotelTime } from '@/lib/dates';
+import { hotelTime, showDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
@@ -281,7 +281,8 @@ export default function Layout({ children, title }: LayoutProps) {
           <img src="/easyfix-mark.png" alt="" className="h-7 w-7 md:hidden" width={85} height={85} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[1.0625rem] font-semibold tracking-tight text-ink-900 sm:hidden">{currentTitle}</p>
-            <p className="hidden truncate text-sm text-ink-500 sm:block" suppressHydrationWarning>{todayLabel}</p>
+            <p className="hidden truncate text-sm text-ink-500 lg:block" suppressHydrationWarning>{todayLabel}</p>
+            <p className="hidden truncate text-sm text-ink-500 sm:max-lg:block" suppressHydrationWarning>{showDate(hotelTime())}</p>
           </div>
 
           <PropertySwitcher className="hidden sm:flex" />

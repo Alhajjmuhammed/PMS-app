@@ -345,7 +345,7 @@ export default function BuildingsFloors({
               )}
             </div>
             <TableCard>
-              <table className="w-full text-sm">
+              <table className="table-actions w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
                     <th className={thClass}>{t('Building')}</th>
@@ -442,7 +442,7 @@ export default function BuildingsFloors({
                   )}
                 />
               ) : (
-                <table className="w-full text-sm">
+                <table className="table-actions w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
                       <th className={thClass}>{t('No.')}</th>

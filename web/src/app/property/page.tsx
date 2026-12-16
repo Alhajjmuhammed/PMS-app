@@ -439,7 +439,7 @@ function PropertiesManager() {
         ) : (
           <>
             <TableCard>
-              <table className="w-full text-sm">
+              <table className="table-actions w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
                     <th className={thClass}>{t('Property')}</th>

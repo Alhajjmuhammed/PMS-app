@@ -281,7 +281,7 @@ export default function RoomsPage() {
         ) : (
           <>
             <TableCard>
-                <table className="w-full text-sm">
+                <table className="table-actions w-full text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60">
                       <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('Room')}</th>

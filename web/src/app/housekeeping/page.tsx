@@ -819,7 +819,7 @@ export default function HousekeepingPage() {
             ) : (
               <>
                 <TableCard>
-                  <table className="w-full text-sm">
+                  <table className="table-actions w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
                         <th className={thClass}>{t('Room')}</th>
@@ -908,7 +908,7 @@ export default function HousekeepingPage() {
                 <EmptyState icon={Square3Stack3DIcon} title={t('No linen inventory found')} />
               ) : (
                 <TableCard>
-                  <table className="w-full text-sm">
+                  <table className="table-actions w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
                         <th className={thClass}>{t('Linen Type')}</th>
@@ -966,7 +966,7 @@ export default function HousekeepingPage() {
               <EmptyState icon={SparklesIcon} title={t('No amenity inventory found')} />
             ) : (
               <TableCard>
-                <table className="w-full text-sm">
+                <table className="table-actions w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
                       <th className={thClass}>{t('Name')}</th>

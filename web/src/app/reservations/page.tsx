@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth, usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage, isForbiddenError } from '@/lib/apiErrors';
@@ -9,13 +10,16 @@ import {
   canEditReservation, canMarkNoShow, canReinstateReservation, deniedLookupMessage,
 } from '@/lib/objectRules';
 import Layout from '@/components/Layout';
-import QuoteBox from '@/components/QuoteBox';
 import GuestEmails from '@/components/GuestEmails';
 import RoomMovePanel from '@/components/RoomMovePanel';
 import RoomMoves from '@/components/RoomMoves';
 import StayRoomCharges from '@/components/StayRoomCharges';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
+import RoomLines, { EMPTY_ROOM, roomsBody, type RoomLine } from '@/components/reservations/RoomLines';
+import StatusBadge from '@/components/reservations/StatusBadge';
+import AddRoomsPanel from '@/components/reservations/AddRoomsPanel';
+import { bookingService, groupService, type Group } from '@/lib/bookings';
 import { sendError, sendOnce } from '@/lib/requestKey';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
@@ -84,6 +88,9 @@ interface Reservation {
   checked_in_by_name?: string | null;
   checked_out_by_name?: string | null;
   assigned_room_number?: string | null;
+  /** The booking this room was booked with, when it has several rooms. */
+  booking?: { id: number; code: string; rooms: number } | null;
+  group?: { id: number; code: string; name: string } | null;
 }
 
 interface RoomType {
@@ -108,19 +115,9 @@ interface Room {
   status: string;
 }
 
-type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin' | 'checkout' | 'move';
+type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin' | 'checkout' | 'move' | 'more';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'];
-
-const STATUS_COLORS: Record<string, string> = {
-  PENDING:     'bg-yellow-100 text-yellow-800',
-  CONFIRMED:   'bg-blue-100   text-blue-800',
-  CHECKED_IN:  'bg-green-100  text-green-800',
-  CHECKED_OUT: 'bg-gray-100   text-gray-800',
-  CANCELLED:   'bg-red-100    text-red-800',
-  NO_SHOW:     'bg-orange-100 text-orange-800',
-  WAITLIST:    'bg-purple-100 text-purple-800',
-};
 
 const SOURCE_OPTIONS = [
   { value: 'DIRECT',       label: msg('Direct Booking') },
@@ -135,11 +132,8 @@ const SOURCE_OPTIONS = [
 
 const EMPTY_FORM = {
   guest_id: '',
-  room_type_id: '',
   check_in_date: '',
   check_out_date: '',
-  adults: '1',
-  children: '0',
   source: 'DIRECT',
   special_requests: '',
 };
@@ -151,19 +145,10 @@ function paginate<T>(items: T[], page: number): T[] {
   return items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 }
 
-/* ── Status badge ──────────────────────────────────────────── */
 /** "Room 12 · Standard · Vacant Clean" in the list of free rooms. */
 const roomLabel = (r: { room_number: string; room_type_name?: string; status: string }) => [
   t('Room {number}', { number: r.room_number }), r.room_type_name, r.status === 'VC' ? t('Vacant Clean') : t('Vacant Dirty'),
 ].filter(Boolean).join(' · ');
-
-function StatusBadge({ status }: { status: string }) {
-  return (
-    <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', STATUS_COLORS[status] ?? 'bg-gray-100 text-gray-700')}>
-      {tCode(status)}
-    </span>
-  );
-}
 
 /* ═══════════════════════════════════════════════════════════ */
 export default function ReservationsPage() {
@@ -175,6 +160,9 @@ export default function ReservationsPage() {
   // Lookups the server refused (403): the form says so instead of showing an empty list.
   const [deniedLookups, setDeniedLookups] = useState<string[]>([]);
   const pendingView = useRef<number | null>(null);
+  const pendingAct = useRef<'checkin' | 'checkout' | null>(null);
+  /** The booking page that sent the person here for one room. */
+  const backTo = useRef<string | null>(null);
   const canCheckIn  = can('frontdesk.checkin') && can('rooms.view');
   const [reservations, setReservations]     = useState<Reservation[]>([]);
   const [loading, setLoading]               = useState(true);
@@ -187,6 +175,8 @@ export default function ReservationsPage() {
   const [saving, setSaving]                 = useState(false);
   const [cancelReason, setCancelReason]     = useState('');
   const [form, setForm]                     = useState({ ...EMPTY_FORM });
+  const [formRooms, setFormRooms]           = useState<RoomLine[]>([{ ...EMPTY_ROOM }]);
+  const [formGroup, setFormGroup]           = useState<Group | null>(null);
   const [formError, setFormError]           = useState('');
   const [guests, setGuests]                 = useState<Guest[]>([]);
   const [roomTypes, setRoomTypes]           = useState<RoomType[]>([]);
@@ -202,10 +192,18 @@ export default function ReservationsPage() {
     const searchParams = new URLSearchParams(window.location.search);
     const st = searchParams.get('status');
     if (st && STATUS_TABS.includes(st)) setStatusFilter(st);
-    if (searchParams.get('new') === '1' && canCreate) openCreate();
-    // ?view=<id> (from /reservations/<id>) opens that reservation once loaded.
+    if (searchParams.get('new') === '1' && canCreate) {
+      openCreate();
+      // ?group=<id>: the rooms are taken from what is kept for the group
+      const g = Number(searchParams.get('group'));
+      if (g) bookForGroup(g);
+    }
+    // ?view=<id> (from /reservations/<id>) opens that reservation once loaded; from the page
+    // of its booking with &do=checkin or checkout, and back there afterwards.
     const v = Number(searchParams.get('view'));
     if (v) pendingView.current = v;
+    const what = searchParams.get('do');
+    if (what === 'checkin' || what === 'checkout') pendingAct.current = what;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -231,9 +229,16 @@ export default function ReservationsPage() {
       const list: Reservation[] = resData.results ?? resData;
       setReservations(list);
       if (pendingView.current) {
-        const r = list.find((x) => x.id === pendingView.current);
+        const wanted = pendingView.current;
         pendingView.current = null;
-        if (r) openView(r);
+        // an older one is not among the first 500
+        const r = list.find((x) => x.id === wanted) ?? await reservationService.getById(wanted).catch(() => null);
+        const act = pendingAct.current;
+        pendingAct.current = null;
+        if (r && act && r.booking) backTo.current = `/reservations/bookings/${r.booking.id}`;
+        if (r && act === 'checkin' && canCheckInReservation(permissions, r.status)) openCheckin(r);
+        else if (r && act === 'checkout' && canCheckOutReservation(permissions, r.status)) { setSelected(r); setPanel('checkout'); }
+        else if (r) openView(r);
         else showToast(t('Reservation not found'), false);
       }
       setGuests(guestData.results ?? guestData);
@@ -257,7 +262,7 @@ export default function ReservationsPage() {
     // every word typed, in any order: "Asha Mushi", "mushi 401"
     const about = [
       r.confirmation_number, r.guest?.first_name, r.guest?.last_name, r.guest?.email, r.guest?.phone,
-      r.assigned_room_number, r.external_id,
+      r.assigned_room_number, r.external_id, r.booking?.code, r.group?.name, r.group?.code,
     ].join(' ').toLowerCase();
     return matchStatus && search.toLowerCase().split(/\s+/).every((word) => about.includes(word));
   });
@@ -270,10 +275,38 @@ export default function ReservationsPage() {
 
   /* open panels */
   function openView(r: Reservation) { setSelected(r); setPanel('view'); }
-  function openCreate() { setForm({ ...EMPTY_FORM }); setFormError(''); setPanel('create'); }
+  function openCreate() {
+    setForm({ ...EMPTY_FORM });
+    setFormRooms([{ ...EMPTY_ROOM }]);
+    setFormGroup(null);
+    setFormError('');
+    setPanel('create');
+  }
+  async function bookForGroup(id: number) {
+    try {
+      const g = await groupService.get(id);
+      setFormGroup(g);
+      setForm((f) => ({ ...f, check_in_date: g.check_in_date, check_out_date: g.check_out_date }));
+      const kept = g.rooms.find((r) => r.left > 0) ?? g.rooms[0];
+      if (kept) setFormRooms([{ ...EMPTY_ROOM, room_type_id: String(kept.room_type) }]);
+    } catch (err) {
+      setFormError(apiErrorMessage(err, t('The group cannot be loaded.')));
+    }
+  }
   function openCancel(r: Reservation) { setSelected(r); setCancelReason(''); setPanel('cancel'); }
   function openCheckin(r: Reservation) { setSelected(r); setCheckInRoomId(''); setPanel('checkin'); }
-  function closePanel() { setPanel('none'); setSelected(null); }
+  /** Also goes back to the booking page that sent the person here for a check-in or check-out. */
+  function closePanel() {
+    setPanel('none');
+    setSelected(null);
+    if (backTo.current) router.push(backTo.current);
+    backTo.current = null;
+  }
+  function done() {
+    const leaving = !!backTo.current;
+    closePanel();
+    if (!leaving) loadAll();
+  }
 
   /* form field change */
   function fc(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) {
@@ -285,23 +318,33 @@ export default function ReservationsPage() {
     e.preventDefault();
     setFormError('');
     if (!form.guest_id) { setFormError(t('Please select a guest.')); return; }
-    if (!form.room_type_id) { setFormError(t('Please select a room type.')); return; }
+    if (formRooms.some((r) => !r.room_type_id)) { setFormError(t('Please select a room type.')); return; }
     if (!form.check_in_date || !form.check_out_date) { setFormError(t('Check-in and check-out dates are required.')); return; }
     if (form.check_out_date <= form.check_in_date) { setFormError(t('Check-out must be after check-in.')); return; }
 
     setSaving(true);
     try {
-      const made = await sendOnce('booking', (key) => reservationService.create({
-        idempotency_key: key,
+      const common = {
         guest_id: parseInt(form.guest_id),
-        room_type_id: parseInt(form.room_type_id),
         check_in_date: form.check_in_date,
         check_out_date: form.check_out_date,
-        adults: parseInt(form.adults) || 1,
-        children: parseInt(form.children) || 0,
         source: form.source,
         special_requests: form.special_requests,
-      }));
+      };
+      if (formRooms.length > 1 || formGroup) {
+        const made = await sendOnce('booking', (key) => bookingService.create({
+          ...common, idempotency_key: key, rooms: roomsBody(formRooms), ...(formGroup ? { group_id: formGroup.id } : {}),
+        }));
+        const number = made.booking?.code ?? made.reservations[0]?.confirmation_number;
+        showToast(made.replayed ? t('This booking was already saved: {number}', { number }) : t('Booking {number} created', { number }));
+        closePanel();
+        if (made.booking) router.push(`/reservations/bookings/${made.booking.id}`);
+        else if (formGroup) router.push(`/reservations/groups/${formGroup.id}`);
+        else loadAll();
+        return;
+      }
+      const { guest_name: _name, room_rate: _rate, ...room } = roomsBody(formRooms)[0];
+      const made = await sendOnce('booking', (key) => reservationService.create({ idempotency_key: key, ...common, ...room }));
       showToast(made?.replayed
         ? t('This booking was already saved: {number}', { number: made.confirmation_number })
         : t('Reservation created successfully'));
@@ -353,8 +396,7 @@ export default function ReservationsPage() {
     try {
       await reservationService.checkIn(selected.id, parseInt(checkInRoomId));
       showToast(t('Guest checked in successfully'));
-      closePanel();
-      loadAll();
+      done();
     } catch (err: any) {
       showToast(apiErrorMessage(err, t('Failed to check in')), false);
     } finally {
@@ -483,6 +525,13 @@ export default function ReservationsPage() {
                     <tr key={r.id} className={clsx(trClass, 'cursor-pointer')} onClick={() => openView(r)}>
                       <td className={tdClass}>
                         <span className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{r.confirmation_number}</span>
+                        {r.booking && (
+                          <Link href={`/reservations/bookings/${r.booking.id}`} onClick={(e) => e.stopPropagation()}
+                            className="mt-1 block text-xs font-semibold text-slate-500 hover:text-brand-700">
+                            {t('{code} · {count} rooms', { code: r.booking.code, count: r.booking.rooms })}
+                          </Link>
+                        )}
+                        {r.group && <span className="mt-0.5 block text-xs text-slate-400">{r.group.name}</span>}
                       </td>
                       <td className={tdClass}>
                         <div className="flex items-center gap-2.5">
@@ -630,6 +679,12 @@ export default function ReservationsPage() {
               <PencilSquareIcon className="w-4 h-4" /> {t('Edit')}
             </button>
           )}
+          {canCreate && !selected.booking && !selected.channel && ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includes(selected.status) && (
+            <button onClick={() => setPanel('more')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 transition-colors">
+              <PlusIcon className="w-4 h-4" /> {t('Add another room')}
+            </button>
+          )}
           {canCancelReservation(permissions, selected.status) && (
             <button onClick={() => openCancel(selected)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
@@ -658,6 +713,21 @@ export default function ReservationsPage() {
                 number: <span className="font-mono font-semibold text-slate-700">{selected.external_id}</span>,
               })}
             </p>
+          )}
+
+          {selected.booking && (
+            <Link href={`/reservations/bookings/${selected.booking.id}`}
+              className="flex items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm hover:bg-brand-100">
+              <span>{t('Part of booking {code}, {count} rooms', { code: selected.booking.code, count: selected.booking.rooms })}</span>
+              <span className="shrink-0 font-semibold text-brand-700">{t('See all rooms')}</span>
+            </Link>
+          )}
+          {selected.group && (
+            <Link href={`/reservations/groups/${selected.group.id}`}
+              className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm hover:bg-slate-50">
+              <span>{t('Group {name}', { name: selected.group.name })}</span>
+              <span className="shrink-0 font-semibold text-brand-700">{t('Open group')}</span>
+            </Link>
           )}
 
           <DetailSection title={t('Guest')} rows={[
@@ -854,7 +924,13 @@ export default function ReservationsPage() {
           </div>
         )}
 
-        <FormSection title={t('Guest & Room')}>
+        {formGroup && (
+          <p role="note" className="rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-800">
+            {t('For the group {name}: the rooms are taken from those kept for it.', { name: formGroup.name })}
+          </p>
+        )}
+
+        <FormSection title={t('Guest')}>
           {createDenied.length > 0 && (
             <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               {deniedLookupMessage(createDenied)}
@@ -862,8 +938,8 @@ export default function ReservationsPage() {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>{t('Guest')} <span className="text-red-500">*</span></label>
-              <select name="guest_id" value={form.guest_id} onChange={fc} className={inputClass}>
+              <label className={labelClass} htmlFor="new-guest">{t('Guest')} <span className="text-red-500">*</span></label>
+              <select id="new-guest" name="guest_id" value={form.guest_id} onChange={fc} className={inputClass}>
                 <option value="">{t('— Select guest —')}</option>
                 {guests.map(g => (
                   <option key={g.id} value={g.id}>
@@ -873,14 +949,9 @@ export default function ReservationsPage() {
               </select>
             </div>
             <div>
-              <label className={labelClass}>{t('Room Type')} <span className="text-red-500">*</span></label>
-              <select name="room_type_id" value={form.room_type_id} onChange={fc} className={inputClass}>
-                <option value="">{t('— Select room type —')}</option>
-                {roomTypes.map(rt => (
-                  <option key={rt.id} value={rt.id}>
-                    {rt.name}
-                  </option>
-                ))}
+              <label className={labelClass} htmlFor="new-source">{t('Booking Source')}</label>
+              <select id="new-source" name="source" value={form.source} onChange={fc} className={inputClass}>
+                {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
               </select>
             </div>
           </div>
@@ -889,37 +960,24 @@ export default function ReservationsPage() {
         <FormSection title={t('Stay Dates')}>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>{t('Check-in')} <span className="text-red-500">*</span></label>
-              <input type="date" name="check_in_date" value={form.check_in_date} min={today} onChange={fc} className={inputClass} />
+              <label className={labelClass} htmlFor="new-in">{t('Check-in')} <span className="text-red-500">*</span></label>
+              <input id="new-in" type="date" name="check_in_date" value={form.check_in_date} min={today} onChange={fc} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>{t('Check-out')} <span className="text-red-500">*</span></label>
-              <input type="date" name="check_out_date" value={form.check_out_date} min={form.check_in_date || today} onChange={fc} className={inputClass} />
+              <label className={labelClass} htmlFor="new-out">{t('Check-out')} <span className="text-red-500">*</span></label>
+              <input id="new-out" type="date" name="check_out_date" value={form.check_out_date} min={form.check_in_date || today} onChange={fc} className={inputClass} />
             </div>
           </div>
         </FormSection>
 
-        <FormSection title={t('Occupancy & Source')}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div>
-              <label className={labelClass}>{t('Adults')}</label>
-              <input type="number" name="adults" value={form.adults} min="1" max="10" onChange={fc} className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>{t('Children')}</label>
-              <input type="number" name="children" value={form.children} min="0" max="10" onChange={fc} className={inputClass} />
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label className={labelClass}>{t('Booking Source')}</label>
-              <select name="source" value={form.source} onChange={fc} className={inputClass}>
-                {SOURCE_OPTIONS.map(o => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
-              </select>
-            </div>
-          </div>
+        <FormSection title={t('Rooms')}>
+          <RoomLines rooms={formRooms} onChange={setFormRooms} checkIn={form.check_in_date} checkOut={form.check_out_date}
+            detailed={!!formGroup} agreedRate={Number(formGroup?.group_rate) > 0 ? formGroup!.group_rate : undefined}
+            roomTypes={roomTypes.map((rt) => {
+              const kept = formGroup?.rooms.find((r) => r.room_type === rt.id);
+              return { ...rt, note: kept ? t('{count} kept for the group', { count: kept.left }) : undefined };
+            })} />
         </FormSection>
-
-        <QuoteBox roomTypeId={form.room_type_id} checkIn={form.check_in_date} checkOut={form.check_out_date}
-          adults={form.adults} minors={form.children} />
 
         <FormSection title={t('Notes')}>
           <div>
@@ -976,6 +1034,11 @@ export default function ReservationsPage() {
         </>}
       </SlideOver>
 
+      {panel === 'more' && selected && (
+        <AddRoomsPanel reservation={selected} roomTypes={roomTypes} onClose={() => setPanel('view')}
+          onDone={(made) => router.push(`/reservations/bookings/${made.booking!.id}`)} />
+      )}
+
       {/* ── Check-out ── */}
       {panel === 'checkout' && selected && (
         <CheckOutPanel
@@ -983,7 +1046,7 @@ export default function ReservationsPage() {
           reservationId={selected.id}
           guestName={`${selected.guest?.first_name ?? ''} ${selected.guest?.last_name ?? ''}`.trim()}
           onClose={closePanel}
-          onDone={(message) => { showToast(message); closePanel(); loadAll(); }}
+          onDone={(message) => { showToast(message); done(); }}
         />
       )}
 

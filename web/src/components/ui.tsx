@@ -37,7 +37,7 @@ export function PageHeader({
 }) {
   return (
     <>
-      <nav className="flex items-center gap-1.5 text-sm text-slate-400">
+      <nav className="flex flex-wrap items-center gap-1.5 text-sm text-slate-400">
         <HomeIcon className="w-4 h-4" />
         <Link href="/dashboard" className="hover:text-slate-600">{t('Home')}</Link>
         {crumbs?.map((c) => (

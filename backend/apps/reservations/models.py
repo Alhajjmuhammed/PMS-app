@@ -5,6 +5,7 @@ Reservation Models for Hotel PMS
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 import uuid
 
 
@@ -108,6 +109,16 @@ class Reservation(models.Model):
     )
     deposit_paid = models.BooleanField(_('deposit paid'), default=False)
     
+    # One booking for several rooms: each room is a reservation of its own (with its own
+    # check-in and bill), tied together by the booking. Empty for a booking of one room.
+    booking = models.ForeignKey(
+        'Booking',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reservations'
+    )
+
     # Group Booking
     group = models.ForeignKey(
         'GroupBooking',
@@ -194,6 +205,40 @@ class Reservation(models.Model):
     @property
     def is_active(self):
         return self.status in [self.Status.PENDING, self.Status.CONFIRMED, self.Status.CHECKED_IN]
+
+
+class Booking(models.Model):
+    """
+    What one guest booked together: several rooms under one code. It has no dates, price
+    or status of its own, those are the rooms'. See apps/reservations/bookings.py.
+    """
+    hotel = models.ForeignKey('properties.Property', on_delete=models.CASCADE, related_name='bookings')
+    code = models.CharField(_('booking code'), max_length=50, unique=True, editable=False)
+    # who booked; the guest of a room can be somebody else
+    guest = models.ForeignKey('guests.Guest', on_delete=models.PROTECT, related_name='bookings')
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(_('created at'), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('booking')
+        verbose_name_plural = _('bookings')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.code
+
+    def save(self, *args, **kwargs):
+        if not self.code:
+            self.code = self.new_code()
+        super().save(*args, **kwargs)
+
+    def new_code(self):
+        """Short enough to say on the phone: no letters or digits that look the same."""
+        for _try in range(20):
+            code = f"{self.hotel.code}-{get_random_string(6, 'ABCDEFGHJKMNPQRSTUVWXYZ23456789')}"
+            if not Booking.objects.filter(code=code).exists():
+                break
+        return code
 
 
 class ReservationRoom(models.Model):
@@ -356,6 +401,29 @@ class GroupBooking(models.Model):
     
     def __str__(self):
         return f"{self.code} - {self.name}"
+
+
+class GroupRoomHold(models.Model):
+    """
+    Rooms of one type kept for a group on its dates. How many are still kept is worked out
+    when it is asked (AvailabilityService.nights): what the group booked already, a passed
+    cut-off date and a cancelled group are taken off there. Change it only through
+    apps/reservations/groups.py, which checks that the rooms are free.
+    """
+    group = models.ForeignKey(GroupBooking, on_delete=models.CASCADE, related_name='holds')
+    room_type = models.ForeignKey('rooms.RoomType', on_delete=models.PROTECT, related_name='group_holds')
+    rooms = models.PositiveIntegerField(_('rooms'))
+
+    class Meta:
+        verbose_name = _('rooms held for a group')
+        verbose_name_plural = _('rooms held for groups')
+        ordering = ['room_type_id']
+        constraints = [
+            models.UniqueConstraint(fields=['group', 'room_type'], name='uniq_group_room_type'),
+        ]
+
+    def __str__(self):
+        return f"{self.group.code}: {self.rooms} x {self.room_type}"
 
 
 class ReservationLog(models.Model):

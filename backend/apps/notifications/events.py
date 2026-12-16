@@ -131,13 +131,24 @@ def _stay(reservation):
 
 def _reservation(pk):
     from apps.reservations.models import Reservation
-    return Reservation.objects.select_related('hotel', 'channel').filter(pk=pk).first()
+    return Reservation.objects.select_related('hotel', 'channel', 'booking').filter(pk=pk).first()
+
+
+def _whole_booking(reservation, kind, title, by):
+    """The same notification (and key) whichever of the rooms it comes from."""
+    booking = reservation.booking
+    rooms = list(booking.reservations.order_by('pk'))
+    dates = f'{min(r.check_in_date for r in rooms):%d %b %Y} - {max(r.check_out_date for r in rooms):%d %b %Y}'
+    return notify(reservation.hotel, kind, title=title, message=f'Booking {booking.code}: {dates}, {len(rooms)} rooms.',
+                  link=f'/reservations/bookings/{booking.pk}', key=f'booking {booking.pk}', exclude=[by])
 
 
 def new_booking(pk):
     reservation = _reservation(pk)
     if reservation is None:
         return 0
+    if reservation.booking:   # its rooms tell this one after the other: one notification
+        return _whole_booking(reservation, 'NEW_BOOKING', 'New booking', reservation.created_by_id)
     source = f' from {reservation.channel.name}' if reservation.channel else ''
     return notify(
         reservation.hotel, 'NEW_BOOKING', title=f'New booking{source}',
@@ -149,6 +160,8 @@ def booking_cancelled(pk):
     reservation = _reservation(pk)
     if reservation is None:
         return 0
+    if reservation.booking and not reservation.booking.reservations.exclude(status='CANCELLED').exists():
+        return _whole_booking(reservation, 'BOOKING_CANCELLED', 'Booking cancelled', reservation.cancelled_by_id)
     return notify(
         reservation.hotel, 'BOOKING_CANCELLED', title='Booking cancelled',
         message=f'{reservation.confirmation_number}: {_stay(reservation)}.',

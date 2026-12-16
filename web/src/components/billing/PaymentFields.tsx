@@ -40,8 +40,10 @@ export function paymentBody(form: PaymentForm): Record<string, unknown> {
 }
 
 /** The fields of "record a payment" for one folio. Only methods that can be used for it are offered. */
-export default function PaymentFields({ folioId, given, form, onChange, errors = {}, reload = 0 }: {
+export default function PaymentFields({ folioId, url, given, form, onChange, errors = {}, reload = 0 }: {
   folioId?: number | string;
+  /** Where the ways to pay come from, when it is not one folio (all rooms of a booking). */
+  url?: string;
   /** Instead of a folio: what can be paid for a bill that does not exist yet (a walk-in guest). */
   given?: PaymentOptions;
   form: PaymentForm;
@@ -76,10 +78,10 @@ export default function PaymentFields({ folioId, given, form, onChange, errors =
     if (current.current !== folioId) setOptions(null);
     current.current = folioId;
     setLoadError('');
-    api.get(`/api/v1/billing/folios/${folioId}/payment-options/`)
+    api.get(url ?? `/api/v1/billing/folios/${folioId}/payment-options/`)
       .then((r) => { if (current.current === folioId) take(r.data); })
       .catch((err) => { if (current.current === folioId) setLoadError(apiErrorMessage(err, t('Failed to load the payment methods'))); });
-  }, [folioId, reload]);
+  }, [folioId, url, reload]);
 
   const methods = (options?.methods ?? []).filter((m) => m.available);
   const method = form.payment_method;

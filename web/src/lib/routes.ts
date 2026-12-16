@@ -59,6 +59,9 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   // The form picks a guest and a room type: needs those lists as well.
   '/reservations/new': all('reservations.create', 'guests.view', 'rooms.view'),
   '/reservations/calendar': any('reservations.view'),
+  '/reservations/bookings/[id]': any('reservations.view'),
+  '/reservations/groups': any('reservations.view'),
+  '/reservations/groups/[id]': any('reservations.view'),
   '/reservations/[id]': any('reservations.view'),
   '/reservations/[id]/edit': any('reservations.edit'),
 

@@ -14,6 +14,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 Kind = EmailLog.Kind
 Status = EmailLog.Status
 RELATED = 'reservation'
+RELATED_BOOKING = 'booking'   # a booking of several rooms: one email for all of them
 
 SWITCH = {
     Kind.BOOKING_CONFIRMED: 'on_confirmed',
@@ -62,10 +64,69 @@ def module_is_on(prop):
     return module_on(prop, 'notifications')
 
 
+class WholeBooking:
+    """
+    The rooms of one booking (or some of them) seen as one, with the names of a
+    reservation that the emails use.
+    """
+
+    def __init__(self, booking, stays=None):
+        if stays is None:
+            stays = list(booking.reservations.select_related('rate_plan').order_by('pk'))
+        self.booking, self.stays = booking, stays
+        self.hotel, self.hotel_id, self.guest, self.guest_id = booking.hotel, booking.hotel_id, booking.guest, booking.guest_id
+        self.confirmation_number = booking.code
+        self.Status, self.Source = stays[0].Status, stays[0].Source
+        self.channel, self.channel_id, self.source = stays[0].channel, stays[0].channel_id, stays[0].source
+        self.check_in_date = min(stay.check_in_date for stay in stays)
+        self.check_out_date = max(stay.check_out_date for stay in stays)
+        self.nights = (self.check_out_date - self.check_in_date).days
+        self.adults, self.children, self.infants, self.total_amount = (
+            sum(getattr(stay, name) for stay in stays) for name in ('adults', 'children', 'infants', 'total_amount'))
+        plans = {stay.rate_plan_id: stay.rate_plan for stay in stays}
+        self.rate_plan = next(iter(plans.values())) if len(plans) == 1 else None
+
+    @property
+    def active(self):
+        """The rooms the guest can count on."""
+        return [stay for stay in self.stays if stay.status in (self.Status.CONFIRMED, self.Status.CHECKED_IN)]
+
+    @property
+    def status(self):
+        if all(stay.status == self.Status.CANCELLED for stay in self.stays):
+            return self.Status.CANCELLED
+        return self.Status.CONFIRMED if self.active else self.Status.PENDING
+
+    def only(self, stays):
+        return WholeBooking(self.booking, stays)
+
+    def for_kind(self, kind, mark=''):
+        """What an email of this kind shows: the rooms that count."""
+        if kind == Kind.BOOKING_CANCELLED:
+            return self
+        stays = self.active
+        if kind == Kind.ARRIVAL_REMINDER:
+            stays = [stay for stay in stays if f'arrival {stay.check_in_date}' == mark] or stays
+        return self.only(stays)
+
+
+def about(reservation):
+    """What the emails are about: the reservation, or its whole booking."""
+    return WholeBooking(reservation.booking) if reservation.booking_id else reservation
+
+
+def stays_of(subject):
+    return getattr(subject, 'stays', None) or [subject]
+
+
 def logs_of(reservation):
-    return EmailLog.objects.filter(
-        related_object_type=RELATED, related_object_id=reservation.pk, property_id=reservation.hotel_id,
-    ).exclude(kind='').order_by('-pk')
+    """The emails about a reservation; for a room of a booking those of the whole booking."""
+    which = Q(related_object_type=RELATED, related_object_id=reservation.pk)
+    if reservation.booking_id:
+        which = Q(related_object_type=RELATED_BOOKING, related_object_id=reservation.booking_id) | Q(
+            related_object_type=RELATED,   # from before more rooms were added
+            related_object_id__in=list(reservation.booking.reservations.values_list('pk', flat=True)))
+    return EmailLog.objects.filter(which, property_id=reservation.hotel_id).exclude(kind='').order_by('-pk')
 
 
 # ── who gets it ───────────────────────────────────────────────────────────────
@@ -89,13 +150,17 @@ def guest_address(reservation):
 
 def fingerprint(reservation):
     """The dates and room types of the booking: what the guest has to know about."""
-    rooms = sorted(reservation.rooms.values_list('room_type_id', flat=True))
-    text = f'{reservation.check_in_date}|{reservation.check_out_date}|{rooms}'
+    text = '+'.join(
+        f"{stay.check_in_date}|{stay.check_out_date}|{sorted(stay.rooms.values_list('room_type_id', flat=True))}"
+        for stay in stays_of(reservation))
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 def _locked(reservation_id):
-    from apps.reservations.models import Reservation
+    from apps.reservations.models import Booking, Reservation
+    found = Reservation.objects.filter(pk=reservation_id).values_list('booking_id', flat=True).first()
+    if found:   # the rooms of a booking tell about it one after the other
+        list(Booking.objects.select_for_update(no_key=True).filter(pk=found).values_list('pk', flat=True))
     return Reservation.objects.select_for_update(of=('self',), no_key=True).select_related('hotel', 'guest').filter(
         pk=reservation_id).first()
 
@@ -107,7 +172,8 @@ def _new_log(reservation, kind, mark, user=None):
         subject=str(Kind(kind).label), body='', requested_by=user,
         status=Status.PENDING if address else Status.NO_ADDRESS,
         error_message='' if address else 'The guest has no email address that can be used.',
-        related_object_type=RELATED, related_object_id=reservation.pk)
+        related_object_type=RELATED_BOOKING if isinstance(reservation, WholeBooking) else RELATED,
+        related_object_id=reservation.booking.pk if isinstance(reservation, WholeBooking) else reservation.pk)
 
 
 def booking_event(reservation_id, kind):
@@ -132,6 +198,19 @@ def _queue_event(reservation_id, kind):
     reservation = _locked(reservation_id)
     if reservation is None or not module_is_on(reservation.hotel):
         return None
+    logs = logs_of(reservation)
+    arrival = reservation.check_in_date
+    reservation = about(reservation)
+    if isinstance(reservation, WholeBooking):
+        told = logs.filter(kind__in=SHOWS_BOOKING).exists()
+        if kind == Kind.BOOKING_CANCELLED and reservation.status != reservation.Status.CANCELLED:
+            kind = Kind.BOOKING_CHANGED   # one room was taken off
+            if not told:
+                return None
+        elif kind == Kind.BOOKING_CONFIRMED and told:
+            kind = Kind.BOOKING_CHANGED   # one more room is confirmed
+        if reservation.active:
+            reservation = reservation.for_kind(kind, f'arrival {arrival}')
     if reservation.check_out_date < property_today(reservation.hotel):
         return None   # tidying up an old booking
     choice = settings_for(reservation.hotel)
@@ -140,14 +219,13 @@ def _queue_event(reservation_id, kind):
         return None
 
     mark = fingerprint(reservation)
-    logs = logs_of(reservation)
     if kind == Kind.BOOKING_CANCELLED:
         if reservation.status != reservation.Status.CANCELLED or logs.filter(kind=kind).exists():
             return None
         logs.filter(status=Status.PENDING).update(
             status=Status.REPLACED, error_message='The booking was cancelled before this was sent.')
     elif kind == Kind.ARRIVAL_REMINDER:
-        mark = f'arrival {reservation.check_in_date}'
+        mark = f'arrival {arrival}'
         if reservation.status != reservation.Status.CONFIRMED or logs.filter(kind=kind, fingerprint=mark).exists():
             return None
     else:
@@ -175,6 +253,8 @@ def send_again(reservation, user):
         raise CannotSend('EMAIL_NOT_SET_UP', mailer.NOT_SET_UP_TEXT)
     with transaction.atomic():
         reservation = _locked(reservation.pk)
+        logs = logs_of(reservation)
+        reservation = about(reservation)
         if reservation.status == reservation.Status.CANCELLED:
             kind = Kind.BOOKING_CANCELLED
         elif reservation.status in (reservation.Status.CONFIRMED, reservation.Status.CHECKED_IN):
@@ -183,7 +263,8 @@ def send_again(reservation, user):
             raise CannotSend('NOT_CONFIRMED', 'This booking is not confirmed. Confirm it first.')
         if not guest_address(reservation):
             raise CannotSend('NO_ADDRESS', 'The guest has no email address that can be used. Add one first.')
-        logs = logs_of(reservation)
+        if isinstance(reservation, WholeBooking):
+            reservation = reservation.for_kind(kind)
         waiting = logs.filter(status__in=(Status.PENDING, Status.SENDING)).first()
         if waiting is not None:
             if waiting.status == Status.PENDING:   # do not wait for the next try
@@ -221,7 +302,25 @@ def _long_date(day, t):
     return f"{t['weekdays'][day.weekday()]} {day.day} {t['months'][day.month - 1]} {day.year}"
 
 
-def _prices(reservation, rooms, t):
+def _rooms_of(reservation):
+    """[(stay, its booked rooms)]"""
+    return [(stay, list(stay.rooms.select_related('room_type').prefetch_related('rate_details').order_by('pk')))
+            for stay in stays_of(reservation)]
+
+
+def _room_text(reservation, stays, t):
+    """
+    '2 x Double', one line per room type. When the rooms of a booking have different
+    dates, each line says its own.
+    """
+    same = len({(stay.check_in_date, stay.check_out_date) for stay, _rooms in stays}) == 1
+    names = [room.room_type.name if same else '{}: {} - {}'.format(
+        room.room_type.name, _long_date(stay.check_in_date, t), _long_date(stay.check_out_date, t))
+        for stay, rooms in stays for room in rooms]
+    return '\n'.join(f'{names.count(n)} x {n}' if names.count(n) > 1 else n for n in dict.fromkeys(names))
+
+
+def _prices(reservation, stays, t):
     """Price rows in the hotel's currency: room price, taxes of the bill, total."""
     from apps.billing.taxes import guests_of
     from apps.core.money import format_money, property_currency
@@ -234,10 +333,11 @@ def _prices(reservation, rooms, t):
     if reservation.channel_id:   # the price agreed on the booking site
         return [(t['total'], format_money(price, currency))]
     rates, guests = [], []
-    for room in rooms:
-        nights = [detail.rate for detail in room.rate_details.all()]
-        rates += nights or [room.rate_per_night] * reservation.nights
-        guests += [guests_of(room)] * (len(rates) - len(guests))
+    for stay, rooms in stays:
+        for room in rooms:
+            nights = [detail.rate for detail in room.rate_details.all()]
+            rates += nights or [room.rate_per_night] * stay.nights
+            guests += [guests_of(room)] * (len(rates) - len(guests))
     tax = PricingService.room_tax(reservation.hotel, rates, guests)
     if not tax:
         return [(t['total'], format_money(price, currency))]
@@ -274,11 +374,11 @@ def render(reservation, kind):
     hotel, guest = reservation.hotel, reservation.guest
     language = guest.language or settings_for(hotel).language
     t = texts_for(language)
-    rooms = list(reservation.rooms.select_related('room_type').prefetch_related('rate_details').order_by('pk'))
-    names = [room.room_type.name for room in rooms]
-    room_text = '\n'.join(f'{names.count(n)} x {n}' if names.count(n) > 1 else n for n in dict.fromkeys(names))
+    stays = _rooms_of(reservation)
+    names = [room.room_type.name for _stay, rooms in stays for room in rooms]
+    room_text = _room_text(reservation, stays, t)
     check_in, check_out = _long_date(reservation.check_in_date, t), _long_date(reservation.check_out_date, t)
-    prices = _prices(reservation, rooms, t) if kind != Kind.BOOKING_CANCELLED else []
+    prices = _prices(reservation, stays, t) if kind != Kind.BOOKING_CANCELLED else []
 
     plain = {
         'hotel': mailer.one_line(hotel.name), 'guest': mailer.one_line(guest.full_name),
@@ -333,13 +433,24 @@ def render(reservation, kind):
     }
 
 
-def build(log):
-    """The message of a queued row (mailer.deliver), or None after saying why not."""
-    from apps.reservations.models import Reservation
-
-    reservation = Reservation.objects.select_related(
+def _subject(log):
+    """The reservation or the whole booking a queued row is about, None when it is gone."""
+    from apps.reservations.models import Booking, Reservation
+    if log.related_object_type == RELATED_BOOKING:
+        booking = Booking.objects.select_related('hotel', 'guest').filter(
+            pk=log.related_object_id, hotel_id=log.property_id).first()
+        if booking is None or not booking.reservations.exists():
+            return None
+        whole = WholeBooking(booking)
+        return whole.for_kind(log.kind, log.fingerprint) if whole.active else whole
+    return Reservation.objects.select_related(
         'hotel', 'guest', 'rate_plan', 'channel__connector_user',
     ).filter(pk=log.related_object_id, hotel_id=log.property_id).first()
+
+
+def build(log):
+    """The message of a queued row (mailer.deliver), or None after saying why not."""
+    reservation = _subject(log)
     if reservation is None:
         mailer._finish(log, Status.REPLACED, 'The booking no longer exists.')
         return None

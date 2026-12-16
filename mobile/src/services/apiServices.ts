@@ -71,6 +71,8 @@ export const roomsApi = {
 export const reservationsApi = {
   list: (params?: any) => api.get('/reservations/', { params }),
   get: (id: number) => api.get(`/reservations/${id}/`),
+  // All rooms of a booking
+  booking: (id: number) => api.get(`/reservations/bookings/${id}/`),
   create: (data: any) => api.post('/reservations/', data),
   update: (id: number, data: any) => api.patch(`/reservations/${id}/`, data),
   cancel: (id: number, reason: string) => api.post(`/reservations/${id}/cancel/`, { reason }),

@@ -15,6 +15,8 @@ from api.ratelimit import token_user_or_ip_key
 from datetime import date, datetime, timedelta
 import logging
 
+from apps.reservations.bookings import BookingError, mark_cancelled
+from apps.reservations.groups import cancel_group
 from apps.reservations.models import Reservation, GroupBooking
 from apps.reservations.pricing import book_room, change_dates
 from apps.reservations.services import AvailabilityService
@@ -27,11 +29,12 @@ from apps.frontdesk.models import CheckIn
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from .serializers import (
     ReservationSerializer, ReservationCreateSerializer, with_reservation_details,
-    GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer
+    GroupBookingSerializer, GroupBookingCreateSerializer, GroupBookingUpdateSerializer,
+    with_group_details,
 )
 from api.idempotency import send_once
 from api.locking import LockedUpdateMixin
-from api.params import MAX_AMOUNT, parse_date
+from api.params import MAX_AMOUNT, parse_date, parse_id
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +62,8 @@ class ReservationListView(generics.ListCreateAPIView):
     - check_out_date: Filter by check-out date
     - start_date: Filter reservations checking in after this date
     - end_date: Filter reservations checking out before this date
-    - search: Search by confirmation number, guest name, or email
+    - search: Search by confirmation number, guest name, email, booking code, group name or code
+    - booking, group: Only the rooms of this booking / group (ids)
     - ordering: Sort results (check_in_date, created_at, total_amount)
     - page: Page number for pagination
     - page_size: Number of results per page
@@ -91,7 +95,8 @@ class ReservationListView(generics.ListCreateAPIView):
     serializer_class = ReservationSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['status', 'source', 'check_in_date', 'check_out_date']
-    search_fields = ['confirmation_number', 'guest__first_name', 'guest__last_name', 'guest__email']
+    search_fields = ['confirmation_number', 'guest__first_name', 'guest__last_name', 'guest__email',
+                     'booking__code', 'group__name', 'group__code']
     ordering_fields = ['check_in_date', 'created_at', 'total_amount']
     ordering = ['-created_at']
     
@@ -115,6 +120,12 @@ class ReservationListView(generics.ListCreateAPIView):
         guest_id = self.request.query_params.get('guest')
         if guest_id:
             qs = qs.filter(guest__id=guest_id)
+
+        # The rooms of one booking / of one group
+        for name in ('booking', 'group'):
+            pk = parse_id(self.request.query_params.get(name), name)
+            if pk is not None:
+                qs = qs.filter(**{f'{name}_id': pk})
 
         # Date range filter
         start_date = parse_date(self.request.query_params, 'start_date')
@@ -241,6 +252,27 @@ class ReservationDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
         return qs
 
 
+def guest_of_booking(data, hotel, prop):
+    """Get or create the guest named in a new booking (scoped to this property)."""
+    if 'guest_id' in data:
+        # Scope to guests belonging to this property (uses home_property isolation)
+        guest_qs = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
+        return get_object_or_404(guest_qs, pk=data['guest_id'])
+    email = (data.get('guest_email') or '').strip()
+    guest = None
+    if email:
+        guest = Guest.objects.filter(email__iexact=email, home_property=hotel).first()
+    if guest is None:
+        guest = Guest.objects.create(
+            first_name=data.get('guest_first_name', ''),
+            last_name=data.get('guest_last_name', ''),
+            email=email,
+            phone=data.get('guest_phone', ''),
+            home_property=hotel,
+        )
+    return guest
+
+
 class ReservationCreateView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
@@ -332,24 +364,7 @@ class ReservationCreateView(APIView):
                     return Response({'error': f'{e}.{hint}', 'code': e.code}, status=status.HTTP_400_BAD_REQUEST)
                 nightly_rate = 0   # the channel has sold it already: keep the booking
 
-        # Get or create guest (scoped to this property)
-        if 'guest_id' in data:
-            # Scope to guests belonging to this property (uses home_property isolation)
-            guest_qs = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
-            guest = get_object_or_404(guest_qs, pk=data['guest_id'])
-        else:
-            email = (data.get('guest_email') or '').strip()
-            guest = None
-            if email:
-                guest = Guest.objects.filter(email__iexact=email, home_property=hotel).first()
-            if guest is None:
-                guest = Guest.objects.create(
-                    first_name=data.get('guest_first_name', ''),
-                    last_name=data.get('guest_last_name', ''),
-                    email=email,
-                    phone=data.get('guest_phone', ''),
-                    home_property=hotel,
-                )
+        guest = guest_of_booking(data, hotel, prop)
 
         if channel:
             source = Reservation.Source.OTA
@@ -445,11 +460,7 @@ class CancelReservationView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        reservation.status = 'CANCELLED'
-        reservation.cancelled_at = timezone.now()
-        reservation.cancelled_by = request.user
-        reservation.cancellation_reason = request.data.get('reason', '')
-        reservation.save()
+        mark_cancelled(reservation, request.user, request.data.get('reason', ''))
         
         return Response(ReservationSerializer(reservation).data)
 
@@ -850,9 +861,7 @@ class GroupBookingListCreateView(generics.ListCreateAPIView):
     ordering = ['-created_at']
     
     def get_queryset(self):
-        queryset = GroupBooking.objects.select_related(
-            'hotel', 'company', 'created_by'
-        )
+        queryset = with_group_details(GroupBooking.objects.all())
         if self.request.user.assigned_property:
             queryset = queryset.filter(hotel=self.request.user.assigned_property)
         return queryset
@@ -862,22 +871,44 @@ class GroupBookingListCreateView(generics.ListCreateAPIView):
             return GroupBookingCreateSerializer
         return GroupBookingSerializer
     
-    def perform_create(self, serializer):
-        prop = self.request.user.assigned_property
-        if prop:
-            serializer.save(created_by=self.request.user, hotel=prop)
-        else:
-            serializer.save(created_by=self.request.user)
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'hotel': self.request.user.assigned_property}
+
+    def create(self, request, *args, **kwargs):
+        """The answer has the whole group, with its id, code and what it keeps."""
+        prop = request.user.assigned_property
+
+        def make():
+            serializer = self.get_serializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            if prop is None and serializer.validated_data.get('hotel') is None:
+                raise DRFValidationError({'hotel': ['This field is required.']})
+            with transaction.atomic():
+                group = serializer.save(created_by=request.user, **({'hotel': prop} if prop else {}))
+            return Response(self._shown(group.pk), status=status.HTTP_201_CREATED)
+
+        def again(pk):
+            return GroupBooking.objects.filter(pk=pk, **({'hotel': prop} if prop else {})).exists() and self._shown(pk) or None
+
+        try:
+            return send_once(request, 'group', prop, make, again)
+        except BookingError as e:
+            return Response(e.body(), status=e.status)
+
+    def _shown(self, pk):
+        return group_data(pk)
 
 
-class GroupBookingDetailView(generics.RetrieveUpdateDestroyAPIView):
+def group_data(pk):
+    return GroupBookingSerializer(with_group_details(GroupBooking.objects.all()).get(pk=pk)).data
+
+
+class GroupBookingDetailView(LockedUpdateMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a group booking."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def get_queryset(self):
-        queryset = GroupBooking.objects.select_related(
-            'hotel', 'company', 'created_by'
-        )
+        queryset = with_group_details(GroupBooking.objects.all())
         if self.request.user.assigned_property:
             queryset = queryset.filter(hotel=self.request.user.assigned_property)
         return queryset
@@ -891,9 +922,24 @@ class GroupBookingDetailView(generics.RetrieveUpdateDestroyAPIView):
         refuse_status_change(self.request, serializer.instance, 'confirm or cancel')
         serializer.save()
 
+    def update(self, request, *args, **kwargs):
+        try:
+            super().update(request, *args, **kwargs)
+        except BookingError as e:
+            return Response(e.body(), status=e.status)
+        return Response(group_data(self.kwargs['pk']))
+
+    def perform_destroy(self, instance):
+        if instance.reservations.exists():
+            raise DRFValidationError({'error': 'This group has bookings and cannot be deleted. Cancel it instead.'})
+        instance.delete()
+
 
 class GroupBookingRoomPickupView(APIView):
-    """Update room pickup for a group booking."""
+    """
+    Rooms picked up, typed by hand: only for a group that has no room types. For every
+    other group they are counted from its bookings (POST reservations/bookings/ with group_id).
+    """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def post(self, request, pk):
@@ -901,6 +947,13 @@ class GroupBookingRoomPickupView(APIView):
         gb_qs = GroupBooking.objects.filter(hotel=prop) if prop else GroupBooking.objects.all()
         group_booking = get_object_or_404(gb_qs, pk=pk)
         
+        if group_booking.holds.exists() or group_booking.reservations.exists():
+            return Response(
+                {'error': 'The rooms picked up are counted from the bookings of this group. Make a booking from '
+                          'the group instead.', 'code': 'COUNTED'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         # Get pickup count from request
         pickup_count = request.data.get('rooms_picked_up')
         if pickup_count is None:
@@ -941,9 +994,12 @@ class GroupBookingConfirmView(APIView):
     """Confirm a tentative group booking."""
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
+    @transaction.atomic
     def post(self, request, pk):
         prop = request.user.assigned_property
-        gb_qs = GroupBooking.objects.filter(hotel=prop) if prop else GroupBooking.objects.all()
+        gb_qs = GroupBooking.objects.select_for_update(no_key=True)
+        if prop:
+            gb_qs = gb_qs.filter(hotel=prop)
         group_booking = get_object_or_404(gb_qs, pk=pk)
         
         # Check if already confirmed
@@ -968,23 +1024,22 @@ class GroupBookingConfirmView(APIView):
 
 
 class GroupBookingCancelView(APIView):
-    """Cancel a group booking."""
+    """
+    Cancel a group booking: the rooms it keeps are free again. Bookings already made for
+    it stay unless {"cancel_bookings": true} is sent; ``kept`` in the answer are those
+    that could not be cancelled (the guest is in the house or has left).
+    """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     
     def post(self, request, pk):
         prop = request.user.assigned_property
         gb_qs = GroupBooking.objects.filter(hotel=prop) if prop else GroupBooking.objects.all()
         group_booking = get_object_or_404(gb_qs, pk=pk)
-        
-        # Check if already cancelled
-        if group_booking.status == GroupBooking.Status.CANCELLED:
-            return Response(
-                {'error': 'Group booking is already cancelled'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # Cancel the booking
-        group_booking.status = GroupBooking.Status.CANCELLED
-        group_booking.save()
-        
-        return Response(GroupBookingSerializer(group_booking).data)
+        try:
+            cancelled, kept = cancel_group(
+                group_booking, request.user, cancel_bookings=request.data.get('cancel_bookings') is True,
+                reason=str(request.data.get('reason') or '')[:1000])
+        except BookingError as e:
+            return Response(e.body(), status=e.status)
+        return Response({**group_data(group_booking.pk), 'cancelled': len(cancelled),
+                         'kept': [r.confirmation_number for r in kept]})

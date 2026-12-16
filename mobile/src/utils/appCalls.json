@@ -199,6 +199,17 @@
    "primary": true
   },
   {
+   "id": "reservations.detail.booking",
+   "screen": "ReservationDetail",
+   "method": "GET",
+   "path": "/reservations/bookings/{booking}/",
+   "gate": "reservations.view",
+   "server": "reservations.view",
+   "ok": [
+    200
+   ]
+  },
+  {
    "id": "reservations.confirm",
    "screen": "ReservationDetail",
    "method": "POST",

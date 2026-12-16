@@ -35,6 +35,7 @@ const EVERYBODY = ['/dashboard', '/profile', '/settings', '/settings/notificatio
 // Pages beyond EVERYBODY's, per built-in role with the built-in defaults.
 const EXPECTED_EXTRA: Record<string, string[]> = {
   FRONT_DESK: ['/quick-actions', '/checkin', '/checkout', '/reservations', '/reservations/new',
+    '/reservations/bookings/[id]', '/reservations/groups', '/reservations/groups/[id]',
     '/reservations/calendar', '/reservations/[id]', '/reservations/[id]/edit', '/rooms', '/rooms/[id]',
     '/rooms/types', '/rooms/types/[id]', '/walk-in', '/rooms/moves', '/guests/loyalty', '/guests', '/guests/new', '/guests/[id]', '/maintenance',
     '/maintenance/new', '/maintenance/[id]', '/pos', '/billing', '/billing/companies', '/billing/[id]', '/billing/[id]/invoice', '/restaurant-charges/[id]/copy', '/billing/fiscal-receipts', '/rates'],
@@ -42,7 +43,8 @@ const EXPECTED_EXTRA: Record<string, string[]> = {
     '/housekeeping/new', '/housekeeping/[id]'],
   MAINTENANCE: ['/rooms', '/rooms/[id]', '/rooms/types', '/rooms/types/[id]', '/maintenance',
     '/maintenance/new', '/maintenance/[id]'],
-  ACCOUNTANT: ['/reservations', '/reservations/calendar', '/reservations/[id]', '/guests', '/guests/[id]',
+  ACCOUNTANT: ['/reservations', '/reservations/calendar', '/reservations/[id]',
+    '/reservations/bookings/[id]', '/reservations/groups', '/reservations/groups/[id]', '/guests', '/guests/[id]',
     '/billing', '/billing/new', '/billing/[id]', '/billing/[id]/invoice', '/restaurant-charges/[id]/copy', '/billing/fiscal-receipts', '/billing/payments', '/billing/companies', '/billing/reports', '/cashier', '/reports',
     '/reports/revenue', '/reports/occupancy', '/reports/guests', '/reports/export', '/night-audit',
     '/payroll', '/payroll/runs/[id]', '/payroll/employees', '/payroll/rates', '/payroll/reports', '/payroll/payslips/[id]',
@@ -68,6 +70,9 @@ const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/reservations': ['reservations.view'],
   '/reservations/new': ['reservations.view', 'reservations.create', 'guests.view', 'rooms.view'],
   '/reservations/calendar': ['reservations.view'],
+  '/reservations/bookings/[id]': ['reservations.view'],
+  '/reservations/groups': ['reservations.view'],
+  '/reservations/groups/[id]': ['reservations.view'],
   '/reservations/[id]': ['reservations.view'],
   '/reservations/[id]/edit': ['reservations.view', 'reservations.edit'],
   '/rooms': ['rooms.view'],

@@ -77,6 +77,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { name: msg('Walk-in'),      href: '/walk-in',      icon: UserPlusIcon },
       { name: msg('Reservations'), href: '/reservations', icon: CalendarDaysIcon },
+      { name: msg('Groups'),       href: '/reservations/groups', icon: UserGroupIcon },
       { name: msg('Rooms'),        href: '/rooms',        icon: BuildingOfficeIcon },
       { name: msg('Guests'),       href: '/guests',       icon: UsersIcon },
       { name: msg('Loyalty'),      href: '/guests/loyalty', icon: GiftIcon },

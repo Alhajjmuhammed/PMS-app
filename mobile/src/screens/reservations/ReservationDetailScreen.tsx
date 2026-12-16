@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, Card, Button, Divider } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { reservationsApi } from '../../services/apiServices';
+import { billingApi, reservationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { guestName, roomTypeName, roomNumber, money } from '../../utils/format';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -19,6 +19,13 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
   const { data: reservation, isLoading, error, refetch } = useQuery({
     queryKey: ['reservations', id],
     queryFn: () => reservationsApi.get(id),
+  });
+
+  // The guest's bills, for those who may see them. Only those that say they are of this booking.
+  const { data: bills } = useQuery({
+    queryKey: ['folio', 'reservation', id],
+    queryFn: async () => ((await billingApi.folios.list({ reservation: id })).data as any[]).filter((f) => f.reservation === Number(id)),
+    enabled: canDo('reservation.bills'),
   });
 
   const cancelMutation = useMutation({
@@ -119,6 +126,21 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
                 {money(res.total_amount)}
               </Text>
             </View>
+          </Card.Content>
+        </Card>
+      )}
+
+      {!!bills?.length && canAccessScreen('FolioDetail') && (
+        <Card style={styles.card}>
+          <Card.Title title={t('Guest bill')} />
+          <Card.Content>
+            {bills.map((f) => (
+              <View key={f.id} style={styles.row}>
+                <Text variant="bodyMedium" style={styles.link} accessibilityRole="link" accessibilityHint={t('Open the guest bill')}
+                  onPress={() => navigation.navigate('FolioDetail', { folioId: f.id })}>{t('Folio {number}', { number: f.folio_number })}</Text>
+                <Text variant="bodyMedium" style={styles.value}>{money(f.amount_due ?? f.balance)}</Text>
+              </View>
+            ))}
           </Card.Content>
         </Card>
       )}
@@ -229,6 +251,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
   },
+  link: { color: C.brand, textDecorationLine: 'underline', flexShrink: 1 },
   value: {
     fontWeight: 'bold',
   },

@@ -4,6 +4,7 @@ import { Card, Text } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { payrollApi } from '../../services/apiServices';
 import { ErrorMessage, Loading } from '../../components';
+import { PrintDocument } from '../../components/PrintDocument';
 import { displayDate } from '../../utils/dates';
 import { money } from '../../utils/format';
 import { t } from '../../i18n';
@@ -100,7 +101,11 @@ export default function PayslipDetailScreen({ route }: any) {
         </Card.Content>
       </Card>
 
-      <Text variant="bodySmall" style={styles.muted}>{t('To print or save it as PDF, open My Payslips in the web app.')}</Text>
+      <Card>
+        <Card.Content>
+          <PrintDocument load={(lang) => payrollApi.mySlipPdf(id, lang)} />
+        </Card.Content>
+      </Card>
     </ScrollView>
   );
 }

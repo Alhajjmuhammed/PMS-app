@@ -1,32 +1,21 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Divider, DataTable } from 'react-native-paper';
+import { Card, Text, Button, Divider } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ErrorMessage } from '../../components';
+import { BillLines } from '../../components/BillLines';
 import { InvoiceHotel } from '../../components/InvoiceHotel';
+import { PrintDocument } from '../../components/PrintDocument';
 import { RestaurantOrderModal } from '../../components/RestaurantOrder';
 import { money, toNumber } from '../../utils/format';
 import { inSecondCurrency, paymentLine } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
 import { StatusBadge } from '../../components/StatusBadge';
-import { t, tCode, tServer } from '../../i18n';
+import { t, tCode } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
-
-/** The text of a line of the bill; the number of a restaurant order in it looks like a link (the row opens it). */
-function LineText({ text, number }: { text: string; number?: string }) {
-  if (!number) return <>{text}</>;
-  const at = text.lastIndexOf(number);
-  return (
-    <>
-      {at < 0 ? `${text} ` : text.slice(0, at)}
-      <Text style={styles.orderLink}>{number}</Text>
-      {at < 0 ? '' : text.slice(at + number.length)}
-    </>
-  );
-}
 
 export default function InvoiceDetailScreen() {
   const navigation = useNavigation();
@@ -127,7 +116,8 @@ export default function InvoiceDetailScreen() {
           {!!folio?.folio_number && (
             <View style={styles.detailRow}>
               <Text variant="bodyMedium" style={styles.label}>{t('Folio:')}</Text>
-              <Text variant="bodyMedium">{folio.folio_number}</Text>
+              <Text variant="bodyMedium" style={styles.link} accessibilityRole="link" accessibilityHint={t('Open the guest bill')}
+                onPress={() => (navigation as any).navigate('FolioDetail', { folioId })}>{folio.folio_number}</Text>
             </View>
           )}
 
@@ -146,35 +136,7 @@ export default function InvoiceDetailScreen() {
           <Text variant="titleMedium" style={styles.sectionTitle}>
             {t('Line Items')}
           </Text>
-          <DataTable>
-            <DataTable.Header style={styles.row}>
-              <DataTable.Title style={styles.wide}>{t('Description')}</DataTable.Title>
-              <DataTable.Title numeric style={styles.narrow}>{t('Qty')}</DataTable.Title>
-              <DataTable.Title numeric style={styles.amount}>{t('Amount')}</DataTable.Title>
-            </DataTable.Header>
-
-            {lines.map((item: any, index: number) => (
-              <DataTable.Row key={item.id ?? index} style={styles.row} accessibilityRole={item.restaurant_charge ? 'button' : undefined}
-                accessibilityHint={item.restaurant_charge ? t('Show order {number}', { number: item.order_number }) : undefined}
-                onPress={item.restaurant_charge ? () => setOrderOf(item.restaurant_charge) : undefined}>
-                {/* Not a DataTable.Cell: that is a switched-off button of its own */}
-                <View style={[styles.cell, styles.wide]}>
-                  {/* Own Text: a plain string is cut after one line, which hid the order number on a phone */}
-                  <Text variant="bodyMedium" style={styles.lineText}>
-                    <LineText text={tServer(item.description || '-')} number={item.restaurant_charge ? item.order_number : ''} />
-                  </Text>
-                </View>
-                <DataTable.Cell numeric style={styles.narrow}>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric style={styles.amount}>
-                  {/* Own Text: a large amount goes to a second line, never "TZS 210,..." */}
-                  <Text variant="bodyMedium" style={styles.amountText}>{money(item.amount)}</Text>
-                </DataTable.Cell>
-              </DataTable.Row>
-            ))}
-          </DataTable>
-          {[...new Set(lines.map((l: any) => l.note).filter(Boolean))].map((note: any) => (
-            <Text key={note} variant="bodySmall" style={styles.label}>{t(note)}</Text>
-          ))}
+          <BillLines lines={lines} onOrder={setOrderOf} />
           {!!doc?.restaurant_receipt && <Text variant="bodySmall" style={styles.label}>{t(doc.restaurant_receipt)}</Text>}
 
           <Divider style={styles.divider} />
@@ -298,6 +260,12 @@ export default function InvoiceDetailScreen() {
         </Card>
       )}
 
+      <Card style={styles.card}>
+        <Card.Content>
+          <PrintDocument load={(lang) => billingApi.invoicePdf(invoiceId, lang)} />
+        </Card.Content>
+      </Card>
+
       {/* Actions */}
       <View style={styles.actions}>
         {/* The server takes a payment only while the invoice's folio is open */}
@@ -341,12 +309,6 @@ export default function InvoiceDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  wide: { flex: 2.4 },
-  narrow: { flex: 0.7 },
-  amount: { flex: 1.9, paddingLeft: 8 },
-  amountText: { flexShrink: 1, textAlign: 'right' },
-  row: { paddingHorizontal: 0 },
-  lineText: { flexShrink: 1, paddingVertical: 6 },
   container: {
     flex: 1,
     backgroundColor: C.page,
@@ -422,11 +384,7 @@ const styles = StyleSheet.create({
     color: C.ok,
     fontWeight: '600',
   },
-  cell: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  orderLink: {
+  link: {
     color: C.brand,
     textDecorationLine: 'underline',
   },

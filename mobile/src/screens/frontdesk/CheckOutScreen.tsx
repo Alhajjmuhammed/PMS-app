@@ -128,7 +128,10 @@ export default function CheckOutScreen({ route, navigation }: any) {
             )}
             {(bill.folios || []).map((f: any) => (
               <View key={f.id} style={styles.row}>
-                <Text variant="bodySmall" style={styles.muted}>{t('Folio {number}', { number: f.folio_number })}</Text>
+                {canAccessScreen('FolioDetail') ? (
+                  <Text variant="bodySmall" style={styles.link} accessibilityRole="link" accessibilityHint={t('Open the guest bill')}
+                    onPress={() => navigation.navigate('FolioDetail', { folioId: f.id })}>{t('Folio {number}', { number: f.folio_number })}</Text>
+                ) : <Text variant="bodySmall" style={styles.muted}>{t('Folio {number}', { number: f.folio_number })}</Text>}
                 <Text variant="bodySmall" style={styles.muted}>{money(f.balance)}</Text>
               </View>
             ))}
@@ -252,6 +255,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.page },
   card: { margin: 16, marginBottom: 0 },
+  link: { color: C.brand, textDecorationLine: 'underline' },
   muted: { color: C.muted, marginBottom: 4 },
   total: { marginTop: 8, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },

@@ -469,7 +469,7 @@ export default function GuestsPage() {
           </div>
           <div>
             <label className={labelClass}>{t('ID Number')}</label>
-            <input {...inp('id_number')} placeholder={t('As on the document; empty if not shown')} className={clsx(inputClass, 'font-mono')} />
+            <input {...inp('id_number')} placeholder={t('As on the document')} className={clsx(inputClass, 'font-mono')} />
           </div>
         </FormSection>}
 

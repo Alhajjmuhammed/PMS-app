@@ -76,7 +76,7 @@ describe('guests page', () => {
   it('makes up no ID number for a new guest', async () => {
     await renderAs(['guests.edit', 'guests.documents'], WITH_ID);
     fireEvent.click(screen.getByRole('button', { name: /New Guest|Register/ }));
-    const number = screen.getByPlaceholderText('As on the document; empty if not shown') as HTMLInputElement;
+    const number = screen.getByPlaceholderText('As on the document') as HTMLInputElement;
     expect(number.value).toBe('');
     const form = number.closest('form')!;
     form.querySelectorAll('input[required]').forEach((input) => fireEvent.change(input, { target: { value: '0712000000' } }));
@@ -114,7 +114,7 @@ describe('guests page', () => {
     // edit form: no ID inputs; saving does not send blank ID values
     fireEvent.click(screen.getByTitle('Edit'));
     expect(screen.queryByText('Identity')).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('As on the document; empty if not shown')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('As on the document')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Save Changes'));
     await waitFor(() => expect(mockGuestService.update).toHaveBeenCalled());
     const [id, payload] = mockGuestService.update.mock.calls[0];

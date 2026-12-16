@@ -149,6 +149,9 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
   const [saving, setSaving] = useState(false);
   // What the server wants the person to have read before it saves
   const [warning, setWarning] = useState('');
+  const notes = useRef<HTMLDivElement>(null);
+  // The form is long: what there is to read must be seen next to the button just pressed
+  useEffect(() => { if (error || warning) notes.current?.scrollIntoView?.({ block: 'center' }); }, [error, warning]);
   const busy = useRef(false);
   const set = (name: string, value: string | boolean) => {
     setWarning('');
@@ -197,8 +200,6 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
   return (
     <SlideOver open onClose={onClose} icon={BanknotesIcon} title={spec.title} subtitle={spec.subtitle} onSubmit={submit}
       footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={warning ? t('Save anyway') : spec.saveLabel ?? t('Save')} />}>
-      {error && <Notice tone="red">{error}</Notice>}
-      {warning && <Notice tone="amber">{warning}</Notice>}
       {spec.intro}
       {spec.sections.map((s) => (
         <FormSection key={s.title} title={s.title}>
@@ -217,6 +218,10 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
           )))}
         </FormSection>
       ))}
+      <div ref={notes} role="alert" className="empty:hidden">
+        {error && <Notice tone="red">{error}</Notice>}
+        {warning && <Notice tone="amber">{warning}</Notice>}
+      </div>
     </SlideOver>
   );
 }

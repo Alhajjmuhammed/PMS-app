@@ -387,7 +387,7 @@ export default function FolioDetailPage() {
                         {canVoid && folio.status === 'OPEN' && !c.voided && !c.void_of && !c.discount && !c.restaurant && (
                           <button onClick={() => setCorrection({ kind: 'void-charge', charge: c })}
                             aria-label={t('Void {name}', { name: tServer(c.description) })}
-                            className="block text-xs font-semibold text-red-600 hover:text-red-700">{t('Void')}</button>
+                            className="block text-xs font-semibold text-red-600 hover:text-red-700">{t('Void Charge')}</button>
                         )}
                       </td>
                       <td className={clsx(tdClass, 'text-right text-slate-500 max-sm:hidden')}>{Number(c.quantity)}</td>

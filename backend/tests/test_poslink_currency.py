@@ -127,6 +127,12 @@ def test_an_older_restaurant_system_keeps_working_in_the_same_currency_only():
         assert c.pos.charge(c.stay(), '15340.00', shown=None, currency='TZS')[1]['amount_posted'] == '15340.00'
 
 
+def test_a_nul_character_is_no_server_error():
+    with Connected() as c:   # (PostgreSQL refuses it; SQLite does not mind)
+        assert 'a\x00' not in str(c.pos.call('GET', 'rooms/?q=a%00b')) and c.pos.call('GET', 'rooms/?q=1%0001')[1]['stays']
+        assert c.pos.call('GET', 'charges/a%00bcccccccccc/')[0] == 404
+
+
 def test_the_limit_is_in_the_hotels_currency():
     with pair('TZS', 'USD', 'USD', '2500') as c:
         c.desk.patch(STAFF, {'stay_limit': '30000'}, format='json')

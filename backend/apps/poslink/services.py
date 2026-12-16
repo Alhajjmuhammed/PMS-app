@@ -176,7 +176,7 @@ def _why_not(check_in, folio):
 def find_rooms(link, q):
     """The answer to rooms/: only the room with exactly this number."""
     _require_on(link)
-    number = (q or '').strip()
+    number = (q or '').replace('\x00', '').strip()
     if not number or len(number) > 20:
         return {'stays': [], 'reason': 'Enter the room number.'}
     prop = link.property
@@ -451,7 +451,8 @@ def _plain(value):
 
 
 def get_charge(link, key):
-    found = RoomCharge.objects.filter(link=link, key=key).exclude(state=RoomCharge.State.BURNED).first()
+    found = RoomCharge.objects.filter(link=link, key=key).exclude(
+        state=RoomCharge.State.BURNED).first() if KEY_PATTERN.match(key or '') else None
     if found is None:
         raise _not_received()
     return found

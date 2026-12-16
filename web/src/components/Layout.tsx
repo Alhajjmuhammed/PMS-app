@@ -38,8 +38,10 @@ import {
   Squares2X2Icon,
   UserCircleIcon,
 } from '@heroicons/react/24/outline';
-import { hotelTime } from '@/lib/dates';
+import { hotelTime, showDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { roleText } from '@/lib/roleText';
+import LoadFailed from './LoadFailed';
 import { tNodes } from '@/lib/i18nNodes';
 
 interface LayoutProps {
@@ -149,14 +151,16 @@ export default function Layout({ children, title }: LayoutProps) {
       pathname === item.href ||
       (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')),
   );
-  const currentTitle = title || t(currentItem?.name ?? 'Dashboard');
+  // The pages of the user menu are not in the side bar
+  const currentTitle = title || t(currentItem?.name ?? (pathname.startsWith('/profile') ? msg('My Profile')
+    : pathname.startsWith('/settings') ? msg('Settings') : pathname.startsWith('/quick-actions') ? msg('Quick Actions') : msg('Dashboard')));
 
   const userInitials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase()
     : '?';
   const roleLabel = isSuperAdmin
     ? t('System Admin')
-    : t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : user?.role?.replace(/_/g, ' ') ?? ''));
+    : roleText(user);
   const todayLabel = hotelTime().toLocaleDateString(dateLocale('en-GB'), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
@@ -281,7 +285,9 @@ export default function Layout({ children, title }: LayoutProps) {
           <img src="/easyfix-mark.png" alt="" className="h-7 w-7 md:hidden" width={85} height={85} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[1.0625rem] font-semibold tracking-tight text-ink-900 sm:hidden">{currentTitle}</p>
-            <p className="hidden truncate text-sm text-ink-500 sm:block" suppressHydrationWarning>{todayLabel}</p>
+            <p className="hidden truncate text-sm text-ink-500 lg:block" suppressHydrationWarning>{todayLabel}</p>
+            {/* A system admin's hotel switch takes this place on a tablet: half a date helps nobody. */}
+            {!isSuperAdmin && <p className="hidden truncate text-sm text-ink-500 sm:max-lg:block" suppressHydrationWarning>{showDate(hotelTime())}</p>}
           </div>
 
           <PropertySwitcher className="hidden sm:flex" />
@@ -291,12 +297,15 @@ export default function Layout({ children, title }: LayoutProps) {
             <button
               type="button"
               onClick={() => setUserMenuOpen(!userMenuOpen)}
+              aria-label={t('My account')}
+              aria-expanded={userMenuOpen}
               className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition hover:bg-ink-100 sm:px-2"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 text-xs font-semibold text-white ring-2 ring-accent-400/60">
                 {userInitials}
               </span>
-              <span className="hidden text-left md:block">
+              {/* (the hotel chooser of a system administrator needs the room on a tablet) */}
+              <span className={clsx('hidden text-left', isSuperAdmin ? 'lg:block' : 'md:block')}>
                 <span className="block max-w-40 truncate text-sm font-medium leading-tight text-ink-900">
                   {user?.first_name} {user?.last_name}
                 </span>
@@ -340,6 +349,7 @@ export default function Layout({ children, title }: LayoutProps) {
               <PropertySwitcher className="mt-1.5 sm:hidden" />
             </div>
           )}
+          <LoadFailed />
           {children}
         </main>
       </div>

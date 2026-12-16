@@ -32,6 +32,7 @@ import {
 } from '@/components/ui';
 import { hotelTime, parseLocalDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface MaintenanceRequest {
@@ -159,11 +160,11 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
+          <button aria-label={t('Previous page')} onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
             <ChevronLeftIcon className="w-4 h-4" />
           </button>
-          <button onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+          <button aria-label={t('Next page')} onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
             <ChevronRightIcon className="w-4 h-4" />
           </button>
@@ -222,7 +223,9 @@ export default function MaintenancePage() {
   };
 
   // ── Load data ──────────────────────────────────────────────────────────────
+  const asking = useLatest();
   const loadData = useCallback(async () => {
+    const current = asking();
     if (!canView) { setLoading(false); return; }
     setLoading(true);
     try {
@@ -233,15 +236,16 @@ export default function MaintenancePage() {
         api.get('/api/v1/maintenance/requests/', { params }),
         api.get('/api/v1/maintenance/dashboard/'),
       ]);
+      if (!current()) return;
       const data = rRes.data?.results ?? rRes.data;
       setRequests(Array.isArray(data) ? data : []);
       setStats(sRes.data);
     } catch (err) {
-      showToast(apiErrorMessage(err, t('Failed to load requests')), false);
+      if (current()) showToast(apiErrorMessage(err, t('Failed to load requests')), false);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [statusFilter, priorityFilter, canView]);
+  }, [statusFilter, priorityFilter, canView, asking]);
 
   useEffect(() => { loadData(); }, [loadData]);
   useEffect(() => { setPage(1); }, [statusFilter, priorityFilter]);
@@ -268,6 +272,15 @@ export default function MaintenancePage() {
   useEffect(() => {
     if (canReport && new URLSearchParams(window.location.search).get('new') === '1') setShowCreate(true);
   }, [canReport]);
+
+  // /maintenance?view=<id> (from /maintenance/<id>, e.g. a notification) opens that request.
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get('view'));
+    if (!id || !canView) return;
+    api.get(`/api/v1/maintenance/requests/${id}/`).then((r) => openView(r.data),
+      (err) => showToast(err?.response?.status === 404 ? t('Maintenance request not found') : apiErrorMessage(err, t('Failed to load requests')), false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canView]);
 
   // ── Pagination ─────────────────────────────────────────────────────────────
   const totalPages = Math.max(1, Math.ceil(requests.length / perPage));
@@ -483,7 +496,7 @@ export default function MaintenancePage() {
         ) : (
           <>
             <TableCard>
-              <table className="w-full text-sm">
+              <table className="table-actions w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
                     <th className={thClass}>{t('Ref #')}</th>
@@ -503,12 +516,12 @@ export default function MaintenancePage() {
                     return (
                       <tr key={req.id} className={clsx(trClass, 'cursor-pointer')} onClick={() => openView(req)}>
                         <td className={tdClass}>
-                          <span className="font-mono text-xs font-bold text-slate-700">{req.request_number}</span>
+                          <span className="whitespace-nowrap font-mono text-xs font-bold text-slate-700">{req.request_number}</span>
                         </td>
-                        <td className={clsx(tdClass, 'font-medium text-slate-800 max-w-[200px] truncate')}>
-                          {req.title}
+                        <td className={clsx(tdClass, 'font-medium text-slate-800 max-w-[200px]')}>
+                          <span className="line-clamp-2 break-words" title={req.title}>{req.title}</span>
                           {req.assigned_to === null && req.status === 'PENDING' && (
-                            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">{t('POOL')}</span>
+                            <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">{t('POOL')}</span>
                           )}
                         </td>
                         <td className={clsx(tdClass, 'text-slate-500 text-xs hidden sm:table-cell')}>
@@ -608,7 +621,7 @@ export default function MaintenancePage() {
           <div>
             <label className={labelClass}>{t('Room')}</label>
             {roomsUnavailable ? (
-              <p className="text-xs text-amber-600">
+              <p className="text-xs text-amber-700">
                 {t('The room list is not available to you. Describe where the problem is in "Location" below (e.g. "Room 204, bathroom").')}
               </p>
             ) : (
@@ -798,7 +811,7 @@ export default function MaintenancePage() {
               {canWorkOn(viewReq) && viewReq.status === 'IN_PROGRESS' && (
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => handleOnHold(viewReq)} disabled={acting}
-                    className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
+                    className="inline-flex items-center justify-center gap-2 bg-amber-700 hover:bg-amber-800 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                     <PauseIcon className="w-4 h-4" />
                     {acting ? '…' : t('Put On Hold')}
                   </button>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, HelperText } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { validators, sanitizeInput } from '../../utils/validation';
 import { guestName, roomTypeName } from '../../utils/format';
 import { C } from '../../theme';
 import { msg, t, tCode } from '../../i18n';
+import { differs, useTypedWork } from '../../hooks/useTypedWork';
 
 /**
  * Edits the fields the backend allows on a booking. Status changes go through
@@ -26,6 +27,8 @@ export default function ReservationEditScreen({ route, navigation }: any) {
     children: '0',
     special_requests: '',
   });
+  const loaded = useRef(formData);
+  const saved = useTypedWork(differs(formData, loaded.current));
 
   const { data: reservation, isLoading, error, refetch } = useQuery({
     queryKey: ['reservations', id],
@@ -34,15 +37,18 @@ export default function ReservationEditScreen({ route, navigation }: any) {
   const res = reservation?.data;
 
   useEffect(() => {
-    if (res) {
-      setFormData({
+    // (read again in the background: what was typed meanwhile stays)
+    if (res && !differs(formData, loaded.current)) {
+      loaded.current = {
         check_in_date: res.check_in_date || '',
         check_out_date: res.check_out_date || '',
         adults: String(res.adults ?? 1),
         children: String(res.children ?? 0),
         special_requests: res.special_requests || '',
-      });
+      };
+      setFormData(loaded.current);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [res]);
 
   const updateMutation = useMutation({
@@ -50,6 +56,7 @@ export default function ReservationEditScreen({ route, navigation }: any) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reservations'] });
       Alert.alert(t('Saved'), t('Reservation updated.'));
+      saved();
       navigation.goBack();
     },
     onError: (e: any) => Alert.alert(t('Could not save'), e?.message || t('Please try again.')),

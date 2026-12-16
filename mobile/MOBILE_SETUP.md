@@ -16,29 +16,14 @@ npm install
 
 ### 2. Configure API URL
 
-The API URL is configured in `src/config/environment.ts`. 
+Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_BASE_URL` (without `/api/v1`):
 
-**Current configuration:**
-```typescript
-apiUrl: 'http://192.168.100.114:8000/api/v1'
-```
+- **Physical Device (Recommended):** your computer's IP, `http://192.168.100.114:8000`
+- **Android Emulator:** `http://10.0.2.2:8000`
+- **iOS Simulator:** `http://localhost:8000`
 
-**Update based on your setup:**
-
-- **Physical Device (Recommended):** Use your computer's IP
-  ```typescript
-  apiUrl: 'http://192.168.100.114:8000/api/v1'
-  ```
-
-- **Android Emulator:** Use special IP
-  ```typescript
-  apiUrl: 'http://10.0.2.2:8000/api/v1'
-  ```
-
-- **iOS Simulator:** Use localhost
-  ```typescript
-  apiUrl: 'http://localhost:8000/api/v1'
-  ```
+Without it the app uses the live server. A release build needs an `https://` address (or none);
+with anything else the build stops with a message.
 
 ### 3. Start Backend Server
 
@@ -166,7 +151,7 @@ GET    /api/v1/maintenance/:id/     - Request detail
 **Solutions:**
 1. Check backend is running: `http://192.168.100.114:8000/`
 2. Verify backend is accessible: Visit swagger on phone browser
-3. Check API URL in `src/config/environment.ts`
+3. Check `EXPO_PUBLIC_API_BASE_URL` in `.env`
 4. Ensure both devices on same WiFi
 5. Check firewall allows port 8000
 
@@ -227,7 +212,7 @@ npx tsc --noEmit
 mobile/
 ├── src/
 │   ├── config/
-│   │   └── environment.ts      # API configuration ⚙️
+│   │   └── env.ts              # API configuration ⚙️
 │   ├── contexts/
 │   │   └── AuthContext.tsx     # Auth state management
 │   ├── navigation/
@@ -248,12 +233,9 @@ mobile/
 
 ## Configuration Files
 
-### environment.ts
-```typescript
-// Change environment here
-dev: {
-  apiUrl: 'http://192.168.100.114:8000/api/v1',
-}
+### .env
+```
+EXPO_PUBLIC_API_BASE_URL=http://192.168.100.114:8000
 ```
 
 ### app.json
@@ -301,7 +283,7 @@ netstat -tuln | grep 8000
 
 - [ ] Backend running on `0.0.0.0:8000`
 - [ ] Swagger accessible from mobile device browser
-- [ ] API URL configured in environment.ts
+- [ ] API URL configured in `.env`
 - [ ] Mobile dependencies installed (`npm install`)
 - [ ] Expo app started (`npm start`)
 - [ ] Can scan QR code in Expo Go

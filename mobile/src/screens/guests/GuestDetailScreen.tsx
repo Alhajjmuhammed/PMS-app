@@ -7,10 +7,16 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION } from '../../utils/guestId';
 import { moneyOrDash } from '../../utils/format';
-import { t } from '../../i18n';
+import { msg, t } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
+
+/** The kinds the web form offers (the app takes any text). */
+const ID_TYPES: Record<string, string> = {
+  PASSPORT: msg('Passport'), NATIONAL_ID: msg('National ID'), DRIVING_LICENSE: msg("Driver's License"),
+  RESIDENCE_PERMIT: msg('Residence Permit'), OTHER: msg('Other'),
+};
 
 export default function GuestDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -122,7 +128,7 @@ export default function GuestDetailScreen({ route, navigation }: any) {
             {!!g.id_type && (
               <View style={styles.row}>
                 <Text variant="bodyMedium">{t('ID Type:')}</Text>
-                <Text variant="bodyMedium" style={styles.value}>{g.id_type}</Text>
+                <Text variant="bodyMedium" style={styles.value}>{t(ID_TYPES[g.id_type] ?? g.id_type)}</Text>
               </View>
             )}
             {!!g.id_number && (

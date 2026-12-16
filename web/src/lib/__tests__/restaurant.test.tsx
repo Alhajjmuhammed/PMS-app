@@ -91,7 +91,7 @@ describe('connection', () => {
     jest.spyOn(restaurantLink, 'newCode').mockResolvedValue({ code: 'EFX1.abc', valid_until: '2026-12-15T09:00:00Z' });
     render(<RestaurantPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect a restaurant' }));
-    expect((await screen.findByLabelText('Connection code') as HTMLTextAreaElement).value).toBe('EFX1.abc');
+    expect((await screen.findByRole('textbox', { name: 'Connection code' }) as HTMLTextAreaElement).value).toBe('EFX1.abc');
     fireEvent.click(button('I have copied it'));
     expect(document.body.innerHTML).not.toContain('EFX1.abc');
   });

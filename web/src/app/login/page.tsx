@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { loginErrorMessage } from '@/lib/authErrors';
@@ -16,6 +16,9 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Sent here by lib/api.ts because the sign-in was no longer valid
+  const [ended, setEnded] = useState(false);
+  useEffect(() => { setEnded(new URLSearchParams(window.location.search).get('ended') === '1'); }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,7 +108,10 @@ export default function LoginPage() {
             <h1 className="mt-6 text-2xl font-semibold tracking-tight text-ink-900">{t('Welcome back')}</h1>
             <p className="mt-1 text-sm text-ink-500">{t('Sign in to your hotel account.')}</p>
 
-            <form onSubmit={handleSubmit} className="mt-7 space-y-5">
+            <form data-filter onSubmit={handleSubmit} className="mt-7 space-y-5">
+              {ended && !error && (
+                <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">{t('You were signed out. Please sign in again.')}</div>
+              )}
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{error}</div>
               )}

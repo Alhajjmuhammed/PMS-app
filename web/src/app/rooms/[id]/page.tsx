@@ -322,7 +322,7 @@ export default function RoomDetailPage() {
         ) : (
 
           /* ── EDIT MODE ── */
-          <div className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
+          <div data-unsaved className="max-w-2xl bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-5">
             <FormSection title={t('Room Details')}>
               <div>
                 <label className={labelClass}>{t('Room Number *')}</label>

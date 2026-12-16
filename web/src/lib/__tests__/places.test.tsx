@@ -71,8 +71,9 @@ describe('words', () => {
   });
 
   it('every text that names the TRA, an EFD or the NSSF has one for Zanzibar and for other countries', () => {
-    // texts about a place itself: the certainty of the suggested rates, the setting
-    const about = /^(PAYE is paid to the TRA, by|The same tax bands|Tax bands, non-residents|3\.5% from 10|10% and 10%|It decides the names)/;
+    // texts about a place itself: the certainty of the suggested rates, the setting;
+    // lines of the activity log: the server wrote them with the name of that time
+    const about = /^(PAYE is paid to the TRA, by|The same tax bands|Tax bands, non-residents|3\.5% from 10|10% and 10%|It decides the names|TRA receipt \{number\} )/;
     const named = Object.keys(swahili).filter((k) => /\b(TRA|EFD|VFD|NSSF)\b/.test(k) && !about.test(k));
     expect(named.length).toBeGreaterThan(30);
     for (const place of ['ZANZIBAR', 'OTHER']) expect(named.filter((k) => !tables[place][k])).toEqual([]);

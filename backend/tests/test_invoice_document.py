@@ -339,3 +339,23 @@ class TestMoneyOnTheDocument:
         assert Decimal(before['balance']) == 0 and before['second']['total'] == '71.60'
         set_rate(h['hotel'], second_currency='USD', unit_currency='USD', rate=Decimal('2600'))
         assert doc_of(h, c)['second'] == before['second']
+
+
+@pytest.mark.django_db
+def test_lines_the_pms_writes_itself_are_in_the_language_of_the_bill():
+    h = make_bill('OWN')
+    add_charge = {'folio': h['folio'], 'charge_code': h['room_code'], 'unit_price': Decimal('100')}
+    FolioCharge.objects.create(description='Room rate for 2026-12-05 - Room 306', **add_charge)
+    FolioCharge.objects.create(description='No-show penalty for OWN-1', **add_charge)
+    FolioCharge.objects.create(description='POS Order #12 - Garden Bar', **add_charge)
+    night = FolioCharge.objects.create(description='Room rate for 2026-12-06 - Room 306', **add_charge)
+    FolioCharge.objects.create(description='Voided: Room rate for 2026-12-06 - Room 306', void_of=night, **add_charge)
+    FolioCharge.objects.create(description='Room rate agreed by phone', **add_charge)
+    client = client_for(h['hotel'], 'own@mod.test')[0]
+    url = f"/api/v1/billing/folios/{h['folio'].pk}/export/"
+    swahili, english = (pdf_text(client.get(url, {'lang': lang}).content) for lang in ('sw', 'en'))
+    for text in ('Bei ya chumba kwa 2026-12-05 - Chumba 306', 'Adhabu ya kutofika, nafasi OWN-1', 'Oda ya POS #12 - Garden Bar',
+                 'Imefutwa: Bei ya chumba kwa 2026-12-06 - Chumba 306', 'Room rate agreed by phone'):
+        assert text in swahili, swahili
+    for text in ('Room rate for 2026-12-05 - Room 306', 'No-show penalty for OWN-1', 'Voided: Room rate for 2026-12-06 - Room 306'):
+        assert text in english, english

@@ -21,6 +21,7 @@ import { formatMoney } from '@/lib/format';
 import { stepFor } from '@/lib/secondCurrency';
 import { Drawer, Shift, differenceText, toCents } from '@/lib/shifts';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 interface Method { label: string; count: number; amount: number }
 
@@ -31,7 +32,7 @@ const when = (value: string) => showDate(hotelTime(value), true);
 function Difference({ value: exact, currency }: { value: number; currency: string }) {
   const value = toCents(exact);
   return (
-    <span className={clsx('font-semibold', value === 0 ? 'text-emerald-600' : value < 0 ? 'text-red-600' : 'text-amber-600')}>
+    <span className={clsx('font-semibold', value === 0 ? 'text-emerald-600' : value < 0 ? 'text-red-600' : 'text-amber-700')}>
       {differenceText(value, currency)}
     </span>
   );
@@ -87,7 +88,9 @@ export default function CashierPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
+  const asking = useLatest();
   const load = useCallback(async () => {
+    const current = asking();
     try {
       const [mine, all] = await Promise.all([
         api.get(`${BASE}current/`).then((r) => r.data, (err) => {
@@ -96,13 +99,14 @@ export default function CashierPage() {
         }),
         api.get(BASE, { params: { page, page_size: PAGE_SIZE } }).then((r) => r.data),
       ]);
+      if (!current()) return;
       setShift(mine);
       setHistory({ count: all.count ?? 0, results: all.results ?? [] });
       setLoadError('');
     } catch (err) {
-      setLoadError(apiErrorMessage(err, t('Failed to load the shifts')));
+      if (current()) setLoadError(apiErrorMessage(err, t('Failed to load the shifts')));
     }
-  }, [page]);
+  }, [page, asking]);
 
   useEffect(() => { load(); }, [load]);
   // What must be in the drawer changes with every payment: look again when somebody comes back to the page.

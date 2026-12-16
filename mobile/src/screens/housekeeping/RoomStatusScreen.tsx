@@ -4,7 +4,7 @@ import { Card, Text, SegmentedButtons } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
-import { ErrorMessage } from '../../components';
+import { ErrorMessage, Loading } from '../../components';
 import { t } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C, TONES, toneOf } from '../../theme';
@@ -47,6 +47,7 @@ export default function RoomStatusScreen() {
   }, {});
 
   if (error && !data) return <ErrorMessage error={error} message={t('Failed to load room status')} onRetry={refetch} />;
+  if (isLoading) return <Loading message={t('Loading rooms...')} />;   // not a hotel without rooms
 
   return (
     <ScrollView

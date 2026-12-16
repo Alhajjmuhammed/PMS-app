@@ -3,6 +3,7 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { API_URL, TOKEN_KEY, REFRESH_TOKEN_KEY, REQUEST_TIMEOUT } from '../config/env';
 import { authEvents } from '../utils/authEvents';
+import { isUnreachable, setReachable } from '../utils/reachable';
 import { shouldHandleUnauthorized } from '../utils/authEndpoints';
 import { actingPropertyHeaders, getActingPropertyId, setActingPropertyId } from '../utils/actingProperty';
 
@@ -55,6 +56,7 @@ api.interceptors.request.use(
 // Response interceptor: unwrap pagination, end the session on 401, format errors
 api.interceptors.response.use(
   async (response) => {
+    setReachable(true);
     const data = response.data;
     if (!isPaginated(data)) return response;
     const items = [...data.results];
@@ -75,6 +77,7 @@ api.interceptors.response.use(
   },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig | undefined;
+    if (!axios.isCancel(error)) setReachable(!isUnreachable(error.response?.status));
 
     // The backend uses DRF Token auth (no refresh endpoint): a 401 on an
     // authenticated request means the token is gone/expired -> log out.
@@ -135,8 +138,7 @@ export function formatErrorMessage(error: AxiosError | any): string {
     || respData?.error
     || respData?.detail
     || firstFieldError
-    || error?.message
-    || 'An unexpected error occurred');
+    || (isUnreachable(status) ? 'Cannot reach the server. Check your connection and try again.' : 'An unexpected error occurred'));
 }
 
 /** 400 {code: "bad_property"}: the X-Property-Id sent is unknown to the server. */

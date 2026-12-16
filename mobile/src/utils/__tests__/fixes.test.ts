@@ -174,4 +174,11 @@ describe('M3 room choices', () => {
     expect(await loadRoomChoices(false)).toEqual({ rooms: [], source: 'none' });
     expect(urls).toEqual(['/rooms/choices/']);
   });
+
+  it('a lost connection is not "no list for you"', async () => {
+    (api.defaults as any).adapter = async (config: any) => { throw new AxiosError('Network Error', 'ERR_NETWORK', config); };
+    await expect(loadRoomChoices(true)).rejects.toBeTruthy();
+    (api.defaults as any).adapter = async (config: any) => fail(config, 502);
+    await expect(loadRoomChoices(true)).rejects.toBeTruthy();
+  });
 });

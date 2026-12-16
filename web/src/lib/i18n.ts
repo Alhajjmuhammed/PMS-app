@@ -108,6 +108,19 @@ export function msg(text: string): string {
   return text;
 }
 
+let lowerCase: Record<string, string> | undefined;
+
+/** The name of a field in an error of the server, in small letters: room_type -> "aina ya chumba". */
+export function tField(field: string): string {
+  const name = field.replace(/_/g, ' ');
+  const text = t(name);
+  if (language !== 'sw' || text !== name) return text;
+  // the label on the form has a capital letter: "Location"
+  lowerCase ??= Object.fromEntries(Object.entries(swahili).filter(([key]) => /^[A-Za-z ]+$/.test(key)).map(([key, value]) => [key.toLowerCase(), value]));
+  const label = lowerCase[name];
+  return label ? (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label) : name;
+}
+
 /** A code of the server as text: IN_PROGRESS -> t('In Progress'). */
 export function tCode(code: string | null | undefined): string {
   if (!code) return '—';
@@ -141,6 +154,10 @@ function serverValue(name: string, value: string): string {
   return ['method', 'reason', 'kind'].includes(name) ? tServer(value) : value;
 }
 
+/** "30 Dec 2026" inside a text of the server. */
+const SWAHILI_MONTHS: Record<string, string> = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ago', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Des' };
+const ENGLISH_DATE = /\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b/g;
+
 /**
  * A text written by the server (an error, a bill line, a log entry) in the user's language:
  * the server writes English with the values already filled in. Unknown texts stay as sent.
@@ -151,7 +168,7 @@ export function tServer(text: string): string {
     const found = text.startsWith(p.start) && p.find.exec(text);
     if (found) return t(p.text, Object.fromEntries(p.names.map((name, i) => [name, serverValue(name, found[i + 1])])));
   }
-  return text;
+  return text.replace(ENGLISH_DATE, (_, day, month, year) => `${day} ${SWAHILI_MONTHS[month]} ${year}`);
 }
 
 /** Locale for dates with month and day names: `english` is the one the page used before. */

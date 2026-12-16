@@ -13,6 +13,7 @@ import Layout from '@/components/Layout';
 import { PageHeader, PageBody, LoadingState, Toast, btnPrimary, btnSecondary } from '@/components/ui';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { ModuleInfo, permissionsApi, useCatalogue } from '@/lib/permissionsApi';
+import { useUnsaved } from '@/lib/unsaved';
 import { sameSet } from '@/lib/roleGrid';
 import { useAuth } from '@/contexts/AuthContext';
 import { t } from '@/lib/i18n';
@@ -41,6 +42,7 @@ export default function ModulesPage() {
   useEffect(() => { load(); }, [load]);
 
   const dirty = !!info && !sameSet(info.disabled_modules, off);
+  useUnsaved(dirty);
   const describe = (code: string) => catalogue?.modules.find((m) => m.code === code)?.description ?? '';
 
   const save = async () => {

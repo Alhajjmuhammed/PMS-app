@@ -18,6 +18,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { LANGUAGES, Language, getLanguage, msg, t, tIn } from '@/lib/i18n';
 import { hotelTime, parseLocalDate, showDate, toLocalDateString } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
+import { useUnsaved } from '@/lib/unsaved';
 import { Figures, PAYROLL, Payment, RunFile, monthName, warning, sumOf } from '@/lib/payroll';
 
 const DID: Record<string, string> = {
@@ -51,10 +52,11 @@ export default function PayRunPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { can } = usePermissions();
+  const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const url = `${PAYROLL}runs/${id}/`;
   const [run, setRun] = useState<RunFile | null>(null);
   const [typed, setTyped] = useState<Typed>({});
-  const [dirty, setDirty] = useState(false);
   const [multiplier, setMultiplier] = useState('1.5');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);

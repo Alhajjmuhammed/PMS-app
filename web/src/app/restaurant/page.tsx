@@ -220,7 +220,7 @@ export default function RestaurantPage() {
           {data.links.length === 0 ? (
             <TableCard>
               <EmptyState icon={BuildingStorefrontIcon} title={t('No restaurant is connected')}
-                text={t('Make a code here and paste it in the restaurant system.')} />
+                text={data.can_connect ? t('Make a code here and paste it in the restaurant system.') : undefined} />
             </TableCard>
           ) : (
             <ul className="space-y-3">

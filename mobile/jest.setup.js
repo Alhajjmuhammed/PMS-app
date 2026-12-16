@@ -36,5 +36,11 @@ jest.mock('react-native', () => {
   return RN
 })
 
+// Asks before typed work is lost: needs a real navigator (see hooks/__tests__/useTypedWork.test.tsx)
+jest.mock('./src/hooks/useTypedWork', () => ({
+  useTypedWork: () => () => undefined,
+  differs: (a, b) => JSON.stringify(a) !== JSON.stringify(b),
+}))
+
 // Global test setup
 global.__DEV__ = true

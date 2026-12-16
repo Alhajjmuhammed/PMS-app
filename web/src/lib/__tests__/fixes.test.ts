@@ -4,6 +4,7 @@
  */
 import { AxiosError } from 'axios';
 import api from '../api';
+import { setActingProperty } from '../actingProperty';
 import { canCancelReservation, canEditReservation, canWorkOnHkTask, deniedLookupMessage } from '../objectRules';
 import { loadRoomChoices, roomChoiceLabel, ROOM_CHOICES_URL } from '../roomChoices';
 import { moneyOrDash, numberOrDash } from '../format';
@@ -120,7 +121,7 @@ describe('W3 withheld money figures', () => {
 describe('W4 bad_property', () => {
   it('is recognised and clears the stored property', async () => {
     localStorage.setItem('access_token', 't');
-    localStorage.setItem('acting_property', JSON.stringify({ id: 9, name: 'Gone' }));
+    setActingProperty({ id: 9, name: 'Gone' });
     client.defaults.adapter = async (config: any) => fail(config, 400, { detail: 'Unknown property.', code: 'bad_property' });
     let err: any;
     await api.get('/api/v1/auth/me/').catch((e) => { err = e; });

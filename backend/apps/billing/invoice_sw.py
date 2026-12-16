@@ -1,7 +1,7 @@
 """
 Swahili texts of the guest's bill / invoice PDF. Same words as the web print page:
 tests/test_language.py compares them with web/src/lib/sw.json. A text that is not
-here (a hotel's own tax name, a line description) is printed as stored.
+here (a hotel's own tax name, a line typed by the hotel) is printed as stored.
 """
 TEXTS = {
     'Invoice': 'Ankara',
@@ -64,6 +64,12 @@ TEXTS = {
     'Received {amount} ({rate})': 'Imepokelewa {amount} ({rate})',
     'Voided': 'Imefutwa',
     'Voided: {description}': 'Imefutwa: {description}',
+    'Room rate for {date} - Room {room}': 'Bei ya chumba kwa {date} - Chumba {room}',
+    'Voided: Room rate for {date} - Room {room}': 'Imefutwa: Bei ya chumba kwa {date} - Chumba {room}',
+    'No-show penalty for {number}': 'Adhabu ya kutofika, nafasi {number}',
+    'Voided: No-show penalty for {number}': 'Imefutwa: Adhabu ya kutofika, nafasi {number}',
+    'POS Order #{number} - {outlet}': 'Oda ya POS #{number} - {outlet}',
+    'Voided: POS Order #{number} - {outlet}': 'Imefutwa: Oda ya POS #{number} - {outlet}',
     'M-Pesa': 'M-Pesa',
     'Mixx by Yas (Tigo Pesa)': 'Mixx by Yas (Tigo Pesa)',
     'Airtel Money': 'Airtel Money',

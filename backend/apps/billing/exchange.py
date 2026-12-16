@@ -63,13 +63,13 @@ def rate_text(rate, unit_currency, other):
 
 # About what one US dollar is worth (2026). Only to notice a rate that cannot be meant: the wrong
 # way round, or a zero too many. The rate itself is always the one the hotel types.
-_PER_DOLLAR = {
-    'USD': 1, 'EUR': .87, 'GBP': .76, 'CHF': .82, 'AUD': 1.52, 'CAD': 1.39, 'SGD': 1.3, 'NZD': 1.7, 'JPY': 152, 'CNY': 7.1,
-    'INR': 88, 'AED': 3.67, 'SAR': 3.75, 'QAR': 3.64, 'OMR': .385, 'KWD': .307, 'BHD': .377, 'MYR': 4.2, 'HKD': 7.8,
-    'TZS': 2500, 'KES': 129, 'UGX': 3600, 'RWF': 1450, 'BIF': 2950, 'ZAR': 17.5, 'NGN': 1480, 'GHS': 11, 'ETB': 150,
-    'MZN': 64, 'ZMW': 23, 'MWK': 1735, 'MUR': 46, 'SCR': 14, 'EGP': 48, 'MAD': 9.2, 'KMF': 427, 'XAF': 570, 'XOF': 570,
-    'KRW': 1440, 'VND': 26200, 'CLP': 940, 'THB': 32.5, 'TRY': 42, 'SEK': 9.5, 'NOK': 10.1, 'DKK': 6.5,
-}
+_PER_DOLLAR = dict(
+    USD=1, EUR=.87, GBP=.76, CHF=.82, AUD=1.52, CAD=1.39, SGD=1.3, NZD=1.7, JPY=152, CNY=7.1,
+    INR=88, AED=3.67, SAR=3.75, QAR=3.64, OMR=.385, KWD=.307, BHD=.377, MYR=4.2, HKD=7.8,
+    TZS=2500, KES=129, UGX=3600, RWF=1450, BIF=2950, ZAR=17.5, NGN=1480, GHS=11, ETB=150,
+    MZN=64, ZMW=23, MWK=1735, MUR=46, SCR=14, EGP=48, MAD=9.2, KMF=427, XAF=570, XOF=570,
+    KRW=1440, VND=26200, CLP=940, THB=32.5, TRY=42, SEK=9.5, NOK=10.1, DKK=6.5,
+)
 
 
 def usual_rate(rate, unit_currency, other):

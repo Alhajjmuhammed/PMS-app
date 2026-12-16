@@ -15,6 +15,7 @@ import { canCreateReservation } from '@/lib/objectRules';
 import { stayOverlaps, toLocalDateString, hotelTime, monthLabel } from '@/lib/dates';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from 'date-fns';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 export default function ReservationCalendarPage() {
   const router = useRouter();
@@ -30,7 +31,9 @@ export default function ReservationCalendarPage() {
     loadReservations();
   }, [currentDate]);
 
+  const asking = useLatest();
   const loadReservations = async () => {
+    const current = asking();
     try {
       setLoading(true);
       setError('');
@@ -41,6 +44,7 @@ export default function ReservationCalendarPage() {
       const response = await api.get('/api/v1/reservations/', {
         params: { check_in_date__gte: start, check_out_date__lte: end }
       });
+      if (!current()) return;
       const all: any[] = response.data.results || response.data || [];
       // Client-side fallback: keep only stays that touch this month, in case
       // the server ignores / interprets the filter differently.
@@ -48,9 +52,11 @@ export default function ReservationCalendarPage() {
       setReservations(all.filter((r) => !['CANCELLED', 'NO_SHOW'].includes(r.status)
         && stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
     } catch (error) {
+      if (!current()) return;
+      setReservations([]);   // not those of another month
       setError(apiErrorMessage(error, t('Failed to load reservations.')));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -79,7 +85,7 @@ export default function ReservationCalendarPage() {
         <PageHeader
           icon={CalendarDaysIcon}
           title={t('Reservation Calendar')}
-          subtitle={t('{month}: {count} reservations', { month: monthLabel(currentDate), count: reservations.length })}
+          subtitle={reservations.length === 1 ? t('{month}: 1 reservation', { month: monthLabel(currentDate) }) : t('{month}: {count} reservations', { month: monthLabel(currentDate), count: reservations.length })}
           crumbs={[{ label: t('Reservations'), href: '/reservations' }]}
           actions={canCreateReservation(permissions) ? (
             <button onClick={() => router.push('/reservations/new')} className={btnPrimary}>
@@ -158,13 +164,13 @@ export default function ReservationCalendarPage() {
 
                     <div className="space-y-1">
                       {(openDay === toLocalDateString(day) ? dayReservations : dayReservations.slice(0, 3)).map(res => (
-                        <div
+                        <button type="button"
                           key={res.id}
                           onClick={() => router.push(`/reservations/${res.id}`)}
-                          className="text-xs bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-brand-200 truncate"
+                          className="block w-full text-left text-xs bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md hover:bg-brand-200 truncate"
                         >
                           {res.guest?.first_name} - {res.assigned_room_number ?? res.rooms?.[0]?.room_number ?? res.room?.number ?? '—'}
-                        </div>
+                        </button>
                       ))}
                       {dayReservations.length > 3 && (
                         <button type="button" className="text-xs text-slate-500 hover:text-brand-700"

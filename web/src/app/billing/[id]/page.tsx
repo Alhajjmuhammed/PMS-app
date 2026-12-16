@@ -496,7 +496,7 @@ export default function FolioDetailPage() {
                         <p className="text-xs text-slate-400">{showDate(hotelTime(d.created_at), true)} · {d.created_by_name}</p>
                         {d.cancelled_at && <p className="text-xs text-red-600">{t('Cancelled by {name}: {reason}', { name: d.cancelled_by_name, reason: d.cancel_reason })}</p>}
                       </div>
-                      <span className={clsx('font-bold whitespace-nowrap', d.cancelled_at ? 'text-slate-400 line-through' : 'text-amber-600')}>
+                      <span className={clsx('font-bold whitespace-nowrap', d.cancelled_at ? 'text-slate-400 line-through' : 'text-amber-700')}>
                         {formatMoney(-(Number(d.amount) + Number(d.tax_amount)))}
                       </span>
                     </div>

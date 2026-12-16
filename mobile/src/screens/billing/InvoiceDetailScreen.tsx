@@ -103,7 +103,7 @@ export default function InvoiceDetailScreen() {
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerText}>
               <Text variant="headlineSmall">{invoice.invoice_number}</Text>
               <Text variant="bodySmall" style={styles.subtitle}>
                 {invoice.bill_to_name || folio?.guest_name || ''}
@@ -147,14 +147,14 @@ export default function InvoiceDetailScreen() {
             {t('Line Items')}
           </Text>
           <DataTable>
-            <DataTable.Header>
+            <DataTable.Header style={styles.row}>
               <DataTable.Title style={styles.wide}>{t('Description')}</DataTable.Title>
               <DataTable.Title numeric style={styles.narrow}>{t('Qty')}</DataTable.Title>
               <DataTable.Title numeric style={styles.amount}>{t('Amount')}</DataTable.Title>
             </DataTable.Header>
 
             {lines.map((item: any, index: number) => (
-              <DataTable.Row key={item.id ?? index} accessibilityRole={item.restaurant_charge ? 'button' : undefined}
+              <DataTable.Row key={item.id ?? index} style={styles.row} accessibilityRole={item.restaurant_charge ? 'button' : undefined}
                 accessibilityHint={item.restaurant_charge ? t('Show order {number}', { number: item.order_number }) : undefined}
                 onPress={item.restaurant_charge ? () => setOrderOf(item.restaurant_charge) : undefined}>
                 {/* Not a DataTable.Cell: that is a switched-off button of its own */}
@@ -165,7 +165,10 @@ export default function InvoiceDetailScreen() {
                   </Text>
                 </View>
                 <DataTable.Cell numeric style={styles.narrow}>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric style={styles.amount}>{money(item.amount)}</DataTable.Cell>
+                <DataTable.Cell numeric style={styles.amount}>
+                  {/* Own Text: a large amount goes to a second line, never "TZS 210,..." */}
+                  <Text variant="bodyMedium" style={styles.amountText}>{money(item.amount)}</Text>
+                </DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -340,7 +343,9 @@ export default function InvoiceDetailScreen() {
 const styles = StyleSheet.create({
   wide: { flex: 2.4 },
   narrow: { flex: 0.7 },
-  amount: { flex: 1.7 },
+  amount: { flex: 1.9, paddingLeft: 8 },
+  amountText: { flexShrink: 1, textAlign: 'right' },
+  row: { paddingHorizontal: 0 },
   lineText: { flexShrink: 1, paddingVertical: 6 },
   container: {
     flex: 1,
@@ -359,7 +364,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
+  headerText: { flexShrink: 1 },
   subtitle: {
     color: C.muted,
     marginTop: 4,

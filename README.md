@@ -156,7 +156,7 @@ npm run dev
 ```bash
 cd mobile
 npm install
-# Update API URL in src/config/environment.ts
+# Optional: cp .env.example .env and set EXPO_PUBLIC_API_BASE_URL
 npm start
 ```
 

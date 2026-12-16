@@ -80,6 +80,8 @@ export default function OrderHistoryScreen() {
   return (
     <View style={styles.container}>
       <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
         placeholder={t('Search orders...')}
         onChangeText={setSearchQuery}
         value={searchQuery}

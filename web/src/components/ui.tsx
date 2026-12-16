@@ -7,13 +7,15 @@
  * Use these instead of hand-written copies so every page stays consistent.
  */
 
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import {
   HomeIcon, ChevronRightIcon, XMarkIcon, TrashIcon, CheckCircleIcon, ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
 import { t } from '@/lib/i18n';
+import { mayLeave } from '@/lib/unsaved';
+import { useLoadFailed } from '@/lib/loadFailures';
 
 type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
@@ -103,18 +105,20 @@ export function StatCard({
     default: 'text-slate-800',
     brand: 'text-brand-600',
     green: 'text-emerald-600',
-    amber: 'text-amber-600',
+    amber: 'text-amber-700',
     red: 'text-red-600',
     violet: 'text-violet-600',
   }[tone];
+  // A nought on a page whose data did not arrive is no figure of the hotel.
+  const unknown = useLoadFailed() && ['string', 'number'].includes(typeof value) && !/[1-9]/.test(String(value));
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-4 sm:px-5">
       <p className="break-words text-xs font-semibold text-slate-400 uppercase sm:tracking-wider">{label}</p>
       {/* an amount ("TZS 1,250,000"): smaller on a phone, and a very long one goes under its currency */}
       <p className={clsx('font-bold mt-1 sm:text-2xl', String(value).length > 8 ? 'text-base' : 'text-2xl', toneClass)}>
-        {typeof value === 'string' ? value.replace(/\u00a0/g, ' ') : value}
+        {unknown ? '—' : typeof value === 'string' ? value.replace(/\u00a0/g, ' ') : value}
       </p>
-      {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
+      {hint && !unknown && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
   );
 }
@@ -132,11 +136,12 @@ export function Tabs<K extends string>({
 }) {
   return (
     <div className="border-b border-gray-200 overflow-x-auto">
-      <nav className="-mb-px flex gap-6">
+      <nav className="-mb-px flex gap-x-4 lg:flex-wrap">
         {tabs.map(({ key, label, icon: TabIcon, count }) => (
           <button
             key={key}
             type="button"
+            aria-current={active === key ? 'true' : undefined}
             onClick={() => onChange(key)}
             className={clsx(
               'flex items-center gap-2 py-3 px-1 border-b-2 text-sm font-medium whitespace-nowrap transition-colors',
@@ -191,14 +196,44 @@ export function LoadingState() {
 }
 
 export function EmptyState({ icon: IconCmp, title, text, action }: { icon: Icon; title: string; text?: string; action?: ReactNode }) {
+  // Not loaded is not the same as empty.
+  const failed = useLoadFailed();
   return (
     <div className="text-center py-20 text-slate-400">
       <IconCmp className="w-14 h-14 mx-auto mb-3 opacity-30" />
-      <p className="font-medium">{title}</p>
-      {text && <p className="text-sm mt-1">{text}</p>}
+      <p className="font-medium">{failed ? t('Could not be loaded') : title}</p>
+      {!failed && text && <p className="text-sm mt-1">{text}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
+}
+
+/** Keyboard: an opened dialog gets the focus, Tab stays inside it, and the focus goes back afterwards. */
+function useDialogFocus(box: React.RefObject<HTMLElement>, open: boolean) {
+  useEffect(() => {
+    const dialog = box.current;
+    if (!open || !dialog) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!dialog.contains(before)) dialog.focus();
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const stops = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]'))
+        .filter((x) => !x.hasAttribute('disabled') && x.offsetParent !== null);
+      if (!stops.length) return;
+      const [first, last] = [stops[0], stops[stops.length - 1]];
+      const at = document.activeElement;
+      const outside = !dialog.contains(at) || at === dialog;
+      if (e.shiftKey ? at === first || outside : at === last || !dialog.contains(at)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    dialog.addEventListener('keydown', onTab);
+    return () => {
+      dialog.removeEventListener('keydown', onTab);
+      before?.focus?.();
+    };
+  }, [box, open]);
 }
 
 /* ── Slide-over panel (Rooms add/edit design) ──────────────────────────── */
@@ -229,9 +264,14 @@ export function SlideOver({
   onSubmit?: (e: React.FormEvent) => void;
   wide?: boolean;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  // Beside the panel, Escape and the cross: easily hit by accident. ("Cancel" is meant.)
+  const leave = useCallback(() => { if (mayLeave(panel.current)) onClose(); }, [onClose]);
+  useDialogFocus(panel, open);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) leave(); };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -239,7 +279,7 @@ export function SlideOver({
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open, leave]);
 
   if (!open) return null;
 
@@ -248,9 +288,9 @@ export function SlideOver({
   // !m-0: a page's own spacing between blocks would push the panel down and cut off its buttons
   return (
     <div className="fixed inset-0 !m-0 z-50 flex">
-      <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <aside className={clsx(
-        'w-full bg-white shadow-2xl flex flex-col overflow-hidden h-[100dvh]',
+      <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={leave} />
+      <aside ref={panel} role="dialog" aria-modal="true" tabIndex={-1} data-unsaved aria-label={typeof title === 'string' ? title : undefined} className={clsx(
+        'outline-none w-full bg-white shadow-2xl flex flex-col overflow-hidden h-[100dvh]',
         wide ? 'max-w-2xl' : 'max-w-lg',
       )}>
         <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
@@ -263,7 +303,7 @@ export function SlideOver({
               {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
             </div>
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-full hover:bg-gray-200 transition-colors flex-shrink-0" aria-label={t('Close')}>
+          <button type="button" onClick={leave} className="p-2 rounded-full hover:bg-gray-200 transition-colors flex-shrink-0" aria-label={t('Close')}>
             <XMarkIcon className="w-5 h-5 text-gray-500" />
           </button>
         </div>
@@ -371,12 +411,16 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box, open);
   if (!open) return null;
   return (
     // !m-0: inside a space-y-* list the margin would leave a strip of the page uncovered
     <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onCancel} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
+      <div ref={box} role="alertdialog" aria-modal="true" aria-label={title} tabIndex={-1}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}
+        className="relative outline-none bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
         <div className={clsx(
           'flex items-center justify-center w-12 h-12 rounded-full mx-auto mb-4',
           danger ? 'bg-red-100' : 'bg-brand-100',
@@ -407,17 +451,35 @@ export function ConfirmDialog({
 
 /* ── Toast (top-right) ──────────────────────────────────────────────────── */
 
+/** How long a message can be read at least, also when the page takes it away earlier (an older message's timer did). */
+const TOAST_MS = { ok: 2500, error: 8000 };
+
 export function Toast({ toast }: { toast: { msg: string; ok: boolean } | null }) {
-  if (!toast) return null;
+  const [shown, setShown] = useState(toast);
+  const since = useRef(0);
+  useEffect(() => {
+    if (toast) {
+      since.current = Date.now();
+      setShown(toast);
+      return undefined;
+    }
+    const timer = setTimeout(() => setShown(null), Math.max(0, since.current + (shown?.ok ? TOAST_MS.ok : TOAST_MS.error) - Date.now()));
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast]);
+  if (!shown) return null;
   return (
-    <div className={clsx(
-      'fixed top-5 right-5 z-[60] flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-      toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white',
+    <div role={shown.ok ? 'status' : 'alert'} className={clsx(
+      'fixed top-5 right-5 z-[60] flex max-w-[min(32rem,calc(100vw-2.5rem))] items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
+      shown.ok ? 'bg-emerald-700 text-white' : 'bg-red-600 text-white',
     )}>
-      {toast.ok
+      {shown.ok
         ? <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
         : <ExclamationCircleIcon className="w-5 h-5 flex-shrink-0" />}
-      {toast.msg}
+      <span className="min-w-0 break-words">{shown.msg}</span>
+      <button type="button" aria-label={t('Close')} onClick={() => setShown(null)} className="-mr-1 rounded p-0.5 hover:bg-white/20">
+        <XMarkIcon className="h-4 w-4" />
+      </button>
     </div>
   );
 }

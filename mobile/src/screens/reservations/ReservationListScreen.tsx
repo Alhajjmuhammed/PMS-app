@@ -77,6 +77,8 @@ export default function ReservationListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
         placeholder={t('Search by name or confirmation...')}
         onChangeText={setSearchQuery}
         value={searchQuery}

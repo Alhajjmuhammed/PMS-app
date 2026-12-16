@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { MANAGER_PERMS, moduleOf } from '@/lib/permissions';
 import { CustomRole, RoleSet, RoleSetList, permissionsApi, useCatalogue } from '@/lib/permissionsApi';
+import { mayLeave, useUnsaved } from '@/lib/unsaved';
 import { EditorContext, diff, sameSet, withImplied } from '@/lib/roleGrid';
 import { t } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
@@ -199,6 +200,9 @@ export default function RolesPage() {
     || draft.base_role !== draftOriginal.base_role
     || !sameSet(draft.permissions, draftOriginal.permissions));
 
+  const working = draft ? draftDirty && !!(draft.id || draft.name || draft.permissions.size) : tab === 'builtin' && roleDirty;
+  useUnsaved(working);
+
   const errorText = loadError || (catalogueError ? apiErrorMessage(catalogueError, t('Could not load the permission list.')) : '');
 
   return (
@@ -218,7 +222,12 @@ export default function RolesPage() {
 
         <Tabs<TabKey>
           active={tab}
-          onChange={(k) => { setTab(k); setDraft(null); }}
+          onChange={(k) => {
+            if (k === tab || !mayLeave()) return;
+            setTab(k);
+            setDraft(null);
+            if (current) setRoleDraft(new Set(current.permissions));
+          }}
           tabs={[
             { key: 'builtin', label: t('Built-in roles'), icon: ShieldCheckIcon, count: roleList?.roles.length },
             { key: 'custom', label: t('Custom roles'), icon: SparklesIcon, count: customRoles.length },
@@ -252,7 +261,7 @@ export default function RolesPage() {
                 <button
                   key={r.role}
                   type="button"
-                  onClick={() => setSelectedRole(r.role)}
+                  onClick={() => { if (r.role !== selectedRole && mayLeave()) setSelectedRole(r.role); }}
                   className={clsx(
                     'w-full rounded-2xl border p-4 text-left transition-colors',
                     r.role === selectedRole ? 'border-brand-300 bg-brand-50' : 'border-slate-100 bg-white hover:border-brand-200',

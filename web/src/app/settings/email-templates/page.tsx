@@ -166,7 +166,7 @@ export default function EmailTemplatesPage() {
           <EmptyState icon={EnvelopeIcon} title={t('No email templates')} />
         ) : (
           <TableCard>
-            <table className="w-full text-sm">
+            <table className="table-actions w-full text-sm">
               <thead className={stackHead}>
                 <tr className={theadRowClass}>
                   <th className={thClass}>{t('Template Name')}</th>

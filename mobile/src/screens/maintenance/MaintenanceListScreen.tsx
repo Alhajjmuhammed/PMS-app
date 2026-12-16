@@ -1,12 +1,13 @@
 import React from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Card, Text, FAB, Searchbar, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, FAB, Searchbar } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useQuery } from '@tanstack/react-query';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { maintenanceApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
-import { ErrorMessage } from '../../components';
+import { ErrorMessage, Loading } from '../../components';
 import { t, tCode } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
@@ -84,12 +85,14 @@ export default function MaintenanceListScreen() {
     <View style={styles.container}>
       <View style={styles.filters}>
         <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
           placeholder={t('Search requests...')}
           onChangeText={setSearch}
           value={search}
           style={styles.searchbar}
         />
-        <SegmentedButtons
+        <Segments
           value={status}
           onValueChange={setStatus}
           buttons={[
@@ -112,7 +115,7 @@ export default function MaintenanceListScreen() {
         ListEmptyComponent={
           error ? (
             <ErrorMessage error={error} message={t('Failed to load requests')} onRetry={refetch} />
-          ) : (
+          ) : isLoading ? <Loading message={t('Loading...')} /> : (
             <View style={styles.empty}>
               <Text>{t('No requests found')}</Text>
             </View>

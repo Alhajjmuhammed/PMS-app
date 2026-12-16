@@ -30,6 +30,7 @@ import {
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
 import { t, tCode } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 interface Folio {
   id: number;
@@ -75,7 +76,9 @@ export default function BillingPage() {
     load();
   }, [statusFilter]);
 
+  const asking = useLatest();
   const load = async (q?: string) => {
+    const current = asking();
     try {
       setLoading(true);
       setError('');
@@ -84,12 +87,13 @@ export default function BillingPage() {
       if (q !== undefined) params.search = q;
       else if (search) params.search = search;
       const resp = await api.get('/api/v1/billing/folios/', { params });
+      if (!current()) return;
       setFolios(resp.data.results ?? resp.data);
       setPage(1);
     } catch (err) {
-      setError(apiErrorMessage(err, t('Failed to load folios.')));
+      if (current()) setError(apiErrorMessage(err, t('Failed to load folios.')));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -160,7 +164,7 @@ export default function BillingPage() {
         />
 
         {/* Search */}
-        <form onSubmit={handleSearch} className="flex gap-2 max-w-xl">
+        <form data-filter onSubmit={handleSearch} className="flex gap-2 max-w-xl">
           <div className="relative flex-1">
             <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -195,7 +199,9 @@ export default function BillingPage() {
                       className={clsx(trClass, 'cursor-pointer')}
                       onClick={() => router.push(`/billing/${f.id}`)}>
                       <td className={tdClass}>
-                        <span className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{f.folio_number}</span>
+                        {/* (a link: the row itself cannot be reached with the keyboard) */}
+                        <Link href={`/billing/${f.id}`} onClick={(e) => e.stopPropagation()}
+                          className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{f.folio_number}</Link>
                       </td>
                       <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.guest_name}</td>
                       <td className={clsx(tdClass, 'text-slate-500')}>{f.room_number || '—'}</td>
@@ -221,12 +227,12 @@ export default function BillingPage() {
                   {t('{start}–{end} of {total}', { start: (safePage - 1) * perPage + 1, end: Math.min(safePage * perPage, folios.length), total: folios.length })}
                 </span>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
+                  <button aria-label={t('Previous page')} onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
                   <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page: safePage, total: totalPages })}</span>
-                  <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+                  <button aria-label={t('Next page')} onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>

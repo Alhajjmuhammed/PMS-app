@@ -199,7 +199,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
+          <button aria-label={t('Previous page')} onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             <ChevronLeftIcon className="w-4 h-4" />
           </button>
@@ -217,7 +217,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
               </button>
             );
           })}
-          <button onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+          <button aria-label={t('Next page')} onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             <ChevronRightIcon className="w-4 h-4" />
           </button>
@@ -463,7 +463,7 @@ export default function UsersPage() {
           icon={UserGroupIcon}
           title={isSuperAdmin && !actingProperty ? t('System Users') : t('Users')}
           subtitle={[
-            filtered.length === 1 ? t('1 user') : t('{count} users', { count: filtered.length }),
+            filtered.length === 1 ? t('1 user besides you') : t('{count} users besides you', { count: filtered.length }),
             roleFilter && roleName(roleFilter), actingProperty?.name, !canManage && t('view only'),
           ].filter(Boolean).join(' · ')}
           actions={<>
@@ -567,7 +567,7 @@ export default function UsersPage() {
         ) : (
           <>
             <TableCard>
-              <table className="w-full text-sm">
+              <table className="table-actions w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
                     <th className={thClass}>{t('User')}</th>
@@ -694,7 +694,7 @@ export default function UsersPage() {
               </select>
               {editingUser && (editingUser.custom_role != null || form.custom_role !== '')
                 && String(form.assigned_property) !== String(propertyIdOf(editingUser)) && (
-                <p className="mt-1 text-[11px] text-amber-600">
+                <p className="mt-1 text-[11px] text-amber-700">
                   {t('Custom roles belong to one property: moving this account removes its custom role.')}
                 </p>
               )}

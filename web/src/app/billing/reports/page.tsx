@@ -126,7 +126,7 @@ export default function BillingReportsPage() {
                   <tr key={i} className={trClass}>
                     <td className={clsx(tdClass, 'text-slate-600 font-medium')}>{showDate(parseLocalDate(r.date))}</td>
                     <td className={clsx(tdClass, 'text-blue-600')}>{formatMoney(r.room_revenue)}</td>
-                    <td className={clsx(tdClass, 'text-amber-600')}>{formatMoney(r.fb_revenue)}</td>
+                    <td className={clsx(tdClass, 'text-amber-700')}>{formatMoney(r.fb_revenue)}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>{formatMoney(r.other_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(r.total)}</td>
                     <td className={clsx(tdClass, 'text-emerald-700')}>{formatMoney(r.money_received)}</td>
@@ -137,7 +137,7 @@ export default function BillingReportsPage() {
                 <tr className="border-t border-slate-200 bg-slate-50/60">
                   <td className={clsx(tdClass, 'font-bold text-slate-700')}>{t('Totals')}</td>
                   <td className={clsx(tdClass, 'font-bold text-blue-600')}>{formatMoney(totals.room)}</td>
-                  <td className={clsx(tdClass, 'font-bold text-amber-600')}>{formatMoney(totals.fb)}</td>
+                  <td className={clsx(tdClass, 'font-bold text-amber-700')}>{formatMoney(totals.fb)}</td>
                   <td className={clsx(tdClass, 'font-bold text-slate-700')}>{formatMoney(totals.other)}</td>
                   <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(totals.total)}</td>
                   <td className={clsx(tdClass, 'font-bold text-emerald-700')}>{formatMoney(totals.money_received)}</td>

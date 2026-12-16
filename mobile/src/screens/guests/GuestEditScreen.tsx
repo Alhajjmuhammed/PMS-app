@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, SegmentedButtons, Switch } from 'react-native-paper';
+import { Text, TextInput, Button, Switch } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, guestEditPayload } from '../../utils/guestId';
 import { t } from '../../i18n';
+import { differs, useTypedWork } from '../../hooks/useTypedWork';
 import { C } from '../../theme';
 
 export default function GuestEditScreen({ route, navigation }: any) {
@@ -34,6 +36,8 @@ export default function GuestEditScreen({ route, navigation }: any) {
     vip_status: false,
     notes: '',
   });
+  const loaded = useRef(formData);
+  const saved = useTypedWork(differs(formData, loaded.current));
 
   const { data: guest, isLoading, error, refetch } = useQuery({
     queryKey: ['guests', id],
@@ -41,9 +45,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
   });
 
   useEffect(() => {
-    if (guest?.data) {
+    // (read again in the background: what was typed meanwhile stays)
+    if (guest?.data && !differs(formData, loaded.current)) {
       const g = guest.data;
-      setFormData({
+      loaded.current = {
         first_name: g.first_name || '',
         last_name: g.last_name || '',
         email: g.email || '',
@@ -59,8 +64,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
         nationality: g.nationality || '',
         vip_status: Number(g.vip_level) > 0,
         notes: g.notes || '',
-      });
+      };
+      setFormData(loaded.current);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guest]);
 
   const updateMutation = useMutation({
@@ -68,6 +75,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guests', id] });
       queryClient.invalidateQueries({ queryKey: ['guests'] });
+      saved();
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -126,7 +134,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
           keyboardType="phone-pad"
         />
         <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
-        <SegmentedButtons
+        <Segments
           value={formData.language}
           onValueChange={(language) => setFormData({ ...formData, language })}
           buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}
@@ -243,8 +251,8 @@ export default function GuestEditScreen({ route, navigation }: any) {
           mode="contained"
           onPress={handleSubmit}
           loading={updateMutation.isPending}
-          disabled={!formData.first_name || !formData.last_name || !formData.phone}
-          style={styles.button}
+          disabled={updateMutation.isPending || !formData.first_name || !formData.last_name || !formData.phone}
+          style={styles.save}
         >
           {t('Save Changes')}
         </Button>
@@ -289,5 +297,9 @@ const styles = StyleSheet.create({
   },
   button: {
     flex: 1,
+  },
+  // the longer word of the two
+  save: {
+    flex: 2,
   },
 });

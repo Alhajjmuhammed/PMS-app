@@ -1,4 +1,4 @@
-import { t, tServer } from './i18n';
+import { t, tField, tServer } from './i18n';
 
 /**
  * Turn an API error into one message for the person: the server's `detail` /
@@ -9,9 +9,10 @@ import { t, tServer } from './i18n';
 export function apiErrorMessage(err: any, fallback = t('Something went wrong. Please try again.')): string {
   const data = err?.response?.data;
   if (!err?.response) {
-    return err?.message && !String(err.message).startsWith('Request failed')
-      ? String(err.message)
-      : t('Cannot reach the server. Check your connection and try again.');
+    // axios ("Network Error", a timeout) or nothing known; anything else is a fault of this page
+    return !err?.message || err.isAxiosError || /network|timeout|request failed/i.test(String(err.message))
+      ? t('Cannot reach the server. Check your connection and try again.')
+      : fallback;
   }
   if (typeof data === 'string' && data && !data.trim().startsWith('<')) return tServer(data);
   if (data && typeof data === 'object') {
@@ -23,7 +24,7 @@ export function apiErrorMessage(err: any, fallback = t('Something went wrong. Pl
     if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) return tServer(String(data.non_field_errors[0]));
     for (const [field, v] of Object.entries(data)) {
       const first = Array.isArray(v) ? v[0] : v;
-      if (typeof first === 'string' && first) return `${t(field.replace(/_/g, ' '))}: ${tServer(first)}`;
+      if (typeof first === 'string' && first) return `${tField(field)}: ${tServer(first)}`;
     }
   }
   if (err.response.status === 403) return t('You do not have permission to do this.');

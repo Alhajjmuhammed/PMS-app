@@ -59,7 +59,7 @@ export default function PropertyDetailScreen({ route }: any) {
           {FIELDS.filter(([key]) => p[key] !== undefined && p[key] !== null && p[key] !== '').map(([key, label]) => (
             <View key={key} style={styles.row}>
               <Text variant="bodyMedium">{t(label)}</Text>
-              <Text variant="bodyMedium" style={styles.value}>{key === 'property_type' ? tCode(p[key]) : String(p[key])}</Text>
+              <Text variant="bodyMedium" style={styles.value}>{key === 'property_type' ? tCode(p[key]) : key.endsWith('_time') ? String(p[key]).slice(0, 5) : String(p[key])}</Text>
             </View>
           ))}
         </Card.Content>

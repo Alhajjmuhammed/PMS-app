@@ -317,7 +317,7 @@ export default function RatesPage() {
                 {r.id === null ? tIn(r.place, 'Suggested for the Tanzanian mainland, from public pages. Not confirmed by anybody yet.')
                   : [t('Entered by {name} on {date}', { name: r.created_by_name || t('the system'), date: when(r.created_at) }), t(r.note)].filter(Boolean).join(' · ')}
               </p>
-              <p className={`text-xs font-semibold ${r.confirmed_at ? 'text-emerald-600' : 'text-amber-600'}`}>
+              <p className={`text-xs font-semibold ${r.confirmed_at ? 'text-emerald-600' : 'text-amber-700'}`}>
                 {r.confirmed_at ? t('Confirmed by {name} on {date}', { name: r.confirmed_by_name, date: when(r.confirmed_at) }) : t('Not confirmed by the owner')}
               </p>
             </div>

@@ -575,8 +575,9 @@ export default function FolioDetailPage() {
       {/* ── Void, refund, discount ── */}
       {correction && (
         <FolioCorrections
-          key={`${correction.kind}-${'payment' in correction ? correction.payment.id : 'discount' in correction ? correction.discount.id : ''}`}
+          key={`${correction.kind}-${'payment' in correction ? correction.payment.id : 'discount' in correction ? correction.discount.id : 'charge' in correction ? correction.charge.id : ''}`}
           folioId={folio.id}
+          amountDue={folio.amount_due}
           correction={correction}
           onClose={() => setCorrection(null)}
           onDone={(changed, message) => { setFolio(changed); setCorrection(null); showToast(message); }}

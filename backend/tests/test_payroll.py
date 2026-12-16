@@ -649,3 +649,35 @@ def test_a_refused_step_leaves_nothing_behind(h):
     with mock.patch('apps.payroll.services._event', side_effect=RuntimeError), pytest.raises(RuntimeError), transaction.atomic():
         services.approve(h.prop, run, h.owner)
     assert PayRun.objects.get().status == 'CALCULATED' and not LoanRepayment.objects.exists()
+
+
+# ── a first day in a month that is approved ───────────────────────────────────
+
+def test_a_first_day_in_an_approved_month_asks_first(h):
+    asha = h.employee()
+    body = {'name': 'Late', 'start_date': '2026-10-20', 'first_salary': {'basis': 'MONTHLY', 'amount': '500000'}}
+    h.ok('post', 'employees/', {**body, 'name': 'Before'})   # nothing approved yet
+    run = h.approved(NOV)
+    for start in ('2026-10-20', '2026-11-01', '2026-11-30'):   # also months before an approved one
+        data = h.refused('post', 'employees/', {**body, 'start_date': start}, 'approved_month')
+        assert 'approved up to November 2026' in data['error']
+    assert Employee.objects.count() == 2
+    h.ok('post', 'employees/', {**body, 'start_date': '2026-12-01'})
+    late = h.ok('post', 'employees/', {**body, 'confirm': True})['id']
+    assert not Payslip.objects.filter(employee=late).exists()
+    # only a changed first day asks
+    h.ok('patch', f'employees/{asha}/', {'start_date': '2026-01-01', 'job_title': 'Cook'})
+    data = h.refused('patch', f'employees/{asha}/', {'start_date': '2026-11-10'}, 'approved_month')
+    assert 'changes no approved payslip' in data['error']
+    assert str(Employee.objects.get(pk=asha).start_date) == '2026-01-01'
+    h.ok('patch', f'employees/{asha}/', {'start_date': '2026-11-10', 'confirm': True})
+    assert Payslip.objects.get(run=run, employee=asha).person['start_date'] == '2026-01-01'
+
+
+def test_another_hotel_and_an_open_run_do_not_ask(h):
+    other = Hotel('PAX')
+    other.employee()
+    other.approved(NOV)
+    h.employee()
+    h.calc(h.run(NOV))
+    h.employee('Juma', start='2026-11-15')

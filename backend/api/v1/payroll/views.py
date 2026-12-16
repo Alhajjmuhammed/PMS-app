@@ -59,6 +59,26 @@ class PayrollView(APIView):
     def log(self, action, text, target=None):
         audit(self.request, action, f'Payroll: {text}', target=target, prop=self.prop)
 
+    def ask_about_approved(self, start, employee=None):
+        """
+        An approved month does not change, so a first day in one pays nothing for it. Saved
+        only with ``confirm`` after the person has read that.
+        """
+        if start is None or employee and start == employee.start_date or self.request.data.get('confirm') is True:
+            return
+        last = PayRun.objects.filter(property=self.prop, month__gte=first_day(start), status__in=PayRun.FINAL).order_by(
+            '-month').first()
+        if last is None:
+            return
+        if employee:
+            text = (f'Pay is already approved up to {month_name(last.month)} and stays as it is: the new first day changes '
+                    'no approved payslip.')
+        else:
+            text = (f'Pay is already approved up to {month_name(last.month)}, so this employee is not in it. Days worked until '
+                    'then are not paid by themselves: after saving, add what is owed as a single payment under '
+                    '"Allowances and deductions".')
+        raise PayrollError(text, 'approved_month', 409)
+
     def must_be_owner(self, message):
         if not is_full_editor(self.request.user, self.prop.pk):
             raise PermissionDenied(None, message)
@@ -140,6 +160,7 @@ class EmployeesView(PayrollView):
     def post(self, request):
         """The person and the first salary together, so nobody is added without pay by accident."""
         data = self.read(s.EmployeeSerializer)
+        self.ask_about_approved(data.validated_data['start_date'])
         pay = s.SalarySerializer(data={'valid_from': data.validated_data['start_date'].isoformat(),
                                        **(request.data.get('first_salary') or {})})
         try:
@@ -175,7 +196,9 @@ class EmployeeView(PayrollView):
 
     def patch(self, request, pk):
         employee = self.found(pk)
-        self.read(s.EmployeeSerializer, instance=employee, partial=True).save()
+        data = self.read(s.EmployeeSerializer, instance=employee, partial=True)
+        self.ask_about_approved(data.validated_data.get('start_date'), employee)
+        data.save()
         self.log('UPDATE', f'employee {employee.name} changed', employee)
         return Response(_employee(employee, self.prop))
 

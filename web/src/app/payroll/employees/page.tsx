@@ -185,14 +185,19 @@ export default function EmployeesPage() {
 
   const addPerson = () => setForm({
     title: t('Add employee'), saveLabel: t('Add employee'), ...personForm(options),
-    save: async (v) => {
-      const { data } = await api.post(PEOPLE, { ...personBody(v), first_salary: { basis: v.basis, amount: v.amount } });
+    save: async (v, confirmed) => {
+      const { data } = await api.post(PEOPLE, {
+        ...personBody(v), first_salary: { basis: v.basis, amount: v.amount }, ...(confirmed ? { confirm: true } : {}),
+      });
       await saved(data.id, t('Employee added'));
     },
   });
   const editPerson = (e: EmployeeFile) => setForm({
     title: e.name, subtitle: t('Change details'), ...personForm(options, e),
-    save: async (v) => { await api.patch(`${PEOPLE}${e.id}/`, personBody(v)); await saved(e.id, t('Saved')); },
+    save: async (v, confirmed) => {
+      await api.patch(`${PEOPLE}${e.id}/`, { ...personBody(v), ...(confirmed ? { confirm: true } : {}) });
+      await saved(e.id, t('Saved'));
+    },
   });
   const changeSalary = (e: EmployeeFile) => setForm({
     title: t('Change salary'), subtitle: e.name, saveLabel: t('Change salary'),

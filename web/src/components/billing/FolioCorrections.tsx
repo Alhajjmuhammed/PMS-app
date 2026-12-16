@@ -31,8 +31,10 @@ const ICONS = {
 };
 
 /** Void a payment or a charge, refund a payment, give or cancel a discount. Mount it with a `key` per correction. */
-export default function FolioCorrections({ folioId, correction, onClose, onDone }: {
+export default function FolioCorrections({ folioId, amountDue, correction, onClose, onDone }: {
   folioId: number;
+  /** What the guest owes now, in the hotel's currency (below zero: the hotel owes him). */
+  amountDue?: string;
   correction: Correction;
   onClose: () => void;
   /** Called with the changed folio. */
@@ -52,6 +54,11 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
   const [reference, setReference] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Giving money of a settled bill back leaves the guest owing it again
+  const inBill = received ? (Number(amount) * Number(payment!.refundable_amount)) / Number(refundable) : Number(amount);
+  const owesAgain = kind === 'refund' && amountDue !== undefined && Number(amountDue) <= 0
+    ? Math.max(Math.round((Number(amountDue) + (inBill || 0)) * 100) / 100, 0) : 0;
 
   const send = () => {
     switch (correction.kind) {
@@ -155,6 +162,12 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
             <label className={labelClass} htmlFor="ref-amount">{received ? t('Amount given back in {currency} *', { currency: received.currency }) : t('Amount given back *')}</label>
             <input id="ref-amount" type="number" min={step} step={step} max={refundable} required
               value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
+            {owesAgain > 0 && (
+              <p role="alert" className="mt-2 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-3">
+                {t('This bill is settled. After this refund the guest owes {amount} again and the bill is open.', { amount: formatMoney(owesAgain) })}
+                {' '}{t('Was a charge wrong? Then void that charge too, so that nothing stays owed.')}
+              </p>
+            )}
           </div>
         )}
         {kind === 'refund' && !noMoney && (

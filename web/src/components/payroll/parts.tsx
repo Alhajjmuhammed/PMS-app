@@ -137,7 +137,7 @@ export interface FormSpec {
   sections: { title: string; fields: Field[] }[];
   initial: Values;
   /** Saves; what it throws is shown in the panel, which then stays open. */
-  save: (values: Values) => Promise<void>;
+  save: (values: Values, confirmed: boolean) => Promise<void>;
   /** `save` uses `sendOnce`: when no answer came, say that pressing again is safe. */
   once?: boolean;
 }
@@ -147,8 +147,13 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
   const [values, setValues] = useState<Values>(spec.initial);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // What the server wants the person to have read before it saves
+  const [warning, setWarning] = useState('');
   const busy = useRef(false);
-  const set = (name: string, value: string | boolean) => setValues((v) => ({ ...v, [name]: value }));
+  const set = (name: string, value: string | boolean) => {
+    setWarning('');
+    setValues((v) => ({ ...v, [name]: value }));
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,10 +162,11 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
     setSaving(true);
     setError('');
     try {
-      await spec.save(values);
+      await spec.save(values, !!warning);
       onClose();
-    } catch (err) {
-      setError((spec.once ? sendError : apiErrorMessage)(err, t('This could not be saved.')));
+    } catch (err: any) {
+      if (err?.response?.data?.code === 'approved_month') setWarning(apiErrorMessage(err));
+      else setError((spec.once ? sendError : apiErrorMessage)(err, t('This could not be saved.')));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -190,8 +196,9 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
 
   return (
     <SlideOver open onClose={onClose} icon={BanknotesIcon} title={spec.title} subtitle={spec.subtitle} onSubmit={submit}
-      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={spec.saveLabel ?? t('Save')} />}>
+      footer={<SlideOverActions onCancel={onClose} saving={saving} saveLabel={warning ? t('Save anyway') : spec.saveLabel ?? t('Save')} />}>
       {error && <Notice tone="red">{error}</Notice>}
+      {warning && <Notice tone="amber">{warning}</Notice>}
       {spec.intro}
       {spec.sections.map((s) => (
         <FormSection key={s.title} title={s.title}>

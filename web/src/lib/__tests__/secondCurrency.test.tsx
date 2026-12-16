@@ -97,6 +97,29 @@ it('refunds in the currency that was received', async () => {
   expect(post.mock.calls[0][1]).toMatchObject({ amount: '150000.00', currency: 'TZS', reason: 'left early' });
 });
 
+it('warns before a refund that leaves a settled bill owed again', () => {
+  const payment = (extra = {}): any => ({
+    id: 9, payment_number: 'PAY-9', payment_method: 'CASH', method_label: 'Cash', amount: '100.00', reference: '',
+    refundable_amount: '60.00', refundable_received: null, received: null, ...extra,
+  });
+  const show = (amountDue: string | undefined, amount: string, extra = {}) => {
+    const { unmount } = render(<FolioCorrections folioId={1} amountDue={amountDue} correction={{ kind: 'refund', payment: payment(extra) }}
+      onClose={jest.fn()} onDone={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Amount given back/), { target: { value: amount } });
+    const text = screen.queryByRole('alert')?.textContent ?? null;
+    unmount();
+    return text;
+  };
+  expect(show('0.00', '60')).toMatch(/guest owes .*60\.00 again/);
+  expect(show('-20.00', '50')).toMatch(/guest owes .*30\.00 again/);
+  expect(show('-20.00', '20')).toBeNull();   // only what was paid too much
+  expect(show('15.00', '20')).toBeNull();    // not settled: nothing is opened again
+  expect(show(undefined, '20')).toBeNull();
+  expect(show('0.00', '')).toBeNull();
+  const received = { currency: 'TZS', amount: '250000.00', rate: '2500', unit_currency: 'USD', rate_text: '1 USD = 2,500 TZS' };
+  expect(show('0.00', '75000', { received, refundable_received: '150000.00' })).toMatch(/guest owes .*30\.00 again/);
+});
+
 it('shows the money received by method, and what another currency is worth', () => {
   const row = (currency: string, amount: string, base: string) => (
     { currency, cash: amount, card: '0', bank: '0', mobile: '0', amount, base_amount: base });

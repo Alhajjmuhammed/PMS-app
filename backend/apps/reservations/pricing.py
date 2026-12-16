@@ -89,9 +89,12 @@ def put_in_room(line, room):
         line.priced_as_id = line.priced_as_id or line.room_type_id
         if line.priced_as_id == room.room_type_id:
             line.priced_as_id = None
+        if line.reservation.group_id:   # his group used up a room of the type he booked, not of this one
+            booked = line.group_type_id or line.room_type_id
+            line.group_type_id = None if booked == room.room_type_id else booked
         line.room_type_id = room.room_type_id
     line.room = room
-    line.save(update_fields=['room', 'room_type', 'priced_as'])
+    line.save(update_fields=['room', 'room_type', 'priced_as', 'group_type'])
 
 
 def reprice_nights(line, rates):

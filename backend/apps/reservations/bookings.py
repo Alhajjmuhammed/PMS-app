@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.business_date import property_today
 from apps.guests.models import Guest
 from apps.rates.services import PricingError, PricingService
 from apps.rooms.models import RoomType
@@ -194,7 +195,8 @@ def confirm_booking(booking, user):
 def add_rooms(reservation, user, *, rooms, check_in=None, check_out=None):
     """
     Book more rooms with the booking of ``reservation`` (which becomes a booking of several
-    rooms when it was one room). The dates are those of the reservation unless given; a
+    rooms when it was one room). The dates are those of the reservation unless given, from
+    today on when the guest is here already; a
     reservation of a group takes the new rooms from that group.
     """
     group = None
@@ -216,12 +218,17 @@ def add_rooms(reservation, user, *, rooms, check_in=None, check_out=None):
         raise BookingError('This booking is over or cancelled. Make a new booking instead.', 'BOOKING_OVER')
     if others.count() + len(rooms) > MAX_ROOMS:
         raise BookingError(f'A booking can have at most {MAX_ROOMS} rooms.', 'TOO_MANY_ROOMS')
+    start, end = check_in or locked.check_in_date, check_out or locked.check_out_date
+    start = max(start, property_today(locked.hotel))   # the guest is here already: the new room from tonight on
+    if end <= start:
+        raise BookingError('The last night of this booking is over. Change its check-out date first, or make a new booking.',
+                           'BOOKING_OVER')
     if booking is None:
         booking = Booking.objects.create(hotel=locked.hotel, guest=locked.guest, created_by=user)
         locked.booking = booking
         locked.save(update_fields=['booking'])
     made = book_rooms(locked.hotel, user, booker=booking.guest, rooms=rooms,
-                      check_in=check_in or locked.check_in_date, check_out=check_out or locked.check_out_date,
+                      check_in=start, check_out=end,
                       source=locked.source, group=group, booking=booking)
     return booking, made
 

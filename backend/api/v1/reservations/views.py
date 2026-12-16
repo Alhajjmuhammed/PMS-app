@@ -207,11 +207,14 @@ class ReservationDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
             # Lock the room types (same lock as new bookings) so a concurrent
             # booking can't take the room while this change is being checked.
             room_types = RoomType.objects.select_for_update(no_key=True).filter(id__in=needed).order_by('id')
-            for rt in room_types:
-                free = AvailabilityService.room_type_free_count(
-                    reservation.hotel_id, rt.id, new_in, new_out,
-                    exclude_reservation_id=reservation.id,
-                )
+            # The nights he has already are his, also where the type is sold out (he was moved
+            # into it): only the others have to be free.
+            nights = [(new_in, new_out)] if reactivated or new_out <= old_in or new_in >= old_out else [
+                (first, last) for first, last in ((new_in, old_in), (old_out, new_out)) if first < last]
+            for rt in room_types if nights else ():
+                free = min(AvailabilityService.room_type_free_count(
+                    reservation.hotel_id, rt.id, first, last, exclude_reservation_id=reservation.id,
+                ) for first, last in nights)
                 if free < needed[rt.id]:
                     raise NoAvailability({
                         'error': f'No {rt.name} rooms available for '

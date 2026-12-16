@@ -204,7 +204,8 @@ class PricingService:
             with no base rate either, an error;
           - the price: a date rate (DateRate) of this plan, else one for all plans; else
             the rate's day-of-week rate; else single (1 adult) / double (2+ adults) rate;
-            a closed date is an error (a date rate without a price only closes the day);
+            a date closed for this plan or for all plans is an error (a date rate without
+            a price only closes the day);
           - plus extra_adult per adult beyond 2 and extra_child per child.
         """
         from apps.rates.models import DateRate
@@ -217,10 +218,14 @@ class PricingService:
         for rr in RoomRate.objects.filter(rate_plan=rate_plan, room_type=room_type,
                                           is_active=True).order_by('pk') if rate_plan else ():
             rates_by_season.setdefault(rr.season_id, rr)
-        date_rates = {}
+        date_rates, closed_days = {}, set()
         for dr in DateRate.objects.filter(
                 room_type=room_type, date__gte=check_in_date, date__lt=check_out_date,
         ).filter(models.Q(rate_plan=rate_plan) | models.Q(rate_plan__isnull=True)).order_by('pk'):
+            if dr.is_closed:   # for this plan or for all plans
+                closed_days.add(dr.date)
+            if dr.rate is None:
+                continue   # only closed for sale: the usual price counts
             # this plan's date rate wins over one for all plans
             if dr.date not in date_rates or (dr.rate_plan_id and not date_rates[dr.date].rate_plan_id):
                 date_rates[dr.date] = dr
@@ -231,11 +236,9 @@ class PricingService:
         while day < check_out_date:
             room_rate, season = PricingService.room_rate_for_night(day, seasons, rates_by_season)
             date_rate = date_rates.get(day)
-            if date_rate is not None and date_rate.is_closed and not ignore_closed:
+            closed = day in closed_days
+            if closed and not ignore_closed:
                 return None, f'Room type closed on {day}'
-            closed = date_rate is not None and date_rate.is_closed
-            if date_rate is not None and date_rate.rate is None:
-                date_rate = None   # only closed for sale: the usual price counts
             if room_rate is None and date_rate is None and base_rate <= 0:
                 return None, f'No rate found for date {day}'
             # which rule gave the price (PricingService.price_calendar shows it)

@@ -39,7 +39,7 @@ def hold_state(group, holds, today=None):
 def picked_up(group):
     """Counter {room type id: rooms booked by the group}; uses prefetched reservations."""
     return Counter(
-        line.room_type_id for reservation in group.reservations.all()
+        line.group_type_id or line.room_type_id for reservation in group.reservations.all()
         if reservation.status in AvailabilityService.GROUP_USED_STATUSES for line in reservation.rooms.all())
 
 

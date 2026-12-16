@@ -263,6 +263,15 @@ class ReservationRoom(models.Model):
         blank=True,
         related_name='+'
     )
+    # Booked from the rooms a group keeps, and now in a room of another type: the type the
+    # group used up (empty: it is room_type).
+    group_type = models.ForeignKey(
+        'rooms.RoomType',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+'
+    )
     room = models.ForeignKey(
         'rooms.Room',
         on_delete=models.SET_NULL,

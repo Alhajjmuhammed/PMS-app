@@ -122,12 +122,12 @@ class AvailabilityService:
             group__hotel_id=hotel_id, rooms__gt=0, group__check_in_date__lt=end, group__check_out_date__gt=start,
         ).exclude(group__status='CANCELLED').select_related('group__hotel')
         if room_type_ids is not None:
-            lines = lines.filter(room_type_id__in=room_type_ids)
+            lines = lines.filter(Q(room_type_id__in=room_type_ids) | Q(group_type_id__in=room_type_ids))
             holds = holds.filter(room_type_id__in=room_type_ids)
         if exclude_reservation_id:
             lines = lines.exclude(reservation_id=exclude_reservation_id)
         lines = list(lines.values_list(
-            'room_type_id', 'reservation__group_id', 'reservation__status',
+            'room_type_id', 'group_type_id', 'reservation__group_id', 'reservation__status',
             'reservation__check_in_date', 'reservation__check_out_date'))
 
         result = {}
@@ -141,11 +141,12 @@ class AvailabilityService:
                 day += timedelta(days=1)
 
         used = {}   # (group, room type) -> [(arrival, departure)]
-        for room_type_id, group_id, status, first, last in lines:
-            if status in AvailabilityService.INVENTORY_STATUSES:
+        for room_type_id, group_type_id, group_id, status, first, last in lines:
+            if status in AvailabilityService.INVENTORY_STATUSES and (
+                    room_type_ids is None or room_type_id in room_type_ids):
                 add(room_type_id, first, last, booked=1)
             if group_id:
-                used.setdefault((group_id, room_type_id), []).append((first, last))
+                used.setdefault((group_id, group_type_id or room_type_id), []).append((first, last))
 
         holds = list(holds)
         if holds and for_group_id is None and exclude_reservation_id:

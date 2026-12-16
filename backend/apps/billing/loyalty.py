@@ -92,6 +92,21 @@ def change_points(guest, points, kind, text, reference='', user=None, code='NOT_
                                              reference=reference, balance_after=left, created_by=user)
 
 
+def _money_for(folio, payments):
+    paid = sum((p.amount for p in payments), Decimal('0'))
+    return max(min(paid, folio.total_charges + folio.total_taxes), Decimal('0'))
+
+
+def _last_check_out(reservation, folio):
+    """When the guest last left another room of this hotel, after ``folio`` was opened; or None."""
+    from apps.frontdesk.models import CheckOut
+    return CheckOut.objects.filter(
+        check_in__reservation__guest=reservation.guest_id, check_in__reservation__hotel=reservation.hotel_id,
+        check_out_time__gte=folio.created_at,
+    ).exclude(check_in__reservation=reservation.pk).order_by('-check_out_time').values_list(
+        'check_out_time', flat=True).first()
+
+
 def earn_at_check_out(reservation, folios, user=None):
     """
     The points of a stay that ends now; returns how many. Called once, in the transaction
@@ -104,9 +119,16 @@ def earn_at_check_out(reservation, folios, user=None):
         return 0
     spent = Decimal('0')
     for folio in folios:
-        paid = sum((p.amount for p in Payment.objects.filter(folio=folio, status=Payment.Status.COMPLETED).exclude(
-            payment_method__in=Payment.NOT_MONEY)), Decimal('0'))
-        spent += max(min(paid, folio.total_charges + folio.total_taxes), Decimal('0'))
+        payments = Payment.objects.filter(folio=folio, status=Payment.Status.COMPLETED).exclude(
+            payment_method__in=Payment.NOT_MONEY)
+        counted = Decimal('0')
+        if folio.reservation_id is None:
+            # A bill of the guest himself belongs to every room he has: what was paid on it when
+            # he left the first one has given its points already.
+            before = _last_check_out(reservation, folio)
+            if before:
+                counted = _money_for(folio, payments.filter(payment_date__lte=before))
+        spent += max(_money_for(folio, payments) - counted, Decimal('0'))
     points = int(spent // program.spend_per_point)
     if points > 0:
         change_points(guest, points, 'EARN', f'Points of the stay {reservation.confirmation_number}',

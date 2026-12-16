@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from apps.properties.places import suggested_place
 from apps.properties.models import Property, Building, Floor, SystemSetting, Department, PropertyAmenity, TaxConfiguration
 
 
@@ -135,6 +136,8 @@ class PropertySerializer(serializers.ModelSerializer):
     code = serializers.CharField(max_length=20, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
     country = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    # a guess from the address, shown to the owner until he has chosen (location '')
+    location_suggestion = serializers.SerializerMethodField()
 
     class Meta:
         model = Property
@@ -144,6 +147,7 @@ class PropertySerializer(serializers.ModelSerializer):
             'website', 'check_in_time', 'check_out_time', 'currency',
             'timezone', 'star_rating', 'is_active', 'buildings', 'total_rooms',
             'disabled_modules', 'tax_id', 'vrn', 'no_show_percent',
+            'location', 'location_suggestion', 'zra_number',
         ]
         # switched through /api/v1/permissions/modules/ (system admin)
         read_only_fields = ['disabled_modules']
@@ -160,6 +164,14 @@ class PropertySerializer(serializers.ModelSerializer):
             suffix = secrets.token_hex(2).upper()
             data['code'] = f"{base}{suffix}"[:20]
         return data
+
+    def get_location_suggestion(self, prop):
+        return '' if prop.location else suggested_place(prop)
+
+    def validate_location(self, value):
+        if not value and self.instance is not None and self.instance.location:
+            raise serializers.ValidationError('Choose where this hotel is.')
+        return value
 
     def validate_currency(self, value):
         return clean_currency(value)

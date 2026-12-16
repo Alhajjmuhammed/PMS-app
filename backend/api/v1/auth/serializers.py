@@ -23,6 +23,8 @@ class AssignedPropertySerializer(serializers.Serializer):
     currency = serializers.CharField(read_only=True)
     # the hotel's clock: the apps show times and "today" in this zone
     timezone = serializers.CharField(read_only=True)
+    # where the hotel is ('' not chosen): the apps name authorities and funds by it
+    location = serializers.CharField(read_only=True)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -71,6 +73,9 @@ class MeSerializer(UserSerializer):
         from apps.poslink.services import feature_on
         if feature_on(obj.assigned_property):   # nothing about it for any other hotel
             data['restaurant_link'] = True
+        if obj.is_superuser and not obj.assigned_property:   # looks at all hotels together
+            from apps.properties.models import Property
+            data['locations'] = sorted(set(Property.objects.order_by().values_list('location', flat=True)))
         return data
 
     def get_permissions(self, obj):

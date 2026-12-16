@@ -472,6 +472,8 @@ class Invoice(models.Model):
     bill_to_address = models.TextField(_('bill to address'), blank=True)
     
     notes = models.TextField(_('notes'), blank=True)
+    # Where the hotel was when the invoice was made (apps/properties/places.py): its names stay.
+    place = models.CharField(max_length=10, blank=True, default='', editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:
@@ -479,6 +481,11 @@ class Invoice(models.Model):
         verbose_name_plural = _('invoices')
         ordering = ['-invoice_date']
     
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.folio_id:
+            self.place = getattr(self.folio.hotel, 'location', '')
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.invoice_number}"
 

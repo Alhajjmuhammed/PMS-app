@@ -11,7 +11,7 @@ from api.permissions import (
 )
 from django.db import transaction
 from api.audit import audit
-from api.perms import PermissionDenied, has_perm, is_system_admin
+from api.perms import PermissionDenied, has_perm, is_full_editor, is_system_admin
 from apps.properties.currency import CurrencyRefused, prepare_change
 from .serializers import (
     PropertySerializer, SystemSettingSerializer,
@@ -77,6 +77,9 @@ class PropertyDetailView(generics.RetrieveUpdateDestroyAPIView):
                 and serializer.validated_data['is_active'] != prop.is_active \
                 and not is_system_admin(self.request.user):
             raise PermissionDenied('system_admin', 'Only the system administrator can activate or deactivate a property.')
+        if serializer.validated_data.get('location', prop.location) != prop.location \
+                and not is_full_editor(self.request.user, prop.pk):
+            raise PermissionDenied(None, 'Only the owner or the system administrator can choose where this hotel is.')
         before = {f: getattr(prop, f) for f in serializer.validated_data}
         currency = serializer.validated_data.get('currency', prop.currency)
         if currency != prop.currency:

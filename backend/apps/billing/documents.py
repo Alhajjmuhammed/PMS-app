@@ -14,13 +14,14 @@ from django.utils import timezone
 
 from apps.core.business_date import property_tz
 from apps.core.money import format_money
+from apps.properties.places import NOT_FISCAL, word
 
 from .exchange import folio_currencies
 from .invoice_sw import translator
 from .models import RESTAURANT_CATEGORY
 
 CENT = Decimal('0.01')
-NOT_FISCAL = 'This is not a fiscal receipt.'
+RECEIPT = 'TRA receipt no.:'
 VOIDED, VOIDED_START = 'Voided: {description}', 'Voided: '
 # Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
 RESTAURANT_RECEIPT = {
@@ -54,6 +55,7 @@ def hotel_block(hotel):
         'address': _address_lines(hotel.address, hotel.city, hotel.state, hotel.postal_code, hotel.country),
         'phone': hotel.phone, 'email': hotel.email, 'website': hotel.website,
         'tin': hotel.tax_id, 'vrn': hotel.vrn,
+        'zra_number': hotel.zra_number if hotel.location == 'ZANZIBAR' else '',
     }
     return {k: v for k, v in block.items() if v or k in ('name', 'address')}
 
@@ -178,6 +180,8 @@ def build_document(folio, invoice=None):
     refunded = -sum((p.amount for p in payments if p.status == 'COMPLETED' and p.refund_of_id), Decimal('0'))
     receipts = [r for r in folio.fiscal_receipts.all() if not r.is_removed]
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
+    # What things are called: as when the invoice was made, else as where the hotel is now.
+    place = invoice.place if invoice else getattr(hotel, 'location', '')
     restaurant = {c.pk for c in charges if c.charge_code.category == RESTAURANT_CATEGORY}
     if restaurant:
         from apps.poslink.services import TAX_NOTE, line_words, settings_of
@@ -191,6 +195,7 @@ def build_document(folio, invoice=None):
         'folio_id': folio.pk,
         'folio_number': folio.folio_number,
         'currency': money['currency'],
+        'labels': {'tin': word(place, 'TIN:'), 'vrn': word(place, 'VRN:')},
         'hotel': hotel_block(hotel),
         'bill_to': _bill_to(folio, invoice),
         'stay': _stay(folio, tz),
@@ -203,7 +208,7 @@ def build_document(folio, invoice=None):
                if c.void_of_id and c.description.startswith(VOIDED_START) else {}),
             **({'words': words} if c.pk in restaurant and (words := line_words(c.description)) else {}),
         } for c in charges],
-        **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),
+        **({'restaurant_receipt': word(place, RESTAURANT_RECEIPT[settings_of(hotel).receipt_by])} if restaurant else {}),
         # Charges before discounts, and the discounts (below zero); '' without a discount.
         'charges_total': str(folio.total_charges - discounts) if discounts else '',
         'discount_total': str(discounts) if discounts else '',
@@ -220,10 +225,12 @@ def build_document(folio, invoice=None):
         'balance': money['amount_due'],              # without a leftover too small to pay
         # Receipts staff issued on the hotel's EFD / VFD and recorded; this document is never one.
         'fiscal_receipts': [{
+            # only where it is not the TRA's
+            **({'label': word(r.place, RECEIPT)} if word(r.place, RECEIPT) != RECEIPT else {}),
             'number': r.receipt_number, 'code': r.verification_code, 'url': r.verification_url,
             'date': f'{r.receipt_date.isoformat()} {r.receipt_time:%H:%M}',
         } for r in receipts],
-        'not_fiscal': '' if receipts else NOT_FISCAL,
+        'not_fiscal': '' if receipts else word(place, NOT_FISCAL),
         # The amount the invoice was made for, when the folio has changed since.
         'invoiced_total': str(invoice.total) if invoice and invoice.total != total else '',
     }
@@ -292,7 +299,8 @@ def render_pdf(doc, lang='en'):
     hotel = doc['hotel']
     left = [p(hotel['name'], big, bold=True)] + [p(line) for line in hotel['address']]
     left += [labelled(label, hotel[key]) for key, label in
-             (('phone', 'Phone:'), ('email', 'Email:'), ('website', 'Website:'), ('tin', 'TIN:'), ('vrn', 'VRN:'))
+             (('phone', 'Phone:'), ('email', 'Email:'), ('website', 'Website:'), ('tin', doc['labels']['tin']),
+              ('vrn', doc['labels']['vrn']), ('zra_number', 'ZRA no.:'))
              if key in hotel]
     facts = [(tr('{title} no.:', title=title), doc['number']), ('Date:', doc['date']), ('Due date:', doc['due_date']),
              ('Folio:', doc['folio_number'])]
@@ -301,7 +309,7 @@ def render_pdf(doc, lang='en'):
 
     bill_to = doc['bill_to']
     to = [p(tr('Bill to'), small), p(bill_to['name'], bold=True)] + [p(line) for line in bill_to['address']]
-    to += [labelled(label, bill_to[key]) for key, label in (('tin', 'TIN:'), ('guest', 'Guest:')) if bill_to.get(key)]
+    to += [labelled(label, bill_to[key]) for key, label in (('tin', doc['labels']['tin']), ('guest', 'Guest:')) if bill_to.get(key)]
     stay = []
     if doc['stay']:
         s = doc['stay']
@@ -378,7 +386,7 @@ def render_pdf(doc, lang='en'):
     story.append(Spacer(1, 5 * mm))
     for r in doc['fiscal_receipts']:
         story.append(Paragraph(
-            f"<b>{tr('TRA receipt no.:')}</b> {escape(r['number'])} &nbsp; <b>{tr('Verification code:')}</b> {escape(r['code'])}"
+            f"<b>{tr(r.get('label', RECEIPT))}</b> {escape(r['number'])} &nbsp; <b>{tr('Verification code:')}</b> {escape(r['code'])}"
             f" &nbsp; <b>{tr('Date:')}</b> {r['date']}", normal))
         if r['url']:
             story.append(p(r['url'], small))

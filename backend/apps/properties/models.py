@@ -7,6 +7,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from .places import Place
 # Re-export SystemSetting so admin.py can import it from this module
 from .settings_models import SystemSetting  # noqa: F401
 
@@ -68,6 +69,11 @@ class Property(models.Model):
     # Taxes and Settings
     tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)   # TIN in Tanzania
     vrn = models.CharField(_('VAT registration number'), max_length=50, blank=True)
+    # Where the hotel is, which decides whose taxes and funds apply (places.py). '': not chosen
+    # yet, as on the mainland. Chosen by the owner or the system admin, never guessed.
+    location = models.CharField(_('where the hotel is'), max_length=10, choices=Place.choices, blank=True, default='')
+    # Any number the ZRA gave the hotel besides TIN and VRN; printed on bills when filled in.
+    zra_number = models.CharField(_('ZRA number'), max_length=50, blank=True, default='')
     # The currency of every amount of this property (see apps/core/money.py).
     currency = models.CharField(_('currency'), max_length=3, default='TZS')
     timezone = models.CharField(_('timezone'), max_length=50, default='Africa/Dar_es_Salaam')

@@ -63,6 +63,20 @@ TEXTS = {
     'Airtel Money': 'Airtel Money',
     'HaloPesa': 'HaloPesa',
     'TRA receipt no.:': 'Namba ya risiti ya TRA:',
+    # (names by the hotel's place: apps/properties/places.py)
+    'ZRA (VFMS) receipt no.:': 'Namba ya risiti ya ZRA (VFMS):',
+    'Fiscal receipt no.:': 'Namba ya risiti ya kodi:',
+    'ZRA no.:': 'Namba ya ZRA:',
+    'Tax number:': 'Namba ya mlipakodi:',
+    'VAT number:': 'Namba ya VAT:',
+    'This is not a ZRA (VFMS) fiscal receipt.': 'Hii si risiti ya ZRA (VFMS).',
+    'This document is not a fiscal receipt.': 'Hati hii si risiti ya kodi.',
+    'Restaurant charges: ZRA (VFMS) receipt issued by the restaurant.':
+        'Gharama za mgahawa: risiti ya ZRA (VFMS) inatolewa na mgahawa.',
+    'Restaurant charges: ZRA (VFMS) receipt issued by the hotel.':
+        'Gharama za mgahawa: risiti ya ZRA (VFMS) inatolewa na hoteli.',
+    'The restaurant gives the fiscal receipt for its charges.': 'Mgahawa hutoa risiti ya kodi kwa gharama zake.',
+    'The hotel gives the fiscal receipt for the restaurant charges.': 'Hoteli hutoa risiti ya kodi kwa gharama za mgahawa.',
     'Verification code:': 'Namba ya uthibitisho:',
     'Restaurant ({name}), order {number}': 'Mgahawa ({name}), oda {number}',
     'Restaurant, order {number}': 'Mgahawa, oda {number}',

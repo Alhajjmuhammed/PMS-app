@@ -121,3 +121,4 @@ def prepare_change(prop, new, user=None, confirmed=False):
     check_change(prop, new, confirmed)
     if property_currency(prop) != new:
         set_rate(prop, second_currency='', user=user)
+        prop.taxes.exclude(own_rate=None).update(own_rate=None)   # was a rate to the old currency

@@ -2,7 +2,7 @@
 Billing Models for Hotel PMS
 """
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
@@ -143,6 +143,9 @@ class FolioCharge(models.Model):
     amount = models.DecimalField(_('amount'), max_digits=14, decimal_places=2)
     tax_amount = models.DecimalField(_('tax amount'), max_digits=14, decimal_places=2, default=0)
     
+    # What tax_amount consists of, as it was when it was charged; see taxes.py. []: not written down.
+    tax_parts = models.JSONField(default=list, blank=True, editable=False)
+    
     charge_date = models.DateField(_('charge date'), default=timezone.localdate)
     reference = models.CharField(_('reference'), max_length=100, blank=True)
     
@@ -170,6 +173,8 @@ class FolioCharge(models.Model):
             models.UniqueConstraint(fields=['folio', 'idempotency_key'], name='uniq_charge_idempotency_key'),
         ]
     
+    booked_room = None   # the ReservationRoom of a room night that is being posted
+
     def __str__(self):
         return f"{self.folio.folio_number} - {self.description}: {self.amount}"
     
@@ -183,9 +188,8 @@ class FolioCharge(models.Model):
 
         # Auto-compute tax from the property's TaxConfiguration when the
         # charge code is marked as taxable.  The category decides which
-        # tax rows apply (room vs. services).
+        # tax rows apply (room vs. services): see taxes.py.
         try:
-            from apps.properties.models import TaxConfiguration
             if not keep_tax_amount and self.charge_code_id and self.charge_code.is_taxable:
                 prop = None
                 if self.folio_id:
@@ -194,20 +198,15 @@ class FolioCharge(models.Model):
                     if prop is None and self.folio.guest_id:
                         prop = getattr(self.folio.guest, 'home_property', None)
                 if prop:
-                    is_room = self.charge_code.category == 'ROOM'
-                    tax_qs = TaxConfiguration.objects.filter(
-                        property=prop,
-                        is_active=True,
-                        **({'applies_to_room': True} if is_room else {'applies_to_services': True}),
-                    )
-                    tax_total = Decimal('0')
-                    for tax in tax_qs:
-                        if tax.is_percentage:
-                            tax_total += self.amount * tax.rate / Decimal('100')
-                        else:
-                            tax_total += tax.rate
+                    from .taxes import TaxTable, guests_of
+                    table = TaxTable(prop, self.charge_code.category == 'ROOM')
+                    keep = [p for p in self.tax_parts if 'persons' in p]
+                    # a room night (services.post_room_night) knows which booked room it is for
+                    guests = guests_of(self.booked_room) if table.per_person and self.booked_room and not keep else None
                     # half up, as in the quote (PricingService.room_tax)
-                    self.tax_amount = tax_total.quantize(Decimal('0.01'), ROUND_HALF_UP)
+                    self.tax_amount, parts = table.work_out(self.amount, guests, keep)
+                    if prop.location or any('persons' in p for p in parts):
+                        self.tax_parts = parts
         except Exception:
             pass  # Never crash a charge save over tax lookup
 

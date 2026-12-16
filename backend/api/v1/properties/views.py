@@ -343,7 +343,23 @@ class PropertyAmenityDetailView(generics.RetrieveUpdateDestroyAPIView):
         return queryset
 
 
-class TaxConfigurationListCreateView(generics.ListCreateAPIView):
+class _TaxAudit:
+    """Who changed a tax, and how: it goes on every bill from then on."""
+    FIELDS = ('name', 'rate', 'is_percentage', 'applies_to_room', 'applies_to_services', 'is_active', 'per_person',
+              'count_children', 'currency', 'own_rate')
+
+    def log_tax(self, action, tax, before=None):
+        now = {f: str(getattr(tax, f)) for f in self.FIELDS}
+        changes = {f: [(before or {}).get(f, ''), v] for f, v in now.items() if (before or {}).get(f, '') != v}
+        if changes:
+            audit(self.request, action, f'Tax {tax.name} changed', target=tax, prop=tax.property, extra={'changes': changes})
+
+    def perform_update(self, serializer):
+        before = {f: str(getattr(serializer.instance, f)) for f in self.FIELDS}
+        self.log_tax('UPDATE', serializer.save(), before)
+
+
+class TaxConfigurationListCreateView(_TaxAudit, generics.ListCreateAPIView):
     """List all tax configurations or create a new one."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = TaxConfigurationSerializer
@@ -361,13 +377,10 @@ class TaxConfigurationListCreateView(generics.ListCreateAPIView):
     
     def perform_create(self, serializer):
         prop = self.request.user.assigned_property
-        if prop:
-            serializer.save(property=prop)
-        else:
-            serializer.save()
+        self.log_tax('CREATE', serializer.save(property=prop) if prop else serializer.save())
 
 
-class TaxConfigurationDetailView(generics.RetrieveUpdateDestroyAPIView):
+class TaxConfigurationDetailView(_TaxAudit, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a tax configuration."""
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = TaxConfigurationSerializer

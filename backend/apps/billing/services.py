@@ -395,7 +395,7 @@ def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
         list(Folio.objects.select_for_update(no_key=True).filter(pk=folio.pk).values_list('pk', flat=True))
         if room_night_posted(folio, res_room, night, charge_code):
             return None
-        return FolioCharge.objects.create(
+        charge = FolioCharge(
             folio=folio,
             charge_code=charge_code,
             description=room_night_description(res_room, night),
@@ -405,6 +405,9 @@ def post_room_night(folio, res_room, night, posted_by=None, charge_code=None):
             reference=room_night_reference(res_room, night),
             posted_by=posted_by,
         )
+        charge.booked_room = res_room
+        charge.save()
+        return charge
 
 
 def in_house_on(prop, day):

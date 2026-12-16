@@ -117,8 +117,17 @@ def tax_breakdown(charges, taxes):
         total = charge.tax_amount or Decimal('0')
         if not total:
             continue
+        if charge.tax_parts:   # written down when it was charged
+            for part in charge.tax_parts:
+                people = part.get('persons', 0)
+                key = (part['tax'], part['name'], part['rate'])
+                add(key, part['name'], part['rate'], charge.amount if not people else Decimal('0'), Decimal(part['amount']))
+                if people:
+                    rows[key]['persons'] = rows[key].get('persons', 0) + people
+                    rows[key].setdefault('each', {})[(part['each'], part['currency'], part['fx'])] = True
+            continue
         is_room = charge.charge_code.category == 'ROOM'
-        mine = [t for t in taxes if (t.applies_to_room if is_room else t.applies_to_services)]
+        mine = [t for t in taxes if not t.per_person and (t.applies_to_room if is_room else t.applies_to_services)]
         parts = [charge.amount * t.rate / 100 if t.is_percentage else -t.rate if charge.void_of_id else t.rate for t in mine]
         # The tax of a discount is its share of taxes that were each rounded: some cents more or less.
         slack = 1 if charge.discount_id else CENT
@@ -128,13 +137,31 @@ def tax_breakdown(charges, taxes):
         parts = [p.quantize(CENT) for p in parts]
         parts[-1] = total - sum(parts[:-1])   # the rows add up to the tax charged
         for tax, part in zip(mine, parts):
-            add(tax.pk, tax.name, _num(tax.rate) if tax.is_percentage else None, charge.amount, part)
+            rate = _num(tax.rate) if tax.is_percentage else None
+            add((tax.pk, tax.name, rate), tax.name, rate, charge.amount, part)
     out = [row for row in rows.values() if row['amount'] or row['taxable']]   # a voided charge leaves nothing
     if len(out) > 1:
         for row in out:
             if row['name'] == 'Tax' and row['rate'] is None:
                 row['name'] = 'Other tax'
+    for row in out:
+        if 'persons' in row:
+            row['detail'] = _per_person(row.pop('persons'), list(row.pop('each')))
     return out
+
+
+PER_PERSON = '{count} guest nights x {amount}'
+PER_PERSON_AT = '{count} guest nights x {amount} ({rate})'
+GUEST_NIGHTS = '{count} guest nights'
+
+
+def _per_person(count, each):
+    """How a tax per person was worked out, as a text with its values: 6 guest nights x USD 3 (1 USD = 2,500 TZS)."""
+    if len(each) > 1:   # the amount or the exchange rate changed during the stay
+        return {'text': GUEST_NIGHTS, 'values': {'count': str(count)}}
+    (amount, currency, fx), = each
+    values = {'count': str(count), 'amount': f'{currency} {Decimal(amount):,f}'}
+    return {'text': PER_PERSON_AT, 'values': {**values, 'rate': fx}} if fx else {'text': PER_PERSON, 'values': values}
 
 
 def current_invoice(folio):
@@ -342,7 +369,9 @@ def render_pdf(doc, lang='en'):
     totals.append((tr('Subtotal'), cash(doc['subtotal']), False))
     for tax in doc['taxes']:
         name = tr(tax['name']) + (f" {tax['rate']}%" if tax['rate'] else '')
-        totals.append((tr('{name} on {amount}', name=name, amount=cash(tax['taxable'])), cash(tax['amount']), False))
+        how = tax.get('detail')
+        totals.append((f"{name}: {tr(how['text'], **how['values'])}" if how else
+                       tr('{name} on {amount}', name=name, amount=cash(tax['taxable'])), cash(tax['amount']), False))
     if len(doc['taxes']) > 1:
         totals.append((tr('Total tax'), cash(doc['tax_total']), False))
     totals.append((tr('Total'), cash(doc['total']), True))

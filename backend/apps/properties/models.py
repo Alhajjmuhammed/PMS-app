@@ -2,6 +2,8 @@
 Property and Hotel Models for Hotel PMS
 """
 
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -249,6 +251,21 @@ class TaxConfiguration(models.Model):
     rate = models.DecimalField(_('rate (%) or amount'), max_digits=12, decimal_places=2,
                                validators=[MinValueValidator(0)])
     is_percentage = models.BooleanField(_('is percentage'), default=True)
+    class Kind(models.TextChoices):
+        VAT = 'VAT', _('VAT')
+        LEVY = 'LEVY', _('Hotel levy')
+        INFRASTRUCTURE = 'INFRASTRUCTURE', _('Infrastructure tax')
+
+    # Which known tax this is (tax_suggestions.py), for the warnings; '' any other.
+    kind = models.CharField(max_length=15, choices=Kind.choices, blank=True, default='')
+    # An amount for each guest and night of a room (apps/billing/taxes.py), in ``currency``
+    # ('': the hotel's own) at ``own_rate`` ("1 currency = own_rate of the hotel's"; None: the
+    # hotel's exchange rate).
+    per_person = models.BooleanField(_('per person and night'), default=False)
+    count_children = models.BooleanField(_('children count'), default=True)
+    currency = models.CharField(_('currency of the amount'), max_length=3, blank=True, default='')
+    own_rate = models.DecimalField(_('exchange rate for this tax'), max_digits=18, decimal_places=6, null=True,
+                                   blank=True, validators=[MinValueValidator(Decimal('0.000001'))])
     applies_to_room = models.BooleanField(_('applies to room'), default=True)
     applies_to_services = models.BooleanField(_('applies to services'), default=True)
     is_active = models.BooleanField(_('active'), default=True)

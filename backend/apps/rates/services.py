@@ -101,7 +101,8 @@ class PricingService:
             return {'error': str(e)}
 
         subtotal = sum((night['rate'] for night in nightly), Decimal('0'))
-        tax_amount = PricingService.room_tax(room_type.hotel, [night['rate'] for night in nightly])
+        tax_amount = PricingService.room_tax(room_type.hotel, [night['rate'] for night in nightly],
+                                             [(adults, children)] * len(nightly))
         total = subtotal + tax_amount
         return {
             'nights': nights,
@@ -127,16 +128,20 @@ class PricingService:
         }
 
     @staticmethod
-    def room_tax(hotel, rates):
-        """The tax the folio will add to these room nights (see FolioCharge.save)."""
+    def room_tax(hotel, rates, guests=()):
+        """
+        The tax the folio will add to these room nights (see FolioCharge.save). ``guests``:
+        (adults, children) of each night, for a tax per person.
+        """
+        from itertools import zip_longest
+
         from apps.billing.models import ChargeCode
-        from apps.properties.models import TaxConfiguration
+        from apps.billing.taxes import TaxTable
 
         if ChargeCode.objects.filter(code='ROOM', is_taxable=False).exists():
             return Decimal('0')
-        taxes = list(TaxConfiguration.objects.filter(property=hotel, is_active=True, applies_to_room=True))
-        return sum((sum((rate * tax.rate / 100 if tax.is_percentage else tax.rate for tax in taxes),
-                        Decimal('0')).quantize(CENT, ROUND_HALF_UP) for rate in rates), Decimal('0'))
+        table = TaxTable(hotel, is_room=True)
+        return sum((table.work_out(rate, people)[0] for rate, people in zip_longest(rates, guests)), Decimal('0'))
 
     # ── one night's price ────────────────────────────────────────────────────
 

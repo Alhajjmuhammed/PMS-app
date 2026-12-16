@@ -287,10 +287,35 @@ class TaxConfigurationSerializer(serializers.ModelSerializer):
         model = TaxConfiguration
         fields = [
             'id', 'property', 'property_name', 'name', 'code', 'rate',
-            'is_percentage', 'applies_to_room', 'applies_to_services', 'is_active'
+            'is_percentage', 'applies_to_room', 'applies_to_services', 'is_active',
+            'kind', 'per_person', 'count_children', 'currency', 'own_rate',
         ]
         read_only_fields = ['id']
     
+    def validate_currency(self, value):
+        return clean_currency(value) if value else ''
+
+    def _check_per_person(self, data, percentage):
+        """An amount for each guest and night: only on rooms, and with a way into the hotel's currency."""
+        from apps.billing.taxes import conversion
+
+        def now(field, default=None):
+            return data.get(field, getattr(self.instance, field, default))
+        if not now('per_person', False):
+            if now('currency', '') or now('own_rate'):
+                raise serializers.ValidationError({'currency': 'Only a tax per person can be in another currency.'})
+            return
+        if percentage:
+            raise serializers.ValidationError({'is_percentage': 'A tax per person is an amount, not a percentage.'})
+        if now('rate') <= 0:
+            raise serializers.ValidationError({'rate': 'Enter the amount for one guest and night.'})
+        data.update(applies_to_room=True, applies_to_services=False)
+        prop = _effective_property(self, data)
+        tax = TaxConfiguration(property=prop, currency=now('currency', ''), own_rate=now('own_rate'))
+        if now('is_active', True) and prop and conversion(tax, prop) is None:
+            raise serializers.ValidationError({'own_rate': 'Enter the exchange rate for this tax, or set the exchange rate of the '
+                                                           'hotel first.'})
+
     def validate_rate(self, value):
         """Validate tax rate."""
         if value < 0:
@@ -302,6 +327,7 @@ class TaxConfigurationSerializer(serializers.ModelSerializer):
         percentage = data.get('is_percentage', getattr(self.instance, 'is_percentage', True))
         if percentage and data.get('rate', getattr(self.instance, 'rate', 0)) > 100:
             raise serializers.ValidationError({'rate': "Tax rate must be between 0 and 100."})
+        self._check_per_person(data, percentage)
         property_obj = _effective_property(self, data)
         code = data.get('code', getattr(self.instance, 'code', None))
         

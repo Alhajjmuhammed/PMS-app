@@ -23,8 +23,14 @@ class AssignedPropertySerializer(serializers.Serializer):
     currency = serializers.CharField(read_only=True)
     # the hotel's clock: the apps show times and "today" in this zone
     timezone = serializers.CharField(read_only=True)
-    # where the hotel is ('' not chosen): the apps name authorities and funds by it
+    # where the hotel is: the apps name authorities and funds by it; left out until somebody has chosen
     location = serializers.CharField(read_only=True)
+
+    def to_representation(self, prop):
+        data = super().to_representation(prop)
+        if not data['location']:
+            del data['location']
+        return data
 
 
 class UserSerializer(serializers.ModelSerializer):

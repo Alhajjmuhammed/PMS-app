@@ -13,6 +13,7 @@ from .models import TaxConfiguration
 from .places import Place
 
 Kind = TaxConfiguration.Kind
+INFRASTRUCTURE_TAX = 'USD 1 to 5'   # the law itself is in dollars, whatever the hotel's currency is
 VAT_RATE = {Place.ZANZIBAR.value: 15, Place.MAINLAND.value: 18}
 
 
@@ -32,7 +33,7 @@ SUGGESTIONS = {
              'only; ask your accountant about other sales.', applies_to_services=False),
         _tax(Kind.INFRASTRUCTURE, 'Infrastructure tax', '', 'For each guest and night, in US dollars: 1 to 5 by star class. Ask your '
              'accountant for the amount of your hotel, and whether children count.', is_percentage=False, per_person=True,
-             currency='USD', applies_to_services=False),
+             currency=INFRASTRUCTURE_TAX[:3], applies_to_services=False),
     ],
 }
 

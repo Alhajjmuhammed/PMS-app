@@ -40,6 +40,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { hotelTime, showDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import LoadFailed from './LoadFailed';
 import { tNodes } from '@/lib/i18nNodes';
 
 interface LayoutProps {
@@ -341,6 +342,7 @@ export default function Layout({ children, title }: LayoutProps) {
               <PropertySwitcher className="mt-1.5 sm:hidden" />
             </div>
           )}
+          <LoadFailed />
           {children}
         </main>
       </div>

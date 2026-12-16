@@ -15,6 +15,7 @@ import NoPermission from './NoPermission';
 import { btnPrimary, btnSecondary } from './ui';
 import { PickPropertyPrompt } from './PropertyPicker';
 import { t } from '@/lib/i18n';
+import { useLoadTries } from '@/lib/loadFailures';
 
 function Loading() {
   return (
@@ -51,6 +52,7 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname() || '/';
   const router = useRouter();
   const { user, loading, problem, permissions, isSystemAdmin, actingProperty } = useAuth();
+  const tries = useLoadTries();
 
   const decision = decideRoute(pathname, loading ? null : user, permissions, !isSystemAdmin || !!actingProperty);
   const isPublic = decideRoute(pathname, null, permissions) === 'allow';
@@ -79,5 +81,5 @@ export default function RouteGuard({ children }: { children: ReactNode }) {
   // A new property choice remounts the page so it loads that property's data, and
   // again if /auth/me then says the property has another currency or time zone.
   const own = isSystemAdmin ? user?.assigned_property : null;
-  return <Fragment key={`${actingProperty?.id ?? 'none'}:${own?.currency ?? ''}:${own?.timezone ?? ''}`}>{children}</Fragment>;
+  return <Fragment key={`${actingProperty?.id ?? 'none'}:${own?.currency ?? ''}:${own?.timezone ?? ''}:${tries}`}>{children}</Fragment>;
 }

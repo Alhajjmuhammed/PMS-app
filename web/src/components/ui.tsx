@@ -15,6 +15,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { t } from '@/lib/i18n';
 import { mayLeave } from '@/lib/unsaved';
+import { useLoadFailed } from '@/lib/loadFailures';
 
 type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
@@ -192,11 +193,13 @@ export function LoadingState() {
 }
 
 export function EmptyState({ icon: IconCmp, title, text, action }: { icon: Icon; title: string; text?: string; action?: ReactNode }) {
+  // Not loaded is not the same as empty.
+  const failed = useLoadFailed();
   return (
     <div className="text-center py-20 text-slate-400">
       <IconCmp className="w-14 h-14 mx-auto mb-3 opacity-30" />
-      <p className="font-medium">{title}</p>
-      {text && <p className="text-sm mt-1">{text}</p>}
+      <p className="font-medium">{failed ? t('Could not be loaded') : title}</p>
+      {!failed && text && <p className="text-sm mt-1">{text}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

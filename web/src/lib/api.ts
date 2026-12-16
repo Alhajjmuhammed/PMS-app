@@ -4,6 +4,7 @@ import {
   API_NOTICE_EVENT, ApiNotice, PERMISSIONS_STALE_EVENT, apiErrorMessage, isBadPropertyError,
 } from './apiErrors';
 import { t } from './i18n';
+import { loadFailed, loadWorked } from './loadFailures';
 import { forgetUnsaved } from './unsaved';
 
 /**
@@ -13,6 +14,8 @@ import { forgetUnsaved } from './unsaved';
 declare module 'axios' {
   interface AxiosRequestConfig {
     quiet?: boolean;
+    /** Set by the client: the page that asked. */
+    askedFrom?: string;
   }
 }
 
@@ -70,6 +73,7 @@ class APIClient {
     // Request interceptor - Add auth token
     this.client.interceptors.request.use(
       (config) => {
+        if (typeof window !== 'undefined') config.askedFrom = window.location.pathname;
         const token = this.getAccessToken();
         if (token) {
           config.headers.Authorization = `Token ${token}`;
@@ -95,6 +99,7 @@ class APIClient {
       (response) => {
         // Accepted by the server: what was typed is saved. (Asking for a price or reading a notification saves nothing.)
         if ((response.config.method ?? 'get') !== 'get' && !/calculate-price|notifications/.test(response.config.url ?? '')) forgetUnsaved();
+        if (response.config.method === 'get') loadWorked(response.config.url);
         return response;
       },
       async (error) => {
@@ -118,6 +123,10 @@ class APIClient {
 
         const status = error.response?.status;
         const data = error.response?.data;
+        // A 4xx is an answer the page deals with; no answer or a broken server is not.
+        if (originalRequest?.method === 'get' && originalRequest.responseType !== 'blob' && !axios.isCancel(error) && (status === undefined || status >= 500)) {
+          loadFailed(originalRequest.url, originalRequest.askedFrom);
+        }
         if (shouldAnnounceForbidden(status, originalRequest?.url)) {
           if (!originalRequest?.quiet) {
             const notice: ApiNotice = {

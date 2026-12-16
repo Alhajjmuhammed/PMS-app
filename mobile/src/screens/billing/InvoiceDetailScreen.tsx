@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Card, Text, Button, Divider, DataTable } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ErrorMessage } from '../../components';
 import { InvoiceHotel } from '../../components/InvoiceHotel';
+import { RestaurantOrderModal } from '../../components/RestaurantOrder';
 import { money, toNumber } from '../../utils/format';
 import { inSecondCurrency, paymentLine } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -14,12 +15,26 @@ import { t, tCode, tServer } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 
+/** The text of a line of the bill; the number of a restaurant order in it looks like a link (the row opens it). */
+function LineText({ text, number }: { text: string; number?: string }) {
+  if (!number) return <>{text}</>;
+  const at = text.lastIndexOf(number);
+  return (
+    <>
+      {at < 0 ? `${text} ` : text.slice(0, at)}
+      <Text style={styles.orderLink}>{number}</Text>
+      {at < 0 ? '' : text.slice(at + number.length)}
+    </>
+  );
+}
+
 export default function InvoiceDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const invoiceId = route.params?.invoiceId;
   const { canDo, canAccessScreen } = usePermissions();
   const queryClient = useQueryClient();
+  const [orderOf, setOrderOf] = useState<number | null>(null);   // the restaurant charge whose order is open
 
   const { data: invoice, isLoading, error, refetch } = useQuery({
     queryKey: ['invoice', invoiceId],
@@ -81,13 +96,14 @@ export default function InvoiceDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
+      <RestaurantOrderModal chargeId={orderOf} onClose={() => setOrderOf(null)} />
       <InvoiceHotel doc={doc} />
 
       {/* Invoice Header */}
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerText}>
               <Text variant="headlineSmall">{invoice.invoice_number}</Text>
               <Text variant="bodySmall" style={styles.subtitle}>
                 {invoice.bill_to_name || folio?.guest_name || ''}
@@ -131,20 +147,28 @@ export default function InvoiceDetailScreen() {
             {t('Line Items')}
           </Text>
           <DataTable>
-            <DataTable.Header>
+            <DataTable.Header style={styles.row}>
               <DataTable.Title style={styles.wide}>{t('Description')}</DataTable.Title>
               <DataTable.Title numeric style={styles.narrow}>{t('Qty')}</DataTable.Title>
               <DataTable.Title numeric style={styles.amount}>{t('Amount')}</DataTable.Title>
             </DataTable.Header>
 
             {lines.map((item: any, index: number) => (
-              <DataTable.Row key={item.id ?? index}>
-                <DataTable.Cell style={styles.wide}>
+              <DataTable.Row key={item.id ?? index} style={styles.row} accessibilityRole={item.restaurant_charge ? 'button' : undefined}
+                accessibilityHint={item.restaurant_charge ? t('Show order {number}', { number: item.order_number }) : undefined}
+                onPress={item.restaurant_charge ? () => setOrderOf(item.restaurant_charge) : undefined}>
+                {/* Not a DataTable.Cell: that is a switched-off button of its own */}
+                <View style={[styles.cell, styles.wide]}>
                   {/* Own Text: a plain string is cut after one line, which hid the order number on a phone */}
-                  <Text variant="bodyMedium" style={styles.lineText}>{tServer(item.description || '-')}</Text>
-                </DataTable.Cell>
+                  <Text variant="bodyMedium" style={styles.lineText}>
+                    <LineText text={tServer(item.description || '-')} number={item.restaurant_charge ? item.order_number : ''} />
+                  </Text>
+                </View>
                 <DataTable.Cell numeric style={styles.narrow}>{String(item.quantity ?? 1)}</DataTable.Cell>
-                <DataTable.Cell numeric style={styles.amount}>{money(item.amount)}</DataTable.Cell>
+                <DataTable.Cell numeric style={styles.amount}>
+                  {/* Own Text: a large amount goes to a second line, never "TZS 210,..." */}
+                  <Text variant="bodyMedium" style={styles.amountText}>{money(item.amount)}</Text>
+                </DataTable.Cell>
               </DataTable.Row>
             ))}
           </DataTable>
@@ -178,7 +202,8 @@ export default function InvoiceDetailScreen() {
           {!doc?.invoiced_total && (doc?.taxes ?? []).map((tax: any) => (
             <View key={tax.name} style={styles.totalRow}>
               <Text variant="bodySmall" style={styles.label}>
-                {'   '}{t('{tax} on {amount}', { tax: `${tax.name}${tax.rate ? ` ${tax.rate}%` : ''}`, amount: money(tax.taxable, doc.currency) })}
+                {'   '}{tax.detail ? `${t(tax.name)}: ${t(tax.detail.text, tax.detail.values)}`
+                  : t('{tax} on {amount}', { tax: `${t(tax.name)}${tax.rate ? ` ${tax.rate}%` : ''}`, amount: money(tax.taxable, doc.currency) })}
               </Text>
               <Text variant="bodySmall" style={styles.label}>{money(tax.amount, doc.currency)}</Text>
             </View>
@@ -318,7 +343,9 @@ export default function InvoiceDetailScreen() {
 const styles = StyleSheet.create({
   wide: { flex: 2.4 },
   narrow: { flex: 0.7 },
-  amount: { flex: 1.7 },
+  amount: { flex: 1.9, paddingLeft: 8 },
+  amountText: { flexShrink: 1, textAlign: 'right' },
+  row: { paddingHorizontal: 0 },
   lineText: { flexShrink: 1, paddingVertical: 6 },
   container: {
     flex: 1,
@@ -337,7 +364,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
+  headerText: { flexShrink: 1 },
   subtitle: {
     color: C.muted,
     marginTop: 4,
@@ -391,6 +421,14 @@ const styles = StyleSheet.create({
   paymentAmount: {
     color: C.ok,
     fontWeight: '600',
+  },
+  cell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  orderLink: {
+    color: C.brand,
+    textDecorationLine: 'underline',
   },
   paymentTitle: {
     flexShrink: 1,

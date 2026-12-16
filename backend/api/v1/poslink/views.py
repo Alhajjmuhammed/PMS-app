@@ -9,6 +9,7 @@ from io import StringIO
 
 from django.http import Http404, HttpResponse
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -23,8 +24,8 @@ from apps.billing.invoice_sw import translator
 from apps.core.business_date import property_today
 from apps.core.money import property_currency
 from apps.frontdesk.models import CheckIn
-from apps.poslink import client, services
-from apps.poslink.models import LinkSettings, PosLink, StaySettings
+from apps.poslink import client, order_copy, services
+from apps.poslink.models import LinkSettings, PosLink, RoomCharge, StaySettings
 from apps.poslink.services import LinkRefused, amount_text
 from apps.properties.models import Property
 
@@ -156,6 +157,7 @@ class OverviewView(_StaffView):
             'settings': SettingsSerializer(services.settings_of(prop)).data,
             'currency': property_currency(prop), 'second_currency': rate.second_currency if rate else None,
             'links': [link_info(link) for link in prop.pos_links.all()],
+            'off_because': services.hotel_off(prop),
             'can_connect': is_system_admin(request.user),
             'can_see_statement': has_perm(request.user, 'billing.view'),
         })
@@ -244,6 +246,7 @@ CSV_COLUMNS = (
     ('Date', 'at'), ('Restaurant', 'restaurant'), ('Outlet', 'outlet'), ('Order', 'order_number'), ('Room', 'room'),
     ('Guest', 'guest'), ('Folio', 'folio_number'), ('Cashier', 'cashier'), ('Amount', 'amount'),
     ('Currency', 'currency'), ('Amount on the bill', 'amount_posted'), ('Hotel currency', 'currency_posted'),
+    ('Exchange rate', 'rate_text'),
     ('Status', None), ('Taken back', 'reversed_at'), ('Reason', 'reverse_reason'), ('Key', 'key'),
 )
 
@@ -281,8 +284,9 @@ class StatementView(_StaffView):
         for row in data['charges']:
             writer.writerow([tr('Taken back' if row['reversed'] else 'On the bill') if name is None else _cell(row[name])
                              for _title, name in CSV_COLUMNS])
-        for title, name in (('Total', 'total'), ('Taken back', 'taken_back'), ('Total on bills', 'net_total')):
-            writer.writerow([tr(title), *[''] * 9, data[name], data['currency']])
+        for of in (data, *data['other_totals']):
+            for title, name in (('Total', 'total'), ('Taken back', 'taken_back'), ('Total on bills', 'net_total')):
+                writer.writerow([tr(title), *[''] * 9, of[name], of['currency']])
         response = HttpResponse('﻿' + out.getvalue(), content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = f'attachment; filename="restaurant_charges_{start}_{end}.csv"'
         return response
@@ -302,5 +306,41 @@ class DifferencesView(_StaffView):
         except client.LinkError as exc:
             raise LinkRefused(
                 'The restaurant system cannot send its list yet. Check the differences there.'
-                if exc.status == 404 else str(exc), 'NO_ANSWER') from None
+                if exc.status == 404 else services.trouble(link, exc), 'NO_ANSWER') from None
         return Response({**found, 'from': start.isoformat(), 'to': end.isoformat()})
+
+
+# ── the order behind a charge ────────────────────────────────────────────────
+
+def _own_charge(request, pk):
+    """
+    A charge on a bill of the caller's hotel, as the bills themselves (a system admin who chose no
+    hotel: any). It stays readable when the hotel has no restaurant any more: so does the bill.
+    """
+    charges = RoomCharge.objects.exclude(state=RoomCharge.State.BURNED).select_related('link__property', 'folio')
+    prop = request.user.assigned_property
+    if prop or not is_system_admin(request.user):
+        charges = charges.filter(link__property=prop)
+    charge = charges.filter(pk=pk).first()
+    if charge is None:
+        raise NotFound('This restaurant order was not found.')
+    return charge
+
+
+class OrderView(_StaffView):
+    """What the guest ordered, for one restaurant line on a bill."""
+    required_perms = {'GET': 'billing.view'}
+
+    def get(self, request, pk):
+        return Response(order_copy.view(_own_charge(request, pk)))
+
+
+class OrderPrintedView(_StaffView):
+    """Called when somebody prints the copy: it is written to the audit log."""
+    required_perms = {'POST': 'billing.view'}
+
+    def post(self, request, pk):
+        charge = _own_charge(request, pk)
+        audit(request, 'PRINT', f'Copy of restaurant order {charge.order_number} printed, room {charge.room}',
+              target=charge, prop=charge.link.property, extra={'folio': charge.folio and charge.folio.folio_number})
+        return Response({'ok': True})

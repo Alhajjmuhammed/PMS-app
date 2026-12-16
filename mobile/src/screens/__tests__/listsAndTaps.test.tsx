@@ -73,6 +73,16 @@ it('"Open" requests include those given to somebody or put on hold', async () =>
   ['Work PENDING', 'Work ASSIGNED', 'Work ON_HOLD'].forEach((title) => expect(screenText()).toContain(title));
 });
 
+it('a list that is still loading does not say that it is empty', async () => {
+  mockRequests.mockReturnValue(new Promise(() => undefined));
+  mockTasks.mockReturnValue(new Promise(() => undefined));
+  await show(<MaintenanceListScreen />);
+  expect(screenText()).not.toContain('No requests found');
+  await show(<HousekeepingListScreen />);
+  expect(screenText()).not.toContain('No tasks found');
+  expect(screenText()).toContain('Loading...');
+});
+
 it('a room inspected after the cleaning stays under "Done"', async () => {
   mockTasks.mockImplementation(({ status }: any) => Promise.resolve({ data: [{ id: status, room_number: `R-${status}`, status, task_type: 'CLEANING' }] }));
   await show(<HousekeepingListScreen />);

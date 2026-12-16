@@ -12,3 +12,8 @@ def tell_stay_closed(pk):
 @shared_task(ignore_result=True)
 def tell_waiting_stays():
     return services.tell_waiting()
+
+
+@shared_task(ignore_result=True)
+def tell_state(pk):
+    services.tell_state(pk)

@@ -99,7 +99,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
+          <button aria-label={t('Previous page')} onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             <ChevronLeftIcon className="w-4 h-4" />
           </button>
@@ -117,7 +117,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
               </button>
             );
           })}
-          <button onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+          <button aria-label={t('Next page')} onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             <ChevronRightIcon className="w-4 h-4" />
           </button>
@@ -308,7 +308,7 @@ export default function GuestsPage() {
         </StatGrid>
 
         {/* Search */}
-        <form onSubmit={handleSearch} className="flex gap-2">
+        <form data-filter onSubmit={handleSearch} className="flex gap-2">
           <div className="relative flex-1">
             <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -331,7 +331,7 @@ export default function GuestsPage() {
         ) : (
           <>
             <TableCard>
-              <table className="w-full text-sm">
+              <table className="table-actions w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
                     <th className={thClass}>{t('Guest')}</th>
@@ -464,6 +464,8 @@ export default function GuestsPage() {
           <div>
             <label className={labelClass}>{t('ID Type')}</label>
             <select {...inp('id_type')} className={inputClass}>
+              {/* (the phone app takes any text) */}
+              {!ID_TYPE_OPTIONS.some((o) => o.value === form.id_type) && <option value={form.id_type}>{form.id_type}</option>}
               {ID_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
             </select>
           </div>

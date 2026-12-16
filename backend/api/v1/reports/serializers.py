@@ -24,7 +24,7 @@ def night_audit_date_error(prop, business_date, user=None, force=False):
             return None
         return (
             f"Today's night audit can only run after {night_audit_cutoff_hour():02d}:00 "
-            f"(property time). The hotel owner can override with \"force\": true."
+            "(property time). The hotel owner can run it earlier."
         )
     return None
 

@@ -69,7 +69,7 @@ export default function MissingFiscalReceiptsPage() {
           actions={<Link href="/billing" className={btnSecondary}><ArrowLeftIcon className="h-4 w-4" />{' '}{t('Back')}</Link>}
         />
 
-        <form onSubmit={(e) => { e.preventDefault(); load(dates, 1); }} className="flex flex-wrap items-end gap-3">
+        <form data-filter onSubmit={(e) => { e.preventDefault(); load(dates, 1); }} className="flex flex-wrap items-end gap-3">
           {(['start_date', 'end_date'] as const).map((key) => (
             <div key={key}>
               <label htmlFor={key} className={labelClass}>{key === 'start_date' ? t('From') : t('To')}</label>

@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from apps.billing.adjustments import apply_discount, cancel_discount
 from apps.billing.exchange import set_rate
-from apps.billing.models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
+from apps.billing.models import ChargeCode, Folio, FolioCharge, FolioDiscount, Invoice, InvoiceCounter, Payment
 from apps.billing.payments import refund_payment, take_payment, void_payment
 from apps.billing.services import BillingService, next_invoice_number
 from apps.core.business_date import property_today
@@ -339,3 +339,31 @@ class TestMoneyOnTheDocument:
         assert Decimal(before['balance']) == 0 and before['second']['total'] == '71.60'
         set_rate(h['hotel'], second_currency='USD', unit_currency='USD', rate=Decimal('2600'))
         assert doc_of(h, c)['second'] == before['second']
+
+
+@pytest.mark.django_db
+def test_lines_the_pms_writes_itself_are_in_the_language_of_the_bill():
+    h = make_bill('OWN')
+    add_charge = {'folio': h['folio'], 'charge_code': h['room_code'], 'unit_price': Decimal('100')}
+    FolioCharge.objects.create(description='Room rate for 2026-12-05 - Room 306', **add_charge)
+    FolioCharge.objects.create(description='No-show penalty for OWN-1', **add_charge)
+    FolioCharge.objects.create(description='POS Order #12 - Garden Bar', **add_charge)
+    night = FolioCharge.objects.create(description='Room rate for 2026-12-06 - Room 306', **add_charge)
+    FolioCharge.objects.create(description='Voided: Room rate for 2026-12-06 - Room 306', void_of=night, **add_charge)
+    FolioCharge.objects.create(description='Room rate agreed by phone', **add_charge)
+    FolioCharge.objects.create(description='Guests 3 instead of 2: 2026-12-05 - Room 306', **add_charge)
+    more = FolioCharge.objects.create(description='Guests 1 instead of 2: 2026-12-06 - Room 306', **add_charge)
+    FolioCharge.objects.create(description=f'Voided: {more.description}', void_of=more, **add_charge)
+    for kind, value, why in ((FolioDiscount.DiscountType.PERCENT, '2.5', 'kind'), (FolioDiscount.DiscountType.AMOUNT, '7', 'late')):
+        apply_discount(h['folio'], discount_type=kind, value=Decimal(value), reason=why)
+    client = client_for(h['hotel'], 'own@mod.test')[0]
+    url = f"/api/v1/billing/folios/{h['folio'].pk}/export/"
+    swahili, english = (pdf_text(client.get(url, {'lang': lang}).content) for lang in ('sw', 'en'))
+    for text in ('Bei ya chumba kwa 2026-12-05 - Chumba 306', 'Adhabu ya kutofika, nafasi OWN-1', 'Oda ya POS #12 - Garden Bar',
+                 'Imefutwa: Bei ya chumba kwa 2026-12-06 - Chumba 306', 'Room rate agreed by phone',
+                 'Wageni 3 badala ya 2: 2026-12-05 - Chumba 306', 'Imefutwa: Wageni 1 badala ya 2: 2026-12-06 - Chumba 306',
+                 'Punguzo la chumba (2.5%)'):
+        assert text in swahili, swahili
+    assert swahili.count('Punguzo la chumba') == 2 and 'Discount on' not in swahili and 'Guests' not in swahili
+    for text in ('Guests 3 instead of 2: 2026-12-05 - Room 306', 'Discount on room (2.5%)', 'Room rate for 2026-12-05 - Room 306', 'No-show penalty for OWN-1', 'Voided: Room rate for 2026-12-06 - Room 306'):
+        assert text in english, english

@@ -67,7 +67,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
+          <button aria-label={t('Previous page')} onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             <ChevronLeftIcon className="w-4 h-4" />
           </button>
@@ -85,7 +85,7 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
               </button>
             );
           })}
-          <button onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+          <button aria-label={t('Next page')} onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
             className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
             <ChevronRightIcon className="w-4 h-4" />
           </button>
@@ -281,7 +281,7 @@ export default function RoomsPage() {
         ) : (
           <>
             <TableCard>
-                <table className="w-full text-sm">
+                <table className="table-actions w-full text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 bg-slate-50/60">
                       <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">{t('Room')}</th>
@@ -366,7 +366,7 @@ export default function RoomsPage() {
                         ))}
                       </select>
                       {roomTypes.length === 0 && canEdit && (
-                        <p className="mt-1 text-xs text-amber-600">{t('No room types found.')}{' '}<a href="/rooms/types/new" className="underline">{t('Create one first.')}</a></p>
+                        <p className="mt-1 text-xs text-amber-700">{t('No room types found.')}{' '}<a href="/rooms/types/new" className="underline">{t('Create one first.')}</a></p>
                       )}
                     </div>
                   </div>

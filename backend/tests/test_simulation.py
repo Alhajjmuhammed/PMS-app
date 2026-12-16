@@ -46,7 +46,13 @@ SEED = int(os.environ.get('PMS_SIM_SEED', '20261215'))
 
 MONEY_METHODS = ['CASH', 'CASH', 'CASH', 'CREDIT_CARD', 'DEBIT_CARD', 'BANK_TRANSFER', 'M_PESA', 'TIGO_PESA',
                  'AIRTEL_MONEY', 'HALOPESA']
-UNIT = {'TZS': D(1), 'USD': D('0.01')}
+WHOLE = ('TZS', 'UGX', 'RWF', 'JPY')    # no cents
+UNIT = {c: D(1) if c in WHOLE else D('0.01') for c in ('TZS', 'UGX', 'RWF', 'JPY', 'KES', 'USD', 'EUR')}
+# What one dollar is worth, about: prices and amounts of a size that fits the currency
+WORTH = {'TZS': D('2533.33'), 'UGX': D('3702.5'), 'RWF': D('1453.2'), 'JPY': D('155.25'), 'KES': D('129.4'),
+         'USD': D(1), 'EUR': D('0.92')}
+PAIRS = [('KES', 'USD'), ('UGX', 'KES'), ('RWF', 'EUR'), ('EUR', 'JPY'),
+         ('JPY', 'USD'), ('KES', 'TZS'), ('TZS', None), ('EUR', None), ('JPY', None), ('USD', 'EUR')]
 ZERO = D(0)
 
 
@@ -59,8 +65,9 @@ class Desk:
 
     def __init__(self, rnd, clock, code, currency, second):
         self.rnd, self.clock, self.code, self.currency, self.second = rnd, clock, code, currency, second
-        big = currency == 'TZS'
-        self.h = make_hotel(code, rooms=4, base_rate=100000 if big else 40)
+        self.worth = D(1000) if currency in ('TZS', 'UGX', 'RWF') else D(50) if currency in ('JPY', 'KES') else D(1)
+        big = self.worth > 1
+        self.h = make_hotel(code, rooms=4, base_rate=int(100 * self.worth) if big else 40)
         self.hotel = self.h['hotel']
         self.hotel.currency = currency
         self.hotel.save()
@@ -72,15 +79,19 @@ class Desk:
         today = self.h['today']
         high = Season.objects.create(property=self.hotel, name='High', start_date=today + timedelta(days=3),
                                      end_date=today + timedelta(days=9), priority=5)
-        low = (99999, 133333, 15000, 7777) if big else (D('41.35'), D('57.77'), D('9.99'), D('3.33'))
+        low = tuple(int(v * self.worth / 1000) for v in (99999, 133333, 15000, 7777)) if big else (D('41.35'), D('57.77'), D('9.99'), D('3.33'))
         self.rates = []
         for season, factor in ((None, 1), (high, D('1.35'))):
             self.rates.append(RoomRate.objects.create(
                 rate_plan=plan, room_type=self.h['rt'], season=season,
                 **{k: D(v * factor).quantize(D('0.01')) for k, v in
                    zip(('single_rate', 'double_rate', 'extra_adult', 'extra_child'), low)}))
-        set_rate(self.hotel, second_currency=second, unit_currency='USD', rate=D('2533.33'))
-        LoyaltyProgram.objects.create(property=self.hotel, name='P', point_value=D(50) if big else D('0.02'))
+        if second:
+            # "1 of the dearer = more than 1 of the other", as the page asks for it
+            self.unit, other = sorted((currency, second), key=lambda c: WORTH[c])
+            self.rate = (WORTH[other] / WORTH[self.unit]).quantize(D('0.000001'))
+            set_rate(self.hotel, second_currency=second, unit_currency=self.unit, rate=self.rate)
+        LoyaltyProgram.objects.create(property=self.hotel, name='P', point_value=self.worth / 20 if big else D('0.02'))
         self.codes = [ChargeCode.objects.get_or_create(code=c, defaults={
             'name': c, 'category': cat, 'is_taxable': tax})[0] for c, cat, tax in (
                 ('MINI', 'MINIBAR', True), ('FOOD', 'FOOD', True), ('GIFT', 'OTHER', False))]
@@ -115,8 +126,8 @@ class Desk:
 
     def amount(self, low=1, high=300):
         """A random amount of the hotel's currency that can be paid."""
-        if self.currency == 'TZS':
-            return D(self.rnd.randint(low, high) * self.rnd.choice([1, 777, 1000]))
+        if self.currency in WHOLE:
+            return D(self.rnd.randint(low, high) * self.rnd.choice([1, 777, int(self.worth)]))
         return D(self.rnd.randint(low, high * 100)) / 100
 
     def folios(self, **kw):
@@ -262,7 +273,7 @@ class Desk:
             data.update(currency=second['currency'], rate_id=second['rate_id'])
             shown = D(second['balance'])
             data['amount'] = str(shown if whole and shown > 0 else
-                                 D(self.rnd.randint(1, 400)) * (1 if second['currency'] == 'USD' else 1000))
+                                 (self.rnd.randint(1, 400) * WORTH[second['currency']]).quantize(UNIT[second['currency']]))
         else:
             data['amount'] = str(due if whole and due > 0 else self.amount())
         if method == 'CITY_LEDGER':
@@ -442,24 +453,26 @@ class Desk:
 
     def prices(self):
         """The hotel changes its prices or its exchange rate while guests stay."""
-        if self.rnd.random() < .5:
+        if self.rnd.random() < .5 or not self.second:
             rate = self.rnd.choice(self.rates)
             rate.double_rate = self.amount(60, 300)
             rate.save()
         else:
             resp = self.ask('post', f'/properties/{self.hotel.pk}/exchange-rate/', {
-                'second_currency': self.second, 'unit_currency': 'USD',
-                'rate': str(self.rnd.choice(['2500', '2417.1234', '2699.99', '2600.5']))}, self.staff[0])
+                'second_currency': self.second, 'unit_currency': self.unit, 'confirm': True,
+                'rate': str((self.rate * self.rnd.choice([D(1), D('0.9541'), D('1.0657'), D('1.02')]))
+                            .quantize(D('0.0001')))}, self.staff[0])
             assert resp.status_code == 200, resp.data
 
     def shift(self):
         user = self.rnd.choice(self.staff)
         mine = self.shifts.get(user.pk)
         if mine is None:
-            opening = {self.currency: self.amount(0, 50), self.second: D(self.rnd.randint(0, 50))}
+            opening = {self.currency: self.amount(0, 50),
+                       **({self.second: D(self.rnd.randint(0, 50))} if self.second else {})}
             resp = self.ask('post', '/billing/cashier-shifts/open/', {
                 'opening_balance': str(opening[self.currency]),
-                'opening_other': {self.second: str(opening[self.second])}}, user)
+                'opening_other': {self.second: str(opening[self.second])} if self.second else {}}, user)
             assert resp.status_code == 201, resp.data
             self.shifts[user.pk] = {'id': resp.data['id'], 'must': opening,
                                     'seen': {p for p in self.payments}, 'paid': set(self.settlements)}
@@ -467,7 +480,7 @@ class Desk:
         must = self.drawer(user)
         resp = self.ask('post', f"/billing/cashier-shifts/{mine['id']}/close/", {
             'closing_balance': str(must[self.currency] + 5 if must[self.currency] >= 0 else 5),
-            'other_balances': {self.second: str(max(must[self.second], ZERO))}}, user)
+            'other_balances': {self.second: str(max(must[self.second], ZERO))} if self.second else {}}, user)
         assert resp.status_code == 200, resp.data
         assert D(str(resp.data['variance'])) == 5 - min(must[self.currency], ZERO)
         del self.shifts[user.pk]
@@ -603,10 +616,10 @@ def running(clock):
                 field.__dict__.pop('_get_default', None)
 
 
-def run(seed, steps):
+def run(seed, steps, pairs=(('TZS', 'USD'), ('USD', 'TZS'))):
     rnd, clock = random.Random(seed), Clock()
     with running(clock):
-        desks = [Desk(rnd, clock, 'SIMA', 'TZS', 'USD'), Desk(rnd, clock, 'SIMB', 'USD', 'TZS')]
+        desks = [Desk(rnd, clock, f'SIM{x}', *pair) for x, pair in zip('AB', pairs)]
         names, weights = zip(*Desk.STEPS)
         audited = clock.today()
         try:
@@ -633,3 +646,11 @@ def run(seed, steps):
 @pytest.mark.parametrize('seed', range(SEED, SEED + RUNS))
 def test_the_books_agree_whatever_people_do(seed):
     run(seed, STEPS)
+
+
+@pytest.mark.parametrize('seed', range(SEED, SEED + int(os.environ.get('PMS_SIM_RUNS', '1'))))
+@pytest.mark.parametrize('pairs', [PAIRS[i:i + 2] for i in range(0, len(PAIRS), 2)],
+                         ids=lambda pairs: '-'.join(f'{a}+{b}' for a, b in pairs))
+def test_in_every_currency(pairs, seed):
+    """Two hotels of different currencies side by side, with and without a second one."""
+    run(seed, STEPS, pairs)

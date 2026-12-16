@@ -6,6 +6,7 @@ import { authService } from '@/lib/auth';
 import { useAuth } from '@/contexts/AuthContext';
 import { clearMfaToken, isValidMfaCode, normalizeMfaCode, readMfaToken } from '@/lib/mfaCode';
 import { BuildingLibraryIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { t } from '@/lib/i18n';
 
 function MFAForm() {
@@ -36,7 +37,7 @@ function MFAForm() {
       await refreshUser();
       router.push('/dashboard');
     } catch (err: any) {
-      setError(t(err.response?.data?.error || err.response?.data?.detail || 'Invalid code. Please try again.'));
+      setError(apiErrorMessage(err, err.response?.status >= 500 ? undefined : t('Invalid code. Please try again.')));
     } finally {
       setLoading(false);
     }
@@ -81,11 +82,12 @@ function MFAForm() {
             </div>
             <h1 className="text-2xl font-bold text-slate-900">{t('Verify your identity')}</h1>
             <p className="text-slate-500 mt-2 text-sm">
-              {t('Enter the 6-digit code sent to {methodLabel}, or one of your 8-character backup codes.', { methodLabel: methodLabel[method] ?? t('your device') })}
+              {params.get('sent') === '0' ? t('The code could not be sent. Enter one of your 8-character backup codes, or ask your administrator.')
+                : t('Enter the 6-digit code sent to {methodLabel}, or one of your 8-character backup codes.', { methodLabel: methodLabel[method] ?? t('your device') })}
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 space-y-5">
+          <form data-filter onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 space-y-5">
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
                 {error}

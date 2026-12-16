@@ -145,3 +145,22 @@ describe('system admin property selection', () => {
     expect(seen[0]['X-Property-Id']).toBeUndefined();
   });
 });
+
+describe('no answer from the server', () => {
+  const { formatErrorMessage: text } = require('../api');
+  const { isUnreachable } = require('../../utils/reachable');
+
+  it('is said in words, not as "Network Error" or a status code', () => {
+    const words = 'Cannot reach the server. Check your connection and try again.';
+    expect(text({ message: 'Network Error' })).toBe(words);
+    expect(text({ message: 'timeout of 30000ms exceeded' })).toBe(words);
+    expect(text({ message: 'Request failed with status code 502', response: { status: 502, data: '<html>Bad gateway</html>' } })).toBe(words);
+    expect(text({ message: 'Request failed with status code 500', response: { status: 500, data: '<html></html>' } })).toBe('An unexpected error occurred');
+    expect(text({ response: { status: 503, data: { detail: 'Closed for repairs' } } })).toBe('Closed for repairs');
+  });
+
+  it('counts as offline only when the server itself did not answer', () => {
+    expect([undefined, 502, 503, 504].every(isUnreachable)).toBe(true);
+    expect([200, 400, 401, 403, 404, 500].some(isUnreachable)).toBe(false);
+  });
+});

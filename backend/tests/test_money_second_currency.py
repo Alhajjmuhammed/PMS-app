@@ -335,7 +335,7 @@ class TestSettings:
         boss = user_for(h['hotel'])
         c = client(boss)
         assert c.get(rate_url(h)).data == {'currency': 'USD', 'current': None, 'history': []}
-        assert c.post(rate_url(h), USD_RATE, format='json').data['current']['text'] == '1 USD = 2,500 TZS'
+        assert c.post(rate_url(h), {**USD_RATE, 'confirm': True}, format='json').data['current']['text'] == '1 USD = 2,500 TZS'
         c.post(rate_url(h), {**USD_RATE, 'rate': '2612.5'}, format='json')
         r = c.post(rate_url(h), {'second_currency': ''}, format='json')
         assert r.data['current'] is None

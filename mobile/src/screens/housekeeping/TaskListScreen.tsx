@@ -13,9 +13,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { housekeepingApi } from '../../services/api';
 import { usePermissions } from '../../hooks/usePermissions';
-import { ErrorMessage } from '../../components';
+import { ErrorMessage, Loading } from '../../components';
 import { displayDate, hotelTime } from '../../utils/dates';
-import { t, tCode } from '../../i18n';
+import { t, tCode, tServer } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C, TONES, toneOf } from '../../theme';
 
@@ -143,7 +143,7 @@ export default function TaskListScreen() {
         {/* Notes if available */}
         {!!item.notes && (
           <Text style={styles.notes} numberOfLines={2}>
-            {item.notes}
+            {tServer(item.notes)}
           </Text>
         )}
 
@@ -231,7 +231,7 @@ export default function TaskListScreen() {
         ListEmptyComponent={
           error ? (
             <ErrorMessage error={error} message={t('Failed to load your tasks')} onRetry={refetch} />
-          ) : (
+          ) : isLoading ? <Loading message={t('Loading...')} /> : (
             <View style={styles.emptyState}>
               <Ionicons name="checkbox-outline" size={64} color={C.faint} />
               <Text style={styles.emptyText}>{t('No tasks assigned')}</Text>

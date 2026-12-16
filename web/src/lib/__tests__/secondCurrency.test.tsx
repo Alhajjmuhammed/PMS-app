@@ -6,6 +6,7 @@ import { paysOfBill, type SecondCurrency } from '../secondCurrency';
 import FolioCorrections from '../../components/billing/FolioCorrections';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '../../components/billing/PaymentFields';
 import ReceivedByCurrency from '../../components/billing/ReceivedByCurrency';
+import CurrencyDialog, { currencyQuestion } from '../../app/property/CurrencyDialog';
 import ExchangeRate from '../../app/property/ExchangeRate';
 
 const TZS: SecondCurrency = {
@@ -152,15 +153,36 @@ describe('exchange rate setting', () => {
       { second_currency: 'TZS', unit_currency: 'USD', rate: '2500' });
   });
 
-  it('asks again when the rate jumps', async () => {
+  it('asks again when the server finds the rate strange, and then sends it as meant', async () => {
     jest.spyOn(api, 'get').mockResolvedValue(page(rate));
-    const post = jest.spyOn(api, 'post').mockResolvedValue(page(rate));
+    const post = jest.spyOn(api, 'post').mockRejectedValueOnce({ response: { status: 409, data: {
+      code: 'confirm_rate', error: 'x', reason: 'far_rate', last: '1 USD = 2,500 TZS', new: '1 USD = 250 TZS',
+      examples: [{ owed: 'USD 80.00', paid: 'TZS 20,000' }] } } }).mockResolvedValue(page(rate));
     render(<ExchangeRate propertyId={3} canManage />);
     fireEvent.click(await screen.findByText('Change Rate'));
     fireEvent.change(screen.getByLabelText(/is worth/), { target: { value: '250' } });
     fireEvent.click(screen.getByText('Save Rate'));
     expect(await screen.findByText('Check the Rate')).toBeTruthy();
-    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByText('A bill of USD 80.00 is paid with TZS 20,000')).toBeTruthy();
+    fireEvent.click(screen.getByText('Yes, save this rate'));
+    await screen.findByText('Change Rate');
+    expect(post).toHaveBeenLastCalledWith('/api/v1/properties/3/exchange-rate/',
+      { second_currency: 'TZS', unit_currency: 'USD', rate: '250', confirm: true });
+  });
+
+  it('names the usual rate when the first one is far from it', async () => {
+    jest.spyOn(api, 'get').mockResolvedValue(page(rate));
+    const post = jest.spyOn(api, 'post').mockRejectedValue({ response: { status: 409, data: {
+      code: 'confirm_rate', error: 'x', reason: 'unusual_rate', last: null, usual: '1 USD = 2,500 TZS', new: '1 TZS = 2,500 USD',
+      examples: [{ owed: 'TZS 90,000', paid: 'USD 225,000,000.00' }] } } });
+    render(<ExchangeRate propertyId={3} canManage />);
+    fireEvent.click(await screen.findByText('Change Rate'));
+    fireEvent.change(screen.getByLabelText(/is worth/), { target: { value: '2500' } });
+    fireEvent.click(screen.getByText('Save Rate'));
+    expect((await screen.findByText('1 TZS = 2,500 USD')).parentElement!.textContent).toMatch(/about 1 USD = 2,500 TZS/);
+    expect(screen.getByText('A bill of TZS 90,000 is paid with USD 225,000,000.00')).toBeTruthy();
+    fireEvent.click(screen.getAllByText('Cancel').pop()!);
+    expect(post.mock.calls[0][1]).not.toHaveProperty('confirm');
   });
 
   it('is read only without the permission', async () => {
@@ -169,4 +191,17 @@ describe('exchange rate setting', () => {
     await screen.findByText('1 USD = 2,500 TZS');
     expect(screen.queryByText('Change Rate')).toBeNull();
   });
+});
+
+it('shows what the amounts would become before a hotel gets another currency', () => {
+  const data = { code: 'confirm_currency', from: 'USD', to: 'TZS', counts: { bookings: 3, open_bills: 2, payments: 1 },
+    examples: [{ kind: 'room', name: 'Deluxe', before: 'USD 150,000.00', after: 'TZS 150,000' }] };
+  expect(currencyQuestion({ response: { data: { code: 'currency_in_use' } } })).toBeNull();
+  const go = jest.fn();
+  render(<CurrencyDialog question={currencyQuestion({ response: { data } })} busy={false} onConfirm={go} onCancel={jest.fn()} />);
+  expect(screen.getByText('Change the currency from USD to TZS?')).toBeTruthy();
+  expect(screen.getByText('TZS 150,000')).toBeTruthy();
+  expect(screen.getByText(/3 bookings, 2 open bills and 1 payments/)).toBeTruthy();
+  fireEvent.click(screen.getByText('Yes, the amounts are in TZS'));
+  expect(go).toHaveBeenCalled();
 });

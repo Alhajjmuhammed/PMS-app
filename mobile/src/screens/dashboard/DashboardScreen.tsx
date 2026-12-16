@@ -63,10 +63,10 @@ export default function DashboardScreen({ navigation }: any) {
   const propertyName = user?.acting_property?.name || user?.assigned_property?.name
     || (isSystemAdmin ? t('No property chosen') : '');
   const dashboardData = stats?.data;
-  const occupancy = Number(dashboardData?.occupancy_percent ?? 0).toFixed(1);
-  const occupied = Number(dashboardData?.rooms_sold ?? dashboardData?.occupied ?? 0);
-  const arrivals = Number(dashboardData?.arrivals ?? 0);
-  const departures = Number(dashboardData?.departures ?? 0);
+  const occupancy = dashboardData ? `${Number(dashboardData.occupancy_percent ?? 0).toFixed(1)}%` : '…';   // … = still loading
+  const occupied = dashboardData ? Number(dashboardData.rooms_sold ?? dashboardData.occupied ?? 0) : '…';
+  const arrivals = dashboardData ? Number(dashboardData.arrivals ?? 0) : '…';
+  const departures = dashboardData ? Number(dashboardData.departures ?? 0) : '…';
   const taskList: any[] = Array.isArray(myTasks?.data) ? myTasks.data : [];
   const requestList: any[] = Array.isArray(myRequests?.data) ? myRequests.data : [];
 
@@ -123,10 +123,10 @@ export default function DashboardScreen({ navigation }: any) {
       {source !== null && (!statsError || !!stats) && (<>
       {/* Stats Cards */}
       <View style={styles.statsRow}>
-        <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Occupancy rate: {occupancy} percent', { occupancy })}>
+        <Card style={styles.statCard} accessible={true} accessibilityLabel={t('Occupancy rate: {occupancy}', { occupancy })}>
           <Card.Content>
             <Text variant="headlineMedium" style={styles.statNumber}>
-              {occupancy}%
+              {occupancy}
             </Text>
             <Text variant="bodyMedium" style={styles.statLabel}>{t('Occupancy')}</Text>
           </Card.Content>

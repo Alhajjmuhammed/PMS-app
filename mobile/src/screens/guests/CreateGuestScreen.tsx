@@ -1,12 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Text, TextInput, Button, Card, SegmentedButtons } from 'react-native-paper';
+import { Text, TextInput, Button, Card } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { guestsApi } from '../../services/apiServices';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, withoutGuestIdUnlessAllowed } from '../../utils/guestId';
 import { msg, t } from '../../i18n';
+import { useTypedWork } from '../../hooks/useTypedWork';
 import { C } from '../../theme';
 
 export default function CreateGuestScreen({ navigation }: any) {
@@ -31,6 +33,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     country: '',
     postal_code: '',
   });
+  const saved = useTypedWork(Object.values(formData).some((value) => value.trim() !== ''));
 
   const sending = useRef(false);   // a second tap before the button is disabled
   const createMutation = useMutation({
@@ -49,6 +52,7 @@ export default function CreateGuestScreen({ navigation }: any) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guests'] });
       Alert.alert(t('Success'), t('Guest created successfully'));
+      saved();
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -147,7 +151,7 @@ export default function CreateGuestScreen({ navigation }: any) {
           />
           
           <Text variant="labelMedium" style={styles.label}>{t('Gender')}</Text>
-          <SegmentedButtons
+          <Segments
             value={formData.gender}
             onValueChange={(value) => setFormData({ ...formData, gender: value })}
             buttons={[
@@ -181,7 +185,7 @@ export default function CreateGuestScreen({ navigation }: any) {
             style={styles.input}
           />
           <Text variant="bodyMedium" style={styles.languageLabel}>{t('Language of the emails')}</Text>
-          <SegmentedButtons
+          <Segments
             value={formData.language}
             onValueChange={(language) => setFormData({ ...formData, language })}
             buttons={[{ value: '', label: t('Hotel\'s choice') }, { value: 'en', label: 'English' }, { value: 'sw', label: 'Kiswahili' }]}

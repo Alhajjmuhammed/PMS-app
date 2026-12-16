@@ -1,4 +1,4 @@
-import { t, tServer } from './i18n';
+import { t, tField, tServer } from './i18n';
 
 /** Currencies a property can choose from (any other ISO code it already has is kept). */
 export const CURRENCIES = [
@@ -65,7 +65,7 @@ export function apiErrorMessage(data: any, fallback: string): string {
   if (typeof data === 'object') {
     const fe = fieldErrors(data);
     const parts = Object.entries(fe).map(([field, msg]) =>
-      field === 'non_field_errors' ? msg : `${t(field.replace(/_/g, ' '))}: ${msg}`,
+      field === 'non_field_errors' ? msg : `${tField(field)}: ${msg}`,
     );
     if (parts.length) return parts.join(' · ');
   }

@@ -9,6 +9,7 @@
 
 set -e  # Exit on error
 set -u  # Exit on undefined variable
+set -o pipefail
 umask 077  # the safety copy of the current media holds guest ID documents
 
 # =============================================================================
@@ -23,7 +24,7 @@ ENV_FILE="$PROJECT_ROOT/backend/.env"
 # Read one KEY=value from the .env (safe for values with spaces/quotes)
 env_get() {
     [ -f "$ENV_FILE" ] || return 0
-    grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d "\"'"
+    grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d "\"'" || true
 }
 
 # Backup configuration
@@ -65,6 +66,13 @@ confirm_restore() {
     fi
 }
 
+EMPTY_DATABASE='SET client_min_messages = warning;
+DO $$ DECLARE r record; BEGIN
+    FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP
+        EXECUTE format($q$DROP TABLE IF EXISTS %I CASCADE$q$, r.tablename);
+    END LOOP;
+END $$;'
+
 restore_database() {
     log "Restoring database..."
     
@@ -72,7 +80,8 @@ restore_database() {
     if [ "$BACKUP_DATE" = "latest" ]; then
         DB_BACKUP_FILE="$BACKUP_DIR/database/latest.sql.gz"
     else
-        DB_BACKUP_FILE=$(find "$BACKUP_DIR/database/$BACKUP_DATE" -name "*.sql.gz" | head -1)
+        # several backups on one day: the newest (the names end in the time)
+        DB_BACKUP_FILE=$(find "$BACKUP_DIR/database/$BACKUP_DATE" -name "*.sql.gz" | sort | tail -1)
     fi
     
     if [ ! -f "$DB_BACKUP_FILE" ]; then
@@ -80,13 +89,18 @@ restore_database() {
     fi
     
     log "Using backup file: $DB_BACKUP_FILE"
+    gunzip -c "$DB_BACKUP_FILE" | tail -n 5 | grep -F "PostgreSQL database dump complete" > /dev/null \
+        || error_exit "This backup is damaged or incomplete. Nothing was changed."
     
     # Export password for psql
     export PGPASSWORD="$DB_PASSWORD"
     
-    # Restore database
-    gunzip -c "$DB_BACKUP_FILE" | psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
-        || error_exit "Database restore failed"
+    # Everything that is there now goes first: tables that a newer version added would
+    # otherwise stay, and hold on to the old ones. All in one transaction: when anything
+    # fails, the database stays exactly as it was.
+    { echo "$EMPTY_DATABASE"; gunzip -c "$DB_BACKUP_FILE"; } \
+        | psql -q -X --single-transaction -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" > /dev/null \
+        || error_exit "Database restore failed; the database was not changed. Are the pms-* services stopped?"
     
     unset PGPASSWORD
     
@@ -100,7 +114,7 @@ restore_media() {
     if [ "$BACKUP_DATE" = "latest" ]; then
         MEDIA_BACKUP_FILE="$BACKUP_DIR/media/latest.tar.gz"
     else
-        MEDIA_BACKUP_FILE=$(find "$BACKUP_DIR/media/$BACKUP_DATE" -name "*.tar.gz" | head -1)
+        MEDIA_BACKUP_FILE=$(find "$BACKUP_DIR/media/$BACKUP_DATE" -name "*.tar.gz" | sort | tail -1)
     fi
     
     if [ ! -f "$MEDIA_BACKUP_FILE" ]; then

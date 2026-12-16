@@ -7,9 +7,13 @@
  *
  * A text without a Swahili entry stays English. The whole app is drawn again when the
  * language changes (components/LanguageBoundary.tsx), so t() needs no hook.
- * src/lib/__tests__/i18n.test.ts checks every t() / msg() text has an entry.
+ * src/lib/__tests__/i18n.test.tsx checks every t() / msg() text has an entry.
+ *
+ * Names follow the hotel's place: the keys are those of the Tanzanian mainland (TRA, NSSF),
+ * places.json has the texts of Zanzibar (ZRA, ZSSF) and of other countries.
  */
 import sw from './sw.json';
+import places from './places.json';
 
 export type Language = 'en' | 'sw';
 export const LANGUAGES: { code: Language; name: string }[] = [
@@ -65,12 +69,56 @@ export function translate(lang: Language, text: string, params?: Params): string
   return found.replace(/\{(\w+)\}/g, (whole, name) => (name in params ? String(params[name] ?? '') : whole));
 }
 
+/** Where a hotel is; '' = not chosen yet: called as on the mainland. */
+export type Place = '' | 'MAINLAND' | 'ZANZIBAR' | 'OTHER';
+const words: Record<string, Record<string, string>> = places;
+let place: Place = '';
+
+export function getPlace(): Place {
+  return place;
+}
+
+/** The place of the hotel worked on (AuthContext); the screen is drawn again when its words change. */
+export function setPlace(next: Place | null | undefined): void {
+  const now = next === 'ZANZIBAR' || next === 'OTHER' ? next : '';
+  if (now === place) return;
+  place = now;
+  listeners.forEach((fn) => fn());
+}
+
+/** Several hotels at once: the words of their place, or words that fit everywhere. */
+export function placeOf(locations: (string | null | undefined)[]): Place {
+  const all = Array.from(new Set(locations.map((x) => x || 'MAINLAND')));
+  return all.length > 1 ? 'OTHER' : (all[0] as Place) ?? '';
+}
+
+const inPlace = (where: string | null | undefined, text: string): string =>
+  (where && words[where] && Object.prototype.hasOwnProperty.call(words[where], text) ? words[where][text] : text);
+
 export function t(text: string, params?: Params): string {
-  return translate(language, text, params);
+  return translate(language, inPlace(place, text), params);
+}
+
+/** t() with the words of a given place: a pay run or a form of another hotel. */
+export function tIn(where: string | null | undefined, text: string, params?: Params): string {
+  return translate(language, inPlace(where, text), params);
 }
 
 export function msg(text: string): string {
   return text;
+}
+
+let lowerCase: Record<string, string> | undefined;
+
+/** The name of a field in an error of the server, in small letters: room_type -> "aina ya chumba". */
+export function tField(field: string): string {
+  const name = field.replace(/_/g, ' ');
+  const text = t(name);
+  if (language !== 'sw' || text !== name) return text;
+  // the label on the form has a capital letter: "Location"
+  lowerCase ??= Object.fromEntries(Object.entries(swahili).filter(([key]) => /^[A-Za-z ]+$/.test(key)).map(([key, value]) => [key.toLowerCase(), value]));
+  const label = lowerCase[name];
+  return label ? (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label) : name;
 }
 
 /** A code of the server as text: IN_PROGRESS -> t('In Progress'). */
@@ -106,6 +154,10 @@ function serverValue(name: string, value: string): string {
   return ['method', 'reason', 'kind'].includes(name) ? tServer(value) : value;
 }
 
+/** "30 Dec 2026" inside a text of the server. */
+const SWAHILI_MONTHS: Record<string, string> = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ago', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Des' };
+const ENGLISH_DATE = /\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b/g;
+
 /**
  * A text written by the server (an error, a bill line, a log entry) in the user's language:
  * the server writes English with the values already filled in. Unknown texts stay as sent.
@@ -116,7 +168,7 @@ export function tServer(text: string): string {
     const found = text.startsWith(p.start) && p.find.exec(text);
     if (found) return t(p.text, Object.fromEntries(p.names.map((name, i) => [name, serverValue(name, found[i + 1])])));
   }
-  return text;
+  return text.replace(ENGLISH_DATE, (_, day, month, year) => `${day} ${SWAHILI_MONTHS[month]} ${year}`);
 }
 
 /** Locale for dates with month and day names: `english` is the one the page used before. */

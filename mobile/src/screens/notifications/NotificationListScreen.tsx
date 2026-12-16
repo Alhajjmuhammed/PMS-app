@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl, Linking } from 'react-native';
-import { Text, Card, Badge, SegmentedButtons, Button } from 'react-native-paper';
+import { Text, Card, Badge, Button } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
@@ -150,7 +151,7 @@ export default function NotificationListScreen({ navigation }: any) {
         </Card>
       )}
 
-      <SegmentedButtons
+      <Segments
         value={filter}
         onValueChange={setFilter}
         buttons={[

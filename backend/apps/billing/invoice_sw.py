@@ -1,7 +1,7 @@
 """
 Swahili texts of the guest's bill / invoice PDF. Same words as the web print page:
 tests/test_language.py compares them with web/src/lib/sw.json. A text that is not
-here (a hotel's own tax name, a line description) is printed as stored.
+here (a hotel's own tax name, a line typed by the hotel) is printed as stored.
 """
 TEXTS = {
     'Invoice': 'Ankara',
@@ -30,6 +30,12 @@ TEXTS = {
     'Amount': 'Kiasi',
     'No charges': 'Hakuna gharama',
     '{name} on {amount}': '{name} kwa {amount}',
+    '{count} guest nights x {amount}': 'wageni kwa usiku {count} x {amount}',
+    '{count} guest nights x {amount} ({rate})': 'wageni kwa usiku {count} x {amount} ({rate})',
+    '{count} guest nights': 'wageni kwa usiku {count}',
+    'Infrastructure tax': 'Kodi ya miundombinu',
+    'Hotel levy': 'Tozo ya hoteli',
+    'VAT': 'VAT',
     'Subtotal': 'Jumla ndogo',
     'Total tax': 'Jumla ya kodi',
     'Total': 'Jumla',
@@ -58,11 +64,40 @@ TEXTS = {
     'Received {amount} ({rate})': 'Imepokelewa {amount} ({rate})',
     'Voided': 'Imefutwa',
     'Voided: {description}': 'Imefutwa: {description}',
+    'Room rate for {date} - Room {room}': 'Bei ya chumba kwa {date} - Chumba {room}',
+    'Voided: Room rate for {date} - Room {room}': 'Imefutwa: Bei ya chumba kwa {date} - Chumba {room}',
+    'No-show penalty for {number}': 'Adhabu ya kutofika, nafasi {number}',
+    'Voided: No-show penalty for {number}': 'Imefutwa: Adhabu ya kutofika, nafasi {number}',
+    'POS Order #{number} - {outlet}': 'Oda ya POS #{number} - {outlet}',
+    'Voided: POS Order #{number} - {outlet}': 'Imefutwa: Oda ya POS #{number} - {outlet}',
+    'Guests {new} instead of {old}: {night} - Room {room}': 'Wageni {new} badala ya {old}: {night} - Chumba {room}',
+    'Voided: Guests {new} instead of {old}: {night} - Room {room}':
+        'Imefutwa: Wageni {new} badala ya {old}: {night} - Chumba {room}',
+    'Discount on room': 'Punguzo la chumba',
+    'Discount on room ({percent}%)': 'Punguzo la chumba ({percent}%)',
+    'Discount on food and drinks': 'Punguzo la chakula na vinywaji',
+    'Discount on food and drinks ({percent}%)': 'Punguzo la chakula na vinywaji ({percent}%)',
+    'Discount on other charges': 'Punguzo la gharama nyingine',
+    'Discount on other charges ({percent}%)': 'Punguzo la gharama nyingine ({percent}%)',
     'M-Pesa': 'M-Pesa',
     'Mixx by Yas (Tigo Pesa)': 'Mixx by Yas (Tigo Pesa)',
     'Airtel Money': 'Airtel Money',
     'HaloPesa': 'HaloPesa',
     'TRA receipt no.:': 'Namba ya risiti ya TRA:',
+    # (names by the hotel's place: apps/properties/places.py)
+    'ZRA (VFMS) receipt no.:': 'Namba ya risiti ya ZRA (VFMS):',
+    'Fiscal receipt no.:': 'Namba ya risiti ya kodi:',
+    'ZRA no.:': 'Namba ya ZRA:',
+    'Tax number:': 'Namba ya mlipakodi:',
+    'VAT number:': 'Namba ya VAT:',
+    'This is not a ZRA (VFMS) fiscal receipt.': 'Hii si risiti ya ZRA (VFMS).',
+    'This document is not a fiscal receipt.': 'Hati hii si risiti ya kodi.',
+    'Restaurant charges: ZRA (VFMS) receipt issued by the restaurant.':
+        'Gharama za mgahawa: risiti ya ZRA (VFMS) inatolewa na mgahawa.',
+    'Restaurant charges: ZRA (VFMS) receipt issued by the hotel.':
+        'Gharama za mgahawa: risiti ya ZRA (VFMS) inatolewa na hoteli.',
+    'The restaurant gives the fiscal receipt for its charges.': 'Mgahawa hutoa risiti ya kodi kwa gharama zake.',
+    'The hotel gives the fiscal receipt for the restaurant charges.': 'Hoteli hutoa risiti ya kodi kwa gharama za mgahawa.',
     'Verification code:': 'Namba ya uthibitisho:',
     'Restaurant ({name}), order {number}': 'Mgahawa ({name}), oda {number}',
     'Restaurant, order {number}': 'Mgahawa, oda {number}',

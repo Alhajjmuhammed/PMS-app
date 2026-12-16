@@ -63,7 +63,7 @@ def received_extra(payment):
 
 
 def charges_with_details():
-    return FolioCharge.objects.select_related('folio', 'charge_code', 'voided_by_line__posted_by', 'pos_charge')
+    return FolioCharge.objects.select_related('folio', 'charge_code', 'voided_by_line__posted_by', 'pos_charge', 'pos_reversal')
 
 
 def payments_with_details():
@@ -707,7 +707,7 @@ class PaymentListView(generics.ListAPIView):
             )
         
         # Apply additional filters
-        folio_id = request.query_params.get('folio')
+        folio_id = parse_id(request.query_params.get('folio'), 'folio')
         if folio_id:
             payments = payments.filter(folio_id=folio_id)
         

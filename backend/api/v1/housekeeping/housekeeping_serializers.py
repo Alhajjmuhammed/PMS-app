@@ -145,8 +145,15 @@ class LinenInventorySerializer(PropertyUniqueMixin, serializers.ModelSerializer)
         return obj.quantity_total - obj.quantity_in_use - obj.quantity_in_laundry - obj.quantity_damaged
     
     def validate(self, data):
-        """Validate linen inventory."""
+        """Validate linen inventory: what is out, in the laundry or damaged is part of the total."""
         data = super().validate(data)   # PropertyUniqueMixin
+        parts = ('quantity_in_use', 'quantity_in_laundry', 'quantity_damaged')
+        if any(name in data for name in ('quantity_total', *parts)):
+            def value(name):
+                return data.get(name, getattr(self.instance, name, None)) or 0
+            if sum(value(name) for name in parts) > value('quantity_total'):
+                raise serializers.ValidationError(
+                    'In use, in laundry and damaged together cannot be more than the total.')
         return data
 
 

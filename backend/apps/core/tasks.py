@@ -147,7 +147,11 @@ def night_audit_dates(prop, now=None, max_catchup_days=NIGHT_AUDIT_MAX_CATCHUP_D
         first = max(last_completed + timedelta(days=1),
                     business_date - timedelta(days=max(max_catchup_days, 1) - 1))
 
-    dates = []
+    # a day that was rolled back is open again, also when later days are closed
+    dates = list(NightAudit.objects.filter(
+        property=prop, status='ROLLED_BACK', business_date__lt=first,
+        business_date__gt=business_date - timedelta(days=max(max_catchup_days, 1)),
+    ).order_by('business_date').values_list('business_date', flat=True))
     day = first
     while day <= business_date:
         dates.append(day)
@@ -224,7 +228,7 @@ def _audit_property_date(prop, audit_date):
             # ----------------------------------------------------------------
             # Room counts
             # ----------------------------------------------------------------
-            total_rooms = Room.objects.filter(hotel=prop).count()
+            total_rooms = Room.objects.filter(hotel=prop, is_active=True).count()
 
             # Every in-house stay occupies a room tonight - including guests
             # still checked in on/after their check-out date (overstays).

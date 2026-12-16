@@ -4,15 +4,19 @@ import { Card, Text } from 'react-native-paper';
 import { t } from '../i18n';
 import { C } from '../theme';
 
-/** Hotel details, who is billed and the TRA receipt, from the server's invoice document; empty details are left out. */
+/** Hotel details, who is billed and the fiscal receipt, from the server's invoice document; empty details are left out. */
 export function InvoiceHotel({ doc }: { doc: any }) {
   const hotel = doc?.hotel;
   if (!hotel?.name) return null;
   const to = doc.bill_to ?? {};
+  // what the numbers are called where the hotel is (missing on old servers)
+  const called = doc.labels ?? { tin: 'TIN:', vrn: 'VRN:' };
+  const name = (label: string) => t(label).replace(/:$/, '');
   const facts: [string, string | undefined][] = [
-    [t('Phone'), hotel.phone], [t('Email'), hotel.email], ['TIN', hotel.tin], ['VRN', hotel.vrn],
+    [t('Phone'), hotel.phone], [t('Email'), hotel.email], [name(called.tin), hotel.tin], [name(called.vrn), hotel.vrn],
+    [name('ZRA no.:'), hotel.zra_number],
   ];
-  const billed = [...(to.address ?? []), to.tin && `TIN: ${to.tin}`, to.guest && `${t('Guest:')} ${to.guest}`].filter(Boolean);
+  const billed = [...(to.address ?? []), to.tin && `${t(called.tin)} ${to.tin}`, to.guest && `${t('Guest:')} ${to.guest}`].filter(Boolean);
   return (
     <Card style={styles.card}>
       <Card.Content>
@@ -28,10 +32,12 @@ export function InvoiceHotel({ doc }: { doc: any }) {
             {billed.map((line: string) => <Text key={line} variant="bodySmall">{line}</Text>)}
           </>
         )}
-        {/* Issued on the hotel's EFD / VFD and recorded on the web; this app never issues one */}
+        {/* Issued by the hotel outside this system and recorded on the web; this app never issues one */}
         {(doc.fiscal_receipts ?? []).map((r: any) => (
           <Text key={`${r.number}/${r.code}`} variant="bodySmall" style={styles.fiscal}>
-            {t('TRA receipt no.: {number} · Verification code: {code} · {date}', { number: r.number, code: r.code, date: r.date })}
+            {r.label
+              ? t('{receipt} {number} · Verification code: {code} · {date}', { receipt: t(r.label), number: r.number, code: r.code, date: r.date })
+              : t('TRA receipt no.: {number} · Verification code: {code} · {date}', { number: r.number, code: r.code, date: r.date })}
           </Text>
         ))}
         {!!doc.not_fiscal && <Text variant="bodySmall" style={styles.fiscal}>{t(doc.not_fiscal)}</Text>}

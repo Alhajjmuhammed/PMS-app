@@ -130,7 +130,12 @@ export default function RestaurantPage() {
   const load = useCallback(async () => {
     setError('');
     try {
-      setData(await restaurantLink.overview());
+      const found = await restaurantLink.overview();
+      setData(found);
+      // How each restaurant's side is now, without pressing Test: the page names what is missing there
+      found.links.filter((l) => l.state === 'connected').forEach((l) => {
+        restaurantLink.test(l.id).then((answer) => setTested((all) => ({ ...all, [l.id]: answer })), () => undefined);
+      });
     } catch (err: any) {
       if (err?.response?.status === 404) setNoPlan(true);
       else setError(apiErrorMessage(err, t('Could not load the room charges.')));
@@ -215,7 +220,7 @@ export default function RestaurantPage() {
           {data.links.length === 0 ? (
             <TableCard>
               <EmptyState icon={BuildingStorefrontIcon} title={t('No restaurant is connected')}
-                text={t('Make a code here and paste it in the restaurant system.')} />
+                text={data.can_connect ? t('Make a code here and paste it in the restaurant system.') : undefined} />
             </TableCard>
           ) : (
             <ul className="space-y-3">
@@ -266,6 +271,12 @@ export default function RestaurantPage() {
                 );
               })}
             </ul>
+          )}
+          {connected && !!data.off_because && (
+            <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              {data.off_because === 'inactive' ? t('This hotel is switched off in the system. The restaurant cannot charge orders to rooms.')
+                : t('The billing module of this hotel is switched off. The restaurant cannot charge orders to rooms.')}
+            </p>
           )}
           {connected && (
             <Settings data={data} onSaved={(next, msg) => { setData(next); say(msg); }} />

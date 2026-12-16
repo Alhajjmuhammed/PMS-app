@@ -41,7 +41,7 @@ bash /opt/pms/deploy/setup-server.sh --check
 
 # Real setup. Set your hotel's time zone: the 23:30 night audit runs in it
 # (list them with: timedatectl list-timezones)
-TIME_ZONE=Europe/London bash /opt/pms/deploy/setup-server.sh
+TIME_ZONE=Africa/Dar_es_Salaam bash /opt/pms/deploy/setup-server.sh
 ```
 
 **3. HTTPS** (only touches these two domains):
@@ -80,15 +80,30 @@ Upload the new code the same way (step 1), extract over `/opt/pms`, then:
 bash /opt/pms/scripts/deploy.sh
 ```
 
-It installs dependencies, migrates, collects static files, rebuilds the web app and restarts the four `pms-*` services. Your `.env` files, uploads (`backend/media`) and database are kept.
+It installs dependencies, rebuilds the web app and collects static files, and only then changes the database (migrate) and restarts the four `pms-*` services, so the old version is not left running on the new database. Services stay up until the restart. Your `.env` files, uploads (`backend/media`) and database are kept.
 
 If the server has a git clone instead (`git clone ... /opt/pms`), `deploy.sh` runs `git pull` first, and the GitHub Actions "Run workflow" button (with *deploy* ticked) can deploy. It needs the `PRODUCTION_HOST`, `PRODUCTION_USER` and `PRODUCTION_SSH_KEY` secrets.
 
 ### The December 2026 update (money, notifications, Swahili, payroll)
 
-Before: run `bash /opt/pms/scripts/backup-automated.sh`, and do the update when the desk is quiet. The
-first start after it adds about 30 migrations; they change columns of the folio, payment and invoice
-tables, so the old version cannot simply be put back afterwards: going back means restoring the backup.
+Before: run `bash /opt/pms/scripts/backup-automated.sh`, keep a copy of the code that runs now
+(`tar -czf /root/pms-before.tgz --exclude=node_modules --exclude=.next -C /opt/pms .`), and do the update
+when the desk is quiet. `deploy.sh` adds about 40 migrations; they change columns of the folio, payment and
+invoice tables, so the old version does not work with the new database (it could not take a payment).
+
+Going back therefore means both, and loses what was entered since the backup:
+
+```bash
+systemctl stop pms-web pms-backend pms-celery-worker pms-celery-beat
+bash /opt/pms/scripts/restore.sh list          # the backup made just before the update
+bash /opt/pms/scripts/restore.sh <its date>    # with the NEW restore.sh: it also removes the new tables
+rm -rf /opt/pms/backend/{apps,api,config} /opt/pms/web/src   # old files only, no leftovers of the new version
+tar -xzf /root/pms-before.tgz -C /opt/pms
+bash /opt/pms/scripts/deploy.sh
+```
+
+(With a git clone, check out the old commit instead of unpacking the copy, and run the steps of `deploy.sh`
+after its `git pull` by hand: the pull would bring the new version back.)
 
 Nothing new is required in `.env`. Optional settings, with their defaults:
 
@@ -96,6 +111,7 @@ Nothing new is required in `.env`. Optional settings, with their defaults:
 |---|---|---|
 | `THROTTLE_USER_RATE` | `5000/hour` | Requests one person may make. It was 500, which a busy reception or bar used up within the hour |
 | `PUSH_NOTIFICATIONS_ENABLED` | `True` | Notifications on staff phones; the worker needs outgoing HTTPS to `exp.host` |
+| `EASYFIX_LINK_PUBLIC_URL` | empty | `https://pmsapi.easyfixsoft.com`: needed before a hotel can connect its restaurant POS |
 | `EXPO_ACCESS_TOKEN`, `CHANNEL_PROVIDER` | empty | See `backend/.env.production.template` |
 
 Emails to guests are sent by `pms-celery-worker` and `pms-celery-beat` with the `EMAIL_*` settings. With
@@ -106,11 +122,39 @@ Afterwards, check for **every hotel** (Property page): the update does not chang
 1. **Time zone.** Hotels made before this version may still say `UTC`, the old default (the demo hotels:
    `America/New_York`). The business date, the night audit and all reports follow it: set
    `Africa/Dar_es_Salaam` during the day, not between midnight and 08:00, when the two dates can differ.
-2. **Currency**, also an old default (`USD`). Amounts are not converted when it is changed.
+2. **Currency**, also an old default (`USD`): see below.
 3. **TIN and VRN**, printed on invoices. Numbers start at `INV-<hotel code>-000001`; old invoices keep theirs.
 4. **Payroll** is off until the system admin switches it on (Modules page).
+   **Where the hotel is** (mainland, Zanzibar or another country): the owner or the system admin chooses it
+   on the Property page. Until then everything stays as on the mainland. A hotel in Zanzibar then adds its
+   taxes there, and the owner confirms the payroll rates for Zanzibar. The system is not approved by the ZRA
+   and not connected to its VFMS.
 5. Folios nobody has touched since may show a total that still counts failed or refunded payments of the
    old version; it is put right by the next charge or payment.
+6. Reports of past days can show more than before: they now count every charge of the day, also minibar,
+   laundry and the like, and charges added after the night audit. Bills, invoices and payments are unchanged.
+
+**Currency check.** Hotels made by an older version say `USD` unless somebody changed it, also when their
+prices are in shillings. Both lists only read. Before the update, with the old version still running:
+
+```bash
+sudo -u postgres psql pms_db -c "SELECT p.name, p.currency, string_agg(r.name || ' ' || r.base_rate, ', ') AS rooms
+  FROM properties_property p LEFT JOIN rooms_roomtype r ON r.hotel_id = p.id GROUP BY p.id ORDER BY p.name"
+```
+
+After the update, before guests and staff use it:
+
+```bash
+cd /opt/pms/backend && sudo -u pms env DJANGO_SETTINGS_MODULE=config.settings.production \
+    venv/bin/python manage.py hotel_currencies
+```
+
+The second shows each hotel's currency next to some room prices and marks with `CHECK` the ones that do not fit, for
+example a room for USD 150,000. Ask the hotel what it really uses and correct the currency on its Property
+page. Amounts are never converted: 150,000 stays 150,000 and only gets the other sign, and the page shows
+this with the hotel's own prices and bills before it saves. The change is refused once amounts were converted
+at an exchange rate or payslips exist, and while a cashier shift is open. Set the exchange rate after the
+currency, not before.
 
 ### Updating the nginx site and systemd units
 

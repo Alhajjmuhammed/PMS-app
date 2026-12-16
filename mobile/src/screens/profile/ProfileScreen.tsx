@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { Card, Text, Button, Divider, Avatar, List, Portal, Dialog, TextInput, HelperText, SegmentedButtons } from 'react-native-paper';
+import { Card, Text, Button, Divider, Avatar, List, Portal, Dialog, TextInput, HelperText } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
 import { accountApi } from '../../services/apiServices';
@@ -74,7 +75,7 @@ export default function ProfileScreen() {
 
   const getRoleLabel = (role: string) => {
     const roles: { [key: string]: string } = {
-      ADMIN: msg('Administrator'),
+      ADMIN: msg('Owner (Admin)'),
       MANAGER: msg('Manager'),
       FRONT_DESK: msg('Front Desk'),
       HOUSEKEEPING: msg('Housekeeping'),
@@ -156,7 +157,7 @@ export default function ProfileScreen() {
             <List.Subheader>{t('Settings')}</List.Subheader>
 
             <List.Item title={t('Language')} left={props => <List.Icon {...props} icon="translate" />} />
-            <SegmentedButtons
+            <Segments
               value={getLanguage()}
               onValueChange={changeLanguage}
               buttons={LANGUAGES.map(({ code, name }) => ({ value: code, label: name }))}

@@ -23,6 +23,14 @@ class AssignedPropertySerializer(serializers.Serializer):
     currency = serializers.CharField(read_only=True)
     # the hotel's clock: the apps show times and "today" in this zone
     timezone = serializers.CharField(read_only=True)
+    # where the hotel is: the apps name authorities and funds by it; left out until somebody has chosen
+    location = serializers.CharField(read_only=True)
+
+    def to_representation(self, prop):
+        data = super().to_representation(prop)
+        if not data['location']:
+            del data['location']
+        return data
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -71,6 +79,9 @@ class MeSerializer(UserSerializer):
         from apps.poslink.services import feature_on
         if feature_on(obj.assigned_property):   # nothing about it for any other hotel
             data['restaurant_link'] = True
+        if obj.is_superuser and not obj.assigned_property:   # looks at all hotels together
+            from apps.properties.models import Property
+            data['locations'] = sorted(set(Property.objects.order_by().values_list('location', flat=True)))
         return data
 
     def get_permissions(self, obj):
@@ -136,6 +147,11 @@ class UserManagementSerializer(serializers.ModelSerializer):
             'last_login', 'date_joined', 'password'
         ]
         read_only_fields = ['id', 'last_login', 'date_joined', 'is_superuser']
+
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)   # the same rules as for a password people choose themselves
+        return value
 
     def create(self, validated_data):
         password = validated_data.pop('password', None)

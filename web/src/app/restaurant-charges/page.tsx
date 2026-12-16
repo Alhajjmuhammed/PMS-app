@@ -11,10 +11,12 @@ import {
   EmptyState, LoadingState, PageBody, PageHeader, StatCard, StatGrid, TableCard, btnPrimary, btnSecondary, inputClass,
   labelClass, stackCell, stackHead, stackRow, tbodyClass, tdClass, thClass, theadRowClass, trClass,
 } from '@/components/ui';
+import { OrderNumber, RestaurantOrderPanel } from '@/components/billing/RestaurantOrder';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { hotelTime, showDate } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { t, tServer } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { Difference, Statement, restaurantLink } from '@/lib/restaurantLink';
 
 const when = (time: string) => {
@@ -30,18 +32,25 @@ export default function RestaurantChargesPage() {
   const [error, setError] = useState('');
   const [found, setFound] = useState<{ name: string; differences: Difference[]; matched: number; error: string }[] | null>(null);
   const [busy, setBusy] = useState('');
+  const [order, setOrder] = useState<{ id: number; number: string } | null>(null);
 
+  const closeOrder = useCallback(() => setOrder(null), []);
+
+  const asking = useLatest();
   const load = useCallback(async () => {
+    const current = asking();
     setError('');
     setFound(null);
     if (!days.from || !days.to) return;
     try {
-      setData(await restaurantLink.statement({ ...days, link: link || undefined }));
+      const statement = await restaurantLink.statement({ ...days, link: link || undefined });
+      if (current()) setData(statement);
     } catch (err) {
+      if (!current()) return;
       setData(null);
       setError(apiErrorMessage(err, t('Could not load the charges.')));
     }
-  }, [days, link]);
+  }, [days, link, asking]);
   useEffect(() => { load(); }, [load]);
 
   const download = async () => {
@@ -129,6 +138,12 @@ export default function RestaurantChargesPage() {
             <StatCard label={t('Taken back')} value={formatMoney(data.taken_back, data.currency)} tone="amber" />
             <StatCard label={t('On the bills')} value={formatMoney(data.net_total, data.currency)} tone="brand" hint={t('Not part of the hotel revenue')} />
           </StatGrid>
+          {data.other_totals?.map((o) => (
+            <p key={o.currency} className="rounded-2xl border border-slate-100 bg-white p-4 text-sm text-slate-700 shadow-sm">
+              {t('Before, in {currency}: charged {total}, taken back {back}, on the bills {net}. It is not part of the totals above.', {
+                currency: o.currency, total: formatMoney(o.total, o.currency), back: formatMoney(o.taken_back, o.currency), net: formatMoney(o.net_total, o.currency) })}
+            </p>
+          ))}
           <TableCard>
             {data.charges.length === 0 ? (
               <EmptyState icon={ReceiptPercentIcon} title={t('No restaurant charges on these days')} />
@@ -145,7 +160,7 @@ export default function RestaurantChargesPage() {
                     <tr key={c.id} className={clsx(trClass, stackRow)}>
                       <td className={clsx(tdClass, stackCell, 'whitespace-nowrap text-slate-500')}>{when(c.at)}</td>
                       <td className={clsx(tdClass, stackCell)}>
-                        <span className="block break-words font-medium text-slate-800">{c.order_number}</span>
+                        <OrderNumber text={c.order_number} number={c.order_number} onOpen={() => setOrder({ id: c.id, number: c.order_number })} />
                         <span className="block text-xs text-slate-500">{c.outlet || c.restaurant}{c.cashier && `, ${c.cashier}`}</span>
                       </td>
                       <td className={clsx(tdClass, stackCell, 'text-slate-700')}>{t('Room {number}', { number: c.room })}, {c.guest}</td>
@@ -154,7 +169,7 @@ export default function RestaurantChargesPage() {
                       </td>
                       <td className={clsx(tdClass, stackCell, 'whitespace-nowrap sm:text-right')}>
                         <span className={clsx('font-semibold', c.reversed ? 'text-slate-400 line-through' : 'text-slate-900')}>{formatMoney(c.amount_posted, c.currency_posted)}</span>
-                        {c.currency !== c.currency_posted && <span className="block text-xs text-slate-500">{formatMoney(c.amount, c.currency)}</span>}
+                        {c.currency !== c.currency_posted && <span className="block text-xs text-slate-500">{formatMoney(c.amount, c.currency)}{c.rate_text && ` · ${c.rate_text}`}</span>}
                       </td>
                       <td className={clsx(tdClass, stackCell)}>
                         <span className={clsx('rounded-full px-2 py-0.5 text-xs font-bold', c.reversed ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700')}>
@@ -171,6 +186,7 @@ export default function RestaurantChargesPage() {
             )}
           </TableCard>
         </>}
+        {order && <RestaurantOrderPanel chargeId={order.id} number={order.number} onClose={closeOrder} />}
       </PageBody>
     </Layout>
   );

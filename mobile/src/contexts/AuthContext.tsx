@@ -78,6 +78,7 @@ export interface User extends PermUser {
 export interface MFAPending {
   mfa_token: string;
   mfa_method: string;
+  code_sent?: boolean;
 }
 
 interface AuthContextType {
@@ -85,6 +86,8 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   mfaPending: MFAPending | null;
+  /** The server ended the session (not the person): the sign-in screen says so. */
+  ended: boolean;
   login: (email: string, password: string) => Promise<void>;
   completeMFALogin: (mfa_token: string, mfa_code: string) => Promise<void>;
   /** Leave the MFA step and go back to the Login screen. */
@@ -103,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [mfaPending, setMfaPending] = useState<MFAPending | null>(null);
+  const [ended, setEnded] = useState(false);
   const queryClient = useQueryClient();
   // Before the screens below render: the currency and clock of the property worked on.
   setPropertyCurrency(user?.assigned_property?.currency);
@@ -126,6 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(null);
       setUser(null);
       setMfaPending(null);
+      setEnded(true);
     });
     loadStoredAuth();
   }, []);
@@ -194,6 +199,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const profile = pickProfile(rawUser);
     saveProfile(profile);
     setUser(profile);
+    setEnded(false);
   };
 
   const login = async (email: string, password: string) => {
@@ -202,7 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // MFA required — store pending state and wait for code
     if (data.mfa_required) {
-      setMfaPending({ mfa_token: data.mfa_token, mfa_method: data.mfa_method });
+      setMfaPending({ mfa_token: data.mfa_token, mfa_method: data.mfa_method, code_sent: data.code_sent });
       return;
     }
 
@@ -344,11 +350,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setUser(null);
     setMfaPending(null);
+    setEnded(false);
   };
 
   return (
     <AuthContext.Provider value={{
-      user, token, isLoading, mfaPending, login, completeMFALogin, cancelMFA, logout, refreshUser, selectProperty,
+      user, token, isLoading, mfaPending, ended, login, completeMFALogin, cancelMFA, logout, refreshUser, selectProperty,
     }}>
       {children}
     </AuthContext.Provider>

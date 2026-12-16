@@ -11,5 +11,6 @@ export function loginErrorMessage(err: any): string {
   }
   if (status === 429) return t('Too many login attempts. Please try again later.');
   if (!err?.response) return t('Cannot reach the server. Check your connection and try again.');
+  if (status >= 500) return t('Something went wrong. Please try again.');   // not a wrong password
   return t('Incorrect email or password, or the account is inactive.');
 }

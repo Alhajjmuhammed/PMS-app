@@ -8,6 +8,7 @@ import { money, toNumber } from '../utils/format';
 import { C } from '../theme';
 import { t, tCode } from '../i18n';
 import { clearRequestKey, sendError, sendOnce } from '../utils/requestKey';
+import { useTypedWork } from '../hooks/useTypedWork';
 import { buildOrderLines, cartCount, posLayout } from '../utils/pos';
 
 export default function POSScreen() {
@@ -16,6 +17,7 @@ export default function POSScreen() {
   const [cart, setCart] = useState<any[]>([]);
   const [selectedOutlet, setSelectedOutlet] = useState<number | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  useTypedWork(cart.length > 0);
   const { width, height } = useWindowDimensions();
   const layout = posLayout(width);
   const queryClient = useQueryClient();
@@ -203,6 +205,8 @@ export default function POSScreen() {
     <View style={[styles.container, layout.sideCart && styles.sideBySide]}>
       <View style={styles.menu}>
         <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
           placeholder={t('Search products...')}
           onChangeText={setSearchQuery}
           value={searchQuery}

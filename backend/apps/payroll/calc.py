@@ -7,15 +7,19 @@ shilling; everything below it (gross, taxable pay, deductions, net, the totals o
 run) is added up from those rounded lines, so the figures always tie out.
 
   gross        = all earnings lines (an unpaid absence is a line below zero)
-  NSSF         = rate x the earnings that count for the pension
+  NSSF / ZSSF  = rate x the earnings that count for the pension; with pension_base BASIC only
+                 basic pay after unpaid absence, and corrections of it that count
   taxable pay  = the taxable earnings - the employee's NSSF
   PAYE         = the bands on taxable pay;
                  second employment: one rate on taxable pay;
                  non-resident: one rate on the taxable earnings (NSSF taken off first only
                  when the rates say so)
   HESLB        = rate x basic pay after unpaid absence
+  health fund  = (ZHSF, only when the rates have it switched on) rate x the pay the pension
+                 is worked out on, also for who pays no pension; it does not lower the tax
   net          = gross - all deduction lines
-  employer     = NSSF, SDL on gross, WCF on basic pay and monthly allowances
+  employer     = NSSF / ZSSF, health fund, SDL on gross, WCF on basic pay and monthly
+                 allowances (no WCF outside the mainland: then there is no line for it)
 """
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
@@ -145,8 +149,12 @@ def work_out(pay, rates):
             earn('ADJUSTMENT', whole(item.amount), item.name, taxed=item.taxable, pensioned=item.pensionable)
 
     gross = sum((Decimal(x['amount']) for x in lines), ZERO)
-    pension_base = max(ZERO, pension_base) if pay.in_pension else ZERO
-    wcf_base = max(ZERO, fixed if rates['wcf_fixed_only'] else gross)
+    if rates.get('pension_base') == 'BASIC':
+        pension_base = basic + sum((Decimal(x['amount']) for x in lines if x['code'] == 'ADJUSTMENT' and x['pensionable']), ZERO)
+    health_base = max(ZERO, pension_base)
+    pension_base = health_base if pay.in_pension else ZERO
+    no_wcf = rates.get('place', '') not in ('', 'MAINLAND') and not Decimal(rates['wcf_rate'])
+    wcf_base = ZERO if no_wcf else max(ZERO, fixed if rates['wcf_fixed_only'] else gross)
 
     def deduct(code, amount, name='', note=None, **extra):
         return add('deduction', code, amount, name, note, **extra) if amount else ZERO
@@ -167,10 +175,12 @@ def work_out(pay, rates):
     deduct('PAYE', paye, note=how)
     loan = percent(max(ZERO, basic), rates['student_loan_rate']) if pay.student_loan else ZERO
     deduct('STUDENT_LOAN', loan, note={'text': '{rate}% of basic pay', 'rate': text(rates['student_loan_rate'])})
+    health = percent(health_base, rates['health_employee_rate']) if rates.get('health_on') else ZERO
+    deduct('HEALTH', health, note={'text': '{rate}%', 'rate': text(rates.get('health_employee_rate', 0))})
     other = sum((deduct('DEDUCTION', whole(i.amount), i.name) for i in pay.items if i.kind == 'DEDUCTION'), ZERO)
 
     # An advance is taken back last and never makes the pay negative; the rest stays owed.
-    left, advances, short = gross - pension - paye - loan - other, ZERO, []
+    left, advances, short = gross - pension - paye - loan - health - other, ZERO, []
     for a in pay.advances:
         due = min(whole(a.instalment), a.balance)
         taken = max(ZERO, min(due, left))
@@ -180,16 +190,21 @@ def work_out(pay, rates):
         left -= taken
         advances += taken
 
-    deductions = pension + paye + loan + other + advances
+    deductions = pension + paye + loan + health + other + advances
     employer = add('employer', 'PENSION', percent(pension_base, rates['pension_employer_rate']),
                    note={'text': '{rate}%', 'rate': text(rates['pension_employer_rate'])})
+    health_employer = ZERO
+    if rates.get('health_on'):
+        health_employer = add('employer', 'HEALTH', percent(health_base, rates['health_employer_rate']),
+                              note={'text': '{rate}%', 'rate': text(rates['health_employer_rate'])})
     sdl = percent(max(ZERO, gross), rates['sdl_rate']) if pay.sdl_applies else ZERO
     add('employer', 'SDL', sdl, note={'text': '{rate}%', 'rate': text(rates['sdl_rate'])} if pay.sdl_applies else None)
-    wcf = add('employer', 'WCF', percent(wcf_base, rates['wcf_rate']), note={'text': '{rate}%', 'rate': text(rates['wcf_rate'])})
+    wcf = ZERO if no_wcf else add('employer', 'WCF', percent(wcf_base, rates['wcf_rate']),
+                                  note={'text': '{rate}%', 'rate': text(rates['wcf_rate'])})
 
     return lines, {
         'basic': basic, 'gross': gross, 'pension_base': pension_base, 'wcf_base': wcf_base, 'taxable': taxable_pay,
         'paye': paye, 'pension_employee': pension, 'pension_employer': employer, 'student_loan': loan,
         'advances': advances, 'other_deductions': other, 'total_deductions': deductions, 'net': gross - deductions,
-        'sdl': sdl, 'wcf': wcf,
+        'sdl': sdl, 'wcf': wcf, 'health_employee': health, 'health_employer': health_employer,
     }, short

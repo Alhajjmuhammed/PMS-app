@@ -4,6 +4,7 @@ from . import cashier_shift_views
 from . import company_views
 from . import document_views
 from . import fiscal_views
+from . import tax_views
 
 app_name = 'billing'
 
@@ -32,7 +33,10 @@ urlpatterns = [
     path('invoices/<int:pk>/export/', document_views.InvoiceExportView.as_view(), name='invoice_export'),
     path('invoices/<int:pk>/pay/', views.InvoicePayView.as_view(), name='invoice_pay'),
     
-    # TRA fiscal receipts (recorded by hand)
+    # What each tax of the hotel came to in a period
+    path('tax-list/', tax_views.TaxListView.as_view(), name='tax_list'),
+
+    # Fiscal receipts of the TRA or ZRA (recorded by hand)
     path('folios/<int:pk>/fiscal-receipts/', fiscal_views.FolioFiscalReceiptsView.as_view(), name='fiscal_receipts'),
     path('fiscal-receipts/<int:pk>/', fiscal_views.FiscalReceiptCorrectView.as_view(), name='fiscal_receipt_correct'),
     path('fiscal-receipts/<int:pk>/remove/', fiscal_views.FiscalReceiptRemoveView.as_view(),

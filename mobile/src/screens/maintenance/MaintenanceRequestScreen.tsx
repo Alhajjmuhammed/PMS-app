@@ -10,6 +10,7 @@ import { canWorkOnMaintenanceRequest } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 import { displayDate } from '../../utils/dates';
 import { t, tCode, tServer } from '../../i18n';
+import { useTypedWork } from '../../hooks/useTypedWork';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
 
@@ -27,6 +28,7 @@ export default function MaintenanceRequestScreen() {
   const [notes, setNotes] = React.useState('');
   const [cost, setCost] = React.useState('');
   const [hours, setHours] = React.useState('');
+  const saved = useTypedWork([notes, cost, hours].some((text) => text.trim() !== ''));
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['maintenanceRequest', requestId],
@@ -82,6 +84,7 @@ export default function MaintenanceRequestScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequest', requestId] });
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
+      saved();
       Alert.alert(t('Success'), t('Request completed!'), [
         { text: t('OK'), onPress: () => navigation.goBack() },
       ]);

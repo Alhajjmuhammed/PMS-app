@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from apps.properties.places import suggested_place
 from apps.properties.models import Property, Building, Floor, SystemSetting, Department, PropertyAmenity, TaxConfiguration
 
 
@@ -135,6 +136,8 @@ class PropertySerializer(serializers.ModelSerializer):
     code = serializers.CharField(max_length=20, required=False, allow_blank=True)
     city = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
     country = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    # a guess from the address, shown to the owner until he has chosen (location '')
+    location_suggestion = serializers.SerializerMethodField()
 
     class Meta:
         model = Property
@@ -144,6 +147,7 @@ class PropertySerializer(serializers.ModelSerializer):
             'website', 'check_in_time', 'check_out_time', 'currency',
             'timezone', 'star_rating', 'is_active', 'buildings', 'total_rooms',
             'disabled_modules', 'tax_id', 'vrn', 'no_show_percent',
+            'location', 'location_suggestion', 'zra_number',
         ]
         # switched through /api/v1/permissions/modules/ (system admin)
         read_only_fields = ['disabled_modules']
@@ -160,6 +164,14 @@ class PropertySerializer(serializers.ModelSerializer):
             suffix = secrets.token_hex(2).upper()
             data['code'] = f"{base}{suffix}"[:20]
         return data
+
+    def get_location_suggestion(self, prop):
+        return '' if prop.location else suggested_place(prop)
+
+    def validate_location(self, value):
+        if not value and self.instance is not None and self.instance.location:
+            raise serializers.ValidationError('Choose where this hotel is.')
+        return value
 
     def validate_currency(self, value):
         return clean_currency(value)
@@ -275,18 +287,47 @@ class TaxConfigurationSerializer(serializers.ModelSerializer):
         model = TaxConfiguration
         fields = [
             'id', 'property', 'property_name', 'name', 'code', 'rate',
-            'is_percentage', 'applies_to_room', 'applies_to_services', 'is_active'
+            'is_percentage', 'applies_to_room', 'applies_to_services', 'is_active',
+            'kind', 'per_person', 'count_children', 'currency', 'own_rate',
         ]
         read_only_fields = ['id']
     
+    def validate_currency(self, value):
+        return clean_currency(value) if value else ''
+
+    def _check_per_person(self, data, percentage):
+        """An amount for each guest and night: only on rooms, and with a way into the hotel's currency."""
+        from apps.billing.taxes import conversion
+
+        def now(field, default=None):
+            return data.get(field, getattr(self.instance, field, default))
+        if not now('per_person', False):
+            if now('currency', '') or now('own_rate'):
+                raise serializers.ValidationError({'currency': 'Only a tax per person can be in another currency.'})
+            return
+        if percentage:
+            raise serializers.ValidationError({'is_percentage': 'A tax per person is an amount, not a percentage.'})
+        if now('rate') <= 0:
+            raise serializers.ValidationError({'rate': 'Enter the amount for one guest and night.'})
+        data.update(applies_to_room=True, applies_to_services=False)
+        prop = _effective_property(self, data)
+        tax = TaxConfiguration(property=prop, currency=now('currency', ''), own_rate=now('own_rate'))
+        if now('is_active', True) and prop and conversion(tax, prop) is None:
+            raise serializers.ValidationError({'own_rate': 'Enter the exchange rate for this tax, or set the exchange rate of the '
+                                                           'hotel first.'})
+
     def validate_rate(self, value):
         """Validate tax rate."""
-        if value < 0 or value > 100:
+        if value < 0:
             raise serializers.ValidationError("Tax rate must be between 0 and 100.")
         return value
     
     def validate(self, data):
-        """Check uniqueness of tax code within property."""
+        """Check uniqueness of tax code within property; a percentage is at most 100."""
+        percentage = data.get('is_percentage', getattr(self.instance, 'is_percentage', True))
+        if percentage and data.get('rate', getattr(self.instance, 'rate', 0)) > 100:
+            raise serializers.ValidationError({'rate': "Tax rate must be between 0 and 100."})
+        self._check_per_person(data, percentage)
         property_obj = _effective_property(self, data)
         code = data.get('code', getattr(self.instance, 'code', None))
         

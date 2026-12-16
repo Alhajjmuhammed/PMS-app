@@ -18,6 +18,7 @@ import { RestaurantCard, receivedHint, receivedNote } from '@/components/billing
 import { PageHeader, StatGrid, StatCard, LoadingState, Toast, inputClass } from '@/components/ui';
 import { hotelTime, parseLocalDate, showDate } from '@/lib/dates';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 
 export default function ReportsPage() {
   const router = useRouter();
@@ -38,17 +39,21 @@ export default function ReportsPage() {
 
   useEffect(() => { load(); }, [dateRange]);
 
+  const asking = useLatest();
   const load = async () => {
+    const current = asking();
     try {
       setLoading(true);
       const resp = await api.get('/api/v1/reports/summary/', {
         params: { start: dateRange.start, end: dateRange.end },
       });
-      setSummary(resp.data);
+      if (current()) setSummary(resp.data);
     } catch (err) {
+      if (!current()) return;
+      setSummary(null);   // not the numbers of other dates
       showToast(apiErrorMessage(err, t('Failed to load summary')), false);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -59,7 +64,7 @@ export default function ReportsPage() {
     { href: '/reports/revenue',   icon: CurrencyDollarIcon,   label: t('Revenue Report'),   desc: t('Daily revenue by category'), color: 'bg-violet-100 text-violet-600' },
     { href: '/reports/occupancy', icon: BuildingOfficeIcon,    label: t('Occupancy Report'), desc: t('Room occupancy & ADR trends'), color: 'bg-blue-100 text-blue-600' },
     { href: '/reports/guests',    icon: UsersIcon,             label: t('Guest Analytics'),  desc: t('Guest behaviour & demographics'), color: 'bg-emerald-100 text-emerald-600' },
-    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download report data as CSV files'), color: 'bg-amber-100 text-amber-600' },
+    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download report data as CSV files'), color: 'bg-amber-100 text-amber-700' },
   ].filter((l) => isRouteAllowed(l.href, user, permissions));
 
   return (

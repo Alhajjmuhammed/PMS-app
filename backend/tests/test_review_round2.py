@@ -169,3 +169,21 @@ def test_unique_integrity_error_is_400_duplicate():
     r = exception_handler(IntegrityError('UNIQUE constraint failed: rates_rateplan.property_id, rates_rateplan.code'), {})
     assert r.status_code == 400 and r.data['code'] == 'duplicate'
     assert exception_handler(IntegrityError('NOT NULL constraint failed: x.y'), {}) is None
+
+
+def test_linen_parts_cannot_be_more_than_the_total(h):
+    from apps.housekeeping.models import LinenInventory
+    kind = LinenInventory.LinenType.choices[0][0]
+    c = _client(h.mgr)
+    url = '/api/v1/housekeeping/inventory/linens/'
+    too_many = {'linen_type': kind, 'quantity_total': 10, 'quantity_in_use': 6, 'quantity_damaged': 5}
+    r = c.post(url, too_many, format='json')
+    assert r.status_code == 400, r.data
+    assert 'more than the total' in str(r.data)
+    made = c.post(url, {**too_many, 'quantity_damaged': 4}, format='json')
+    assert made.status_code == 201, made.data
+    row = f"{url}{made.data['id']}/"
+    assert c.patch(row, {'quantity_in_laundry': 1}, format='json').status_code == 400
+    assert c.patch(row, {'quantity_total': 9}, format='json').status_code == 400
+    assert c.patch(row, {'reorder_level': 3}, format='json').status_code == 200
+    assert c.patch(row, {'quantity_total': 12, 'quantity_in_laundry': 2}, format='json').status_code == 200

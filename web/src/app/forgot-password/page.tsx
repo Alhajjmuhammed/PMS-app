@@ -6,6 +6,7 @@ import Card from '@/components/Card';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
 import api from '@/lib/api';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { t } from '@/lib/i18n';
 
 export default function ForgotPasswordPage() {
@@ -28,7 +29,7 @@ export default function ForgotPasswordPage() {
       showMsg(t('Reset code sent to your email!'), true);
       setStep(2);
     } catch (error) {
-      showMsg(t('Failed to send reset code. Please check your email address.'), false);
+      showMsg(apiErrorMessage(error, t('Failed to send reset code. Please check your email address.')), false);
     } finally {
       setLoading(false);
     }
@@ -57,7 +58,7 @@ export default function ForgotPasswordPage() {
       showMsg(t('Password reset successfully! Redirecting…'), true);
       setTimeout(() => { window.location.href = '/login'; }, 1500);
     } catch (error) {
-      showMsg(t('Failed to reset password. Please check your code.'), false);
+      showMsg(apiErrorMessage(error, t('Failed to reset password. Please check your code.')), false);
     } finally {
       setLoading(false);
     }
@@ -81,7 +82,7 @@ export default function ForgotPasswordPage() {
 
         {step === 1 ? (
           <Card>
-            <form onSubmit={handleSendCode} className="space-y-4">
+            <form data-filter onSubmit={handleSendCode} className="space-y-4">
               <Input
                 label={t('Email Address')}
                 type="email"
@@ -104,7 +105,7 @@ export default function ForgotPasswordPage() {
           </Card>
         ) : (
           <Card>
-            <form onSubmit={handleResetPassword} className="space-y-4">
+            <form data-filter onSubmit={handleResetPassword} className="space-y-4">
               <Input
                 label={t('Reset Code')}
                 value={code}

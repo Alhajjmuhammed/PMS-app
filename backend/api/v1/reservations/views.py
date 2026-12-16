@@ -209,12 +209,23 @@ class ReservationDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
                         'available': free,
                     })
 
+        guests_before = (reservation.adults, reservation.children)
         reservation = serializer.save(modified_by=self.request.user)
 
         # Agreed nights keep their price, new ones get the hotel's price
         if dates_changed:
             change_dates(reservation)
             CheckIn.objects.filter(reservation=reservation).update(expected_check_out=new_out)
+
+        # A tax per person on nights that are already on the bill: from tonight on, or
+        # (guests_since 'arrival') for the whole stay when the number was wrong from the start
+        if reservation.status == 'CHECKED_IN' and (reservation.adults, reservation.children) != guests_before:
+            from apps.billing.taxes import follow_guests
+            from apps.core.business_date import property_today
+            first = property_today(reservation.hotel)
+            if self.request.data.get('guests_since') == 'arrival':
+                first = date.min
+            follow_guests(reservation, first, self.request.user)
 
     def get_queryset(self):
         qs = Reservation.objects.select_related(

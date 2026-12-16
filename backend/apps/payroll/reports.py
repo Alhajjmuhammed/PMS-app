@@ -1,12 +1,14 @@
 """
 Payroll lists for the hotel and its accountant, on screen and as CSV. Only approved and
 paid runs count. They are the hotel's own working papers, not forms of the TRA, NSSF,
-WCF or HESLB.
+ZSSF, WCF or HESLB.
 """
 import csv
 import io
 from collections import OrderedDict
 from decimal import Decimal
+
+from apps.properties.places import Place, rules_of, word
 
 from .models import PayRun, Payslip
 from .services import month_name
@@ -37,8 +39,11 @@ MONTHLY = {
     'wcf': ('WCF', [NAME, _money('wcf_base', 'Pay that counts'), _money('wcf', 'WCF')], lambda s: s.wcf_base > 0),
     'heslb': ('HESLB', [NAME, ('student_loan_number', 'HESLB no.', False), _money('basic', 'Basic pay'),
                         _money('student_loan', 'HESLB')], lambda s: s.student_loan > 0),
+    'health': ('Health fund', [NAME, _money('health_employee', 'Employee'), _money('health_employer', 'Employer'),
+                               _money('health_total', 'Together')], lambda s: s.health_employee + s.health_employer > 0),
 }
-SUMS = ('gross', 'paye', 'pension_employee', 'pension_employer', 'student_loan', 'sdl', 'wcf', 'net')
+SUMS = ('gross', 'paye', 'pension_employee', 'pension_employer', 'student_loan', 'sdl', 'wcf', 'net', 'health_employee',
+        'health_employer')
 SUM_COLUMNS = [_money('gross', 'Gross pay'), _money('paye', 'PAYE'), _money('pension_employee', 'NSSF employee'),
                _money('pension_employer', 'NSSF employer'), _money('student_loan', 'HESLB'), _money('sdl', 'SDL'),
                _money('wcf', 'WCF'), _money('net', 'Net pay')]
@@ -47,6 +52,30 @@ GROUPED = {
     'year': ('Year to date', [NUMBER, NAME, ('months', 'Months', False)] + SUM_COLUMNS),
 }
 KINDS = tuple(MONTHLY) + tuple(GROUPED)
+# Who gets the money, where it is not plain from the name of the list.
+PAID_TO = {
+    'paye': 'PAYE is paid to the TRA, by a hotel in Zanzibar too.',
+    'sdl': 'Ask your accountant to which authority SDL is paid in Zanzibar, and by which day.',
+    'nssf': 'Paid to the ZSSF. Ask your accountant by which day.',
+    'health': 'Paid to the ZHSF. Ask your accountant whether your hotel has to pay it, and by which day.',
+}
+
+
+def _columns(columns, slips):
+    """The health fund has its columns only where somebody pays it."""
+    if not any(s.health_employee or s.health_employer for s in slips) or not any(c[0] == 'net' for c in columns):
+        return columns
+    extra = [_money('health_employee', 'Health fund, employee')]
+    if any(c[0] == 'pension_employer' for c in columns):
+        extra.append(_money('health_employer', 'Health fund, employer'))
+    at = next(i for i, c in enumerate(columns) if c[0] == 'net')
+    return columns[:at] + extra + columns[at:]
+
+
+def _place(runs, prop):
+    """Whose words the list uses: those of its payslips; general ones for a year with both."""
+    places = {rules_of(run.place) for run in runs}
+    return places.pop() if len(places) == 1 else prop.location if not places else Place.OTHER.value
 
 
 def _value(slip, key):
@@ -54,6 +83,8 @@ def _value(slip, key):
         return slip.department
     if key == 'pension_total':
         return slip.pension_employee + slip.pension_employer
+    if key == 'health_total':
+        return slip.health_employee + slip.health_employer
     return getattr(slip, key) if key in Payslip.FIGURES else slip.person.get(key, '')
 
 
@@ -80,9 +111,11 @@ def build_report(prop, kind, month):
                    key=lambda s: (s.person.get('name', '').lower(), s.employee_id, s.run.month))
     if kind in MONTHLY:
         title, columns, wanted = MONTHLY[kind]
+        columns = _columns(columns, slips)
         rows = [{key: _value(s, key) for key, _l, _m in columns} for s in slips if wanted(s)]
     else:
         title, columns = GROUPED[kind]
+        columns = _columns(columns, slips)
         if kind == 'departments':
             rows = _group(slips, lambda s: s.department, lambda s: {'name': s.department or 'No department'})
             rows.sort(key=lambda r: r['name'].lower())
@@ -92,8 +125,11 @@ def build_report(prop, kind, month):
                           lambda s: {'name': s.person.get('name', ''), 'number': s.person.get('number', '')})
             rows = [{**r, 'months': r['n']} for r in rows]
     keys = [c[0] for c in columns]
+    place = _place(runs, prop)
+    columns = [(key, word(place, label), money) for key, label, money in columns]
     return {
-        'kind': kind, 'title': title, 'period': period, 'note': NOT_OFFICIAL, 'currency': 'TZS',
+        'kind': kind, 'title': word(place, title), **({'paid_to': PAID_TO[kind]} if place == Place.ZANZIBAR and kind in PAID_TO else {}),
+        'period': period, 'note': NOT_OFFICIAL, 'currency': 'TZS',
         'found': runs.exists(),
         'columns': [{'key': k, 'label': label, 'money': money} for k, label, money in columns],
         'rows': [{k: str(r[k]) for k in keys} for r in rows],
@@ -130,7 +166,8 @@ def _texts(*values):
 def report_csv(report):
     columns = report['columns']
     return to_csv([
-        _texts(report['title']), _texts(report['period']), _texts(report['note']), [],
+        _texts(report['title']), _texts(report['period']), _texts(report['note']),
+        *([_texts(report['paid_to'])] if 'paid_to' in report else []), [],
         _texts(*(c['label'] for c in columns)),
         *([(r[c['key']], c['money']) for c in columns] for r in report['rows']),
         [(report['totals'][c['key']], True) if c['money'] else ('Total' if i == 0 else '', False)

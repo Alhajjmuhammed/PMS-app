@@ -15,6 +15,7 @@ from django.utils import timezone
 from apps.core.money import format_money, property_currency
 
 from .models import RESTAURANT_CATEGORY, ChargeCode, FolioCharge, FolioDiscount, Invoice
+from .taxes import opposite, part_of, person_tax
 from .payments import PaymentError, _after_change, clean_reason, lock_folio, to_cents, replay_of
 
 # charge category -> the code its discount lines carry. The codes are inactive so
@@ -40,23 +41,26 @@ def _charge_code(group):
 
 def net_charges(folio):
     """
-    {group: [net amount, tax]} of the hotel's own charges on the folio, discounts
-    included. What a connected restaurant charged to the room is not the hotel's to reduce.
+    {group: [net amount, tax, tax parts of each taxed charge]} of the hotel's own charges on
+    the folio, discounts included, without taxes per person: a discount does not lower those.
+    What a connected restaurant charged to the room is not the hotel's to reduce.
     """
-    out = {group: [Decimal('0'), Decimal('0')] for group in GROUPS}
+    out = {group: [Decimal('0'), Decimal('0'), []] for group in GROUPS}
     rows = FolioCharge.objects.filter(folio_id=folio.pk).exclude(
-        charge_code__category=RESTAURANT_CATEGORY).values_list('charge_code__category', 'amount', 'tax_amount')
-    for category, amount, tax in rows:
+        charge_code__category=RESTAURANT_CATEGORY).values_list('charge_code__category', 'amount', 'tax_amount', 'tax_parts')
+    for category, amount, tax, parts in rows:
         group = out[_group(category)]
         group[0] += amount
-        group[1] += tax
+        group[1] += tax - person_tax(parts)
+        if tax:
+            group[2].append(parts)
     return out
 
 
-def _post_line(discount, group, description, amount, tax, user):
+def _post_line(discount, group, description, amount, tax, user, tax_parts=()):
     FolioCharge(
         folio=discount.folio, charge_code=_charge_code(group), description=description[:200], quantity=1,
-        unit_price=amount, tax_amount=tax, posted_by=user, discount=discount,
+        unit_price=amount, tax_amount=tax, tax_parts=list(tax_parts), posted_by=user, discount=discount,
         charge_date=_today(discount.folio),
     ).save(keep_tax_amount=True)
 
@@ -113,7 +117,7 @@ def apply_discount(folio, *, discount_type, value, reason, user=None, key=None):
     lines, left = [], amount
     names = list(groups)
     for i, group in enumerate(names):
-        net, tax = groups[group]
+        net, tax, _parts = groups[group]
         part = left if i == len(names) - 1 else min(to_cents(amount * net / total), left)
         part = min(part, net)
         left -= part
@@ -133,7 +137,8 @@ def apply_discount(folio, *, discount_type, value, reason, user=None, key=None):
     )
     percent = f' ({value.normalize():f}%)' if discount_type == FolioDiscount.DiscountType.PERCENT else ''
     for group, part, tax in lines:
-        _post_line(discount, group, f'{GROUPS[group][1]}{percent}', -part, -tax, user)
+        _post_line(discount, group, f'{GROUPS[group][1]}{percent}', -part, -tax, user,
+                   part_of(groups[group][2], -part / groups[group][0], -tax))
     _shift_invoice(folio, -discount.amount, -discount.tax_amount)
     _after_change(folio, user)
     return discount
@@ -150,7 +155,7 @@ def cancel_discount(discount, *, reason, user=None):
         raise PaymentError('This discount is already cancelled.', 'ALREADY_CANCELLED', 409)
     for line in list(discount.lines.select_related('charge_code').order_by('id')):
         _post_line(discount, _group(line.charge_code.category), f'Cancelled: {line.description}',
-                   -line.amount, -line.tax_amount, user)
+                   -line.amount, -line.tax_amount, user, opposite(line.tax_parts))
     discount.cancelled_at = timezone.now()
     discount.cancelled_by = user
     discount.cancel_reason = reason
@@ -188,6 +193,7 @@ def void_charge(charge, *, reason, user=None):
     line = FolioCharge(
         folio=folio, charge_code=charge.charge_code, description=f'Voided: {charge.description}'[:200],
         quantity=charge.quantity, unit_price=-charge.unit_price, tax_amount=-charge.tax_amount,
+        tax_parts=opposite(charge.tax_parts),
         charge_date=_today(folio), reference=f'VOID:{charge.pk}', posted_by=user, void_of=charge, void_reason=reason)
     line.save(keep_tax_amount=True)
     folio.refresh_from_db()
@@ -195,4 +201,7 @@ def void_charge(charge, *, reason, user=None):
             status__in=(Invoice.Status.CANCELLED, Invoice.Status.DRAFT)).exists():
         _shift_invoice(folio, line.amount, line.tax_amount)
     _after_change(folio, user)
+    # a tax per person that was put right because the number of guests changed goes with its night
+    for more in FolioCharge.objects.filter(folio=folio, reference=f'GUESTS:{charge.pk}', voided_by_line=None, void_of=None):
+        void_charge(more, reason=reason, user=user)
     return line

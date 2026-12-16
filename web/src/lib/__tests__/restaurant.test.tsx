@@ -25,6 +25,7 @@ const overview = (extra: any = {}) => ({
 beforeEach(() => {
   mockRefresh.mockClear();
   mockAuth = { user: { restaurant_link: true }, isSystemAdmin: false, refreshUser: mockRefresh };
+  jest.spyOn(restaurantLink, 'test').mockResolvedValue({ ok: true, enabled: true, message: 'The connection works.' });
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -73,13 +74,24 @@ describe('connection', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith({ enabled: true, stay_limit: null, receipt_by: 'restaurant' }));
   });
 
+  it('says by itself what is missing on each side', async () => {
+    const off = 'The connection works, but charging to rooms is switched off in the restaurant system.';
+    jest.spyOn(restaurantLink, 'overview').mockResolvedValue(overview({ off_because: 'billing',
+      links: [link, { ...link, id: 4, state: 'disconnected' }] }));
+    const test = jest.spyOn(restaurantLink, 'test').mockResolvedValue({ ok: true, enabled: false, message: off });
+    render(<RestaurantPage />);
+    await screen.findByText(off);
+    expect(test.mock.calls).toEqual([[3]]);
+    expect(screen.getByText(/billing module of this hotel is switched off/)).toBeTruthy();
+  });
+
   it('shows the code once and forgets it', async () => {
     mockAuth = { ...mockAuth, isSystemAdmin: true };
     jest.spyOn(restaurantLink, 'overview').mockResolvedValue(overview({ can_connect: true }));
     jest.spyOn(restaurantLink, 'newCode').mockResolvedValue({ code: 'EFX1.abc', valid_until: '2026-12-15T09:00:00Z' });
     render(<RestaurantPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect a restaurant' }));
-    expect((await screen.findByLabelText('Connection code') as HTMLTextAreaElement).value).toBe('EFX1.abc');
+    expect((await screen.findByRole('textbox', { name: 'Connection code' }) as HTMLTextAreaElement).value).toBe('EFX1.abc');
     fireEvent.click(button('I have copied it'));
     expect(document.body.innerHTML).not.toContain('EFX1.abc');
   });

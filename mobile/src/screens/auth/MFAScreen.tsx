@@ -10,10 +10,12 @@ import { C } from '../../theme';
 export default function MFAScreen() {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  // Backup codes are 8 characters A-Z0-9, so they need a text keyboard
-  const [useBackup, setUseBackup] = useState(false);
   const { mfaPending, completeMFALogin, cancelMFA } = useAuth();
+  const notSent = mfaPending?.code_sent === false;
+  const [error, setError] = useState(notSent
+    ? t('The code could not be sent. Enter one of your 8-character backup codes, or ask your administrator.') : '');
+  // Backup codes are 8 characters A-Z0-9, so they need a text keyboard
+  const [useBackup, setUseBackup] = useState(notSent);
 
   const handleVerify = async () => {
     if (!mfaPending || loading) return;

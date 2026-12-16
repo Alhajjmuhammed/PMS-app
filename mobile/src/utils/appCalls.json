@@ -1261,6 +1261,17 @@
    ]
   },
   {
+   "id": "billing.restaurantOrder",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/restaurant-link/charges/{room_charge}/order/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
    "id": "billing.folio",
    "screen": "InvoiceDetail",
    "method": "GET",

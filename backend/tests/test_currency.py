@@ -74,7 +74,7 @@ class TestChangingTheCurrency:
         h = make_hotel('CUC')
         url = f"/api/v1/properties/{h['hotel'].pk}/"
         c, _ = client_for(h['hotel'], 'm@cuc.test')
-        assert c.patch(url, {'currency': 'usd'}, format='json').data['currency'] == 'USD'
+        assert c.patch(url, {'currency': 'usd', 'confirm_currency': 'USD'}, format='json').data['currency'] == 'USD'
         for bad in ('', 'TZ', '$$$', 'T1S', 'ŦŽŠ'):
             assert c.patch(url, {'currency': bad}, format='json').status_code == 400, bad
         h['hotel'].refresh_from_db()
@@ -90,7 +90,7 @@ class TestChangingTheCurrency:
         assert c.get('/api/v1/properties/settings/').data['currency'] == 'TZS'
         # saving something else leaves it alone
         assert c.post('/api/v1/properties/settings/', {'tax_rate': '1'}, format='json').data['currency'] == 'TZS'
-        assert c.post('/api/v1/properties/settings/', {'currency': 'KES'}, format='json').data['currency'] == 'KES'
+        assert c.post('/api/v1/properties/settings/', {'currency': 'KES', 'confirm_currency': 'KES'}, format='json').data['currency'] == 'KES'
         h['hotel'].refresh_from_db()
         other['hotel'].refresh_from_db()
         assert (h['hotel'].currency, other['hotel'].currency) == ('KES', 'TZS')
@@ -98,7 +98,8 @@ class TestChangingTheCurrency:
     def test_stored_amounts_do_not_change(self):
         h = make_hotel('CUF')
         c, _ = client_for(h['hotel'], 'm@cuf.test')
-        c.patch(f"/api/v1/properties/{h['hotel'].pk}/", {'currency': 'USD'}, format='json')
+        c.patch(f"/api/v1/properties/{h['hotel'].pk}/", {'currency': 'USD', 'confirm_currency': 'USD'},
+                format='json')
         h['rt'].refresh_from_db()
         assert h['rt'].base_rate == 100
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.cache import cache
@@ -33,7 +34,9 @@ PASSWORD = 'Str0ng-Pass-123!'
 def _clear_cache():
     # Rate-limit counters / codes live in the (shared locmem) cache
     cache.clear()
-    yield
+    # a limit counts per minute of the clock: a test that runs over the minute's end would start counting again
+    with mock.patch('django_ratelimit.core.time', mock.Mock(time=lambda: 1_800_000_000)):
+        yield
     cache.clear()
 
 
@@ -168,6 +171,22 @@ class TestMFAVerifyLimits:
         assert r.json()['token']
 
 
+    @pytest.mark.parametrize('trouble', (OSError('no such host'), None))
+    def test_a_code_that_could_not_be_sent_is_told(self, hotel, trouble):
+        """The backup codes still work; the screens say so."""
+        mk(hotel, 'mail@example.com', mfa_enabled=True, mfa_method='EMAIL', backup_codes=['ABCD1234'])
+        c = APIClient()
+        if trouble:
+            with mock.patch('apps.accounts.mfa_utils.send_mail', side_effect=trouble):
+                r = login(c, 'mail@example.com', PASSWORD)
+        else:
+            with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', EMAIL_HOST=''):
+                r = login(c, 'mail@example.com', PASSWORD)
+        assert r.status_code == 200 and r.json()['code_sent'] is False and 'has been sent' not in r.json()['message']
+        r = c.post('/api/v1/auth/mfa/verify/', {'mfa_token': r.json()['mfa_token'], 'mfa_code': 'ABCD1234'}, format='json')
+        assert r.status_code == 200
+
+
 # --------------------------------------------------------------------------
 # 2. Password reset
 # --------------------------------------------------------------------------
@@ -216,6 +235,21 @@ class TestPasswordReset:
         assert all(r.status_code == 200 for r in responses)
         assert len({r.json()['message'] for r in responses}) == 1
         assert len(mail.outbox) == 3
+
+    def test_a_server_without_email_says_so(self, hotel):
+        mk(hotel, 'known@example.com')
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', EMAIL_HOST=''):
+            answers = [APIClient().post(RESET_REQ, {'email': e}, format='json') for e in ('known@example.com', 'x@example.com')]
+        assert [a.status_code for a in answers] == [503, 503] and answers[0].json() == answers[1].json()
+        assert answers[0].json()['code'] == 'EMAIL_NOT_SET_UP'
+        assert cache.get('pwd_reset:known@example.com') is None
+
+    @pytest.mark.parametrize('email', (5, ['a'], {'a': 1}, None, True))
+    def test_odd_values_are_no_server_error(self, hotel, email):
+        c = APIClient()
+        for url in (RESET_REQ, RESET_CONFIRM):
+            r = c.post(url, {'email': email, 'code': email, 'new_password': email}, format='json')
+            assert r.status_code in (200, 400), r.content
 
     def test_same_response_for_unknown_email(self, hotel):
         mk(hotel, 'known@example.com')
@@ -563,3 +597,50 @@ class TestLogout:
         assert r.status_code == 200
         assert not Token.objects.filter(key=token).exists()
         assert c.get('/api/v1/auth/me/').status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# A password set by a manager
+# ---------------------------------------------------------------------------
+
+@pytest.mark.django_db
+class TestPasswordSetByAManager:
+    def people(self, hotel):
+        from tests.money_helpers import user_for
+        boss, clerk = user_for(hotel, 'ADMIN'), user_for(hotel, 'FRONT_DESK')
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.create(user=clerk).key)
+        m = APIClient()
+        m.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.create(user=boss).key)
+        return m, c, clerk
+
+    def test_new_password_signs_the_old_devices_out(self, hotel):
+        boss, stolen, clerk = self.people(hotel)
+        url = f'/api/v1/auth/users/{clerk.pk}/'
+        assert boss.patch(url, {'phone': '0700000001'}, format='json').status_code == 200
+        assert stolen.get('/api/v1/auth/me/').status_code == 200     # any other change leaves them signed in
+        r = boss.patch(url, {'password': 'N3w-Secret-Pass!'}, format='json')
+        assert r.status_code == 200, r.data
+        assert stolen.get('/api/v1/auth/me/').status_code == 401
+        assert boss.get('/api/v1/auth/me/').status_code == 200
+
+    def test_signing_in_does_not_sign_out(self, hotel):
+        """Django saves the password again when its hash is of an older kind."""
+        _boss, device, clerk = self.people(hotel)
+        clerk.set_password(PASSWORD)
+        clerk.save()
+        key = Token.objects.create(user=clerk).key
+        with override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+                                                 *settings.PASSWORD_HASHERS]):
+            assert User.objects.get(pk=clerk.pk).check_password(PASSWORD)
+        device.credentials(HTTP_AUTHORIZATION='Token ' + key)
+        assert device.get('/api/v1/auth/me/').status_code == 200
+
+    def test_weak_passwords_are_refused(self, hotel):
+        boss, _c, clerk = self.people(hotel)
+        new = {'email': 'weak@example.com', 'first_name': 'W', 'last_name': 'K', 'role': 'FRONT_DESK'}
+        for weak in ('1', '12345678', 'password'):
+            assert boss.post('/api/v1/auth/users/', {**new, 'password': weak}, format='json').status_code == 400, weak
+            r = boss.patch(f'/api/v1/auth/users/{clerk.pk}/', {'password': weak}, format='json')
+            assert r.status_code == 400 and 'password' in r.data, weak
+        assert boss.post('/api/v1/auth/users/', {**new, 'password': 'N3w-Secret-Pass!'}, format='json').status_code == 201

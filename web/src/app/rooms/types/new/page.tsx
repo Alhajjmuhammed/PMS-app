@@ -11,8 +11,8 @@ import {
 } from '@/components/ui';
 import { roomTypeService } from '@/lib/services';
 import { t, tCode } from '@/lib/i18n';
+import { BED_TYPES } from '@/lib/bedTypes';
 
-const BED_TYPES = ['single', 'double', 'queen', 'king', 'twin', 'suite'];
 
 export default function CreateRoomTypePage() {
   const router = useRouter();

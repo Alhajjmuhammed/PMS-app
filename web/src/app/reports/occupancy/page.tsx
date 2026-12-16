@@ -122,7 +122,7 @@ export default function OccupancyReportPage() {
                     <td className={clsx(tdClass, 'font-medium text-slate-700')}>{showDate(parseLocalDate(r.date))}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>{r.rooms_sold ?? '—'}</td>
                     <td className={tdClass}>
-                      <span className={clsx('font-semibold', Number(r.occupancy) >= 80 ? 'text-emerald-600' : Number(r.occupancy) >= 50 ? 'text-amber-600' : 'text-red-500')}>
+                      <span className={clsx('font-semibold', Number(r.occupancy) >= 80 ? 'text-emerald-600' : Number(r.occupancy) >= 50 ? 'text-amber-700' : 'text-red-500')}>
                         {numberOrDash(r.occupancy, 1, '%')}
                       </span>
                     </td>

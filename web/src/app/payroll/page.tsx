@@ -79,7 +79,7 @@ export default function PayRunsPage() {
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right max-sm:hidden')}>{money(r.totals.gross)}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right font-semibold')}>{money(r.totals.net)}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap text-right max-md:hidden')}>
-                        {money(sumOf([r.totals.pension_employer, r.totals.sdl, r.totals.wcf]))}
+                        {money(sumOf([r.totals.pension_employer, r.totals.sdl, r.totals.wcf, r.totals.health_employer]))}
                       </td>
                     </tr>
                   );

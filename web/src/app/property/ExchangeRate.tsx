@@ -24,13 +24,23 @@ interface RatePage {
   history: (Rate & { before: string })[];
 }
 
+/** The server's question before it saves a first rate or one far from the last. */
+interface Question {
+  code: 'confirm_rate';
+  error: string;
+  last: string | null;
+  usual?: string | null;
+  new: string;
+  examples: { owed: string; paid: string }[];
+}
+
 const shown = (text: string) => (text === 'off' ? t('Own currency only') : text);
 
 /** The second currency the hotel takes payments in, with a rate typed by the hotel. Off until it is set. */
 export default function ExchangeRate({ propertyId, canManage }: { propertyId: number; canManage: boolean }) {
   const [page, setPage] = useState<RatePage | null>(null);
   const [form, setForm] = useState<{ second: string; unit: string; rate: string } | null>(null);
-  const [confirm, setConfirm] = useState<null | 'off' | 'big'>(null);
+  const [confirm, setConfirm] = useState<null | 'off' | Question>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -59,24 +69,25 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
     try {
       setPage((await api.post(url, body)).data);
       setForm(null);
-    } catch (err) {
-      setError(apiErrorMessage(err, t('Failed to save the exchange rate')));
+    } catch (err: any) {
+      const data = err?.response?.data;
+      // a forgotten zero or a rate typed upside down costs real money
+      if (data?.code === 'confirm_rate') setConfirm(data);
+      else setError(apiErrorMessage(err, t('Failed to save the exchange rate')));
     } finally {
       setSaving(false);
     }
   };
-  const save = () => form && post({ second_currency: form.second, unit_currency: form.unit, rate: form.rate });
+  const save = (confirmed?: boolean) => form && post({
+    second_currency: form.second, unit_currency: form.unit, rate: form.rate, ...(confirmed && { confirm: true }),
+  });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form) return;
-    const old = Number(current?.rate ?? 0);
-    const same = current?.second_currency === form.second && current?.unit_currency === form.unit;
-    // a forgotten zero costs real money
-    if (same && old > 0 && Math.abs(Number(form.rate) / old - 1) > 0.2) setConfirm('big');
-    else save();
+    save();
   };
 
+  const question = confirm && confirm !== 'off' ? confirm : null;
   const other = form ? (form.unit === own ? form.second : own) : '';
   const newText = form ? `1 ${form.unit} = ${Number(form.rate).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${other}` : '';
   const history = showAll ? page?.history ?? [] : (page?.history ?? []).slice(0, 5);
@@ -170,9 +181,22 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
         message={t('New payments can then only be taken in {own}. Payments already taken stay as they are.', { own })}
         onConfirm={() => post({ second_currency: '' })} onCancel={() => setConfirm(null)} />
       <ConfirmDialog
-        open={confirm === 'big'} title={t('Check the Rate')} confirmLabel={t('Save Rate')} danger={false} busy={saving}
-        message={tNodes('The new rate is very different: {old} → {new}. Is it right?', { old: current?.text, new: <span className="font-semibold">{newText}</span> })}
-        onConfirm={save} onCancel={() => setConfirm(null)} />
+        open={!!question} title={t('Check the Rate')} confirmLabel={t('Yes, save this rate')} danger={false} busy={saving}
+        message={question && (
+          <div className="space-y-2">
+            <p>{question.usual
+              ? tNodes('{rate} is far from the usual rate (about {usual}). Is it right?', { rate: <span className="font-semibold">{question.new}</span>, usual: question.usual })
+              : question.last
+              ? tNodes('The new rate is very different: {old} → {new}. Is it right?', { old: question.last, new: <span className="font-semibold">{question.new}</span> })
+              : tNodes('New rate: {new}. Is it right?', { new: <span className="font-semibold">{question.new}</span> })}</p>
+            {question.examples.map((e) => (
+              <p key={e.owed} className="font-semibold text-slate-800">
+                {t('A bill of {owed} is paid with {paid}', { owed: e.owed, paid: e.paid })}
+              </p>
+            ))}
+          </div>
+        )}
+        onConfirm={() => save(true)} onCancel={() => setConfirm(null)} />
     </div>
   );
 }

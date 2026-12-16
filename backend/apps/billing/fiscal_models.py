@@ -1,8 +1,8 @@
 """
-TRA fiscal receipts, recorded by hand.
+Fiscal receipts (TRA on the mainland, ZRA in Zanzibar), recorded by hand.
 
-This system does not talk to the TRA. Staff issue the fiscal receipt on the hotel's EFD
-machine or VFD app and write its number, verification code, date and time here, so it
+This system does not talk to the TRA or to the ZRA's VFMS. Staff issue the fiscal receipt on
+the hotel's EFD machine, VFD app or VFMS and write its number, verification code, date and time here, so it
 can be printed on the invoice and paid folios without one can be found.
 """
 from django.db import models
@@ -24,6 +24,8 @@ class FiscalReceipt(models.Model):
     receipt_date = models.DateField(_('receipt date'))
     receipt_time = models.TimeField(_('receipt time'))
     verification_url = models.URLField(_('verification link'), max_length=300, blank=True)
+    # Where the hotel was then (apps/properties/places.py): the receipt keeps its name.
+    place = models.CharField(max_length=10, blank=True, default='', editable=False)
     recorded_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
     recorded_at = models.DateTimeField(auto_now_add=True)
     # Recorded by mistake: not printed or counted any more, but kept with its history.

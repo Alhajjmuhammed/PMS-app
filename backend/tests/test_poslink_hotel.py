@@ -297,8 +297,9 @@ def test_folio_and_document_say_whose_charge_it_is(c):
     c.pos.reverse(c.pos.last_key)
     rows = {r['description']: r for r in c.desk.get(f'/api/v1/billing/folios/{c.folio.pk}/').data['charges']}
     assert 'restaurant' not in rows['Other']
+    first = RoomCharge.objects.get(order_number='ORD-1')
     assert rows['Restaurant (The Grill), order ORD-1']['restaurant'] == {
-        'note': services.TAX_NOTE, 'taken_back': False, 'reason': ''}
+        'note': services.TAX_NOTE, 'taken_back': False, 'reason': '', 'charge': first.pk, 'order': 'ORD-1'}
     assert rows['Restaurant (The Grill), order ORD-2']['restaurant']['taken_back'] is True
     doc = c.desk.get(f'/api/v1/billing/folios/{c.folio.pk}/document/').data
     assert [line.get('note') for line in doc['lines']] [-4:] == [None] + [services.TAX_NOTE] * 3
@@ -477,7 +478,7 @@ def test_check_out_warns_about_open_orders_and_goes_on_when_confirmed(c, django_
     bill = c.desk.get(f'/api/v1/reservations/{c.res.pk}/checkout/').data
     expected = [{'restaurant': 'The Grill', 'asked': True, 'currency': 'TZS',
                  'orders': [{'number': 'ORD-8', 'total': '12000.00', 'status': 'served'}],
-                 'pending': [{'amount': '500.00'}]}]
+                 'pending': [{'amount': '500.00', 'currency': 'TZS'}]}]
     assert bill['restaurants'] == expected
     r = _checkout(c)
     assert (r.status_code, r.data['code'], r.data['restaurants']) == (409, 'RESTAURANT_OPEN', expected)
@@ -578,7 +579,7 @@ def test_statement_totals_and_file(c):
     r = c.desk.get(f'{STAFF}statement/?export=csv&link={c.link.pk}')
     rows = list(csv.reader(StringIO(r.content.decode('utf-8-sig'))))
     assert r['Content-Type'].startswith('text/csv') and len(rows) == 6
-    assert rows[1][2] == '\'=HYPERLINK("x")' and rows[2][14] == "'-1+1" and rows[2][12] == 'Taken back'
+    assert rows[1][2] == '\'=HYPERLINK("x")' and rows[2][15] == "'-1+1" and rows[2][13] == 'Taken back'
     assert rows[5][0] == 'Total on bills' and rows[5][10] == '5000.00' and all(len(r) >= 12 for r in rows)
     assert c.desk.get(f'{STAFF}statement/?from=2026-02-31').status_code == 400
     assert c.desk.get(f'{STAFF}statement/?link=abc').status_code == 404

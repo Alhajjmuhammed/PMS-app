@@ -17,15 +17,18 @@ from django.utils import timezone
 
 from apps.core.business_date import property_today
 from apps.core.money import property_currency
+from apps.properties.places import Place, rules_of, word
 
 from .calc import Advance, Item, Pay, work_out
-from .defaults import VALID_FROM, suggestion
+from .defaults import suggestions
 from .models import (
     Employee, LoanRepayment, PayrollSettings, PayRun, PayRunEvent, Payslip, RateSet, RunInput, SalaryChange, StaffLoan,
 )
 
 ZERO = Decimal('0')
 CURRENCY = 'TZS'
+OTHER_PLACE = ('The statutory rates of this month were entered for another place. Enter the rates for where the hotel is now '
+               'and let the owner confirm them.')
 
 
 class PayrollError(Exception):
@@ -70,24 +73,36 @@ def settings_of(prop):
 
 # ── statutory rates ───────────────────────────────────────────────────────────
 
+def suggested_sets(prop):
+    """The rates a hotel that has none yet starts with (not saved), the newest first; [] without any."""
+    return [RateSet(property=prop, place=prop.location, valid_from=start, note=note, **figures)
+            for start, note, figures in suggestions(prop)]
+
+
 def suggested_rates(prop):
-    """The rates a hotel that has none yet starts with (not saved), or None."""
-    figures = suggestion(prop)
-    return RateSet(property=prop, valid_from=VALID_FROM, note='Suggested rates, Tanzania mainland',
-                   **figures) if figures else None
+    """The newest of them, or None."""
+    return next(iter(suggested_sets(prop)), None)
+
+
+def for_another_place(prop, rates):
+    """Whether these rates were entered while the hotel was set to another place than now."""
+    return rules_of(rates.place) != rules_of(prop.location)
 
 
 def seed_rates(prop):
     """Save the suggestion for a hotel without any rates. Caller holds a lock on the property."""
     if RateSet.objects.filter(property=prop).exists():
         return None
-    rates = suggested_rates(prop)
-    if rates is None:
-        raise PayrollError('There are no suggested rates for this location (Zanzibar or outside Tanzania). '
+    rates = suggested_sets(prop)
+    if not rates:
+        raise PayrollError('There are no suggested rates for this country. Enter the statutory rates first.'
+                           if prop.location == Place.OTHER else
+                           'There are no suggested rates for this location (Zanzibar or outside Tanzania). '
                            'Enter the statutory rates first.', 'no_rates')
-    rates.save()
-    rates.refresh_from_db()
-    return rates
+    for row in reversed(rates):
+        row.save()
+        row.refresh_from_db()
+    return rates[0]
 
 
 def rates_for(prop, month):
@@ -223,6 +238,10 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
     if basis is None:
         warnings.append(_warn('stop', 'No salary is recorded for this month.'))
         basis = 'MONTHLY'
+    elif employed > sum(days for _a, days in salaries):
+        # the first day was put earlier, or the kind of pay changes within the month
+        warnings.append(_warn('stop', 'There is no salary for {days} days of this month. Enter the salary from the first day on.',
+                              days=str(employed - sum(days for _a, days in salaries))))
     elif basis != 'MONTHLY' and employed and typed.units is None:
         warnings.append(_warn('stop', 'Enter the days worked (0 when there were none).' if basis == 'DAILY'
                               else 'Enter the hours worked (0 when there were none).'))
@@ -243,6 +262,8 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
     lines, figures, short = work_out(pay, rates)
 
     salary = salaries[-1][0] if salaries else None
+    if basis != 'MONTHLY' and len({a for a, _d in salaries}) > 1:
+        warnings.append(_warn('check', 'The pay per day or hour changed in this month. Everything is paid at the new amount.'))
     if figures['net'] < 0:
         warnings.append(_warn('stop', 'The deductions are more than the pay.'))
     if figures['gross'] == 0:
@@ -256,8 +277,8 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
             warnings.append(_warn('check', 'The salary is below the minimum wage in the settings.'))
     missing = [label for label, ok in (
         ('TIN', employee.tin or not figures['paye']),
-        ('NSSF number', employee.nssf_number or not employee.in_pension),
-        ('HESLB number', employee.student_loan_number or not employee.student_loan),
+        (word(rates.get('place', ''), 'NSSF number'), employee.nssf_number or not employee.in_pension),
+        (word(rates.get('place', ''), 'HESLB number'), employee.student_loan_number or not employee.student_loan),
         ('bank account', employee.bank_account or employee.pay_method != 'BANK'),
         ('mobile money number', employee.mobile_number or employee.pay_method != 'MOBILE')) if not ok]
     if missing:
@@ -288,6 +309,8 @@ def work_out_run(run):
     rate_set = rates_for(run.property, month)
     if rate_set is None:
         raise PayrollError(f'There are no statutory rates for {month_name(month)}. Enter them first.', 'no_rates')
+    if for_another_place(run.property, rate_set):
+        raise PayrollError(OTHER_PLACE, 'rates_place', 409)
     settings, rates = settings_of(run.property), rate_set.snapshot()
     people = employees_of(run)
     typed = {i.employee_id: i for i in run.inputs.all()}
@@ -299,6 +322,10 @@ def work_out_run(run):
 def totals_of(slips):
     return {'employees': len(slips),
             **{f: str(sum((getattr(s, f) for s in slips), ZERO).quantize(Decimal('0.01'))) for f in Payslip.FIGURES}}
+
+
+# (a run calculated before there was a health fund has no sums of it)
+NO_HEALTH = {'health_employee': '0.00', 'health_employer': '0.00'}
 
 
 def _fingerprint(slips):
@@ -329,7 +356,7 @@ def is_outdated(run, worked=None):
     except PayrollError:
         return True
     # the totals too: the payslip of a deleted employee is gone, his pay is still in them
-    return (totals_of(slips) != run.totals or _fingerprint(slips) != _fingerprint(run.slips.all()) or _plain(rates) != _plain(run.rates)
+    return (totals_of(slips) != {**NO_HEALTH, **run.totals} or _fingerprint(slips) != _fingerprint(run.slips.all()) or _plain(rates) != _plain(run.rates)
             or _plain(settings) != _plain(run.settings) or sdl != run.sdl_applies)
 
 

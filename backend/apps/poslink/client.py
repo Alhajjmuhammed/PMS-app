@@ -5,6 +5,7 @@ The address comes from the POS itself when it connects, so it is not trusted: on
 to public internet addresses, checked again on every call, and the connection goes to the
 very address that was checked. Redirects are not followed and no proxy is used.
 """
+import email.utils
 import http.client
 import ipaddress
 import json
@@ -15,6 +16,7 @@ import urllib.parse
 
 from django.conf import settings
 
+from .signing import WINDOW
 from .signing import headers as signed_headers
 
 TIMEOUT = 8
@@ -23,11 +25,27 @@ BAD_ADDRESS = 'The address of the restaurant system must be a public https addre
 
 
 class LinkError(Exception):
-    """The POS could not be asked, or did not give a usable answer (``status``: what it answered)."""
+    """
+    The POS could not be asked, or did not give a usable answer (``status``: what it answered;
+    ``clock_off``: how many seconds its clock is ahead of ours, by the Date of its answer).
+    """
 
-    def __init__(self, message, status=None):
+    def __init__(self, message, status=None, clock_off=0):
         super().__init__(message)
         self.status = status
+        self.clock_off = clock_off
+
+    @property
+    def wrong_clock(self):
+        """Our signature was refused and the times differ too much: a new code would not help."""
+        return self.status == 401 and abs(self.clock_off) >= WINDOW - 10
+
+
+def _clock_off(date):
+    try:
+        return round(email.utils.parsedate_to_datetime(date).timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 
 def local_allowed():
@@ -125,13 +143,14 @@ def call(link, method, path, *, query=None, body=None, timeout=TIMEOUT, key=None
             if size > MAX_ANSWER:
                 raise LinkError('The restaurant system sent an answer that cannot be read.')
             chunks.append(chunk)
-        status, answer = response.status, b''.join(chunks)
+        status, answer, date = response.status, b''.join(chunks), response.getheader('Date')
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise LinkError('The restaurant system cannot be reached.') from exc
     finally:
         connection.close()
     if not 200 <= status < 300:
-        raise LinkError(f'The restaurant system answered with an error ({status}).', status=status)
+        raise LinkError(f'The restaurant system answered with an error ({status}).', status=status,
+                        clock_off=_clock_off(date))
     try:
         data = json.loads(answer or b'{}')
     except ValueError:

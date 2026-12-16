@@ -178,7 +178,7 @@ class LinenInventoryCreateSerializer(serializers.ModelSerializer):
         # Ensure sum doesn't exceed total
         if (in_use + in_laundry + damaged) > total:
             raise serializers.ValidationError(
-                'Sum of in_use, in_laundry, and damaged cannot exceed total quantity.'
+                'In use, in laundry and damaged together cannot be more than the total.'
             )
         
         return data

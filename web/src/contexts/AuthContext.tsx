@@ -7,13 +7,13 @@ import { useRouter } from 'next/navigation';
 import { authService, User } from '@/lib/auth';
 import { setPropertyCurrency } from '@/lib/format';
 import { setPropertyTimeZone } from '@/lib/dates';
-import { deviceLanguage, isLanguage, setLanguage } from '@/lib/i18n';
+import { Place, deviceLanguage, isLanguage, placeOf, setLanguage, setPlace } from '@/lib/i18n';
 import { storeMfaToken } from '@/lib/mfaCode';
 import { PermissionCode, permissionsOf } from '@/lib/permissions';
 import {
   ActingProperty, ACTING_PROPERTY_EVENT, getActingProperty, setActingProperty as storeActingProperty,
 } from '@/lib/actingProperty';
-import { PERMISSIONS_STALE_EVENT, isBadPropertyError } from '@/lib/apiErrors';
+import { PERMISSIONS_STALE_EVENT, apiErrorMessage, isBadPropertyError } from '@/lib/apiErrors';
 
 /** Re-read /auth/me this often, and when the window gets focus (at most every FOCUS_MIN_MS). */
 export const REFRESH_INTERVAL_MS = 3 * 60 * 1000;
@@ -22,6 +22,8 @@ const FOCUS_MIN_MS = 30 * 1000;
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  /** Why the account could not be read although somebody is signed in (no connection, server down). */
+  problem: string;
   /** Effective permissions of the signed-in user (server list, or role defaults on an old server). */
   permissions: Set<PermissionCode>;
   can: (code: PermissionCode) => boolean;
@@ -40,6 +42,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState('');
   const [acting, setActing] = useState<ActingProperty | null>(null);
   const router = useRouter();
   const lastLoad = useRef(0);
@@ -68,6 +71,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!superuser && getActingProperty()) storeActingProperty(null);
         setPropertyCurrency(userData.assigned_property?.currency);
         setPropertyTimeZone(userData.assigned_property?.timezone);
+        // a system admin looking at every hotel: words that fit all of them
+        setPlace(userData.assigned_property ? userData.assigned_property.location as Place : placeOf(userData.locations ?? []));
         setLanguage(isLanguage(userData.language) ? userData.language : deviceLanguage());
         // Keep the same object when nothing changed (no needless re-renders / refetches).
         const json = JSON.stringify(userData);
@@ -76,15 +81,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(userData);
         }
         setActing(superuser ? getActingProperty() : null);
+        setProblem('');
       } else {
         userJson.current = '';
         setUser(null);
       }
     } catch (error: any) {
       if (!background || error?.response?.status === 401) {
-        console.error('Failed to load user:', error);
         userJson.current = '';
         setUser(null);
+        // Still signed in (the token is there): say what is wrong instead of asking for the password.
+        setProblem(authService.isAuthenticated() ? apiErrorMessage(error) : '');
       }
     } finally {
       setLoading(false);
@@ -109,18 +116,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loadUser(true);
       }, 1500);
     };
+    // Another tab signed out, or signed in as somebody else: this one must not go on as before.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'access_token' && e.key !== null) return;
+      const token = localStorage.getItem('access_token');
+      if (e.key !== null && token === e.oldValue) return;
+      if (!token) window.location.href = '/login';
+      else if (window.location.pathname !== '/login') window.location.reload();
+    };
     const onActing = () => setActing(getActingProperty());
     const interval = setInterval(() => {
       if (document.visibilityState !== 'hidden') loadUser(true);
     }, REFRESH_INTERVAL_MS);
     window.addEventListener('focus', onFocus);
     window.addEventListener(PERMISSIONS_STALE_EVENT, onStale);
+    window.addEventListener('storage', onStorage);
     window.addEventListener(ACTING_PROPERTY_EVENT, onActing);
     return () => {
       clearInterval(interval);
       if (staleTimer) clearTimeout(staleTimer);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener(PERMISSIONS_STALE_EVENT, onStale);
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener(ACTING_PROPERTY_EVENT, onActing);
     };
   }, [loadUser]);
@@ -133,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Redirect to MFA verification page. The temp token goes via
       // sessionStorage, not the URL (history / logs / Referer).
       storeMfaToken(response.mfa_token ?? '');
-      router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}`);
+      router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}${response.code_sent === false ? '&sent=0' : ''}`);
     } else {
       await loadUser();
       router.push('/dashboard');
@@ -144,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await authService.logout();
     userJson.current = '';
     setUser(null);
+    setPlace('');
     setLanguage(deviceLanguage());
     router.push('/login');
   };
@@ -175,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user, loading, permissions, can, canAny, isSystemAdmin, actingProperty, setActingProperty,
+        user, loading, problem, permissions, can, canAny, isSystemAdmin, actingProperty, setActingProperty,
         login, logout, refreshUser,
       }}
     >

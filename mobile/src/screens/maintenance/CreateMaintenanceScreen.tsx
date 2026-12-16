@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
-import { TextInput, Button, SegmentedButtons, Text } from 'react-native-paper';
+import { TextInput, Button, Text } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { maintenanceApi } from '../../services/api';
 import { findRoomByNumber, loadRoomChoices } from '../../services/roomChoices';
@@ -8,6 +9,7 @@ import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { msg, t } from '../../i18n';
+import { useTypedWork } from '../../hooks/useTypedWork';
 import { C } from '../../theme';
 
 export default function CreateMaintenanceScreen() {
@@ -21,6 +23,7 @@ export default function CreateMaintenanceScreen() {
   const [roomNumber, setRoomNumber] = React.useState('');
   const [category, setCategory] = React.useState('GENERAL');
   const [priority, setPriority] = React.useState('MEDIUM');
+  const saved = useTypedWork([title, description, location, roomNumber].some((text) => text.trim() !== ''));
 
   // Rooms from /rooms/choices/ (no rooms.view needed; older server: /rooms/ with
   // rooms.view). Without a list the room number is kept as free-text location.
@@ -29,12 +32,12 @@ export default function CreateMaintenanceScreen() {
     queryKey: ['roomChoices', canReadRooms],
     queryFn: () => loadRoomChoices(canReadRooms),
   });
-  const haveRoomList = roomChoices?.source !== undefined && roomChoices.source !== 'none';
-
   // The backend expects the room's id, not its number
-  const resolveRoomId = (number: string): number | null => {
-    if (!haveRoomList) return null;
-    const room = findRoomByNumber(roomChoices!.rooms, number);
+  const resolveRoomId = async (number: string): Promise<number | null> => {
+    // Not loaded yet (lost connection): ask now, so that the request is not made without its room
+    const choices = roomChoices ?? await loadRoomChoices(canReadRooms);
+    if (choices.source === 'none') return null;
+    const room = findRoomByNumber(choices.rooms, number);
     if (!room) {
       throw new Error(t('Room {number} was not found', { number }));
     }
@@ -46,7 +49,7 @@ export default function CreateMaintenanceScreen() {
     mutationFn: async () => {
       const number = roomNumber.trim();
       // Without a room list the number only goes into the location text
-      const roomId = number ? resolveRoomId(number) : null;
+      const roomId = number ? await resolveRoomId(number) : null;
       return maintenanceApi.createRequest({
         title: sanitizeInput.trim(title),
         description: sanitizeInput.trim(description),
@@ -57,6 +60,7 @@ export default function CreateMaintenanceScreen() {
       });
     },
     onSuccess: () => {
+      saved();
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
       Alert.alert(t('Success'), t('Maintenance request created!'), [
         {
@@ -159,7 +163,7 @@ export default function CreateMaintenanceScreen() {
         />
 
         <Text variant="labelLarge" style={styles.label}>{t('Category')}</Text>
-        <SegmentedButtons
+        <Segments
           value={category}
           onValueChange={setCategory}
           buttons={[
@@ -167,12 +171,12 @@ export default function CreateMaintenanceScreen() {
             { value: 'ELECTRICAL', label: t('Elec') },
             { value: 'HVAC', label: 'HVAC' },
             { value: 'GENERAL', label: t('General') },
-          ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
+          ]}
           style={styles.segments}
         />
 
         <Text variant="labelLarge" style={styles.label}>{t('Priority')}</Text>
-        <SegmentedButtons
+        <Segments
           value={priority}
           onValueChange={setPriority}
           buttons={[
@@ -180,7 +184,7 @@ export default function CreateMaintenanceScreen() {
             { value: 'MEDIUM', label: t('Medium') },
             { value: 'HIGH', label: t('High') },
             { value: 'EMERGENCY', label: t('Urgent') },
-          ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
+          ]}
           style={styles.segments}
         />
 
@@ -236,10 +240,5 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 16,
     paddingVertical: 8,
-  },
-  // room for the longer Swahili words on a narrow phone
-  segmentLabel: {
-    fontSize: 13,
-    marginHorizontal: -8,
   },
 });

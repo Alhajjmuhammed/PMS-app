@@ -139,7 +139,7 @@ PK_MODELS = {
     'reports/templates/': 'reports.ReportTemplate', 'reports/night-audits/': 'reports.NightAudit',
     'notifications/guest-emails/reservations/': 'reservations.Reservation',
     'notifications/': 'notifications.Notification', 'notifications/templates/': 'notifications.NotificationTemplate',
-    'restaurant-link/links/': 'poslink.PosLink', 'restaurant-link/stays/': 'reservations.Reservation',
+    'restaurant-link/links/': 'poslink.PosLink', 'restaurant-link/charges/': 'poslink.RoomCharge', 'restaurant-link/stays/': 'reservations.Reservation',
     'notifications/emails/': 'notifications.EmailLog', 'notifications/sms/': 'notifications.SMSLog',
 }
 
@@ -198,7 +198,7 @@ ACTION_BODIES = {
     'billing/charges/<int:pk>/void/': {'reason': 'crawl'},
     'billing/payments/<int:pk>/refund/': {'amount': '1.00', 'reason': 'crawl'},
     'guests/loyalty/point-value/': {'point_value': '50'},
-    'properties/<int:pk>/exchange-rate/': {'second_currency': 'TZS', 'unit_currency': 'USD', 'rate': '2500'},
+    'properties/<int:pk>/exchange-rate/': {'second_currency': 'TZS', 'unit_currency': 'USD', 'rate': '2500', 'confirm': True},
     'billing/folios/': {'guest': '$guest', 'reservation': '$res_confirmed', 'folio_type': 'GUEST'},
     'billing/invoices/<int:pk>/pay/': {'amount': '5.00', 'payment_method': 'CASH'},
     'billing/folios/<int:pk>/fiscal-receipts/': {'receipt_number': 'C-1', 'verification_code': 'CRAWL1',

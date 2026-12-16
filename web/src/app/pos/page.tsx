@@ -21,6 +21,8 @@ import {
   PageHeader, StatGrid, StatCard, Tabs, EmptyState, Toast, labelClass, inputClass,
 } from '@/components/ui';
 import { t } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
+import { useUnsaved } from '@/lib/unsaved';
 
 interface Outlet { id: number; name: string; outlet_type: string; }
 interface Category { id: number; name: string; outlet: number; }
@@ -56,6 +58,7 @@ export default function POSPage() {
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  useUnsaved(cart.length > 0);
   const [openOrders, setOpenOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -99,14 +102,16 @@ export default function POSPage() {
     } catch (e) { setCategories([]); showToast(apiErrorMessage(e, t('Failed to load the menu categories')), 'error'); }
   }, []);
 
+  const asking = useLatest();
   const loadMenuItems = useCallback(async (outletId: number, categoryId?: number | null) => {
+    const current = asking();
     try {
       const params = new URLSearchParams({ outlet: String(outletId) });
       if (categoryId) params.set('category', String(categoryId));
       const r = await api.get(`/api/v1/pos/menu-items/available/?${params}`);
-      setMenuItems(r.data.results || r.data);
-    } catch (e) { setMenuItems([]); showToast(apiErrorMessage(e, t('Failed to load the menu')), 'error'); }
-  }, []);
+      if (current()) setMenuItems(r.data.results || r.data);
+    } catch (e) { if (!current()) return; setMenuItems([]); showToast(apiErrorMessage(e, t('Failed to load the menu')), 'error'); }
+  }, [asking]);
 
   const loadOpenOrders = useCallback(async () => {
     try {
@@ -421,7 +426,8 @@ export default function POSPage() {
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <div className="font-bold text-gray-900">{order.order_number}</div>
+                    {/* (its click reaches the card; a button for the keyboard) */}
+                    <button type="button" aria-expanded={selectedOrder?.id === order.id} className="font-bold text-gray-900">{order.order_number}</button>
                     <div className="text-sm text-gray-500">{order.outlet_name}</div>
                     {order.table_number && <div className="text-xs text-gray-400 mt-0.5">{t('Table {number} · people: {covers}', { number: order.table_number, covers: order.covers })}</div>}
                     {order.guest_name && <div className="text-xs text-gray-400">{order.guest_name}</div>}

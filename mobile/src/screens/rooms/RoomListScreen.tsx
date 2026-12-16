@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Text, Card, Searchbar, SegmentedButtons } from 'react-native-paper';
+import { Text, Card, Searchbar } from 'react-native-paper';
+import { Segments } from '../../components/Segments';
 import { useQuery } from '@tanstack/react-query';
 import { roomsApi } from '../../services/apiServices';
 import { Loading, ErrorMessage } from '../../components';
@@ -84,20 +85,22 @@ export default function RoomListScreen({ navigation }: any) {
   return (
     <View style={styles.container}>
       <Searchbar
+        searchAccessibilityLabel={t('Search')}
+        clearAccessibilityLabel={t('Clear')}
         placeholder={t('Search rooms...')}
         onChangeText={setSearchQuery}
         value={searchQuery}
         style={styles.searchbar}
       />
 
-      <SegmentedButtons
+      <Segments
         value={statusFilter}
         onValueChange={setStatusFilter}
         buttons={[
           { value: 'all', label: t('All') },
           { value: 'available', label: t('Available') },
           { value: 'occupied', label: t('Occupied') },
-        ].map((b) => ({ ...b, labelStyle: styles.segmentLabel }))}
+        ]}
         style={styles.segmented}
       />
 
@@ -159,10 +162,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 32,
-  },
-  // room for the longer Swahili words on a narrow phone
-  segmentLabel: {
-    fontSize: 13,
-    marginHorizontal: -8,
   },
 });

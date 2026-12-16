@@ -113,6 +113,10 @@ function serverValue(name: string, value: string): string {
   return ['method', 'reason', 'kind'].includes(name) ? tServer(value) : value;
 }
 
+/** "30 Dec 2026" inside a text of the server. */
+const SWAHILI_MONTHS: Record<string, string> = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ago', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Des' };
+const ENGLISH_DATE = /\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b/g;
+
 /**
  * A text written by the server (an error, a bill line, a log entry) in the user's language:
  * the server writes English with the values already filled in. Unknown texts stay as sent.
@@ -123,7 +127,7 @@ export function tServer(text: string): string {
     const found = text.startsWith(p.start) && p.find.exec(text);
     if (found) return t(p.text, Object.fromEntries(p.names.map((name, i) => [name, serverValue(name, found[i + 1])])));
   }
-  return text;
+  return text.replace(ENGLISH_DATE, (_, day, month, year) => `${day} ${SWAHILI_MONTHS[month]} ${year}`);
 }
 
 /** Locale for dates with month and day names: `english` is the one the screen used before. */

@@ -32,7 +32,8 @@ import {
   SlideOver, SlideOverActions, FormSection, DetailSection, ConfirmDialog, Toast,
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
-import { dateLocale, msg, t } from '@/lib/i18n';
+import { dateLocale, msg, t, tServer } from '@/lib/i18n';
+import { useLatest } from '@/lib/useLatest';
 import { tNodes } from '@/lib/i18nNodes';
 
 // ── Types ─────────────────────────────────────────────────────────
@@ -238,11 +239,11 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
+          <button aria-label={t('Previous page')} onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
             <ChevronLeftIcon className="w-4 h-4" />
           </button>
-          <button onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+          <button aria-label={t('Next page')} onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
             <ChevronRightIcon className="w-4 h-4" />
           </button>
@@ -343,7 +344,9 @@ export default function HousekeepingPage() {
   }, []);
 
   // ── Load tasks + stats ─────────────────────────────────────────
+  const asking = useLatest();
   const loadTasks = useCallback(async () => {
+    const current = asking();
     setLoading(true);
     try {
       const params: any = {};
@@ -353,11 +356,12 @@ export default function HousekeepingPage() {
         api.get('/api/v1/housekeeping/tasks/', { params }),
         api.get('/api/v1/housekeeping/dashboard/'),
       ]);
+      if (!current()) return;
       setTasks(Array.isArray(tRes.data?.results ?? tRes.data) ? (tRes.data?.results ?? tRes.data) : []);
       setStats(sRes.data);
-    } catch (err) { showToast(apiErrorMessage(err, t('Failed to load tasks')), false); }
-    finally { setLoading(false); }
-  }, [statusFilter, priorityFilter]);
+    } catch (err) { if (current()) showToast(apiErrorMessage(err, t('Failed to load tasks')), false); }
+    finally { if (current()) setLoading(false); }
+  }, [statusFilter, priorityFilter, asking]);
 
   // ── Load inventory ─────────────────────────────────────────────
   const loadInventory = useCallback(async () => {
@@ -819,7 +823,7 @@ export default function HousekeepingPage() {
             ) : (
               <>
                 <TableCard>
-                  <table className="w-full text-sm">
+                  <table className="table-actions w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
                         <th className={thClass}>{t('Room')}</th>
@@ -908,7 +912,7 @@ export default function HousekeepingPage() {
                 <EmptyState icon={Square3Stack3DIcon} title={t('No linen inventory found')} />
               ) : (
                 <TableCard>
-                  <table className="w-full text-sm">
+                  <table className="table-actions w-full text-sm">
                     <thead>
                       <tr className={theadRowClass}>
                         <th className={thClass}>{t('Linen Type')}</th>
@@ -966,7 +970,7 @@ export default function HousekeepingPage() {
               <EmptyState icon={SparklesIcon} title={t('No amenity inventory found')} />
             ) : (
               <TableCard>
-                <table className="w-full text-sm">
+                <table className="table-actions w-full text-sm">
                   <thead>
                     <tr className={theadRowClass}>
                       <th className={thClass}>{t('Name')}</th>
@@ -1314,7 +1318,7 @@ export default function HousekeepingPage() {
                 {rooms.map((r) => <option key={r.id} value={r.id}>{roomChoiceLabel(r)}</option>)}
               </select>
               {roomsUnavailable && (
-                <p className="mt-1 text-xs text-amber-600">
+                <p className="mt-1 text-xs text-amber-700">
                   {t('The room list could not be loaded (it may need the "View rooms" permission). Ask a supervisor to create the task, or to give you access to the room list.')}
                 </p>
               )}
@@ -1530,7 +1534,7 @@ export default function HousekeepingPage() {
             {viewTask.notes && (
               <section>
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">{t('Notes')}</p>
-                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{viewTask.notes}</p>
+                <p className="text-sm text-slate-600 bg-slate-50 rounded-xl px-4 py-3">{tServer(viewTask.notes)}</p>
               </section>
             )}
             {viewTask.special_instructions && (

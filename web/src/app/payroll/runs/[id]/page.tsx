@@ -15,9 +15,10 @@ import {
 import { usePermissions } from '@/contexts/AuthContext';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { LANGUAGES, Language, getLanguage, msg, t } from '@/lib/i18n';
+import { LANGUAGES, Language, getLanguage, msg, t, tIn } from '@/lib/i18n';
 import { hotelTime, parseLocalDate, showDate, toLocalDateString } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
+import { useUnsaved } from '@/lib/unsaved';
 import { Figures, PAYROLL, Payment, RunFile, monthName, warning, sumOf } from '@/lib/payroll';
 
 const DID: Record<string, string> = {
@@ -27,6 +28,7 @@ const when = (value: string) => showDate(hotelTime(value), true);
 const COLUMNS: { key: keyof Figures; label: string; from?: string }[] = [
   { key: 'gross', label: msg('Gross pay'), from: 'max-sm:hidden' }, { key: 'pension_employee', label: msg('NSSF'), from: 'max-lg:hidden' },
   { key: 'paye', label: msg('PAYE'), from: 'max-md:hidden' }, { key: 'student_loan', label: msg('HESLB'), from: 'max-xl:hidden' },
+  { key: 'health_employee', label: msg('Health fund'), from: 'max-xl:hidden' },
   { key: 'advances', label: msg('Advances'), from: 'max-xl:hidden' }, { key: 'other_deductions', label: msg('Other'), from: 'max-xl:hidden' },
   { key: 'total_deductions', label: msg('Deductions'), from: 'max-md:hidden' }, { key: 'net', label: msg('Net pay') },
 ];
@@ -50,10 +52,11 @@ export default function PayRunPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { can } = usePermissions();
+  const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const url = `${PAYROLL}runs/${id}/`;
   const [run, setRun] = useState<RunFile | null>(null);
   const [typed, setTyped] = useState<Typed>({});
-  const [dirty, setDirty] = useState(false);
   const [multiplier, setMultiplier] = useState('1.5');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
@@ -107,6 +110,7 @@ export default function PayRunPage() {
   const title = monthName(run.month);
   const open = run.status === 'DRAFT' || run.status === 'CALCULATED';
   const done = run.status !== 'DRAFT';
+  const columns = COLUMNS.filter((c) => c.key !== 'health_employee' || Number(run.totals.health_employee) > 0);
   const money = (value: string | number | undefined) => formatMoney(value ?? 0, run.currency);
   const bare = (value: string | undefined) => Number(value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
   const employees = run.slips.length === 1 ? t('1 employee') : t('{count} employees', { count: run.slips.length });
@@ -212,7 +216,7 @@ export default function PayRunPage() {
           <StatCard label={t('Net pay')} value={money(run.totals.net)} tone="brand" hint={employees} />
           <StatCard label={t('Gross pay')} value={money(run.totals.gross)} />
           <StatCard label={t('Deductions')} value={money(run.totals.total_deductions)} />
-          <StatCard label={t('Paid by the employer')} value={money(sumOf([run.totals.pension_employer, run.totals.sdl, run.totals.wcf]))}
+          <StatCard label={t('Paid by the employer')} value={money(sumOf([run.totals.pension_employer, run.totals.sdl, run.totals.wcf, run.totals.health_employer]))}
             hint={t('On top of the gross pay')} />
         </StatGrid>
       )}
@@ -251,7 +255,7 @@ export default function PayRunPage() {
               <thead>
                 <tr className={theadRowClass}>
                   <th className={thClass}>{t('Employee')}</th>
-                  {COLUMNS.map((c) => <th key={c.key} className={clsx(thClass, 'text-right', c.from)}>{t(c.label)}</th>)}
+                  {columns.map((c) => <th key={c.key} className={clsx(thClass, 'text-right', c.from)}>{tIn(run.place, c.label)}</th>)}
                 </tr>
               </thead>
               <tbody className={tbodyClass}>
@@ -261,7 +265,7 @@ export default function PayRunPage() {
                       <Link href={`/payroll/payslips/${s.id}`} className="font-semibold text-brand-600 hover:text-brand-700">{s.name}</Link>
                       <p className="text-xs text-slate-400">{[s.number, s.department].filter(Boolean).join(' · ')}</p>
                     </td>
-                    {COLUMNS.map((c) => (
+                    {columns.map((c) => (
                       <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from, c.key === 'net' && 'font-semibold')}>{bare(s[c.key])}</td>
                     ))}
                   </tr>
@@ -270,7 +274,7 @@ export default function PayRunPage() {
               <tfoot>
                 <tr className="border-t border-slate-200 font-semibold">
                   <td className={tdClass}>{t('Total')}</td>
-                  {COLUMNS.map((c) => <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from)}>{bare(run.totals[c.key])}</td>)}
+                  {columns.map((c) => <td key={c.key} className={clsx(tdClass, 'whitespace-nowrap text-right', c.from)}>{bare(run.totals[c.key])}</td>)}
                 </tr>
               </tfoot>
             </table>
@@ -281,9 +285,13 @@ export default function PayRunPage() {
       {done && (
         <Card title={t('Paid by the employer')} text={t('Not taken from the employees\' pay.')}>
           <dl className="space-y-1 px-4 py-3 text-sm text-slate-600">
-            {([['NSSF', run.totals.pension_employer], ['SDL', run.totals.sdl], ['WCF', run.totals.wcf]] as [string, string][]).map(([k, v]) => (
+            {([[msg('NSSF'), run.totals.pension_employer],
+              ...(Number(run.totals.health_employer) > 0 ? [[msg('Health fund'), run.totals.health_employer]] : []),
+              [msg('SDL'), run.totals.sdl],
+              ...(Number(run.totals.wcf) > 0 || run.place !== 'ZANZIBAR' ? [[msg('WCF'), run.totals.wcf]] : []),
+            ] as [string, string][]).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-3">
-                <dt>{k}{k === 'SDL' && !run.sdl_applies && ` (${t('does not apply')})`}</dt><dd className="font-semibold">{money(v)}</dd>
+                <dt>{tIn(run.place, k)}{k === 'SDL' && !run.sdl_applies && ` (${t('does not apply')})`}</dt><dd className="font-semibold">{money(v)}</dd>
               </div>
             ))}
           </dl>

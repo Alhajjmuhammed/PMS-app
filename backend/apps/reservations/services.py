@@ -157,29 +157,20 @@ class AvailabilityService:
         Returns:
             dict: Availability data by date
         """
-        # Get all rooms
-        rooms = Room.objects.filter(
-            hotel_id=hotel_id,
-            is_active=True
-        )
-        
-        if room_type_id:
-            rooms = rooms.filter(room_type_id=room_type_id)
-        
-        total_rooms = rooms.count()
-        
-        # Get all reservation rooms in date range
         from apps.reservations.models import ReservationRoom
-        
-        reservation_rooms = ReservationRoom.objects.filter(
-            room__in=rooms,
-            reservation__status__in=['CONFIRMED', 'CHECKED_IN'],
-            reservation__check_in_date__lt=end_date,
-            reservation__check_out_date__gt=start_date
-        ).values('room_id', 'reservation__check_in_date', 'reservation__check_out_date')
 
-        # Evaluate once — avoids N queries (one per day) inside the loop below
-        reservation_rooms_list = list(reservation_rooms)
+        # The same rule as room_type_free_count: a booking without a room number yet
+        # (every one until check-in) holds a room too.
+        total_rooms = AvailabilityService.sellable_rooms(hotel_id, room_type_id).count()
+        bookings = ReservationRoom.objects.filter(
+            reservation__hotel_id=hotel_id,
+            reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
+            reservation__check_in_date__lt=end_date,
+            reservation__check_out_date__gt=start_date,
+        )
+        if room_type_id:
+            bookings = bookings.filter(room_type_id=room_type_id)
+        stays = list(bookings.values_list('reservation__check_in_date', 'reservation__check_out_date'))
 
         # Build calendar
         calendar = {}
@@ -188,15 +179,8 @@ class AvailabilityService:
         while current_date < end_date:
             next_date = current_date + timedelta(days=1)
 
-            # Count occupied rooms for this date using Python-level filtering
-            occupied_room_ids = set(
-                rr['room_id'] for rr in reservation_rooms_list
-                if rr['reservation__check_in_date'] < next_date
-                and rr['reservation__check_out_date'] > current_date
-            )
-            occupied = len(occupied_room_ids)
-            
-            available = total_rooms - occupied
+            occupied = sum(1 for ci, co in stays if ci <= current_date < co)
+            available = max(total_rooms - occupied, 0)
             occupancy_rate = (occupied / total_rooms * 100) if total_rooms > 0 else 0
             
             calendar[current_date.isoformat()] = {

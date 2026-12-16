@@ -29,6 +29,9 @@ module.exports = {
     extend: {
       colors: {
         brand,
+        // Small grey words must stay readable on white (4.5 : 1; Tailwind's own 400 has 2.6 : 1)
+        slate: { 400: '#64748b' },
+        gray: { 400: '#6b7280' },
         accent: {
           300: '#c4e08a',
           400: '#a7cf4e',

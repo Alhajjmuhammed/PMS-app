@@ -14,6 +14,7 @@ import {
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 import { RestaurantCard, RestaurantFigures, receivedNote } from '@/components/billing/RestaurantFigures';
+import TaxList from '@/components/billing/TaxList';
 import { t } from '@/lib/i18n';
 
 interface RevenueDay {
@@ -29,6 +30,8 @@ export default function BillingReportsPage() {
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<RevenueDay[]>([]);
   const [restaurant, setRestaurant] = useState<RestaurantFigures>({});
+  /** The dates of the report on the screen. */
+  const [shown, setShown] = useState<{ start: string; end: string } | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [dates, setDates] = useState({
     start: format(subMonths(hotelTime(), 1), 'yyyy-MM-dd'),
@@ -44,6 +47,7 @@ export default function BillingReportsPage() {
     setLoading(true);
     try {
       const resp = await api.get('/api/v1/reports/revenue/', { params: { start: dates.start, end: dates.end } });
+      setShown(dates);
       setRestaurant(resp.data.totals ?? {});
       setRows(resp.data.data ?? resp.data.results ?? resp.data);
     } catch (err) {
@@ -122,7 +126,7 @@ export default function BillingReportsPage() {
                   <tr key={i} className={trClass}>
                     <td className={clsx(tdClass, 'text-slate-600 font-medium')}>{showDate(parseLocalDate(r.date))}</td>
                     <td className={clsx(tdClass, 'text-blue-600')}>{formatMoney(r.room_revenue)}</td>
-                    <td className={clsx(tdClass, 'text-amber-600')}>{formatMoney(r.fb_revenue)}</td>
+                    <td className={clsx(tdClass, 'text-amber-700')}>{formatMoney(r.fb_revenue)}</td>
                     <td className={clsx(tdClass, 'text-slate-600')}>{formatMoney(r.other_revenue)}</td>
                     <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(r.total)}</td>
                     <td className={clsx(tdClass, 'text-emerald-700')}>{formatMoney(r.money_received)}</td>
@@ -133,7 +137,7 @@ export default function BillingReportsPage() {
                 <tr className="border-t border-slate-200 bg-slate-50/60">
                   <td className={clsx(tdClass, 'font-bold text-slate-700')}>{t('Totals')}</td>
                   <td className={clsx(tdClass, 'font-bold text-blue-600')}>{formatMoney(totals.room)}</td>
-                  <td className={clsx(tdClass, 'font-bold text-amber-600')}>{formatMoney(totals.fb)}</td>
+                  <td className={clsx(tdClass, 'font-bold text-amber-700')}>{formatMoney(totals.fb)}</td>
                   <td className={clsx(tdClass, 'font-bold text-slate-700')}>{formatMoney(totals.other)}</td>
                   <td className={clsx(tdClass, 'font-bold text-violet-700')}>{formatMoney(totals.total)}</td>
                   <td className={clsx(tdClass, 'font-bold text-emerald-700')}>{formatMoney(totals.money_received)}</td>
@@ -143,6 +147,8 @@ export default function BillingReportsPage() {
             {receivedNote(restaurant) && <p className="px-5 py-3 text-xs text-slate-500">{t('Money received')}: {receivedNote(restaurant)}</p>}
           </TableCard>
         )}
+
+        {shown && <TaxList start={shown.start} end={shown.end} />}
 
         {loading && rows.length === 0 && <LoadingState />}
 

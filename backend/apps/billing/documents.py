@@ -6,6 +6,7 @@ Lines, payments and totals are the folio's current ones. An invoice gives the do
 its number and dates; without one it is the guest's bill of the folio (no number is
 made up). Nothing here is saved or recalculated.
 """
+import re
 import unicodedata
 from collections import OrderedDict
 from decimal import Decimal
@@ -14,14 +15,25 @@ from django.utils import timezone
 
 from apps.core.business_date import property_tz
 from apps.core.money import format_money
+from apps.properties.places import NOT_FISCAL, word
 
 from .exchange import folio_currencies
 from .invoice_sw import translator
 from .models import RESTAURANT_CATEGORY
 
 CENT = Decimal('0.01')
-NOT_FISCAL = 'This is not a fiscal receipt.'
+RECEIPT = 'TRA receipt no.:'
 VOIDED, VOIDED_START = 'Voided: {description}', 'Voided: '
+# The lines the PMS writes itself; everything else is the hotel's own text and is printed as stored.
+OWN_LINES = (
+    (re.compile(r'Room rate for (?P<date>\d{4}-\d\d-\d\d) - Room (?P<room>.+)'), 'Room rate for {date} - Room {room}'),
+    (re.compile(r'No-show penalty for (?P<number>\S+)'), 'No-show penalty for {number}'),
+    (re.compile(r'POS Order #(?P<number>\d+) - (?P<outlet>.+)'), 'POS Order #{number} - {outlet}'),
+    (re.compile(r'Guests (?P<new>\d+) instead of (?P<old>\d+): (?P<night>\d{4}-\d\d-\d\d) - Room (?P<room>.+)'),
+     'Guests {new} instead of {old}: {night} - Room {room}'),   # taxes.follow_guests
+    *((re.compile(rf'{name}(?: \((?P<percent>[\d.]+)%\))?'), name) for name in (
+        'Discount on room', 'Discount on food and drinks', 'Discount on other charges')),   # adjustments.GROUPS
+)
 # Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
 RESTAURANT_RECEIPT = {
     'restaurant': 'Restaurant charges: fiscal receipt issued by the restaurant.',
@@ -31,6 +43,18 @@ RESTAURANT_RECEIPT = {
 
 def _clean(*parts):
     return [p.strip() for p in parts if p and p.strip()]
+
+
+def _words(charge):
+    """The text of a line the PMS wrote itself as {'text', 'values'}, for a bill in the guest's language; or None."""
+    voided = bool(charge.void_of_id) and charge.description.startswith(VOIDED_START)
+    description = charge.description[len(VOIDED_START):] if voided else charge.description
+    for pattern, text in OWN_LINES:
+        if found := pattern.fullmatch(description):
+            values = {name: value for name, value in found.groupdict().items() if value is not None}
+            text = f'{text} ({{percent}}%)' if 'percent' in values else text
+            return {'text': VOIDED_START + text if voided else text, 'values': values}
+    return {'text': VOIDED, 'values': {'description': description}} if voided else None
 
 
 def _num(value):
@@ -54,6 +78,7 @@ def hotel_block(hotel):
         'address': _address_lines(hotel.address, hotel.city, hotel.state, hotel.postal_code, hotel.country),
         'phone': hotel.phone, 'email': hotel.email, 'website': hotel.website,
         'tin': hotel.tax_id, 'vrn': hotel.vrn,
+        'zra_number': hotel.zra_number if hotel.location == 'ZANZIBAR' else '',
     }
     return {k: v for k, v in block.items() if v or k in ('name', 'address')}
 
@@ -78,18 +103,19 @@ def _bill_to(folio, invoice):
 
 
 def _stay(folio, tz):
-    from apps.frontdesk.models import CheckOut
+    from apps.frontdesk.models import CheckIn
     reservation = folio.reservation
     if reservation is None:
         return None
-    # The day the guest really left, when that is known: not always the day that was booked.
-    left = CheckOut.objects.filter(check_in__reservation=reservation).order_by('-pk').values_list(
-        'check_out_time', flat=True).first()
+    # The days the guest really came and left, when known: not always the days that were booked.
+    came, left = CheckIn.objects.filter(reservation=reservation).values_list(
+        'check_in_time', 'check_out__check_out_time').first() or (None, None)
+    check_in = timezone.localdate(came, tz) if came else reservation.check_in_date
     check_out = timezone.localdate(left, tz) if left else reservation.check_out_date
     rooms = sorted({r.room.room_number for r in reservation.rooms.all() if r.room})
     return {
         'rooms': rooms,
-        'check_in': reservation.check_in_date.isoformat(),
+        'check_in': check_in.isoformat(),
         'check_out': check_out.isoformat(),
         'confirmation_number': reservation.confirmation_number,
     }
@@ -114,8 +140,17 @@ def tax_breakdown(charges, taxes):
         total = charge.tax_amount or Decimal('0')
         if not total:
             continue
+        if charge.tax_parts:   # written down when it was charged
+            for part in charge.tax_parts:
+                people = part.get('persons', 0)
+                key = (part['tax'], part['name'], part['rate'])
+                add(key, part['name'], part['rate'], charge.amount if not people else Decimal('0'), Decimal(part['amount']))
+                if people:
+                    rows[key]['persons'] = rows[key].get('persons', 0) + people
+                    rows[key].setdefault('each', {})[(part['each'], part['currency'], part['fx'])] = True
+            continue
         is_room = charge.charge_code.category == 'ROOM'
-        mine = [t for t in taxes if (t.applies_to_room if is_room else t.applies_to_services)]
+        mine = [t for t in taxes if not t.per_person and (t.applies_to_room if is_room else t.applies_to_services)]
         parts = [charge.amount * t.rate / 100 if t.is_percentage else -t.rate if charge.void_of_id else t.rate for t in mine]
         # The tax of a discount is its share of taxes that were each rounded: some cents more or less.
         slack = 1 if charge.discount_id else CENT
@@ -125,13 +160,31 @@ def tax_breakdown(charges, taxes):
         parts = [p.quantize(CENT) for p in parts]
         parts[-1] = total - sum(parts[:-1])   # the rows add up to the tax charged
         for tax, part in zip(mine, parts):
-            add(tax.pk, tax.name, _num(tax.rate) if tax.is_percentage else None, charge.amount, part)
+            rate = _num(tax.rate) if tax.is_percentage else None
+            add((tax.pk, tax.name, rate), tax.name, rate, charge.amount, part)
     out = [row for row in rows.values() if row['amount'] or row['taxable']]   # a voided charge leaves nothing
     if len(out) > 1:
         for row in out:
             if row['name'] == 'Tax' and row['rate'] is None:
                 row['name'] = 'Other tax'
+    for row in out:
+        if 'persons' in row:
+            row['detail'] = _per_person(row.pop('persons'), list(row.pop('each')))
     return out
+
+
+PER_PERSON = '{count} guest nights x {amount}'
+PER_PERSON_AT = '{count} guest nights x {amount} ({rate})'
+GUEST_NIGHTS = '{count} guest nights'
+
+
+def _per_person(count, each):
+    """How a tax per person was worked out, as a text with its values: 6 guest nights x USD 3 (1 USD = 2,500 TZS)."""
+    if len(each) > 1:   # the amount or the exchange rate changed during the stay
+        return {'text': GUEST_NIGHTS, 'values': {'count': str(count)}}
+    (amount, currency, fx), = each
+    values = {'count': str(count), 'amount': f'{currency} {Decimal(amount):,f}'}
+    return {'text': PER_PERSON_AT, 'values': {**values, 'rate': fx}} if fx else {'text': PER_PERSON, 'values': values}
 
 
 def current_invoice(folio):
@@ -177,9 +230,11 @@ def build_document(folio, invoice=None):
     refunded = -sum((p.amount for p in payments if p.status == 'COMPLETED' and p.refund_of_id), Decimal('0'))
     receipts = [r for r in folio.fiscal_receipts.all() if not r.is_removed]
     cancelled = invoice is not None and invoice.status == 'CANCELLED'
+    # What things are called: as when the invoice was made, else as where the hotel is now.
+    place = invoice.place if invoice else getattr(hotel, 'location', '')
     restaurant = {c.pk for c in charges if c.charge_code.category == RESTAURANT_CATEGORY}
     if restaurant:
-        from apps.poslink.services import TAX_NOTE, line_words, settings_of
+        from apps.poslink.services import TAX_NOTE, line_words, order_behind, settings_of
     return {
         'title': ('Cancelled invoice' if cancelled else 'Invoice') if invoice else 'Guest bill',
         'number': invoice.invoice_number if invoice else '',
@@ -190,6 +245,7 @@ def build_document(folio, invoice=None):
         'folio_id': folio.pk,
         'folio_number': folio.folio_number,
         'currency': money['currency'],
+        'labels': {'tin': word(place, 'TIN:'), 'vrn': word(place, 'VRN:')},
         'hotel': hotel_block(hotel),
         'bill_to': _bill_to(folio, invoice),
         'stay': _stay(folio, tz),
@@ -197,12 +253,11 @@ def build_document(folio, invoice=None):
             'date': c.charge_date.isoformat(), 'description': c.description, 'quantity': _num(c.quantity),
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
             'discount': c.discount_id is not None,
-            **({'note': TAX_NOTE} if c.pk in restaurant else {}),
-            **({'words': {'text': VOIDED, 'values': {'description': c.description[len(VOIDED_START):]}}}
-               if c.void_of_id and c.description.startswith(VOIDED_START) else {}),
+            **({'note': TAX_NOTE, **order_behind(c)} if c.pk in restaurant else {}),
+            **({'words': own} if (own := _words(c)) else {}),
             **({'words': words} if c.pk in restaurant and (words := line_words(c.description)) else {}),
         } for c in charges],
-        **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),
+        **({'restaurant_receipt': word(place, RESTAURANT_RECEIPT[settings_of(hotel).receipt_by])} if restaurant else {}),
         # Charges before discounts, and the discounts (below zero); '' without a discount.
         'charges_total': str(folio.total_charges - discounts) if discounts else '',
         'discount_total': str(discounts) if discounts else '',
@@ -219,10 +274,12 @@ def build_document(folio, invoice=None):
         'balance': money['amount_due'],              # without a leftover too small to pay
         # Receipts staff issued on the hotel's EFD / VFD and recorded; this document is never one.
         'fiscal_receipts': [{
+            # only where it is not the TRA's
+            **({'label': word(r.place, RECEIPT)} if word(r.place, RECEIPT) != RECEIPT else {}),
             'number': r.receipt_number, 'code': r.verification_code, 'url': r.verification_url,
             'date': f'{r.receipt_date.isoformat()} {r.receipt_time:%H:%M}',
         } for r in receipts],
-        'not_fiscal': '' if receipts else NOT_FISCAL,
+        'not_fiscal': '' if receipts else word(place, NOT_FISCAL),
         # The amount the invoice was made for, when the folio has changed since.
         'invoiced_total': str(invoice.total) if invoice and invoice.total != total else '',
     }
@@ -291,7 +348,8 @@ def render_pdf(doc, lang='en'):
     hotel = doc['hotel']
     left = [p(hotel['name'], big, bold=True)] + [p(line) for line in hotel['address']]
     left += [labelled(label, hotel[key]) for key, label in
-             (('phone', 'Phone:'), ('email', 'Email:'), ('website', 'Website:'), ('tin', 'TIN:'), ('vrn', 'VRN:'))
+             (('phone', 'Phone:'), ('email', 'Email:'), ('website', 'Website:'), ('tin', doc['labels']['tin']),
+              ('vrn', doc['labels']['vrn']), ('zra_number', 'ZRA no.:'))
              if key in hotel]
     facts = [(tr('{title} no.:', title=title), doc['number']), ('Date:', doc['date']), ('Due date:', doc['due_date']),
              ('Folio:', doc['folio_number'])]
@@ -300,7 +358,7 @@ def render_pdf(doc, lang='en'):
 
     bill_to = doc['bill_to']
     to = [p(tr('Bill to'), small), p(bill_to['name'], bold=True)] + [p(line) for line in bill_to['address']]
-    to += [labelled(label, bill_to[key]) for key, label in (('tin', 'TIN:'), ('guest', 'Guest:')) if bill_to.get(key)]
+    to += [labelled(label, bill_to[key]) for key, label in (('tin', doc['labels']['tin']), ('guest', 'Guest:')) if bill_to.get(key)]
     stay = []
     if doc['stay']:
         s = doc['stay']
@@ -333,7 +391,9 @@ def render_pdf(doc, lang='en'):
     totals.append((tr('Subtotal'), cash(doc['subtotal']), False))
     for tax in doc['taxes']:
         name = tr(tax['name']) + (f" {tax['rate']}%" if tax['rate'] else '')
-        totals.append((tr('{name} on {amount}', name=name, amount=cash(tax['taxable'])), cash(tax['amount']), False))
+        how = tax.get('detail')
+        totals.append((f"{name}: {tr(how['text'], **how['values'])}" if how else
+                       tr('{name} on {amount}', name=name, amount=cash(tax['taxable'])), cash(tax['amount']), False))
     if len(doc['taxes']) > 1:
         totals.append((tr('Total tax'), cash(doc['tax_total']), False))
     totals.append((tr('Total'), cash(doc['total']), True))
@@ -377,7 +437,7 @@ def render_pdf(doc, lang='en'):
     story.append(Spacer(1, 5 * mm))
     for r in doc['fiscal_receipts']:
         story.append(Paragraph(
-            f"<b>{tr('TRA receipt no.:')}</b> {escape(r['number'])} &nbsp; <b>{tr('Verification code:')}</b> {escape(r['code'])}"
+            f"<b>{tr(r.get('label', RECEIPT))}</b> {escape(r['number'])} &nbsp; <b>{tr('Verification code:')}</b> {escape(r['code'])}"
             f" &nbsp; <b>{tr('Date:')}</b> {r['date']}", normal))
         if r['url']:
             story.append(p(r['url'], small))

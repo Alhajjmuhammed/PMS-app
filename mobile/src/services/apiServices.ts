@@ -156,6 +156,8 @@ export const maintenanceApi = {
 
 // Billing API
 export const billingApi = {
+  /** The restaurant order behind a line on a bill, by the line's charge. */
+  restaurantOrder: (chargeId: number) => api.get(`/restaurant-link/charges/${chargeId}/order/`),
   invoices: {
     list: (params?: any) => api.get('/billing/invoices/', { params }),
     get: (id: number) => api.get(`/billing/invoices/${id}/`),

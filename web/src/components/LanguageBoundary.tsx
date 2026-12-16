@@ -1,19 +1,20 @@
 'use client';
 
 import { Fragment, ReactNode, useEffect, useSyncExternalStore } from 'react';
-import { LANGUAGES, Language, deviceLanguage, getLanguage, onLanguageChange, setDeviceLanguage, setLanguage } from '@/lib/i18n';
+import { LANGUAGES, Language, deviceLanguage, getLanguage, getPlace, onLanguageChange, setDeviceLanguage, setLanguage } from '@/lib/i18n';
 
 export function useLanguage(): Language {
   return useSyncExternalStore(onLanguageChange, getLanguage, () => 'en');
 }
 
-/** Draws everything inside again when the language changes, so every t() is re-read. */
+/** Draws everything inside again when the language or the hotel's place changes, so every t() is re-read. */
 export default function LanguageBoundary({ children }: { children: ReactNode }) {
   const language = useLanguage();
+  const place = useSyncExternalStore(onLanguageChange, getPlace, () => '');
   // After hydration: the server always draws English. A signed-in user's own language
   // follows from /auth/me (AuthContext).
   useEffect(() => { setLanguage(deviceLanguage()); }, []);
-  return <Fragment key={language}>{children}</Fragment>;
+  return <Fragment key={language + place}>{children}</Fragment>;
 }
 
 /** English | Kiswahili on the sign-in pages (kept on this device). */

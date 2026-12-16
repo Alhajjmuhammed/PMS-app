@@ -1,3 +1,4 @@
+import { setActingProperty } from '../actingProperty';
 import { AxiosError } from 'axios';
 import api, { isAuthEndpoint, shouldHandleUnauthorized } from '../api';
 
@@ -86,7 +87,7 @@ describe('403 and the acting property', () => {
 
   it('sends X-Property-Id when a property is chosen, unless the request asks without it', async () => {
     localStorage.setItem('access_token', 'tok');
-    localStorage.setItem('acting_property', JSON.stringify({ id: 7, name: 'H' }));
+    setActingProperty({ id: 7, name: 'H' });
     const sent: any[] = [];
     client.defaults.adapter = async (config: any) => {
       sent.push(config.headers['X-Property-Id']);

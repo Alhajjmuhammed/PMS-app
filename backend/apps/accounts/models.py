@@ -138,6 +138,14 @@ class User(AbstractUser):
     
     def __str__(self):
         return f"{self.get_full_name()} ({self.email})"
+
+    def save(self, *args, **kwargs):
+        # set_password() was called: whoever is signed in with the old password has to sign in again
+        new_password = self._password is not None
+        super().save(*args, **kwargs)
+        if new_password and self.pk:
+            from rest_framework.authtoken.models import Token
+            Token.objects.filter(user_id=self.pk).delete()
     
     def get_full_name(self):
         return f"{self.first_name} {self.last_name}".strip() or self.email

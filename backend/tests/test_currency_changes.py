@@ -10,7 +10,7 @@ from django.core.management import call_command
 from django.forms import modelform_factory
 from django.utils import timezone
 
-from apps.accounts.models import ActivityLog
+from apps.accounts.models import ActivityLog, User
 from apps.billing.exchange import current_rate, set_rate
 from apps.billing.models import CashierShift, ExchangeRate, Folio, Payment
 from apps.payroll.models import PayRun
@@ -191,3 +191,29 @@ def test_list_of_currencies_changes_nothing():
     assert before == [list(m.objects.order_by('pk').values()) for m in (Property, ExchangeRate, Folio, Payment)]
 
 
+
+
+def test_no_report_adds_two_currencies():
+    """A system admin who has not chosen a hotel got the shillings and the dollars in one sum."""
+    hotels = hotel_in('TZS', 'SMA'), hotel_in('USD', 'SMB')
+    for h, amount in zip(hotels, ('300000', '777')):
+        pay(make_folio(h, amount), amount)
+    User.objects.create_superuser(email='root@sum.test', password='x', first_name='R', last_name='A')
+
+    def root():
+        return client(User.objects.get(email='root@sum.test'))
+    urls = [f'/api/v1/reports/{u}' for u in (
+        'dashboard/', 'daily/', 'summary/', 'revenue/', 'revenue-forecast/', 'occupancy/',
+        'advanced-analytics/', 'advanced-analytics/?metric=adr', 'night-audits/dashboard/')]
+    for path in urls:
+        r = root().get(path)
+        assert r.status_code in (200, 400) and '300777' not in r.content.decode(), path
+        if 'revenue' in path:
+            assert r.status_code == 400 and r.data['error'] == 'Choose a property first.'
+    assert root().get(urls[2]).data['period']['total_revenue'] is None
+    for h, amount in zip(hotels, (300000, 777)):
+        r = root().get(urls[2], HTTP_X_PROPERTY_ID=str(h['hotel'].pk))
+        assert float(r.data['period']['total_revenue']) == amount
+    # one currency everywhere: the sum means something
+    Property.objects.update(currency='TZS')
+    assert float(root().get(urls[2]).data['period']['total_revenue']) == 300777

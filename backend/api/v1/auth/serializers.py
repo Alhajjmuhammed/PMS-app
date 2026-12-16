@@ -137,6 +137,11 @@ class UserManagementSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'last_login', 'date_joined', 'is_superuser']
 
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)   # the same rules as for a password people choose themselves
+        return value
+
     def create(self, validated_data):
         password = validated_data.pop('password', None)
         # Never allow API-created users to be superusers or staff

@@ -25,7 +25,7 @@ from apps.billing.reporting import (
 from apps.poslink.services import report_line
 from apps.core.business_date import property_today
 from apps.core.money import money, property_currency
-from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
+from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial, refuse_mixed
 from api.permissions import IsAdminOrManager
 from .serializers import (
     MonthlyStatisticsSerializer, MonthlyStatisticsCreateSerializer,
@@ -207,6 +207,7 @@ class RevenueReportView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
+        refuse_mixed(request.user)
         start = request.query_params.get('start', (timezone.localdate() - timedelta(days=30)).isoformat())
         end = request.query_params.get('end', timezone.localdate().isoformat())
         
@@ -257,6 +258,8 @@ class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
         if metric == 'revenue' and not financial:
             from api.perms import require_perm
             require_perm(request, 'reports.financial')
+        if metric == 'revenue':
+            refuse_mixed(request.user)
         
         # Default to last 30 days
         if not end_date:
@@ -345,6 +348,7 @@ class RevenueForecastView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     
     def get(self, request):
+        refuse_mixed(request.user)
         property_obj = request.user.assigned_property
         today = timezone.localdate()
         

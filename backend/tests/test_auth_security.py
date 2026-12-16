@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.cache import cache
@@ -596,3 +597,50 @@ class TestLogout:
         assert r.status_code == 200
         assert not Token.objects.filter(key=token).exists()
         assert c.get('/api/v1/auth/me/').status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# A password set by a manager
+# ---------------------------------------------------------------------------
+
+@pytest.mark.django_db
+class TestPasswordSetByAManager:
+    def people(self, hotel):
+        from tests.money_helpers import user_for
+        boss, clerk = user_for(hotel, 'ADMIN'), user_for(hotel, 'FRONT_DESK')
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.create(user=clerk).key)
+        m = APIClient()
+        m.credentials(HTTP_AUTHORIZATION='Token ' + Token.objects.create(user=boss).key)
+        return m, c, clerk
+
+    def test_new_password_signs_the_old_devices_out(self, hotel):
+        boss, stolen, clerk = self.people(hotel)
+        url = f'/api/v1/auth/users/{clerk.pk}/'
+        assert boss.patch(url, {'phone': '0700000001'}, format='json').status_code == 200
+        assert stolen.get('/api/v1/auth/me/').status_code == 200     # any other change leaves them signed in
+        r = boss.patch(url, {'password': 'N3w-Secret-Pass!'}, format='json')
+        assert r.status_code == 200, r.data
+        assert stolen.get('/api/v1/auth/me/').status_code == 401
+        assert boss.get('/api/v1/auth/me/').status_code == 200
+
+    def test_signing_in_does_not_sign_out(self, hotel):
+        """Django saves the password again when its hash is of an older kind."""
+        _boss, device, clerk = self.people(hotel)
+        clerk.set_password(PASSWORD)
+        clerk.save()
+        key = Token.objects.create(user=clerk).key
+        with override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+                                                 *settings.PASSWORD_HASHERS]):
+            assert User.objects.get(pk=clerk.pk).check_password(PASSWORD)
+        device.credentials(HTTP_AUTHORIZATION='Token ' + key)
+        assert device.get('/api/v1/auth/me/').status_code == 200
+
+    def test_weak_passwords_are_refused(self, hotel):
+        boss, _c, clerk = self.people(hotel)
+        new = {'email': 'weak@example.com', 'first_name': 'W', 'last_name': 'K', 'role': 'FRONT_DESK'}
+        for weak in ('1', '12345678', 'password'):
+            assert boss.post('/api/v1/auth/users/', {**new, 'password': weak}, format='json').status_code == 400, weak
+            r = boss.patch(f'/api/v1/auth/users/{clerk.pk}/', {'password': weak}, format='json')
+            assert r.status_code == 400 and 'password' in r.data, weak
+        assert boss.post('/api/v1/auth/users/', {**new, 'password': 'N3w-Secret-Pass!'}, format='json').status_code == 201

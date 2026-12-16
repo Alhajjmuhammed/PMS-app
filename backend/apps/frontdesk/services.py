@@ -585,6 +585,8 @@ def check_out_guest(reservation_id, user, *, unpaid_reason=None, **details):
                 new_value=_amount(check_out.unpaid_amount))
         if bill is not None:
             _finish_bill(bill, check_in, user)
+            from apps.billing.loyalty import earn_at_check_out
+            bill['body']['points_earned'] = earn_at_check_out(reservation, folios, user)
         _ask_for_cleaning(check_in.room, f'Post-checkout cleaning — {check_in.guest.first_name} '
                           f'{check_in.guest.last_name} checked out')
         from apps.poslink.services import stay_ended

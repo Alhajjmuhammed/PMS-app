@@ -198,6 +198,9 @@ VIEW_PERMS = {
     'guests.guests_views.LoyaltyTransactionsByGuestView': {'GET': 'loyalty.view'},
     'guests.guests_views.EarnLoyaltyPointsView': {'POST': 'loyalty.adjust'},
     'guests.guests_views.RedeemLoyaltyPointsView': {'POST': 'loyalty.redeem'},
+    'guests.guests_views.LoyaltyMembersView': {'GET': 'loyalty.view'},
+    # whoever may redeem points works with the guests of the program
+    'guests.guests_views.JoinLoyaltyView': {'POST': 'loyalty.redeem', 'DELETE': 'loyalty.redeem'},
     'guests.guests_views.GuestLoyaltyDashboardView': {'GET': 'loyalty.view'},
     'guests.views.GuestLoyaltyBalanceView': {'GET': 'loyalty.view'},
 

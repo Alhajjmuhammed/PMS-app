@@ -255,7 +255,7 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
         idempotency_key=key or None, company_account=company_account, loyalty_points=points,
     )
     if points:
-        take_points(folio, points, f'Paid on bill {folio.folio_number}', payment)
+        take_points(folio, points, f'Paid on bill {folio.folio_number}', payment, user)
     _after_change(folio, user)
     return payment
 
@@ -322,9 +322,9 @@ def void_payment(payment, *, reason, user=None):
         from .loyalty import give_back_points, take_points
         text = f'Payment {payment.payment_number} voided'
         if payment.loyalty_points > 0:
-            give_back_points(folio, payment.loyalty_points, text, payment)
+            give_back_points(folio, payment.loyalty_points, text, payment, user)
         else:   # a refund that was a mistake: the points are used again
-            take_points(folio, -payment.loyalty_points, text, payment)
+            take_points(folio, -payment.loyalty_points, text, payment, user)
     payment.status = Payment.Status.VOIDED
     payment.voided_at = timezone.now()
     payment.voided_by = user
@@ -401,6 +401,6 @@ def refund_payment(payment, *, amount, reason, method=None, reference='', user=N
     )
     if points:
         from .loyalty import give_back_points
-        give_back_points(folio, points, f'Payment {payment.payment_number} refunded', refund)
+        give_back_points(folio, points, f'Payment {payment.payment_number} refunded', refund, user)
     _after_change(folio, user)
     return refund

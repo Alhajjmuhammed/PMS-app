@@ -83,11 +83,12 @@ def counts(prop):
 
 
 def has_amounts(prop):
-    from apps.billing.loyalty import paying_program
+    from apps.guests.models import LoyaltyProgram
     from apps.payroll.models import SalaryChange
     from apps.rates.models import DateRate, RoomRate
     return bool(
-        room_prices(prop) or _room_limit(prop) is not None or any(counts(prop).values()) or paying_program(prop)
+        room_prices(prop) or _room_limit(prop) is not None or any(counts(prop).values()) 
+        or LoyaltyProgram.objects.filter(property=prop).exclude(point_value=None, spend_per_point=None).exists()
         or RoomRate.objects.filter(room_type__hotel=prop).exists()
         or DateRate.objects.filter(room_type__hotel=prop).exists()
         or SalaryChange.objects.filter(employee__property=prop).exists())

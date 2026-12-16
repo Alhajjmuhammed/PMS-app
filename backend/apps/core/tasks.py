@@ -224,7 +224,7 @@ def _audit_property_date(prop, audit_date):
             # ----------------------------------------------------------------
             # Room counts
             # ----------------------------------------------------------------
-            total_rooms = Room.objects.filter(hotel=prop).count()
+            total_rooms = Room.objects.filter(hotel=prop, is_active=True).count()
 
             # Every in-house stay occupies a room tonight - including guests
             # still checked in on/after their check-out date (overstays).

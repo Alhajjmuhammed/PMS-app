@@ -6,12 +6,13 @@ from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django.shortcuts import get_object_or_404
-from django.db.models import Sum, Avg, Count
+from django.db.models import Sum, Count
 from django.utils import timezone
 from django.core.exceptions import ValidationError
 from datetime import date, timedelta
 import logging
 
+from apps.reports.daily import daily_statistics, period_averages
 from apps.reports.models import DailyStatistics, MonthlyStatistics, NightAudit, AuditLog
 from apps.reservations.models import Reservation
 from apps.rooms.models import Room
@@ -61,11 +62,7 @@ class DashboardStatsView(FinancialRedactionMixin, APIView):
         property_obj = request.user.assigned_property
         
         # Get today's stats
-        daily_stats = DailyStatistics.objects.filter(date=today)
-        if property_obj:
-            daily_stats = daily_stats.filter(property=property_obj)
-        
-        stats = daily_stats.first()
+        stats = next(iter(daily_statistics(property_obj, today, today)), None)
         
         # Calculate live stats if not available
         if not stats:
@@ -121,16 +118,10 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        stats = DailyStatistics.objects.filter(
-            date__gte=start_date,
-            date__lte=end_date
-        )
-        
-        if request.user.assigned_property:
-            stats = stats.filter(property=request.user.assigned_property)
+        stats = daily_statistics(request.user.assigned_property, start_date, end_date)
         
         data = []
-        for stat in stats.order_by('date'):
+        for stat in stats:
             data.append({
                 'date': stat.date,
                 'occupancy': float(stat.occupancy_percent),
@@ -149,22 +140,11 @@ class OccupancyReportView(FinancialRedactionMixin, APIView):
                 'averages': avg_dict,
             })
 
-        # Averages
-        averages = stats.aggregate(
-            avg_occupancy=Avg('occupancy_percent'),
-            avg_adr=Avg('adr'),
-            avg_revpar=Avg('revpar')
-        )
-        
         return Response({
             'start_date': start_date,
             'end_date': end_date,
             'data': data,
-            'averages': {
-                'occupancy': float(averages['avg_occupancy'] or 0),
-                'adr': float(averages['avg_adr'] or 0),
-                'revpar': float(averages['avg_revpar'] or 0),
-            }
+            'averages': {name: float(value) for name, value in period_averages(stats).items()},
         })
 
     def _live_occupancy(self, request, start_date, end_date):
@@ -303,17 +283,7 @@ class AdvancedAnalyticsView(FinancialRedactionMixin, APIView):
         
         property_obj = request.user.assigned_property
         
-        # Get daily statistics
-        stats = DailyStatistics.objects.filter(
-            date__gte=start_date,
-            date__lte=end_date
-        )
-        
-        if property_obj:
-            stats = stats.filter(property=property_obj)
-
-        # Pre-fetch stats into a dict to avoid per-day DB queries
-        stats_by_date = {s.date: s for s in stats}
+        stats_by_date = {s.date: s for s in daily_statistics(property_obj, start_date, end_date)}
 
         # Pre-aggregate reservation counts per day for 'reservations' metric
         res_counts_by_date = {}
@@ -379,32 +349,16 @@ class RevenueForecastView(APIView):
         today = timezone.localdate()
         
         # Get last 30 days revenue
-        last_30_days = DailyStatistics.objects.filter(
-            date__gte=today - timedelta(days=30),
-            date__lt=today
-        )
+        last_30_days = daily_statistics(property_obj, today - timedelta(days=30), today - timedelta(days=1))
+        days = {stat.date for stat in last_30_days}
+        avg_daily_revenue = sum(stat.total_revenue for stat in last_30_days) / len(days) if days else 0
         
-        if property_obj:
-            last_30_days = last_30_days.filter(property=property_obj)
-        
-        avg_daily_revenue = last_30_days.aggregate(
-            avg=Avg('total_revenue')
-        )['avg'] or 0
-        
-        # Simple forecast: project average for next 30 days
-        forecast = []
-        for i in range(30):
-            forecast_date = today + timedelta(days=i)
-            # Add some variance (+/-10%)
-            import random
-            variance = random.uniform(0.9, 1.1)
-            forecasted_value = float(avg_daily_revenue) * variance
-            
-            forecast.append({
-                'date': forecast_date.isoformat(),
-                'forecasted_revenue': round(forecasted_value, 2),
-                'confidence': 'medium'
-            })
+        # The average day, carried on for the next 30 days
+        forecast = [{
+            'date': (today + timedelta(days=i)).isoformat(),
+            'forecasted_revenue': round(float(avg_daily_revenue), 2),
+            'confidence': 'medium'
+        } for i in range(30)]
         
         return Response({
             'forecast_period': '30_days',
@@ -446,12 +400,8 @@ class DailyReportView(FinancialRedactionMixin, APIView):
         
         property_obj = request.user.assigned_property
         
-        # Get daily statistics — use filter().first() to avoid DoesNotExist
         try:
-            stat_qs = DailyStatistics.objects.filter(date=target_date)
-            if property_obj:
-                stat_qs = stat_qs.filter(property=property_obj)
-            daily_stat = stat_qs.first()
+            daily_stat = next(iter(daily_statistics(property_obj, target_date, target_date)), None)
             
             if daily_stat:
                 return Response({
@@ -540,11 +490,7 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
         # Money received per currency (a drawer holds each one separately)
         received = received_by_currency(prop, start_date, end_date)
 
-        # Period stats from DailyStatistics
-        period_stats = DailyStatistics.objects.filter(date__range=[start_date, end_date])
-        if prop:
-            period_stats = period_stats.filter(property=prop)
-        pt = period_stats.aggregate(avg_occ=Avg('occupancy_percent'), avg_adr=Avg('adr'))
+        averages = period_averages(daily_statistics(prop, start_date, end_date))
         revenue = sum_revenue(revenue_by_date(prop, start_date, end_date))
 
         period_res = res_qs.filter(check_in_date__range=[start_date, end_date])
@@ -570,8 +516,8 @@ class SummaryReportView(FinancialRedactionMixin, APIView):
                 'room_revenue': float(revenue['room']),
                 'fb_revenue': float(revenue['fb']),
                 'other_revenue': float(revenue['other']),
-                'avg_occupancy': round(float(pt['avg_occ'] or 0), 1),
-                'avg_adr': round(float(pt['avg_adr'] or 0), 2),
+                'avg_occupancy': round(float(averages['occupancy']), 1),
+                'avg_adr': float(averages['adr']),
                 **report_line(prop, start_date, end_date),
             },
         })

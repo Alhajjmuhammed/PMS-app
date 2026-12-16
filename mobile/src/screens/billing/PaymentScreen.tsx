@@ -232,7 +232,7 @@ export default function PaymentScreen() {
           loading={paymentMutation.isPending}
           disabled={!(parseFloat(amount) > 0) || paymentMutation.isPending}
           icon="check"
-          style={styles.button}
+          style={styles.mainButton}
         >
           {t('Record Payment')}
         </Button>
@@ -270,6 +270,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 16,
     gap: 8,
+  },
+  mainButton: {
+    flex: 2,
   },
   button: {
     flex: 1,

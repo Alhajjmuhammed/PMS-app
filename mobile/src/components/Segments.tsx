@@ -11,4 +11,4 @@ export function Segments({ buttons, ...props }: {
   return <SegmentedButtons {...props} buttons={buttons.map((b) => ({ ...b, labelStyle: styles.label }))} />;
 }
 
-const styles = StyleSheet.create({ label: { fontSize: 12, letterSpacing: 0, marginHorizontal: -16 } });
+const styles = StyleSheet.create({ label: { fontSize: 12, letterSpacing: 0, marginHorizontal: -16, maxWidth: '160%' } });

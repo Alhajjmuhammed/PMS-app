@@ -23,6 +23,8 @@ export interface RestaurantOrder {
   /** On the bill, in the hotel's currency, at the rate stored with the charge. */
   amount_posted: string; currency_posted: string; rate_text: string;
   taken_back: { at: string | null; by: string; reason: string } | null;
+  /** "This is not a fiscal receipt." in the words of the hotel's place; missing on old servers. */
+  not_fiscal?: string;
   copy: OrderCopy | null;
   /** Why there is no copy, and whether asking again may help; then only `lines` are known. */
   missing: string; again: boolean; lines: { name: string; qty: string; amount: string | null }[];

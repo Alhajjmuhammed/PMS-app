@@ -107,11 +107,11 @@ export default function OrderCopyPage() {
               <p className="font-semibold">{order.hotel}</p>
               <p className={clsx('inline-block border-2 border-slate-900 px-4 py-1 font-bold tracking-[0.3em]', narrow ? 'text-base' : 'text-xl')}>{tr('COPY')}</p>
               <h1 className={clsx('font-bold', !narrow && 'text-lg')}>{tr('Copy of a restaurant bill charged to room {number}', { number: order.room })}</h1>
-              <p className="font-semibold">{tr('This is not a fiscal receipt.')}</p>
+              <p className="font-semibold">{tr(order.not_fiscal ?? 'This is not a fiscal receipt.')}</p>
             </header>
             <OrderDetails order={order} lang={lang} narrow={narrow} />
             <footer className="text-center text-xs text-slate-600 print:text-black">
-              {tr('Printed by the hotel reception on {date}.', { date: showDate(hotelTime(), true) })}{' '}{tr('This is not a fiscal receipt.')}
+              {tr('Printed by the hotel reception on {date}.', { date: showDate(hotelTime(), true) })}{' '}{tr(order.not_fiscal ?? 'This is not a fiscal receipt.')}
             </footer>
           </article>
         )}

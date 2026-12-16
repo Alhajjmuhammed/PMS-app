@@ -3288,6 +3288,7 @@
   "Void {name}": "Futa {name}",
   "Voided": "Imefutwa",
   "Voided by {name}: {reason}": "Imefutwa na {name}: {reason}",
+  "Voided: Guests {new} instead of {old}: {night} - Room {room}": "Imefutwa: Wageni {new} badala ya {old}: {night} - Chumba {room}",
   "Voided: No-show penalty for {number}": "Imefutwa: Adhabu ya kutofika, nafasi {number}",
   "Voided: POS Order #{number} - {outlet}": "Imefutwa: Oda ya POS #{number} - {outlet}",
   "Voided: Room rate for {date} - Room {room}": "Imefutwa: Bei ya chumba kwa {date} - Chumba {room}",

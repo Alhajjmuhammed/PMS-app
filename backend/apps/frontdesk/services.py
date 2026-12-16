@@ -11,13 +11,15 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import F, Q
 
 from apps.billing.models import Folio
 from apps.core.business_date import property_now, property_today
 from apps.rates.services import PricingError, PricingService
 from apps.reservations.models import Reservation, ReservationLog, ReservationRoom
-from apps.reservations.pricing import book_room
-from apps.rooms.models import Room, RoomBlock
+from apps.reservations.pricing import book_room, night_rate, put_in_room, reprice_nights
+from apps.reservations.services import AvailabilityService
+from apps.rooms.models import Room, RoomBlock, RoomType
 
 from .models import CheckIn, CheckOut, RoomMove
 
@@ -43,6 +45,7 @@ UNAVAILABLE_ROOM_STATUSES = {
     'OOO': 'Room is out of order.',
     'OOS': 'Room is out of service.',
 }
+CLEAN = ('VC',)
 
 
 def _lock(model, **match):
@@ -109,6 +112,32 @@ def room_blocker(room, reservation=None, until=None):
     return None
 
 
+def free_rooms(hotel, until, reservation=None):
+    """
+    The rooms a guest can be put in now, until the day ``until``: the same rules as
+    room_blocker, asked for all rooms at once (clean ones first).
+    """
+    today = property_today(hotel)
+    after = max(until, today)
+    blocked = RoomBlock.objects.filter(room__hotel=hotel, end_date__gte=today).filter(
+        Q(start_date__lt=after) | Q(start_date__lte=today))
+    stays = CheckIn.objects.filter(reservation__hotel=hotel, check_out__isnull=True,
+                                   reservation__status=Reservation.Status.CHECKED_IN)
+    lines = ReservationRoom.objects.filter(reservation__hotel=hotel, room__isnull=False)
+    others = lines.filter(reservation__status=Reservation.Status.CHECKED_IN).exclude(
+        reservation__check_in__room_moves__from_room=F('room'))
+    booked = lines.filter(reservation__status__in=[Reservation.Status.PENDING, Reservation.Status.CONFIRMED],
+                          reservation__check_out_date__gt=today, reservation__check_in_date__lt=after)
+    if reservation is not None:   # his own other rooms are not free either
+        booked = booked.exclude(reservation=reservation)
+    taken = set()
+    for rows in (blocked, stays, others, booked):
+        taken.update(rows.values_list('room_id', flat=True))
+    rooms = Room.objects.filter(hotel=hotel, is_active=True).exclude(pk__in=taken).exclude(
+        status__in=UNAVAILABLE_ROOM_STATUSES).exclude(fo_status__in=('OCCUPIED', 'BLOCKED')).select_related('room_type')
+    return sorted(rooms, key=lambda room: (room.status not in CLEAN, room.room_number))
+
+
 def _open_folio(reservation):
     """The guest's folio, made when missing; None when the hotel has no billing module."""
     from api.perms import module_on
@@ -131,8 +160,7 @@ def _name_room_on_booking(reservation, room):
     if line is None and len(lines) == 1:
         line = lines[0]   # another room was planned for this guest
     if line is not None:
-        line.room = room
-        line.save(update_fields=['room'])
+        put_in_room(line, room)
     elif not lines:
         agreed = reservation.total_amount
         if agreed:   # the booking has a total but no room line: share it over the nights
@@ -204,14 +232,111 @@ def check_in_guest(reservation_id, room_id, user, **details):
     return check_in, folio
 
 
+# ── moving to another room ───────────────────────────────────────────────────
+
+def _line_of(reservation, room):
+    """The line of the booking the guest of ``room`` sleeps on."""
+    lines = list(reservation.rooms.select_related('room_type', 'priced_as').order_by('id'))
+    return next((x for x in lines if x.room_id == room.pk), lines[0] if len(lines) == 1 else None)
+
+
+def _nights_to_come(reservation, line):
+    """
+    {night: price now} from tonight up to the check-out day, without the nights that are
+    on the bill already (tonight is, as soon as the guest is checked in).
+    """
+    from apps.billing.services import room_night_posted
+    folio = Folio.objects.filter(reservation=reservation).first()
+    night, nights = property_today(reservation.hotel), {}
+    while night < reservation.check_out_date:
+        if folio is None or not room_night_posted(folio, line, night):
+            nights[night] = night_rate(line, night)
+        night += timedelta(days=1)
+    return nights
+
+
+def _price_in(room_type, reservation, line, nights):
+    """The hotel's price of the same nights in a room of another type. Raises PricingError."""
+    if not nights:
+        return {}
+    priced, _plan = PricingService.price_stay(
+        room_type, min(nights), reservation.check_out_date, line.adults, line.children, reservation.rate_plan,
+        ignore_closed=True)
+    return {night['date']: night['rate'] for night in priced if night['date'] in nights}
+
+
+def _type_sold_out(reservation, room_type):
+    """The rooms of this type are all sold for some night of the rest of the stay."""
+    today = property_today(reservation.hotel)
+    until = max(reservation.check_out_date, today + timedelta(days=1))
+    return AvailabilityService.room_type_free_count(
+        reservation.hotel_id, room_type.pk, today, until, exclude_reservation_id=reservation.pk) < 1
+
+
+def move_choices(reservation):
+    """
+    What the desk needs to move the guest: the free rooms, and for every room type what
+    keeping the price and taking the price of the new room would mean. Changes nothing.
+    """
+    from apps.billing.taxes import guests_of
+    from apps.core.money import property_currency
+
+    check_in = _in_house(reservation)
+    hotel = reservation.hotel
+    line = _line_of(reservation, check_in.room)
+    nights = _nights_to_come(reservation, line) if line else {}
+
+    def total(prices):
+        rates = list(prices.values())
+        return {'total': _amount(sum(rates, ZERO)), 'total_with_tax': _amount(
+            sum(rates, ZERO) + PricingService.room_tax(hotel, rates, [guests_of(line)] * len(rates)))}
+
+    paid_for = (line.priced_as_id or line.room_type_id) if line else None
+    rooms = [r for r in free_rooms(hotel, reservation.check_out_date, reservation) if r.pk != check_in.room_id]
+    types = {}
+    for room_type in {r.room_type_id: r.room_type for r in rooms}.values():
+        offer = {'id': room_type.pk, 'name': room_type.name, 'max_occupancy': room_type.max_occupancy,
+                 'sold_out': room_type.pk != check_in.room.room_type_id and _type_sold_out(reservation, room_type),
+                 'new_price': None, 'no_price': ''}
+        if room_type.pk != paid_for and nights:
+            try:
+                offer['new_price'] = total(_price_in(room_type, reservation, line, nights))
+            except PricingError as e:
+                offer['no_price'] = str(e)
+        types[room_type.pk] = offer
+    return {
+        'check_in_id': check_in.pk, 'reservation_id': reservation.pk, 'guest_name': check_in.guest.full_name,
+        'confirmation_number': reservation.confirmation_number, 'check_out_date': reservation.check_out_date,
+        'room': {'id': check_in.room_id, 'room_number': check_in.room.room_number,
+                 'room_type': check_in.room.room_type_id, 'room_type_name': check_in.room.room_type.name},
+        'currency': property_currency(hotel),
+        'guests': sum(guests_of(line)) if line else reservation.adults + reservation.children,
+        'nights': [{'date': day, 'rate': _amount(rate)} for day, rate in nights.items()],
+        'price_now': total(nights) if line else None,
+        'types': list(types.values()),
+        'rooms': [{'id': r.pk, 'room_number': r.room_number, 'room_type': r.room_type_id,
+                   'room_type_name': r.room_type.name, 'clean': r.status in CLEAN} for r in rooms],
+    }
+
+
 @transaction.atomic
-def move_guest(check_in_id, new_room_id, reason, user, notes=''):
-    """Move an in-house guest to another room. Returns the RoomMove."""
+def move_guest(check_in_id, new_room_id, reason, user, notes='', new_price=False, expected_total=None,
+               sold_out_ok=True):
+    """
+    Move an in-house guest to another room. Returns the RoomMove.
+
+    The price agreed stays, unless ``new_price``: then the nights that are not on the bill
+    yet get the hotel's price of the new room type. ``expected_total`` is the sum of those
+    nights the person was shown (before tax); with another sum now the move is refused.
+    ``sold_out_ok`` False: refuse a room whose type is sold out for the rest of the stay.
+    """
     found = CheckIn.objects.filter(pk=check_in_id).values('reservation_id', 'room_id').first()
     if found is None:
         raise FrontDeskError('Check-in not found', 'NOT_FOUND', 404)
     reservation = _lock(Reservation, pk=found['reservation_id'])
     check_in = CheckIn.objects.select_related('guest').get(pk=check_in_id)   # read again behind the lock
+    # the room type before the rooms, as a new booking does
+    new_type = RoomType.objects.select_for_update(no_key=True).filter(rooms__pk=new_room_id).first()
     rooms = {r.pk: r for r in Room.objects.select_for_update(no_key=True).filter(
         pk__in={check_in.room_id, new_room_id}).order_by('pk')}
     old_room, new_room = rooms.get(check_in.room_id), rooms.get(new_room_id)
@@ -228,21 +353,52 @@ def move_guest(check_in_id, new_room_id, reason, user, notes=''):
         why = 'Room is already used by this booking.'
     if why:
         raise FrontDeskError(f'Target room: {why}', 'ROOM_NOT_AVAILABLE', room=new_room.room_number)
+    other_type = new_room.room_type_id != old_room.room_type_id
+    if not sold_out_ok and other_type and _type_sold_out(reservation, new_type):
+        raise FrontDeskError(f'All rooms of the type {new_type.name} are sold for some of the coming nights.',
+                             'TYPE_SOLD_OUT', 409)
+
+    # the booking's line follows the guest
+    line = _line_of(reservation, old_room)
+    price = {}
+    if line is not None and (new_price or new_room.room_type_id != (line.priced_as_id or line.room_type_id)):
+        nights = _nights_to_come(reservation, line)
+        if nights:
+            before, after = sum(nights.values(), ZERO), None
+            if new_price:
+                try:
+                    rates = _price_in(new_type, reservation, line, nights)
+                except PricingError as e:
+                    raise FrontDeskError(f'{e}. Set a price for this room type first, or keep the price.', 'NO_PRICE')
+                after = sum(rates.values(), ZERO)
+                if expected_total is not None and after != expected_total:
+                    raise FrontDeskError('The price has changed. Check the new price and save again.',
+                                         'PRICE_CHANGED', 409, total=_amount(after))
+            price = {'new_price': new_price, 'price_before': before, 'price_after': before if after is None else after}
+    if line is not None:
+        put_in_room(line, new_room)
+        if price.get('new_price'):
+            reprice_nights(line, rates)
 
     move = RoomMove.objects.create(check_in=check_in, from_room=old_room, to_room=new_room, reason=reason,
-                                   notes=notes or '', moved_by=user)
+                                   notes=notes or '', moved_by=user, **price)
     _vacate(old_room)
     _occupy(new_room)
     check_in.room = new_room
     check_in.save(update_fields=['room'])
-    # the booking's line follows the guest (the rate stays as agreed)
-    line = reservation.rooms.filter(room=old_room).order_by('id').first()
-    if line is None and reservation.rooms.count() == 1:
-        line = reservation.rooms.first()
-    if line is not None:
-        line.room = new_room
-        line.save(update_fields=['room'])
+    _orders_follow(check_in, old_room, new_room)
+    _ask_for_cleaning(old_room, f'Guest moved to room {new_room.room_number}')
     return move
+
+
+def _orders_follow(check_in, old_room, new_room):
+    """Open restaurant orders that only know the old room number belong to the guest who was in it."""
+    from apps.pos.models import POSOrder
+    POSOrder.objects.filter(
+        Q(check_in=check_in) | Q(check_in__isnull=True, created_at__gte=check_in.check_in_time),
+        outlet__property_id=old_room.hotel_id, status=POSOrder.Status.OPEN, is_posted_to_room=False,
+        room_number=old_room.room_number,
+    ).update(check_in=check_in, room_number=new_room.room_number)
 
 
 # ── check-out ────────────────────────────────────────────────────────────────
@@ -300,8 +456,6 @@ def _stay_folios(reservation, check_in, folio):
 
 def _open_orders(reservation, check_in):
     """Restaurant orders of the stay that are neither paid nor on the bill."""
-    from django.db.models import Q
-
     from api.perms import module_on
     if not module_on(reservation.hotel, 'pos'):
         return []
@@ -370,9 +524,6 @@ def check_out_bill(reservation):
     """What the guest owes if he left now. Changes nothing (nights not posted yet are counted in)."""
     from api.perms import module_on
     from apps.billing.taxes import guests_of
-    from apps.rates.services import PricingService
-    from apps.reservations.pricing import night_rate
-
     check_in = _in_house(reservation)
     if not module_on(reservation.hotel, 'billing'):
         return {'billing': False, 'amount': '0.00', 'credit': '0.00', 'currency': '',
@@ -434,7 +585,8 @@ def check_out_guest(reservation_id, user, *, unpaid_reason=None, **details):
                 new_value=_amount(check_out.unpaid_amount))
         if bill is not None:
             _finish_bill(bill, check_in, user)
-        _ask_for_cleaning(check_in)
+        _ask_for_cleaning(check_in.room, f'Post-checkout cleaning — {check_in.guest.first_name} '
+                          f'{check_in.guest.last_name} checked out')
         from apps.poslink.services import stay_ended
         stay_ended(check_in)
     return check_out, (bill['body'] if bill else None)
@@ -481,15 +633,15 @@ def _finish_bill(bill, check_in, user):
         sync_invoices(folio)
 
 
-def _ask_for_cleaning(check_in):
+def _ask_for_cleaning(room, notes):
     from api.perms import module_on
     from apps.housekeeping.models import HousekeepingTask
-    if not module_on(check_in.room.hotel, 'housekeeping'):
+    if not module_on(room.hotel, 'housekeeping'):
         return
     HousekeepingTask.objects.create(
-        room=check_in.room, task_type=HousekeepingTask.TaskType.CLEANING,
+        room=room, task_type=HousekeepingTask.TaskType.CLEANING,
         priority=HousekeepingTask.Priority.HIGH, status=HousekeepingTask.Status.PENDING,
-        notes=f'Post-checkout cleaning — {check_in.guest.first_name} {check_in.guest.last_name} checked out')
+        notes=notes)
 
 
 def leave_room(check_in):

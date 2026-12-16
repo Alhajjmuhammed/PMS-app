@@ -222,7 +222,7 @@ VIEW_PERMS = {
     'frontdesk.views.ArrivalsView': {'GET': 'frontdesk.view'},
     'frontdesk.views.DeparturesView': {'GET': 'frontdesk.view'},
     'frontdesk.views.InHouseView': {'GET': 'frontdesk.view'},
-    'frontdesk.views.RoomMoveView': {'POST': 'frontdesk.room_move'},
+    'frontdesk.views.RoomMoveView': {'GET': 'frontdesk.room_move', 'POST': 'frontdesk.room_move'},
     'frontdesk.guest_message_views.GuestMessageListCreateView': _crud('frontdesk.view', 'frontdesk.messages'),
     'frontdesk.guest_message_views.GuestMessageDetailView': _crud('frontdesk.view', None, 'frontdesk.messages',
                                                                   'frontdesk.messages'),

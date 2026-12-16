@@ -52,7 +52,14 @@ class CheckOutRequestSerializer(serializers.Serializer):
 class RoomMoveSerializer(serializers.Serializer):
     check_in_id = serializers.IntegerField()
     new_room_id = serializers.IntegerField()
-    reason = serializers.CharField()
+    reason = serializers.CharField(max_length=200)
+    notes = serializers.CharField(required=False, allow_blank=True, default='')
+    # The nights not on the bill yet: keep the agreed price, or take the hotel's price of the
+    # new room type. expected_total: the new sum that was shown (before tax).
+    new_price = serializers.BooleanField(default=False)
+    expected_total = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    # False: refuse (409 TYPE_SOLD_OUT) a room type that is sold out for the coming nights
+    sold_out_ok = serializers.BooleanField(default=True)
 
 
 # ============= Walk-In Serializers =============

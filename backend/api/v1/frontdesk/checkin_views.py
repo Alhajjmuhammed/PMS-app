@@ -183,15 +183,16 @@ class RoomMoveListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = RoomMoveSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['check_in', 'from_room', 'to_room', 'reason']
+    filterset_fields = ['check_in', 'check_in__reservation', 'from_room', 'to_room', 'reason']
     ordering_fields = ['move_time']
     ordering = ['-move_time']
     
     def get_queryset(self):
         return RoomMove.objects.select_related(
             'check_in__guest',
-            'from_room',
-            'to_room',
+            'check_in__reservation',
+            'from_room__room_type',
+            'to_room__room_type',
             'moved_by'
         ).filter(
             from_room__hotel=self.request.user.assigned_property

@@ -114,7 +114,8 @@ class DateRate(models.Model):
     room_type = models.ForeignKey('rooms.RoomType', on_delete=models.CASCADE, related_name='date_rates')
     rate_plan = models.ForeignKey(RatePlan, on_delete=models.CASCADE, null=True, blank=True)
     date = models.DateField(_('date'))
-    rate = models.DecimalField(_('rate'), max_digits=10, decimal_places=2)
+    # Empty: the day keeps its usual price (for a day that is only closed for sale)
+    rate = models.DecimalField(_('rate'), max_digits=10, decimal_places=2, null=True, blank=True)
     
     min_stay = models.PositiveIntegerField(_('minimum stay'), null=True, blank=True)
     is_closed = models.BooleanField(_('closed for sale'), default=False)

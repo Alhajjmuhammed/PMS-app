@@ -108,6 +108,7 @@ function tableOf(id: string, raw: any): { columns: Column[]; rows: any[] } {
       return {
         columns: [
           [t('Confirmation #'), (r) => r.confirmation_number],
+          [t('Booking code'), (r) => r.booking?.code],
           [t('Guest'), (r) => `${r.guest?.first_name ?? ''} ${r.guest?.last_name ?? ''}`.trim()],
           [t('Phone'), (r) => r.guest?.phone],
           [t('Email'), (r) => r.guest?.email],

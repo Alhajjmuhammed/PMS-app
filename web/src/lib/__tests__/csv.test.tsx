@@ -55,7 +55,7 @@ describe('Export Center, reservations', () => {
     // 2 pages of the server: api.get has to ask for both
     const http = jest.spyOn((api as any).client, 'get').mockImplementation((async (_url: string, config: any) => (
       config.params.page === 2
-        ? { data: { count: 51, next: null, results: [row(51)] } }
+        ? { data: { count: 51, next: null, results: [{ ...row(51), booking: { id: 1, code: 'MWB-7TPR8Z', rooms: 2 } }] } }
         : { data: { count: 51, next: 'http://x/?page=2', results: Array.from({ length: 50 }, (_, i) => row(i + 1)) } }
     )) as any);
     await exportReservations();
@@ -66,7 +66,7 @@ describe('Export Center, reservations', () => {
     expect(bom).toBe('﻿');
     expect(files[0].name).toMatch(/^reservations-.*\.csv$/);
     expect(csv.match(/"KIGA\d+"/g)).toHaveLength(51);
-    expect(csv).toContain('"KIGA51","\'=HYPERLINK(""x"") G51","+255700"');
+    expect(csv).toContain('"KIGA51","MWB-7TPR8Z","\'=HYPERLINK(""x"") G51","+255700"');
     expect(csv).toContain('"a ""quiet"" room\nplease"');
     expect(csv).not.toContain('{');
   });

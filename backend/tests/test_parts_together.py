@@ -13,7 +13,7 @@ from apps.frontdesk.services import check_in_guest, check_out_guest, move_guest
 from apps.guests.models import Guest, LoyaltyProgram
 from apps.properties.currency import CurrencyRefused, check_change
 from apps.rates.models import DateRate, RatePlan, RoomRate
-from apps.reservations.models import GroupBooking, GroupRoomHold, Reservation
+from apps.reservations.models import Booking, GroupBooking, GroupRoomHold, Reservation
 from apps.reservations.services import AvailabilityService, mark_no_shows
 from apps.rooms.models import Room, RoomType
 from tests.money_helpers import charge, client, make_folio, make_hotel, make_res, user_for
@@ -378,3 +378,23 @@ def test_a_late_guest_needs_no_room_for_the_night_that_is_over(h):
         Reservation.objects.filter(pk=one.pk).update(check_in_date=yesterday, check_out_date=h['today'], status='CHECKED_IN')
     back = h['api'].post(f'{API}/reservations/{late.pk}/reinstate/')
     assert back.status_code == 200, back.data
+
+
+def test_three_rooms_of_one_booking_are_one_visit(h):
+    """Not a "returning guest", and one stay on the guest's page and in the list."""
+    api, guest = client(user_for(h['hotel'], 'MANAGER')), h['guest']
+    both = Booking.objects.create(hotel=h['hotel'], guest=guest)
+    for i in range(3):
+        res = make_res(h, nights=1, rooms=(i,), status='CHECKED_OUT')
+        Reservation.objects.filter(pk=res.pk).update(booking=both)
+
+    def seen():
+        listed = api.get('/api/v1/guests/').data
+        listed = listed.get('results', listed) if isinstance(listed, dict) else listed
+        return (api.get('/api/v1/reports/guests/').data['returning_guests'],
+                api.get(f'/api/v1/guests/{guest.pk}/').data['total_stays'],
+                next(g for g in listed if g['id'] == guest.pk)['total_stays'])
+
+    assert seen() == (0, 1, 1)
+    make_res(h, nights=1, rooms=(0,), status='CHECKED_OUT')       # came again
+    assert seen() == (1, 2, 2)

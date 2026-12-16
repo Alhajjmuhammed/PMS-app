@@ -296,12 +296,15 @@ export default function Layout({ children, title }: LayoutProps) {
             <button
               type="button"
               onClick={() => setUserMenuOpen(!userMenuOpen)}
+              aria-label={t('My account')}
+              aria-expanded={userMenuOpen}
               className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition hover:bg-ink-100 sm:px-2"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 text-xs font-semibold text-white ring-2 ring-accent-400/60">
                 {userInitials}
               </span>
-              <span className="hidden text-left md:block">
+              {/* (the hotel chooser of a system administrator needs the room on a tablet) */}
+              <span className={clsx('hidden text-left', isSuperAdmin ? 'lg:block' : 'md:block')}>
                 <span className="block max-w-40 truncate text-sm font-medium leading-tight text-ink-900">
                   {user?.first_name} {user?.last_name}
                 </span>

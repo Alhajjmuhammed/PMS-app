@@ -1,4 +1,4 @@
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 from datetime import date
@@ -69,6 +69,8 @@ class GuestPreferenceCreateSerializer(serializers.ModelSerializer):
 
 # A guest who stayed, or stays now
 STAYED = ('CHECKED_IN', 'CHECKED_OUT')
+# How often somebody came, for annotate/aggregate on reservations: the rooms of one booking are one visit.
+VISITS = Count('booking', distinct=True) + Count('pk', filter=Q(booking__isnull=True))
 
 
 def hotel_charges(**of):
@@ -109,7 +111,7 @@ class GuestSerializer(GuestIdFieldsMixin, serializers.ModelSerializer):
     def get_total_stays(self, obj):
         if hasattr(obj, 'stays_count'):   # a list: with_history() in views.py
             return obj.stays_count
-        return obj.reservations.filter(status__in=STAYED).count()
+        return obj.reservations.filter(status__in=STAYED).aggregate(n=VISITS)['n']
 
     def get_total_revenue(self, obj):
         request = self.context.get('request')

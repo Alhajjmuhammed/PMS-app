@@ -303,6 +303,17 @@ class AvailabilityView(APIView):
             ).values('rooms__room_type_id').annotate(cnt=_Count('id'))
         }
 
+        # rooms kept for groups, and all rooms taken, in the busiest night: what is free is
+        # counted as for a new booking
+        from apps.reservations.services import AvailabilityService
+        held_by_rt, taken_by_rt, sellable = {}, {}, {}
+        for hotel_id in room_types.order_by().values_list('hotel_id', flat=True).distinct():
+            for rt_id, nights in AvailabilityService.nights(hotel_id, check_in, check_out).items():
+                held_by_rt[rt_id] = max(held for _booked, held in nights.values())
+                taken_by_rt[rt_id] = max(booked + held for booked, held in nights.values())
+            sellable.update(AvailabilityService.sellable_rooms(hotel_id).order_by().values_list(
+                'room_type').annotate(_Count('id')))
+
         availability = []
         for room_type in room_types:
             total = total_by_rt.get(room_type.id, 0)
@@ -311,7 +322,8 @@ class AvailabilityView(APIView):
                 'room_type': RoomTypeSerializer(room_type).data,
                 'total': total,
                 'occupied': occupied,
-                'available': max(0, total - occupied)
+                'held_for_groups': held_by_rt.get(room_type.id, 0),
+                'available': max(0, sellable.get(room_type.id, 0) - taken_by_rt.get(room_type.id, 0))
             })
         
         result = {

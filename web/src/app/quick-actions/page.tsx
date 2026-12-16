@@ -9,7 +9,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { isRouteAllowed } from '@/lib/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  BoltIcon, PencilSquareIcon, ArrowRightOnRectangleIcon, ArrowLeftOnRectangleIcon, BanknotesIcon,
+  BoltIcon, UserPlusIcon, PencilSquareIcon, ArrowRightOnRectangleIcon, ArrowLeftOnRectangleIcon, BanknotesIcon,
   HomeModernIcon, SparklesIcon, WrenchScrewdriverIcon, CreditCardIcon, CalendarDaysIcon,
   ArrowRightStartOnRectangleIcon, ExclamationTriangleIcon, ReceiptPercentIcon, MoonIcon,
   ChartBarIcon, PresentationChartLineIcon, UsersIcon, ArrowUpTrayIcon, ChevronRightIcon,
@@ -83,6 +83,7 @@ export default function QuickActionsPage() {
   };
 
   const allActions: { title: string; description: string; icon: Icon; href: string; extra?: boolean }[] = [
+    { title: t('Walk-in guest'), description: t('A guest without a booking: straight into a room'), icon: UserPlusIcon, href: '/walk-in' },
     { title: t('New Reservation'), description: t('Create a new room reservation'), icon: PencilSquareIcon, href: '/reservations/new' },
     { title: t('Check In Guest'), description: t('Process guest check-in'), icon: ArrowRightOnRectangleIcon, href: '/checkin' },
     { title: t('Check Out Guest'), description: t('Process guest check-out'), icon: ArrowLeftOnRectangleIcon, href: '/checkout' },

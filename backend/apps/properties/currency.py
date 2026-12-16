@@ -6,6 +6,8 @@ the change is
   - free while there is no amount yet,
   - refused where the stored amounts certainly are in the present currency,
   - asked about, with real amounts of the hotel, in every other case.
+Payroll does not count here: a pay run is always in TZS and every salary keeps the currency
+it was agreed in, whatever the hotel's own currency is or becomes.
 """
 from django.db import transaction
 
@@ -83,28 +85,25 @@ def counts(prop):
 
 
 def has_amounts(prop):
-    from apps.billing.loyalty import paying_program
-    from apps.payroll.models import SalaryChange
+    from apps.guests.models import LoyaltyProgram
     from apps.rates.models import DateRate, RoomRate
+    from apps.reservations.models import GroupBooking
     return bool(
-        room_prices(prop) or _room_limit(prop) is not None or any(counts(prop).values()) or paying_program(prop)
+        room_prices(prop) or _room_limit(prop) is not None or any(counts(prop).values())
+        or LoyaltyProgram.objects.filter(property=prop).exclude(point_value=None, spend_per_point=None).exists()
+        or GroupBooking.objects.filter(hotel=prop).exclude(group_rate=0, deposit_required=0).exists()
         or RoomRate.objects.filter(room_type__hotel=prop).exists()
-        or DateRate.objects.filter(room_type__hotel=prop).exists()
-        or SalaryChange.objects.filter(employee__property=prop).exists())
+        or DateRate.objects.filter(room_type__hotel=prop).exists())
 
 
 def check_change(prop, new, confirmed=False):
     """Raises CurrencyRefused when the currency cannot be changed to ``new``, or not yet."""
     from apps.billing.models import CashierShift, Payment
     from apps.billing.reporting import _of_property
-    from apps.payroll.models import PayRun
     from apps.poslink.models import RoomCharge
     old = property_currency(prop)
     if not old or old == new:
         return
-    if PayRun.objects.filter(property=prop, currency=old).exists():
-        raise CurrencyRefused(
-            f'The currency cannot be changed: there are payslips in {old}.', 'currency_in_use')
     if RoomCharge.objects.filter(link__property=prop, currency_posted=old).exists():
         # Easyfix confirmed the restaurant's real prices in this currency before the first charge
         raise CurrencyRefused(

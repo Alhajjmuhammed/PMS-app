@@ -1,5 +1,7 @@
 import api from './api';
 
+const pdf = (params: object) => ({ params, responseType: 'arraybuffer' as const });
+
 // Properties API
 export const propertiesApi = {
   list: () => api.get('/properties/'),
@@ -69,6 +71,8 @@ export const roomsApi = {
 export const reservationsApi = {
   list: (params?: any) => api.get('/reservations/', { params }),
   get: (id: number) => api.get(`/reservations/${id}/`),
+  // All rooms of a booking
+  booking: (id: number) => api.get(`/reservations/bookings/${id}/`),
   create: (data: any) => api.post('/reservations/', data),
   update: (id: number, data: any) => api.patch(`/reservations/${id}/`, data),
   cancel: (id: number, reason: string) => api.post(`/reservations/${id}/cancel/`, { reason }),
@@ -156,6 +160,12 @@ export const maintenanceApi = {
 
 // Billing API
 export const billingApi = {
+  // The server's PDFs, for printing and sharing: the same documents as on the web
+  invoicePdf: (id: number, lang: string) => api.get(`/billing/invoices/${id}/export/`, pdf({ lang })),
+  folioPdf: (id: number, lang: string) => api.get(`/billing/folios/${id}/export/`, pdf({ lang })),
+  /** Every call is written to the audit log as a printed copy. */
+  orderPdf: (chargeId: number, lang: string, paper: string) =>
+    api.get(`/restaurant-link/charges/${chargeId}/order/pdf/`, pdf({ lang, paper })),
   /** The restaurant order behind a line on a bill, by the line's charge. */
   restaurantOrder: (chargeId: number) => api.get(`/restaurant-link/charges/${chargeId}/order/`),
   invoices: {
@@ -176,6 +186,8 @@ export const billingApi = {
   folios: {
     list: (params?: any) => api.get('/billing/folios/', { params }),
     get: (id: number) => api.get(`/billing/folios/${id}/`),
+    /** The guest's bill as on the web page and the PDF. */
+    document: (id: number) => api.get(`/billing/folios/${id}/document/`),
     create: (data: any) => api.post('/billing/folios/', data),
     close: (id: number) => api.post(`/billing/folios/${id}/close/`),
     addCharge: (folioId: number, data: any) => 
@@ -298,6 +310,7 @@ export const reportsApi = {
 export const payrollApi = {
   mySlips: () => api.get('/payroll/my-payslips/'),
   mySlip: (id: number) => api.get(`/payroll/my-payslips/${id}/`),
+  mySlipPdf: (id: number, lang: string) => api.get(`/payroll/my-payslips/${id}/pdf/`, pdf({ lang })),
 };
 
 // Export all

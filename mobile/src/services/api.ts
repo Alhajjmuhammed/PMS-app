@@ -77,6 +77,7 @@ api.interceptors.response.use(
   },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig | undefined;
+    if (error.response) error.response.data = readable(error.response.data);
     if (!axios.isCancel(error)) setReachable(!isUnreachable(error.response?.status));
 
     // The backend uses DRF Token auth (no refresh endpoint): a 401 on an
@@ -117,6 +118,17 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+/** The answer to a refused PDF comes as bytes: the JSON in it, so that its message is shown. */
+export function readable(data: any): any {
+  if (!(data instanceof ArrayBuffer) && Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return data;
+  const bytes = Array.from(new Uint8Array(data).slice(0, 20000), (b) => `%${b.toString(16).padStart(2, '0')}`);
+  try {
+    return JSON.parse(decodeURIComponent(bytes.join('')));
+  } catch {
+    return undefined;
+  }
+}
 
 /** A server text in the user's language when sw.json knows it, else as sent. */
 const known = (text: any) => (typeof text === 'string' ? tServer(text) : text);

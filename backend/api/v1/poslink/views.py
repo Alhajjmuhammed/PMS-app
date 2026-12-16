@@ -8,8 +8,9 @@ import csv
 from io import StringIO
 
 from django.http import Http404, HttpResponse
+from django.utils import timezone
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -21,10 +22,10 @@ from api.perms import HasPerm, has_perm, is_system_admin
 from api.v1.permissions.views import _property
 from apps.billing.exchange import current_rate
 from apps.billing.invoice_sw import translator
-from apps.core.business_date import property_today
+from apps.core.business_date import property_today, property_tz
 from apps.core.money import property_currency
 from apps.frontdesk.models import CheckIn
-from apps.poslink import client, order_copy, services
+from apps.poslink import client, order_copy, order_pdf, services
 from apps.poslink.models import LinkSettings, PosLink, RoomCharge, StaySettings
 from apps.poslink.services import LinkRefused, amount_text
 from apps.properties.models import Property
@@ -335,12 +336,34 @@ class OrderView(_StaffView):
         return Response(order_copy.view(_own_charge(request, pk)))
 
 
+def _printed(request, charge):
+    audit(request, 'PRINT', f'Copy of restaurant order {charge.order_number} printed, room {charge.room}',
+          target=charge, prop=charge.link.property, extra={'folio': charge.folio and charge.folio.folio_number})
+
+
 class OrderPrintedView(_StaffView):
     """Called when somebody prints the copy: it is written to the audit log."""
     required_perms = {'POST': 'billing.view'}
 
     def post(self, request, pk):
         charge = _own_charge(request, pk)
-        audit(request, 'PRINT', f'Copy of restaurant order {charge.order_number} printed, room {charge.room}',
-              target=charge, prop=charge.link.property, extra={'folio': charge.folio and charge.folio.folio_number})
+        _printed(request, charge)
         return Response({'ok': True})
+
+
+class OrderPdfView(_StaffView):
+    """The copy as a PDF for the phone app, ?paper=a4|80mm|58mm&lang=sw. Getting it is in the audit log like printing it."""
+    required_perms = {'GET': 'billing.view'}
+
+    def get(self, request, pk):
+        charge = _own_charge(request, pk)
+        paper, lang = request.query_params.get('paper', 'a4'), request.query_params.get('lang', 'en')
+        if paper not in order_pdf.PAPERS:
+            raise ValidationError({'paper': 'Choose a paper: A4, 80 mm or 58 mm.'})
+        prop = charge.link.property
+        file = order_pdf.render(order_copy.view(charge), timezone.localtime(timezone=property_tz(prop)), lang, paper)
+        _printed(request, charge)
+        response = HttpResponse(file, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="restaurant_order_copy_{charge.pk}.pdf"'
+        response['Cache-Control'] = 'no-store'
+        return response

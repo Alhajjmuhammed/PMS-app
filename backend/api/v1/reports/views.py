@@ -532,6 +532,7 @@ class GuestReportView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
 
     def get(self, request):
+        from api.v1.guests.serializers import VISITS
         from apps.guests.models import Guest
         from django.db.models import Count
 
@@ -558,8 +559,9 @@ class GuestReportView(APIView):
         if prop:
             res_qs = res_qs.filter(hotel=prop)
 
-        # Guests with >1 reservation in period = returning
-        returning = res_qs.values('guest').annotate(cnt=Count('id')).filter(cnt__gt=1).count()
+        # Guests who came more than once in the period. The rooms of one booking are one visit.
+        returning = (res_qs.order_by().values('guest')
+                     .annotate(cnt=VISITS).filter(cnt__gt=1).count())
 
         # Average stay duration (from reservations in period) — computed in the DB
         from django.db.models import DurationField, ExpressionWrapper, F, Avg as _Avg

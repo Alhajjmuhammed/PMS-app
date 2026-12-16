@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from . import guest_message_views
 from . import checkin_views
+from . import walkin_views
 
 app_name = 'frontdesk'
 
@@ -24,6 +25,7 @@ urlpatterns = [
     
     # Walk-Ins
     path('walk-ins/', checkin_views.WalkInListCreateView.as_view(), name='walk_in_list'),
+    path('walk-ins/check-in/', walkin_views.WalkInCheckInView.as_view(), name='walk_in_check_in'),
     path('walk-ins/<int:pk>/', checkin_views.WalkInDetailView.as_view(), name='walk_in_detail'),
     path('walk-ins/<int:pk>/convert/', checkin_views.ConvertWalkInView.as_view(), name='walk_in_convert'),
     

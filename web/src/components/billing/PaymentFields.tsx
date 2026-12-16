@@ -40,8 +40,12 @@ export function paymentBody(form: PaymentForm): Record<string, unknown> {
 }
 
 /** The fields of "record a payment" for one folio. Only methods that can be used for it are offered. */
-export default function PaymentFields({ folioId, form, onChange, errors = {}, reload = 0 }: {
-  folioId: number | string;
+export default function PaymentFields({ folioId, url, given, form, onChange, errors = {}, reload = 0 }: {
+  folioId?: number | string;
+  /** Where the ways to pay come from, when it is not one folio (all rooms of a booking). */
+  url?: string;
+  /** Instead of a folio: what can be paid for a bill that does not exist yet (a walk-in guest). */
+  given?: PaymentOptions;
   form: PaymentForm;
   onChange: (patch: Partial<PaymentForm>) => void;
   errors?: Record<string, string>;
@@ -54,25 +58,30 @@ export default function PaymentFields({ folioId, form, onChange, errors = {}, re
   const latest = useRef({ form, options, onChange });
   latest.current = { form, options, onChange };
 
+  /** New options: the amount typed in the other currency follows its rate. */
+  const take = (data: PaymentOptions) => {
+    const { form: now, options: before, onChange: change } = latest.current;
+    const second = data.second_currency;
+    setOptions(data);
+    if (!now.currency) return;
+    if (second?.currency !== now.currency) change({ currency: '', rate_id: null, amount: '' });
+    else if (second.rate_id !== now.rate_id) {
+      const full = now.amount !== '' && Number(now.amount) === Number(before?.second_currency?.balance);
+      change({ rate_id: second.rate_id, ...(full ? { amount: second.balance } : {}) });
+    }
+  };
+
+  useEffect(() => { if (given) take(given); }, [given]);
+
   useEffect(() => {
+    if (folioId === undefined) return;
     if (current.current !== folioId) setOptions(null);
     current.current = folioId;
     setLoadError('');
-    api.get(`/api/v1/billing/folios/${folioId}/payment-options/`)
-      .then((r) => {
-        if (current.current !== folioId) return;
-        const { form: now, options: before, onChange: change } = latest.current;
-        const second = r.data.second_currency;
-        setOptions(r.data);
-        if (!now.currency) return;
-        if (second?.currency !== now.currency) change({ currency: '', rate_id: null, amount: '' });
-        else if (second.rate_id !== now.rate_id) {
-          const full = now.amount !== '' && Number(now.amount) === Number(before?.second_currency?.balance);
-          change({ rate_id: second.rate_id, ...(full ? { amount: second.balance } : {}) });
-        }
-      })
+    api.get(url ?? `/api/v1/billing/folios/${folioId}/payment-options/`)
+      .then((r) => { if (current.current === folioId) take(r.data); })
       .catch((err) => { if (current.current === folioId) setLoadError(apiErrorMessage(err, t('Failed to load the payment methods'))); });
-  }, [folioId, reload]);
+  }, [folioId, url, reload]);
 
   const methods = (options?.methods ?? []).filter((m) => m.available);
   const method = form.payment_method;

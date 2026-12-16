@@ -6,9 +6,9 @@ export const PAYROLL = '/api/v1/payroll/';
 export type Basis = 'MONTHLY' | 'DAILY' | 'HOURLY';
 export type RunStatus = 'DRAFT' | 'CALCULATED' | 'APPROVED' | 'PAID';
 
-export interface Salary { id: number; basis: Basis; amount: string; valid_from: string; reason: string; by_name: string; at: string }
+export interface Salary { id: number; basis: Basis; amount: string; currency: string; valid_from: string; reason: string; by_name: string; at: string }
 export interface PayItem {
-  id: number; employee: number; kind: 'EARNING' | 'DEDUCTION' | 'ADJUSTMENT'; name: string; amount: string;
+  id: number; employee: number; kind: 'EARNING' | 'DEDUCTION' | 'ADJUSTMENT'; name: string; amount: string; currency: string;
   taxable: boolean; pensionable: boolean; first_month: string; last_month: string | null; reason: string; by_name: string;
 }
 export interface Advance {
@@ -43,7 +43,14 @@ export interface RunInput {
   employee: number; units: string | null; overtime_hours: string; overtime_multiplier: string | null; absent_days: string;
   service_charge: string;
 }
+/** Another currency something in the run is agreed in, and the rate of this month once it is typed. */
+export interface RunCurrency {
+  currency: string; unit: string; rate: string | null; text: string | null; by_name: string | null; at: string | null;
+  /** What the hotel last wrote down; only offered. `pay_run`: the month it was used for, '' for the rate for guests. */
+  suggestion: { rate: string; unit: string; text: string; at: string; pay_run: string } | null;
+}
 export interface RunFile extends Run {
+  exchange?: RunCurrency[]; hotel_currency?: string;
   outdated: boolean; blockers: string[]; may_reopen: boolean;
   people: { employee: number; name: string; number: string; basis: Basis }[];
   inputs: RunInput[]; slips: Slip[]; events: { action: string; reason: string; by_name: string; at: string }[];

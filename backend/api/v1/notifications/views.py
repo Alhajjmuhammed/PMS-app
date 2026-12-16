@@ -229,7 +229,9 @@ class EmailLogListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     required_perms = {'GET': 'notifications.logs', 'POST': 'notifications.send'}
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields = ['template', 'status', 'kind', 'related_object_type', 'related_object_id']
+    # related_object_type__in: 'reservation,booking' are all emails to guests about a booking
+    filterset_fields = {'template': ['exact'], 'status': ['exact'], 'kind': ['exact'],
+                        'related_object_type': ['exact', 'in'], 'related_object_id': ['exact']}
     search_fields = ['to_email', 'subject']
     ordering = ['-created_at']
     
@@ -400,7 +402,7 @@ class ReservationEmailsView(APIView):
         return Response({
             'email_ready': ready,
             'email_problem': '' if ready else mailer.NOT_SET_UP_TEXT,
-            'address': guest_email.guest_address(reservation),
+            'address': guest_email.guest_address(guest_email.about(reservation)),
             'emails': ReservationEmailSerializer(
                 guest_email.logs_of(reservation).select_related('requested_by')[:20], many=True).data,
         }, status=code)

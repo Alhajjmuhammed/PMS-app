@@ -49,6 +49,7 @@ import CreateMaintenanceScreen from '../screens/maintenance/CreateMaintenanceScr
 // Billing
 import InvoiceListScreen from '../screens/billing/InvoiceListScreen';
 import InvoiceDetailScreen from '../screens/billing/InvoiceDetailScreen';
+import FolioDetailScreen from '../screens/billing/FolioDetailScreen';
 import PaymentScreen from '../screens/billing/PaymentScreen';
 
 // POS
@@ -104,6 +105,7 @@ const G = {
   CreateMaintenance: guarded('CreateMaintenance', CreateMaintenanceScreen),
   InvoiceList: guarded('InvoiceList', InvoiceListScreen),
   InvoiceDetail: guarded('InvoiceDetail', InvoiceDetailScreen),
+  FolioDetail: guarded('FolioDetail', FolioDetailScreen),
   PaymentScreen: guarded('PaymentScreen', PaymentScreen),
   OrderHistory: guarded('OrderHistory', OrderHistoryScreen),
   OrderDetailScreen: guarded('OrderDetailScreen', OrderDetailScreen),
@@ -165,6 +167,11 @@ function ReservationsNavigator() {
         name="CheckOut"
         component={G.CheckOut}
         options={{ title: t('Check Out') }}
+      />
+      <ReservationsStack.Screen
+        name="FolioDetail"
+        component={G.FolioDetail}
+        options={{ title: t('Guest bill') }}
       />
       <ReservationsStack.Screen
         name="PaymentScreen"
@@ -239,6 +246,11 @@ function FrontDeskNavigator() {
         name="CheckOut"
         component={G.CheckOut}
         options={{ title: t('Check Out') }}
+      />
+      <FrontDeskStack.Screen
+        name="FolioDetail"
+        component={G.FolioDetail}
+        options={{ title: t('Guest bill') }}
       />
       <FrontDeskStack.Screen
         name="PaymentScreen"
@@ -329,6 +341,11 @@ function BillingNavigator() {
         name="InvoiceDetail"
         component={G.InvoiceDetail}
         options={{ title: t('Invoice Details') }}
+      />
+      <BillingStack.Screen
+        name="FolioDetail"
+        component={G.FolioDetail}
+        options={{ title: t('Guest bill') }}
       />
       <BillingStack.Screen
         name="PaymentScreen"

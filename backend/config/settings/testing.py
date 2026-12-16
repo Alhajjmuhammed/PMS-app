@@ -69,3 +69,8 @@ DATABASES = {
 
 # ── Password reset: send synchronously so tests can inspect mail.outbox ──
 PASSWORD_RESET_EMAIL_ASYNC = False
+
+# The hotels of the tests are in Tanzania, and rows made by a test itself (outside a request)
+# take the date of the server: one clock, or the tests fail between midnight and 3 o'clock.
+# Hotels in another zone than the server: test_property_timezone.py.
+TIME_ZONE = 'Africa/Dar_es_Salaam'

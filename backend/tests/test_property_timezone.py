@@ -22,6 +22,12 @@ from apps.reservations.models import Reservation
 from tests.test_fixes_billing_frontdesk_pos import client_for
 from tests.test_invoice_document import make_bill
 
+
+@pytest.fixture(autouse=True)
+def server_in_utc(settings):
+    settings.TIME_ZONE = 'UTC'
+
+
 DAR = 'Africa/Dar_es_Salaam'
 D15, D16 = date(2026, 12, 15), date(2026, 12, 16)
 

@@ -199,6 +199,17 @@
    "primary": true
   },
   {
+   "id": "reservations.detail.booking",
+   "screen": "ReservationDetail",
+   "method": "GET",
+   "path": "/reservations/bookings/{booking}/",
+   "gate": "reservations.view",
+   "server": "reservations.view",
+   "ok": [
+    200
+   ]
+  },
+  {
    "id": "reservations.confirm",
    "screen": "ReservationDetail",
    "method": "POST",
@@ -236,6 +247,23 @@
     "reason": "Cancelled from mobile app"
    },
    "primary": true
+  },
+  {
+   "id": "reservation.bills",
+   "screen": "ReservationDetail",
+   "action": "reservation.bills",
+   "method": "GET",
+   "path": "/billing/folios/?reservation={res_edit}",
+   "gate": {
+    "all": [
+     "reservations.view",
+     "billing.view"
+    ]
+   },
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
   },
   {
    "id": "reservations.edit.load",
@@ -1272,6 +1300,62 @@
    ]
   },
   {
+   "id": "billing.restaurantOrderPdf",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/restaurant-link/charges/{room_charge}/order/pdf/?lang=sw&paper=80mm",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "billing.invoicePdf",
+   "screen": "InvoiceDetail",
+   "method": "GET",
+   "path": "/billing/invoices/{invoice}/export/?lang=sw",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "folio.document",
+   "screen": "FolioDetail",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/document/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ],
+   "primary": true
+  },
+  {
+   "id": "folio.pdf",
+   "screen": "FolioDetail",
+   "method": "GET",
+   "path": "/billing/folios/{folio}/export/?lang=en",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
+   "id": "folio.restaurantOrder",
+   "screen": "FolioDetail",
+   "method": "GET",
+   "path": "/restaurant-link/charges/{room_charge}/order/",
+   "gate": "billing.view",
+   "server": "billing.view",
+   "ok": [
+    200
+   ]
+  },
+  {
    "id": "billing.folio",
    "screen": "InvoiceDetail",
    "method": "GET",
@@ -1607,6 +1691,17 @@
     200
    ],
    "primary": true
+  },
+  {
+   "id": "payslips.pdf",
+   "screen": "PayslipDetail",
+   "method": "GET",
+   "path": "/payroll/my-payslips/{payslip}/pdf/?lang=sw",
+   "gate": "payroll.own",
+   "server": "payroll.own",
+   "ok": [
+    200
+   ]
   }
  ]
 }

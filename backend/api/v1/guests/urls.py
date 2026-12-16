@@ -43,7 +43,10 @@ urlpatterns = [
     path('loyalty/transactions/<int:pk>/', guests_views.LoyaltyTransactionDetailView.as_view(), name='loyalty_transaction_detail'),
     path('<int:guest_id>/loyalty/transactions/', guests_views.LoyaltyTransactionsByGuestView.as_view(), name='guest_loyalty_transactions'),
     
+    path('loyalty/members/', guests_views.LoyaltyMembersView.as_view(), name='loyalty_members'),
+
     # ===== Loyalty Actions =====
+    path('<int:guest_id>/loyalty/join/', guests_views.JoinLoyaltyView.as_view(), name='join_loyalty'),
     path('<int:guest_id>/loyalty/earn/', guests_views.EarnLoyaltyPointsView.as_view(), name='earn_loyalty_points'),
     path('<int:guest_id>/loyalty/redeem/', guests_views.RedeemLoyaltyPointsView.as_view(), name='redeem_loyalty_points'),
     path('<int:guest_id>/loyalty/dashboard/', guests_views.GuestLoyaltyDashboardView.as_view(), name='guest_loyalty_dashboard'),

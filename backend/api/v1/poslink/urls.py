@@ -15,5 +15,6 @@ urlpatterns = [
     path('statement/', views.StatementView.as_view(), name='statement'),
     path('charges/<int:pk>/order/', views.OrderView.as_view(), name='order'),
     path('charges/<int:pk>/order/printed/', views.OrderPrintedView.as_view(), name='order_printed'),
+    path('charges/<int:pk>/order/pdf/', views.OrderPdfView.as_view(), name='order_pdf'),
     path('links/<int:pk>/differences/', views.DifferencesView.as_view(), name='differences'),
 ]

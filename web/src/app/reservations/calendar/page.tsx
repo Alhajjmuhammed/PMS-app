@@ -21,6 +21,8 @@ export default function ReservationCalendarPage() {
   const router = useRouter();
   const [currentDate, setCurrentDate] = useState(hotelTime());
   const [reservations, setReservations] = useState<any[]>([]);
+  /** Rooms kept for groups and not booked yet, by day. Only extra information: without it the calendar still works. */
+  const [kept, setKept] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const { permissions } = usePermissions();
@@ -51,6 +53,11 @@ export default function ReservationCalendarPage() {
       // A cancelled booking or a no-show takes no room: not in the calendar.
       setReservations(all.filter((r) => !['CANCELLED', 'NO_SHOW'].includes(r.status)
         && stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
+      const next = format(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1), 'yyyy-MM-dd');
+      const days = await api.get('/api/v1/reservations/availability-calendar/', { params: { start_date: start, end_date: next } })
+        .then((r) => Object.values(r.data.calendar ?? {}) as any[]).catch(() => []);
+      if (!current()) return;
+      setKept(Object.fromEntries(days.filter((d) => d.held_for_groups > 0).map((d) => [d.date, d.held_for_groups])));
     } catch (error) {
       if (!current()) return;
       setReservations([]);   // not those of another month
@@ -163,6 +170,12 @@ export default function ReservationCalendarPage() {
                     </div>
 
                     <div className="space-y-1">
+                      {kept[toLocalDateString(day)] > 0 && (
+                        <button type="button" onClick={() => router.push('/reservations/groups')}
+                          className="block w-full text-left text-xs bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded-md hover:bg-amber-200">
+                          {t('Kept for groups: {count}', { count: kept[toLocalDateString(day)] })}
+                        </button>
+                      )}
                       {(openDay === toLocalDateString(day) ? dayReservations : dayReservations.slice(0, 3)).map(res => (
                         <button type="button"
                           key={res.id}

@@ -35,15 +35,9 @@ def _room_mappings(property_channel):
 
 def free_rooms(room_type, start, end):
     """{night: rooms that can still be sold}; counts like a booking at the desk does."""
-    from apps.reservations.models import ReservationRoom
-
     total = AvailabilityService.sellable_rooms(room_type.hotel_id, room_type.pk).count()
-    stays = list(ReservationRoom.objects.filter(
-        room_type=room_type, reservation__hotel_id=room_type.hotel_id,
-        reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
-        reservation__check_in_date__lte=end, reservation__check_out_date__gt=start,
-    ).values_list('reservation__check_in_date', 'reservation__check_out_date'))
-    return {day: max(total - sum(ci <= day < co for ci, co in stays), 0) for day in _days(start, end)}
+    taken = AvailabilityService.night_totals(room_type.hotel_id, start, end + timedelta(days=1), room_type.pk)
+    return {day: max(total - booked - held, 0) for day, (booked, held) in taken.items()}
 
 
 def _offered(free, property_channel):

@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Layout from '@/components/Layout';
+import RoomMovePanel from '@/components/RoomMovePanel';
 import { formatMoney } from '@/lib/format';
 import clsx from 'clsx';
-import { HomeModernIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowsRightLeftIcon, HomeModernIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import {
-  PageHeader, LoadingState, EmptyState, FormSection, DetailSection, ConfirmDialog,
+  PageHeader, LoadingState, EmptyState, FormSection, DetailSection, ConfirmDialog, Toast,
   btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
 import { roomService, roomTypeService, floorService } from '@/lib/services';
@@ -53,6 +54,8 @@ export default function RoomDetailPage() {
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [formData, setFormData] = useState<any>({});
   const [pageError, setPageError] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -217,6 +220,11 @@ export default function RoomDetailPage() {
           actions={!editing ? (
             <>
               <button onClick={() => router.push('/rooms')} className={btnSecondary}>{t('Back to Rooms')}</button>
+              {can('frontdesk.room_move') && ['OC', 'OD'].includes(room.status) && (
+                <button onClick={() => setMoving(true)} className={btnSecondary}>
+                  <ArrowsRightLeftIcon className="w-4 h-4" />{' '}{t('Move guest')}
+                </button>
+              )}
               {canEdit && (
                 <button onClick={() => setEditing(true)} className={btnSecondary}>
                   <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit')}
@@ -408,6 +416,11 @@ export default function RoomDetailPage() {
         )}
       </div>
 
+      <Toast toast={toast} />
+      {moving && (
+        <RoomMovePanel of={{ room: room.id }} onClose={() => setMoving(false)}
+          onMoved={(text) => { setMoving(false); setToast({ msg: text, ok: true }); loadRoom(); }} />
+      )}
       <ConfirmDialog
         open={confirmDelete}
         title={t('Delete Room')}

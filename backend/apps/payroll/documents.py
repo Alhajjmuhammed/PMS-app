@@ -38,6 +38,25 @@ def _lines(slip, group):
     return out
 
 
+PER = {'MONTHLY': 'per month', 'DAILY': 'per day', 'HOURLY': 'per hour'}
+
+
+def _agreed(slip):
+    """What was agreed in another currency and what it became, with the rate; [] for a pay in shillings."""
+    out = []
+    for x in slip.inputs.get('agreed', []):
+        basic = x['code'] == 'BASIC'
+        split = basic and x['basis'] == 'MONTHLY' and x['days'] != slip.inputs['days_employed']
+        out.append({
+            'label': 'Basic pay' if basic else 'Correction' if x['code'] == 'ADJUSTMENT' else '', 'name': x['name'],
+            'per': PER[x['basis']] if basic else '',
+            'note': '{days} of {total} days' if split else '',
+            'values': {'days': str(x['days']), 'total': str(slip.inputs['month_days'])} if split else {},
+            'currency': x['currency'], 'amount': x['amount'], 'shillings': x['shillings'],
+        })
+    return out
+
+
 def build_payslip(slip):
     run, person = slip.run, slip.person
     hotel = hotel_block(run.property)
@@ -57,6 +76,8 @@ def build_payslip(slip):
         'employee': {k: person.get(k, '') for k in (
             'name', 'number', 'job_title', 'department', 'tin', 'nssf_number', 'student_loan_number')},
         'pay_method': methods.get(person.get('pay_method'), ''), 'account': account,
+        # agreed in another currency: the amounts, and the rate(s) they were turned into shillings with
+        'agreed': _agreed(slip), 'rates': sorted({x['rate'] for x in slip.inputs.get('agreed', [])}),
         'earnings': _lines(slip, 'earning'), 'deductions': _lines(slip, 'deduction'),
         'employer': _lines(slip, 'employer'),
         'gross': str(slip.gross), 'taxable': str(slip.taxable), 'total_deductions': str(slip.total_deductions),
@@ -132,6 +153,17 @@ def render_payslips(docs, lang='en'):
         if not doc['final']:
             story += [p(tr('Draft') + ': ' + tr('This pay is not approved yet.'), bold=True), Spacer(1, 3 * mm)]
         story += [Table([[person, numbers]], colWidths=[width * .5, width * .5], style=plain), Spacer(1, 5 * mm)]
+        if doc['agreed']:
+            rows = [[p(tr('Agreed in another currency'), bold=True), '', '']]
+            for x in doc['agreed']:
+                name = ' · '.join(filter(None, (tr(x['label']) if x['label'] else '', x['name'], tr(x['per']) if x['per'] else '')))
+                note = tr(x['note'], **x['values']) if x['note'] else ''
+                rows.append([[p(name)] + ([p(note, small)] if note else []), p(format_money(x['amount'], x['currency']), right),
+                             p('= ' + cash(x['shillings']), right)])
+            rows.append([p(tr('Exchange rate:') + ' ' + '; '.join(doc['rates'])), '', ''])
+            story += [Table(rows, colWidths=[width - 90 * mm, 45 * mm, 45 * mm], style=TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), light), ('VALIGN', (0, 0), (-1, -1), 'TOP'), ('SPAN', (0, 0), (-1, 0)),
+                ('SPAN', (0, -1), (-1, -1)), ('LINEBELOW', (0, 0), (-1, -1), .4, grey)])), Spacer(1, 4 * mm)]
         story += table('Earnings', doc['earnings'], ('Gross pay', doc['gross']))
         story += table('Deductions', doc['deductions'], ('Total deductions', doc['total_deductions']))
         story += [Table([[p(tr('Net pay'), big, True), p(cash(doc['net']), ParagraphStyle('nr', parent=big, alignment=TA_RIGHT), True)]],

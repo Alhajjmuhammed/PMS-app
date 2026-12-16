@@ -53,22 +53,29 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   // Redirects to /reservations?status=CHECKED_IN: needs that page too.
   '/checkout': all('frontdesk.checkout', 'reservations.view'),
 
+  // A booking, the room and the bill in one go: needs both.
+  '/walk-in': all('frontdesk.checkin', 'reservations.create'),
   '/reservations': any('reservations.view'),
   // The form picks a guest and a room type: needs those lists as well.
   '/reservations/new': all('reservations.create', 'guests.view', 'rooms.view'),
   '/reservations/calendar': any('reservations.view'),
+  '/reservations/bookings/[id]': any('reservations.view'),
+  '/reservations/groups': any('reservations.view'),
+  '/reservations/groups/[id]': any('reservations.view'),
   '/reservations/[id]': any('reservations.view'),
   '/reservations/[id]/edit': any('reservations.edit'),
 
   '/rooms': any('rooms.view'),
   '/rooms/new': any('rooms.edit'),
   '/rooms/[id]': any('rooms.view'),
+  '/rooms/moves': any('frontdesk.view'),
   '/rooms/types': any('rooms.view'),
   '/rooms/types/new': any('rooms.edit'),
   '/rooms/types/[id]': any('rooms.view'),
 
   '/guests': any('guests.view'),
   '/guests/new': any('guests.edit'),
+  '/guests/loyalty': any('loyalty.view'),
   '/guests/[id]': any('guests.view'),
 
   '/housekeeping': any('housekeeping.view'),

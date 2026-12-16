@@ -183,15 +183,16 @@ class RoomMoveListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = RoomMoveSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['check_in', 'from_room', 'to_room', 'reason']
+    filterset_fields = ['check_in', 'check_in__reservation', 'from_room', 'to_room', 'reason']
     ordering_fields = ['move_time']
     ordering = ['-move_time']
     
     def get_queryset(self):
         return RoomMove.objects.select_related(
             'check_in__guest',
-            'from_room',
-            'to_room',
+            'check_in__reservation',
+            'from_room__room_type',
+            'to_room__room_type',
             'moved_by'
         ).filter(
             from_room__hotel=self.request.user.assigned_property
@@ -260,6 +261,12 @@ class WalkInDetailView(generics.RetrieveUpdateDestroyAPIView):
             qs = qs.filter(property=prop)
         return qs
 
+    def perform_destroy(self, instance):
+        if instance.is_converted:
+            from rest_framework.exceptions import ValidationError as DRFValidationError
+            raise DRFValidationError({'detail': 'This walk-in is already a booking, so it cannot be deleted.'})
+        instance.delete()
+
 
 class ConvertWalkInView(APIView):
     """Convert walk-in to reservation."""
@@ -308,8 +315,8 @@ class ConvertWalkInView(APIView):
             if free < 1:
                 return Response(
                     {
-                        'error': f'No {room_type.name} rooms available for '
-                                 f'{check_in_date.isoformat()} to {check_out_date.isoformat()}.',
+                        'error': AvailabilityService.no_rooms_text(
+                            walk_in.property_id, room_type, check_in_date, check_out_date),
                         'code': 'NO_AVAILABILITY',
                         'available': 0,
                     },

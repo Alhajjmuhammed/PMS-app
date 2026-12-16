@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from api.audit import audit
 from api.perms import HasPerm
-from apps.billing.exchange import convert, current_rate, rate_text, set_rate, usual_rate
+from apps.billing.exchange import convert, current_rate, odd_rate, rate_text, set_rate
 from apps.billing.models import ExchangeRate
 from apps.core.money import format_money, property_currency
 from apps.properties.currency import room_prices
@@ -56,10 +56,6 @@ class RateSerializer(serializers.Serializer):
         return {'second_currency': second, 'unit_currency': unit, 'rate': rate}
 
 
-# More than this away from the last rate of the same two currencies has to be confirmed
-FAR = Decimal('0.2')
-
-
 def rate_question(prop, data):
     """
     None, or what has to be confirmed before this rate is saved: the first rate of two
@@ -69,28 +65,20 @@ def rate_question(prop, data):
     base, second = property_currency(prop), data['second_currency']
     if not second:
         return None
-    unit, rate, usual = data['unit_currency'], data['rate'], ''
-    new = rate_text(rate, unit, second if unit == base else base)
+    unit, rate = data['unit_currency'], data['rate']
+    other = second if unit == base else base
     last = ExchangeRate.objects.filter(property=prop, base_currency=base, second_currency=second).first()
-    if last is None:
-        code, text = 'first_rate', 'Check the rate before it is used for payments.'
-        usual = usual_rate(rate, unit, second if unit == base else base)
-        if usual:
-            code, text = 'unusual_rate', f'{new} is far from the usual rate (about {usual}). Is it right?'
-    else:
-        old = last.rate if last.unit_currency == unit else 1 / last.rate
-        if abs(rate / old - 1) <= FAR:
-            return None
-        code, text = 'far_rate', f'The new rate is very different from the last one ({last}).'
-        if abs(rate * old - 1) <= FAR:
-            text = f'This rate is the last one ({last}) turned round.'
+    odd = odd_rate(rate, unit, other, last)
+    if odd is None:
+        return None
+    code, text, usual = odd
     prices = room_prices(prop, limit=2)
     example = [
         {'owed': format_money(price, base), 'paid': format_money(convert(price, rate, unit, second), second)}
         for _name, price in prices] or [
         {'owed': format_money(100, base), 'paid': format_money(convert(100, rate, unit, second), second)}]
     return {'error': text, 'code': 'confirm_rate', 'reason': code, 'last': str(last) if last else None,
-            'usual': usual or None, 'new': new, 'examples': example}
+            'usual': usual or None, 'new': rate_text(rate, unit, other), 'examples': example}
 
 
 def rate_data(entry):

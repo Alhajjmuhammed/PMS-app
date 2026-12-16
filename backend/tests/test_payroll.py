@@ -380,9 +380,9 @@ def test_no_rates_are_guessed_elsewhere(place):
     h.calc(run)
 
 
-def test_only_in_shillings():
-    h = Hotel('USD', rates=False, currency='USD')
-    assert 'Payroll works only in TZS' in h.refused('post', 'runs/', {'month': NOV}, 'currency', status=400)['error']
+def test_not_for_a_hotel_whose_tax_is_in_another_currency():
+    h = Hotel('KES', rates=False, currency='KES', location='OTHER')
+    assert 'in another country' in h.refused('post', 'runs/', {'month': NOV}, 'currency', status=400)['error']
 
 
 @pytest.mark.parametrize('people,mode,applies', [(9, 'AUTO', False), (10, 'AUTO', True), (1, 'ALWAYS', True), (10, 'NEVER', False)])

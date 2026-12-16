@@ -1,4 +1,4 @@
-/** The restaurant order behind a line on a guest's bill (to look at; the copy is printed on the web). */
+/** The restaurant order behind a line on a guest's bill (to look at, and to print as a copy). */
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Button, Divider, Modal, Portal, Text } from 'react-native-paper';
@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { billingApi } from '../services/apiServices';
 import { displayDate } from '../utils/dates';
 import { money, toNumber } from '../utils/format';
+import { PrintDocument } from './PrintDocument';
 import { t, tServer } from '../i18n';
 import { C } from '../theme';
 
@@ -124,6 +125,12 @@ export function RestaurantOrderModal({ chargeId, onClose }: { chargeId: number |
           {isFetching && !order && <ActivityIndicator accessibilityLabel={t('Loading the order...')} />}
           {!!error && !order && <Text style={styles.warning}>{(error as any)?.message || t('The order could not be loaded.')}</Text>}
           {!!order && <OrderDetails order={order} />}
+          {!!order && (
+            <View style={styles.print}>
+              <PrintDocument papers load={(lang, paper) => billingApi.orderPdf(chargeId!, lang, paper)}
+                note={t('The paper says COPY. Each time it is written down who made the copy.')} />
+            </View>
+          )}
         </ScrollView>
         <View style={styles.actions}>
           {(!!error || !!order?.again) && <Button onPress={() => refetch()} loading={isFetching} disabled={isFetching}>{t('Try again')}</Button>}
@@ -147,5 +154,6 @@ const styles = StyleSheet.create({
   heading: { marginTop: 10 },
   warning: { color: C.err },
   back: { borderWidth: 1, borderColor: C.err, borderRadius: 8, padding: 8, marginBottom: 8 },
+  print: { marginTop: 12 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 12 },
 });

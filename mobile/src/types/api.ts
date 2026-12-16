@@ -65,6 +65,21 @@ export interface Reservation {
   balance: string;
   special_requests?: string;
   created_at: string;
+  /** The booking this room was booked with, when it has several rooms. */
+  booking?: { id: number; code: string; rooms: number } | null;
+}
+
+/** A booking of several rooms: each room is a reservation. */
+export interface Booking {
+  id: number;
+  code: string;
+  rooms: {
+    id: number;
+    status: string;
+    guest: { id: number; name: string };
+    room_type_name: string | null;
+    room_number: string | null;
+  }[];
 }
 
 export interface ReservationCreate {

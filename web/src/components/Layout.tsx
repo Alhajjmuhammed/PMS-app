@@ -37,6 +37,8 @@ import {
   ShieldCheckIcon,
   Squares2X2Icon,
   UserCircleIcon,
+  UserPlusIcon,
+  GiftIcon,
 } from '@heroicons/react/24/outline';
 import { hotelTime, showDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
@@ -73,9 +75,12 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: msg('Front Office'),
     items: [
+      { name: msg('Walk-in'),      href: '/walk-in',      icon: UserPlusIcon },
       { name: msg('Reservations'), href: '/reservations', icon: CalendarDaysIcon },
+      { name: msg('Groups'),       href: '/reservations/groups', icon: UserGroupIcon },
       { name: msg('Rooms'),        href: '/rooms',        icon: BuildingOfficeIcon },
       { name: msg('Guests'),       href: '/guests',       icon: UsersIcon },
+      { name: msg('Loyalty'),      href: '/guests/loyalty', icon: GiftIcon },
     ],
   },
   {
@@ -146,11 +151,12 @@ export default function Layout({ children, title }: LayoutProps) {
     }))
     .filter((group) => group.items.length > 0);
 
-  const currentItem = allItems.find(
+  // the longest one: /guests/loyalty has its own line below /guests
+  const currentItem = allItems.filter(
     (item) =>
       pathname === item.href ||
       (item.href !== '/dashboard' && pathname.startsWith(item.href + '/')),
-  );
+  ).sort((a, b) => b.href.length - a.href.length)[0];
   // The pages of the user menu are not in the side bar
   const currentTitle = title || t(currentItem?.name ?? (pathname.startsWith('/profile') ? msg('My Profile')
     : pathname.startsWith('/settings') ? msg('Settings') : pathname.startsWith('/quick-actions') ? msg('Quick Actions') : msg('Dashboard')));
@@ -204,9 +210,7 @@ export default function Layout({ children, title }: LayoutProps) {
           <div key={gi} className={clsx('space-y-0.5', collapsed && gi > 0 && 'border-t border-white/[0.08] pt-3')}>
             {!collapsed && group.label && <p className="nav-section select-none">{t(group.label)}</p>}
             {group.items.map((item) => {
-              const active =
-                pathname === item.href ||
-                (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'));
+              const active = item === currentItem;
               return (
                 <Link
                   key={item.href}

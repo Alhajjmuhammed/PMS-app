@@ -145,7 +145,7 @@ export default function GuestEmailsPage() {
                     </td>
                     <td className={`${tdClass} ${stackCell} text-right`}>
                       {e.related_object_id && can('reservations.view') && (
-                        <Link href={`/reservations/${e.related_object_id}`} className="whitespace-nowrap text-xs font-semibold text-brand-600 hover:text-brand-700">{t('Open booking')}</Link>
+                        <Link href={`/reservations/${e.related_object_type === 'booking' ? 'bookings/' : ''}${e.related_object_id}`} className="whitespace-nowrap text-xs font-semibold text-brand-600 hover:text-brand-700">{t('Open booking')}</Link>
                       )}
                     </td>
                   </tr>

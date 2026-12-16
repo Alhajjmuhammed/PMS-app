@@ -4,7 +4,7 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { PlusIcon, UserGroupIcon } from '@heroicons/react/24/outline';
-import { FormPanel, FormSpec, Notice, PayrollPage, Values, useToast } from '@/components/payroll/parts';
+import { Field, FormPanel, FormSpec, Notice, PayrollPage, Values, useToast } from '@/components/payroll/parts';
 import {
   ConfirmDialog, DetailSection, EmptyState, LoadingState, SlideOver, TableCard, Tabs, btnPrimary, btnSecondary, inputClass,
   tbodyClass, tdClass, thClass, theadRowClass, trClass,
@@ -15,7 +15,7 @@ import { apiErrorMessage } from '@/lib/apiErrors';
 import { sendOnce } from '@/lib/requestKey';
 import { msg, t } from '@/lib/i18n';
 import { parseLocalDate, showDate, toLocalDateString } from '@/lib/dates';
-import { formatMoney } from '@/lib/format';
+import { currencyChoices, formatMoney, hasDecimals } from '@/lib/format';
 import { Advance, Employee, EmployeeFile, PAYROLL, PER, PayItem, Salary, monthName } from '@/lib/payroll';
 
 interface Options { departments: { id: number; name: string }[]; users: { id: number; name: string }[] }
@@ -32,8 +32,16 @@ const BASIS = [
 ];
 const KIND = { EARNING: msg('Allowance'), DEDUCTION: msg('Deduction'), ADJUSTMENT: msg('Correction') };
 const labelOf = (list: { value: string; label: string }[], value: string) => t(list.find((x) => x.value === value)?.label ?? value);
-const money = (value: string | number) => formatMoney(value, 'TZS');
-const pay = (s: Salary | null) => (s ? `${money(s.amount)} ${t(PER[s.basis])}` : '—');
+const money = (value: string | number, currency = 'TZS') => formatMoney(value, currency);
+/** The currency something is agreed in, and the amount: with cents where the currency has them. */
+const agreed = (now?: string, more: Partial<Field> = {}): Field[] => [
+  {
+    name: 'currency', label: t('Agreed in'), type: 'select', options: currencyChoices(now).map((c) => ({ value: c, label: c })),
+    hint: t('Tax and pay are always counted in TZS. For another currency, each pay run asks for the exchange rate of its month.'),
+  },
+  { name: 'amount', label: t('Amount'), type: 'amount', required: true, step: (v) => (hasDecimals(String(v.currency)) ? '0.01' : '1'), ...more },
+];
+const pay = (s: Salary | null) => (s ? `${money(s.amount, s.currency)} ${t(PER[s.basis])}` : '—');
 const day = (value: string | null) => (value ? showDate(parseLocalDate(value)) : '');
 const thisMonth = () => `${toLocalDateString().slice(0, 7)}-01`;
 const months = (x: PayItem) => (
@@ -48,7 +56,7 @@ function personForm(options: Options, e?: Employee): Pick<FormSpec, 'sections' |
     initial: {
       name: e?.name ?? '', number: e?.number ?? '', job_title: e?.job_title ?? '', department: String(e?.department ?? ''),
       user: String(e?.user ?? ''), contract: e?.contract ?? 'PERMANENT', start_date: e?.start_date ?? toLocalDateString(),
-      end_date: e?.end_date ?? '', basis: 'MONTHLY', amount: '', pay_method: e?.pay_method ?? 'BANK', bank_name: e?.bank_name ?? '',
+      end_date: e?.end_date ?? '', basis: 'MONTHLY', currency: 'TZS', amount: '', pay_method: e?.pay_method ?? 'BANK', bank_name: e?.bank_name ?? '',
       bank_account: e?.bank_account ?? '', mobile_number: e?.mobile_number ?? '', tin: e?.tin ?? '', nssf_number: e?.nssf_number ?? '',
       in_pension: e?.in_pension ?? true, student_loan: e?.student_loan ?? false, student_loan_number: e?.student_loan_number ?? '',
       nonresident: e ? !e.is_resident : false, secondary_employment: e?.secondary_employment ?? false,
@@ -79,7 +87,7 @@ function personForm(options: Options, e?: Employee): Pick<FormSpec, 'sections' |
         title: t('Basic salary'),
         fields: [
           { name: 'basis', label: t('Paid'), type: 'select' as const, options: BASIS },
-          { name: 'amount', label: t('Amount in TZS'), type: 'amount' as const, required: true },
+          ...agreed(),
         ],
       }]),
       {
@@ -110,7 +118,7 @@ function personForm(options: Options, e?: Employee): Pick<FormSpec, 'sections' |
   };
 }
 
-function personBody({ basis: _b, amount: _a, nonresident, ...v }: Values) {
+function personBody({ basis: _b, currency: _c, amount: _a, nonresident, ...v }: Values) {
   return { ...v, department: v.department || null, user: v.user || null, end_date: v.end_date || null, is_resident: !nonresident };
 }
 
@@ -187,7 +195,7 @@ export default function EmployeesPage() {
     title: t('Add employee'), saveLabel: t('Add employee'), ...personForm(options),
     save: async (v, confirmed) => {
       const { data } = await api.post(PEOPLE, {
-        ...personBody(v), first_salary: { basis: v.basis, amount: v.amount }, ...(confirmed ? { confirm: true } : {}),
+        ...personBody(v), first_salary: { basis: v.basis, currency: v.currency, amount: v.amount }, ...(confirmed ? { confirm: true } : {}),
       });
       await saved(data.id, t('Employee added'));
     },
@@ -206,12 +214,12 @@ export default function EmployeesPage() {
       title: t('New salary'),
       fields: [
         { name: 'basis', label: t('Paid'), type: 'select', options: BASIS },
-        { name: 'amount', label: t('Amount in TZS'), type: 'amount', required: true },
+        ...agreed(e.salary?.currency),
         { name: 'valid_from', label: t('From'), type: 'date', required: true, hint: t('In the middle of a month, both salaries count for their days.') },
         { name: 'reason', label: t('Reason'), max: 200 },
       ],
     }],
-    initial: { basis: e.salary?.basis ?? 'MONTHLY', amount: '', valid_from: thisMonth(), reason: '' },
+    initial: { basis: e.salary?.basis ?? 'MONTHLY', currency: e.salary?.currency ?? 'TZS', amount: '', valid_from: thisMonth(), reason: '' },
     save: async (v) => { await api.post(`${PEOPLE}${e.id}/salary/`, v); await saved(e.id, t('Salary changed')); },
   });
   const itemForm = (e: EmployeeFile, item?: PayItem) => setForm({
@@ -226,10 +234,7 @@ export default function EmployeesPage() {
               { value: 'ADJUSTMENT', label: t('Correction of an earlier month') }],
           },
           { name: 'name', label: t('Name on the payslip'), required: true, max: 100 },
-          {
-            name: 'amount', label: t('Amount in TZS'), type: 'amount', required: true, negative: true,
-            hint: t('Only a correction may be below zero (too much was paid before).'),
-          },
+          ...agreed(item?.currency, { negative: true, hint: t('Only a correction may be below zero (too much was paid before).') }),
           { name: 'reason', label: t('Which month is corrected, and why'), required: true, shown: (v) => v.kind === 'ADJUSTMENT' },
         ],
       },
@@ -251,7 +256,7 @@ export default function EmployeesPage() {
       },
     ],
     initial: {
-      kind: item?.kind ?? 'EARNING', name: item?.name ?? '', amount: item ? String(Number(item.amount)) : '', reason: item?.reason ?? '',
+      kind: item?.kind ?? 'EARNING', name: item?.name ?? '', currency: item?.currency ?? 'TZS', amount: item ? String(Number(item.amount)) : '', reason: item?.reason ?? '',
       first_month: item?.first_month ?? thisMonth(), last_month: item?.last_month ?? '', taxable: item?.taxable ?? true,
       pensionable: item?.pensionable ?? true,
     },
@@ -362,7 +367,7 @@ export default function EmployeesPage() {
                       <td className={clsx(tdClass, 'max-md:hidden')}>{e.department_name || '—'}</td>
                       <td className={clsx(tdClass, 'whitespace-nowrap max-md:hidden')}>{tab === 'active' ? day(e.start_date) : day(e.end_date)}</td>
                       <td className={clsx(tdClass, 'text-right')}>
-                        <span className="whitespace-nowrap font-semibold">{e.salary ? money(e.salary.amount) : '—'}</span>
+                        <span className="whitespace-nowrap font-semibold">{e.salary ? money(e.salary.amount, e.salary.currency) : '—'}</span>
                         {e.salary && <p className="text-xs text-slate-400">{t(PER[e.salary.basis])}</p>}
                       </td>
                     </tr>
@@ -395,7 +400,7 @@ export default function EmployeesPage() {
             </Block>
             <Block title={t('Allowances and deductions')} empty={t('None.')} add={edit ? { label: t('Add'), run: () => itemForm(open) } : undefined}>
               {open.items.map((x) => (
-                <Row key={x.id} main={x.name} amount={`${x.kind === 'DEDUCTION' ? '-' : ''}${money(x.amount)}`}
+                <Row key={x.id} main={x.name} amount={`${x.kind === 'DEDUCTION' ? '-' : ''}${money(x.amount, x.currency)}`}
                   sub={[t(KIND[x.kind]), months(x), x.kind !== 'DEDUCTION' && !x.taxable && t('not taxed'),
                     x.kind !== 'DEDUCTION' && !x.pensionable && t('not for NSSF'), x.reason].filter(Boolean).join(' · ')}>
                   {edit && <>

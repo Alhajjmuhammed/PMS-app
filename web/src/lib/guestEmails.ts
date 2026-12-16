@@ -29,6 +29,8 @@ export interface GuestEmail {
   error_message: string;
   requested_by_name?: string | null;
   related_object_id?: number | null;
+  /** 'booking': one email for all rooms of a booking. */
+  related_object_type?: string;
   created_at: string;
   sent_at: string | null;
 }
@@ -49,7 +51,7 @@ export const guestEmailService = {
   sendAgain: async (id: number) => (await api.post(`${BASE}guest-emails/reservations/${id}/`)).data,
   log: async (page: number) =>
     (await api.get<{ count: number; next: string | null; results: GuestEmail[] }>(`${BASE}emails/`, {
-      params: { page, page_size: 25, related_object_type: 'reservation' },
+      params: { page, page_size: 25, related_object_type__in: 'reservation,booking' },
     })).data,
 };
 

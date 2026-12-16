@@ -13,11 +13,14 @@ from api.audit import audit
 from api.idempotency import send_once
 from api.perms import HasPerm, PermissionDenied, has_perm, is_full_editor
 from apps.accounts.models import User
+from apps.billing.exchange import convert, odd_rate, rate_text
+from apps.billing.models import ExchangeRate
 from apps.core.business_date import property_today
+from apps.core.money import format_money, property_currency
 from apps.payroll import reports, services
 from apps.payroll.defaults import CERTAINTY
 from apps.payroll.documents import build_payslip, render_payslips
-from apps.payroll.models import Employee, PayItem, PayrollSettings, PayRun, Payslip, RateSet, RunInput, StaffLoan
+from apps.payroll.models import CURRENCY, Employee, PayItem, PayrollSettings, PayRun, Payslip, RateSet, RunInput, StaffLoan
 from apps.payroll.services import PayrollError, first_day, month_name
 from apps.properties.models import Department
 
@@ -347,6 +350,7 @@ def run_data(run, prop, user):
         **s.RunSerializer(run).data,
         'outdated': run.status == 'CALCULATED' and services.is_outdated(run),
         'blockers': blockers,
+        'exchange': services.exchange_of(run, people), 'hotel_currency': property_currency(prop),
         'may_reopen': run.status == PayRun.Status.APPROVED and is_full_editor(user, prop.pk) and has_perm(user, 'payroll.approve'),
         'people': [{'employee': e.pk, 'name': e.name, 'number': e.number,
                     'basis': (services._salaries(e, max(first_day(run.month), e.start_date), services.last_day(run.month))[0]
@@ -409,6 +413,44 @@ class ServiceChargeView(_RunView):
         self.found(pk)
         run = services.share_service_charge(self.prop, pk, self.read(s.TotalSerializer).validated_data['total'])
         self.log('UPDATE', f'service charge of pay run {month_name(run.month)} shared', run)
+        return self.answer(run)
+
+
+def month_rate_question(run, currency, unit, rate):
+    """None, or the question before this rate is saved: the first one, an unusual one or one far from the last."""
+    other = CURRENCY if unit == currency else currency
+    last = services.latest_rate(run.property, currency, run)
+    odd = odd_rate(rate, unit, other, last and ExchangeRate(
+        second_currency=currency, base_currency=CURRENCY, unit_currency=last['unit'], rate=last['rate']),
+        first='Check the rate before salaries are turned into shillings with it.')
+    if odd is None:
+        return None
+    reason, text, usual = odd
+    amount = services.currencies_of(run)[currency]
+    return {'error': text, 'code': 'confirm_rate', 'reason': reason, 'last': services.rate_of(last, currency) if last else None,
+            'usual': usual or None, 'new': rate_text(rate, unit, other),
+            'examples': [{'agreed': format_money(amount, currency), 'paid': format_money(convert(amount, rate, unit, CURRENCY), CURRENCY)}]}
+
+
+class RunRateView(_RunView):
+    """What one unit of another currency is worth in this month's pay run; typed for every month again."""
+    required_perms = {'POST': 'payroll.run'}
+
+    def post(self, request, pk):
+        run = self.found(pk)
+        run.property = self.prop
+        services._open(run)
+        data = s.MonthRateSerializer(data=request.data, context={'base': CURRENCY})
+        data.is_valid(raise_exception=True)
+        currency, unit, rate = (data.validated_data[f] for f in ('second_currency', 'unit_currency', 'rate'))
+        services.check_rate_wanted(run, currency)
+        question = None if request.data.get('confirm') is True else month_rate_question(run, currency, unit, rate)
+        if question:
+            return Response(question, status=409)
+        run, changed = services.set_exchange_rate(self.prop, pk, currency=currency, unit=unit, rate=rate, user=request.user)
+        if changed:
+            self.log('UPDATE', f'exchange rate of pay run {month_name(run.month)}: '
+                               f'{services.rate_of(run.exchange_rates[currency], currency)}', run)
         return self.answer(run)
 
 

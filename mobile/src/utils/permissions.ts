@@ -311,6 +311,7 @@ export const SCREEN_PERMS: Record<string, PermRule> = {
   // billing
   InvoiceList: 'billing.view',
   InvoiceDetail: 'billing.view',
+  FolioDetail: 'billing.view',
   PaymentScreen: 'billing.payment',
   // POS
   OrderHistory: 'pos.view',
@@ -359,6 +360,7 @@ export const ACTION_PERMS: Record<string, PermRule> = {
   // ReservationDetail
   'reservation.confirm': 'reservations.edit',
   'reservation.cancel': 'reservations.cancel',
+  'reservation.bills': 'billing.view',
   // GuestDetail
   'guest.delete': 'guests.delete',
   // RoomDetail: clean / dirty / out of order

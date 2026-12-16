@@ -4,6 +4,7 @@ import { Card, Text } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { payrollApi } from '../../services/apiServices';
 import { ErrorMessage, Loading } from '../../components';
+import { PrintDocument } from '../../components/PrintDocument';
 import { displayDate } from '../../utils/dates';
 import { money } from '../../utils/format';
 import { t } from '../../i18n';
@@ -49,6 +50,21 @@ export default function PayslipDetailScreen({ route }: any) {
         </Card.Content>
       </Card>
 
+      {doc.agreed?.length > 0 && (
+        <Card>
+          <Card.Title title={t('Agreed in another currency')} titleNumberOfLines={2} />
+          <Card.Content>
+            {doc.agreed.map((x: any, i: number) => (
+              <React.Fragment key={i}>
+                {row([x.label && t(x.label), x.name, x.per && t(x.per)].filter(Boolean).join(' · '),
+                  `${money(x.amount, x.currency)}\n= ${amount(x.shillings)}`, x.note ? t(x.note, x.values) : '')}
+              </React.Fragment>
+            ))}
+            {row(t('Exchange rate:'), (doc.rates ?? []).join('\n'))}
+          </Card.Content>
+        </Card>
+      )}
+
       <Card>
         <Card.Title title={t('Earnings')} />
         <Card.Content>
@@ -85,7 +101,11 @@ export default function PayslipDetailScreen({ route }: any) {
         </Card.Content>
       </Card>
 
-      <Text variant="bodySmall" style={styles.muted}>{t('To print or save it as PDF, open My Payslips in the web app.')}</Text>
+      <Card>
+        <Card.Content>
+          <PrintDocument load={(lang) => payrollApi.mySlipPdf(id, lang)} />
+        </Card.Content>
+      </Card>
     </ScrollView>
   );
 }

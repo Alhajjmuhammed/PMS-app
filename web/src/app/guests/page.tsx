@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import GuestLoyalty from '@/components/GuestLoyalty';
 import Layout from '@/components/Layout';
 import { formatMoney } from '@/lib/format';
 import { guestService } from '@/lib/services';
@@ -550,6 +551,7 @@ export default function GuestsPage() {
             [t('ID Type'), idTypeLabel(viewingGuest.id_type)],
             [t('ID Number'), viewingGuest.id_number || '—'],
           ]} />}
+          {can('loyalty.view') && <GuestLoyalty guestId={viewingGuest.id} />}
           <DetailSection title={t('Address')} rows={[
             [t('Address'), viewingGuest.address ?? '—'],
             [t('City'), viewingGuest.city ?? '—'],

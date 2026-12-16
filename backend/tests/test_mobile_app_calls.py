@@ -38,7 +38,7 @@ from apps.payroll.models import Employee, PayRun, Payslip
 from apps.poslink.models import PosLink, RoomCharge
 from apps.pos.models import MenuCategory, MenuItem, Outlet, POSOrder
 from apps.properties.models import Property
-from apps.reservations.models import Reservation, ReservationRoom
+from apps.reservations.models import Booking, Reservation, ReservationRoom
 from apps.rooms.models import Room, RoomType
 
 CALLS_FILE = Path(__file__).resolve().parents[2] / 'mobile' / 'src' / 'utils' / 'appCalls.json'
@@ -177,7 +177,11 @@ def _records(prop, me):
     PayRun.objects.filter(pk=run.pk).update(status='PAID', paid_on=today)
     note = Notification.objects.create(user=me, title='Hello', message='Welcome')
 
+    booking = Booking.objects.create(hotel=prop, guest=guest, code=f'BK-{prop.code}')
+    Reservation.objects.filter(pk__in=[res_pending.pk, res_edit.pk]).update(booking=booking)
+
     return {
+        'booking': booking.pk,
         'property': prop.pk, 'room_type': rt.pk, 'room': room.pk, 'room_free': room_free.pk,
         'guest': guest.pk, 'guest_spare': guest_spare.pk,
         'res_pending': res_pending.pk, 'res_cancel': res_cancel.pk, 'res_edit': res_edit.pk,
@@ -283,3 +287,17 @@ def test_app_calls_per_person(kind):
         if status >= 500 or status in (404, 405):
             problems.append(f"{call['id']}: {status}")
     assert not problems, f'{kind}:\n' + '\n'.join(problems)
+
+
+def test_bills_of_one_booking():
+    """The app shows the bills of a booking: only those, and each row says which booking it is of."""
+    me, prop, headers = _person('FRONT_DESK')
+    recs = _records(prop, me)
+    client = APIClient()
+    client.force_authenticate(user=me)
+    rows = client.get(f"/api/v1/billing/folios/?reservation={recs['res_edit']}", **headers).data['results']
+    assert [(r['id'], r['reservation']) for r in rows] == [(recs['folio'], recs['res_edit'])]
+    other = Property.objects.create(name='Away', code='AWAY', total_rooms=3)
+    away = Folio.objects.create(folio_number='F-AWAY', guest=Guest.objects.create(
+        first_name='B', last_name='B', phone='9', home_property=other), reservation=None)
+    assert client.get(f'/api/v1/billing/folios/{away.pk}/export/', **headers).status_code == 404

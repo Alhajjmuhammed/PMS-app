@@ -20,6 +20,7 @@ urlpatterns = [
     path('runs/<int:pk>/', v.RunView.as_view()),
     path('runs/<int:pk>/inputs/', v.RunInputsView.as_view()),
     path('runs/<int:pk>/service-charge/', v.ServiceChargeView.as_view()),
+    path('runs/<int:pk>/exchange-rate/', v.RunRateView.as_view()),
     path('runs/<int:pk>/calculate/', v.CalculateView.as_view()),
     path('runs/<int:pk>/approve/', v.ApproveView.as_view()),
     path('runs/<int:pk>/paid/', v.PaidView.as_view()),

@@ -15,14 +15,14 @@ import { t, tCode, tServer } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 
-/** A line of the bill; the number of a restaurant order in it opens that order. */
-function LineText({ text, number, onOpen }: { text: string; number?: string; onOpen: () => void }) {
+/** The text of a line of the bill; the number of a restaurant order in it looks like a link (the row opens it). */
+function LineText({ text, number }: { text: string; number?: string }) {
   if (!number) return <>{text}</>;
   const at = text.lastIndexOf(number);
   return (
     <>
       {at < 0 ? `${text} ` : text.slice(0, at)}
-      <Text style={styles.orderLink} onPress={onOpen} accessibilityRole="link" accessibilityLabel={t('Show order {number}', { number })}>{number}</Text>
+      <Text style={styles.orderLink}>{number}</Text>
       {at < 0 ? '' : text.slice(at + number.length)}
     </>
   );
@@ -154,14 +154,16 @@ export default function InvoiceDetailScreen() {
             </DataTable.Header>
 
             {lines.map((item: any, index: number) => (
-              <DataTable.Row key={item.id ?? index}>
-                <DataTable.Cell style={styles.wide}>
+              <DataTable.Row key={item.id ?? index} accessibilityRole={item.restaurant_charge ? 'button' : undefined}
+                accessibilityHint={item.restaurant_charge ? t('Show order {number}', { number: item.order_number }) : undefined}
+                onPress={item.restaurant_charge ? () => setOrderOf(item.restaurant_charge) : undefined}>
+                {/* Not a DataTable.Cell: that is a switched-off button of its own */}
+                <View style={[styles.cell, styles.wide]}>
                   {/* Own Text: a plain string is cut after one line, which hid the order number on a phone */}
                   <Text variant="bodyMedium" style={styles.lineText}>
-                    <LineText text={tServer(item.description || '-')} number={item.restaurant_charge ? item.order_number : ''}
-                      onOpen={() => setOrderOf(item.restaurant_charge)} />
+                    <LineText text={tServer(item.description || '-')} number={item.restaurant_charge ? item.order_number : ''} />
                   </Text>
-                </DataTable.Cell>
+                </View>
                 <DataTable.Cell numeric style={styles.narrow}>{String(item.quantity ?? 1)}</DataTable.Cell>
                 <DataTable.Cell numeric style={styles.amount}>{money(item.amount)}</DataTable.Cell>
               </DataTable.Row>
@@ -410,6 +412,10 @@ const styles = StyleSheet.create({
   paymentAmount: {
     color: C.ok,
     fontWeight: '600',
+  },
+  cell: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   orderLink: {
     color: C.brand,

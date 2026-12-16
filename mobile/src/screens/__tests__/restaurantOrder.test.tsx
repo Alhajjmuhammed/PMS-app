@@ -39,7 +39,7 @@ const open = async () => {
     tree = renderer.create(<QueryClientProvider client={client}><PaperProvider><InvoiceDetailScreen /></PaperProvider></QueryClientProvider>);
   });
   await settle();
-  const links = tree.root.findAll((n: any) => n.props.accessibilityRole === 'link' && n.props.onPress && typeof n.type !== 'string');
+  const links = tree.root.findAll((n: any) => n.props.accessibilityRole === 'button' && /ORD-7/.test(n.props.accessibilityHint ?? '') && n.props.onPress && typeof n.type !== 'string');
   await act(async () => { links[0].props.onPress(); });
   await settle();
 };

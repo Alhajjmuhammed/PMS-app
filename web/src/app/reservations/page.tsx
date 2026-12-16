@@ -1035,7 +1035,7 @@ export default function ReservationsPage() {
       </SlideOver>
 
       {panel === 'more' && selected && (
-        <AddRoomsPanel reservation={selected} roomTypes={roomTypes} onClose={() => setPanel('view')}
+        <AddRoomsPanel reservation={selected} groupId={selected.group?.id} roomTypes={roomTypes} onClose={() => setPanel('view')}
           onDone={(made) => router.push(`/reservations/bookings/${made.booking!.id}`)} />
       )}
 

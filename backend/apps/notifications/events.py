@@ -135,12 +135,18 @@ def _reservation(pk):
 
 
 def _whole_booking(reservation, kind, title, by):
-    """The same notification (and key) whichever of the rooms it comes from."""
+    """
+    The same notification (and key) whichever of the rooms it comes from. The number of rooms
+    is part of the key: a room added later is told again.
+    """
     booking = reservation.booking
     rooms = list(booking.reservations.order_by('pk'))
+    key = f'booking {booking.pk} {len(rooms)}'
+    if kind == 'NEW_BOOKING':
+        rooms = [r for r in rooms if r.status != 'CANCELLED'] or rooms
     dates = f'{min(r.check_in_date for r in rooms):%d %b %Y} - {max(r.check_out_date for r in rooms):%d %b %Y}'
     return notify(reservation.hotel, kind, title=title, message=f'Booking {booking.code}: {dates}, {len(rooms)} rooms.',
-                  link=f'/reservations/bookings/{booking.pk}', key=f'booking {booking.pk}', exclude=[by])
+                  link=f'/reservations/bookings/{booking.pk}', key=key, exclude=[by])
 
 
 def new_booking(pk):

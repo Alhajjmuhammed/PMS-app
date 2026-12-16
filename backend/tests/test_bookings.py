@@ -336,6 +336,11 @@ class TestTelling:
         assert told.count() == 1 and data['code'] in told[0].message
         assert told[0].link == f"/reservations/bookings/{data['id']}"
         with h['run']():
+            added = h['api'].post(f"/api/v1/reservations/{data['rooms'][0]['id']}/more-rooms/", {
+                'rooms': [{'room_type_id': data['rooms'][0]['room_type'], 'adults': 1}]}, format='json')
+        assert added.status_code == 201
+        assert told.count() == 2 and f"{len(data['rooms']) + 1} rooms" in told.order_by('-pk')[0].message
+        with h['run']():
             h['api'].post(f"{URL}{data['id']}/cancel/")
         assert Notification.objects.filter(user=colleague, kind='BOOKING_CANCELLED').count() == 1
 

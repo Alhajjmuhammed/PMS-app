@@ -97,6 +97,24 @@ describe('the booking page', () => {
     expect(await screen.findByText(/All bills of the booking are paid/)).toBeTruthy();
   });
 
+  it('a room added to the booking of a group is shown at the price it gets: that of the group', async () => {
+    answers({ '/bookings/4/': { ...booking, group: { id: 4, code: 'GRP123', name: 'Mushi wedding' } }, '/groups/4/': { ...group, group_rate: '100000.00' } });
+    render(<BookingPage />);
+    fireEvent.click(await screen.findByText('Add a room'));
+    await screen.findByText(/taken from those kept for it/);
+    fireEvent.change(document.getElementById('room-type-0')!, { target: { value: '2' } });
+    expect(screen.getByText(/nights at .*100,000/)).toBeTruthy();
+    expect(posts('/calculate-price/')).toEqual([]);
+  });
+
+  it('a room is added on the dates of a room that stays on, not of one whose last night is over', async () => {
+    const rooms = [room(1, { status: 'CHECKED_IN', can_cancel: false, check_in_date: '2020-01-01', check_out_date: '2020-01-03' }), room(2, { status: 'CHECKED_IN', check_out_date: '2099-01-07' })];
+    answers({ '/bookings/4/': { ...booking, rooms } });
+    render(<BookingPage />);
+    fireEvent.click(await screen.findByText('Add a room'));
+    expect(within(screen.getByRole('dialog')).getByText('R-2')).toBeTruthy();
+  });
+
   it('who may only look has no buttons', async () => {
     mockPerms = new Set(['reservations.view']);
     answers({ '/bookings/4/': { ...booking, rooms: booking.rooms.map((r) => ({ ...r, bill: null })), totals: { ...booking.totals, bills: null } } });
@@ -179,6 +197,18 @@ describe('groups', () => {
     await save();
     expect(posts('/groups/')[0]).toMatchObject({ name: 'Tour', cutoff_date: '2027-01-01', rooms: [{ room_type: 2, rooms: 3 }], group_rate: '0' });
     expect(mockPush).toHaveBeenCalledWith('/reservations/groups/8');
+  });
+
+  it('says why rooms are still kept although as many as wanted are booked', async () => {
+    const rooms = (left: number) => [{ room_type: 1, room_type_name: 'Standard', rooms: 5, picked_up: 5, left }];
+    answers({ '/groups/4/': { ...group, hold_state: 'HOLDING', rooms: rooms(5) } });
+    const page = render(<GroupPage />);
+    expect(await screen.findByText(/booked for fewer nights/)).toBeTruthy();
+    page.unmount();
+    answers({ '/groups/4/': { ...group, hold_state: 'HOLDING', rooms: rooms(0) } });
+    render(<GroupPage />);
+    await screen.findByRole('status');
+    expect(screen.queryByText(/booked for fewer nights/)).toBeNull();
   });
 
   it('cancelling a group keeps its bookings unless told otherwise', async () => {

@@ -1,4 +1,4 @@
-import { t, tServer } from './i18n';
+import { t, tField, tServer } from './i18n';
 
 /**
  * Turn an API error into one message for the person: the server's `detail` /
@@ -24,7 +24,7 @@ export function apiErrorMessage(err: any, fallback = t('Something went wrong. Pl
     if (Array.isArray(data.non_field_errors) && data.non_field_errors[0]) return tServer(String(data.non_field_errors[0]));
     for (const [field, v] of Object.entries(data)) {
       const first = Array.isArray(v) ? v[0] : v;
-      if (typeof first === 'string' && first) return `${t(field.replace(/_/g, ' '))}: ${tServer(first)}`;
+      if (typeof first === 'string' && first) return `${tField(field)}: ${tServer(first)}`;
     }
   }
   if (err.response.status === 403) return t('You do not have permission to do this.');

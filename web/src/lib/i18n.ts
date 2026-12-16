@@ -73,6 +73,19 @@ export function msg(text: string): string {
   return text;
 }
 
+let lowerCase: Record<string, string> | undefined;
+
+/** The name of a field in an error of the server, in small letters: room_type -> "aina ya chumba". */
+export function tField(field: string): string {
+  const name = field.replace(/_/g, ' ');
+  const text = t(name);
+  if (language !== 'sw' || text !== name) return text;
+  // the label on the form has a capital letter: "Location"
+  lowerCase ??= Object.fromEntries(Object.entries(swahili).filter(([key]) => /^[A-Za-z ]+$/.test(key)).map(([key, value]) => [key.toLowerCase(), value]));
+  const label = lowerCase[name];
+  return label ? (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label) : name;
+}
+
 /** A code of the server as text: IN_PROGRESS -> t('In Progress'). */
 export function tCode(code: string | null | undefined): string {
   if (!code) return '—';

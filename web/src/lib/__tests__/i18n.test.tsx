@@ -2,6 +2,7 @@
  * Swahili: every text a screen passes to t() / msg() / tNodes() / translate() has an
  * entry with the same placeholders, and the translated screens have no plain English left.
  */
+import { apiErrorMessage } from '../apiErrors';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
@@ -9,7 +10,7 @@ import sw from '../sw.json';
 import { act, render, screen } from '@testing-library/react';
 import LanguageBoundary, { LanguageSwitch } from '@/components/LanguageBoundary';
 import {
-  dateLocale, deviceLanguage, getLanguage, setLanguage, t, tCode, translate, tServer,
+  dateLocale, deviceLanguage, getLanguage, setLanguage, t, tCode, translate, tField, tServer,
 } from '../i18n';
 import { tNodes } from '../i18nNodes';
 
@@ -119,6 +120,16 @@ describe('texts of the translated screens', () => {
 
 describe('language', () => {
   afterEach(() => { act(() => setLanguage('en')); window.localStorage.clear(); });
+
+  it('names the field and says the fault in Swahili', () => {
+    const refused = (data: any) => apiErrorMessage({ response: { status: 400, data } });
+    expect(refused({ location: ['Ensure this field has no more than 200 characters.'] })).toBe('location: Ensure this field has no more than 200 characters.');
+    setLanguage('sw');
+    expect(refused({ location: ['Ensure this field has no more than 200 characters.'] })).toBe('mahali: Herufi zisizidi 200.');
+    expect(refused({ amount: ['Ensure that there are no more than 12 digits before the decimal point.'] })).toBe('kiasi: Tarakimu kabla ya nukta zisizidi 12.');
+    expect(refused({ status: ['"GONE" is not a valid choice.'] })).toMatch(/: "GONE" si chaguo sahihi\.$/);
+    expect(tField('unknown_field')).toBe('unknown field');
+  });
 
   it('fills placeholders and falls back to English', () => {
     expect(t('{count} rooms', { count: 3 })).toBe('3 rooms');

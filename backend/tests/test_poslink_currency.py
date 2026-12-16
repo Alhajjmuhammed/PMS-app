@@ -177,7 +177,13 @@ def test_the_restaurant_is_told_of_another_currency(django_capture_on_commit_cal
         assert after(lambda: set_rate(c.hotel)) == (True, 'TZS', None, 2)
         admin = admin_client(c.hotel)
         url = f'/api/v1/properties/{c.hotel.pk}/'
-        assert after(lambda: admin.patch(url, {'currency': 'USD'}, format='json')) == (True, 'USD', None, 3)
+        assert after(lambda: admin.patch(url, {'currency': 'USD'}, format='json')) == (True, 'TZS', None, 2)   # asked first
+        usd = {'currency': 'USD', 'confirm_currency': 'USD'}
+        assert after(lambda: admin.patch(url, usd, format='json')) == (True, 'USD', None, 3)
+        c.hotel.refresh_from_db()
+        assert after(lambda: set_rate(c.hotel, second_currency='TZS', unit_currency='USD', rate=D(2500)))[:3] == (True, 'USD', 'TZS')
+        # the change also ends the rate: whatever is told on the way, the last word is what counts now
+        assert after(lambda: admin.patch(url, {'currency': 'KES', 'confirm_currency': 'KES'}, format='json'))[:3] == (True, 'KES', None)
 
 
 def test_open_bills_carry_the_restaurants_currency_of_now():

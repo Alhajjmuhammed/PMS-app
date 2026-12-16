@@ -195,7 +195,7 @@ def test_two_currencies(hotel, restaurant, unit, rate, amount, posted, text):
         new_rate(Decimal(rate))
         raw = order(currency=restaurant, items=[{'name': 'Pilau', 'qty': 1, 'price': amount, 'amount': amount}],
                     subtotal=amount, discount='0.00', tax='0.00', total=amount)
-        _status, charge = send(c, raw, amount=amount)
+        _status, charge = send(c, raw, amount=amount, expect_posted=posted, expect_currency=hotel)
 
         def check():
             data = see(c, charge).data

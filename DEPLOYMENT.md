@@ -125,6 +125,10 @@ Afterwards, check for **every hotel** (Property page): the update does not chang
 2. **Currency**, also an old default (`USD`): see below.
 3. **TIN and VRN**, printed on invoices. Numbers start at `INV-<hotel code>-000001`; old invoices keep theirs.
 4. **Payroll** is off until the system admin switches it on (Modules page).
+   **Where the hotel is** (mainland, Zanzibar or another country): the owner or the system admin chooses it
+   on the Property page. Until then everything stays as on the mainland. A hotel in Zanzibar then adds its
+   taxes there, and the owner confirms the payroll rates for Zanzibar. The system is not approved by the ZRA
+   and not connected to its VFMS.
 5. Folios nobody has touched since may show a total that still counts failed or refunded payments of the
    old version; it is put right by the next charge or payment.
 6. Reports of past days can show more than before: they now count every charge of the day, also minibar,

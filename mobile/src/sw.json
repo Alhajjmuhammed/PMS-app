@@ -1087,7 +1087,7 @@
   "Structural": "Muundo wa jengo",
   "Subtotal:": "Jumla ndogo:",
   "Success": "Imefanikiwa",
-  "Sum of in_use, in_laundry, and damaged cannot exceed total quantity.": "Vinavyotumika, vilivyo dobi na vilivyoharibika kwa pamoja haviwezi kuzidi jumla ya idadi.",
+  "In use, in laundry and damaged together cannot be more than the total.": "Vinavyotumika, vilivyo dobi na vilivyoharibika kwa pamoja haviwezi kuzidi jumla ya idadi.",
   "Summary": "Muhtasari",
   "Supervisor": "Msimamizi wa kazi",
   "System Admin": "Msimamizi wa mfumo",

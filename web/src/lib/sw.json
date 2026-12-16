@@ -2537,7 +2537,7 @@
   "Suggested for the Tanzanian mainland, from public pages. Not confirmed by anybody yet.": "Vimependekezwa kwa Tanzania Bara, kutoka kurasa za umma. Bado havijathibitishwa na mtu.",
   "Suggested rates, Tanzania mainland": "Viwango vilivyopendekezwa, Tanzania Bara",
   "Suite": "Suite",
-  "Sum of in_use, in_laundry, and damaged cannot exceed total quantity.": "Vinavyotumika, vilivyo dobi na vilivyoharibika kwa pamoja haviwezi kuzidi jumla ya idadi.",
+  "In use, in laundry and damaged together cannot be more than the total.": "Vinavyotumika, vilivyo dobi na vilivyoharibika kwa pamoja haviwezi kuzidi jumla ya idadi.",
   "Summary": "Muhtasari",
   "Sun": "Jpi",
   "Supervisor": "Msimamizi wa kazi",

@@ -6,7 +6,7 @@
  *   onSuccess: () => { saved(); navigation.goBack(); }
  */
 import { useCallback, useRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { UNSTABLE_usePreventRemove as usePreventRemove, useNavigation } from '@react-navigation/native';
 import { t } from '../i18n';
 
@@ -15,7 +15,8 @@ export function useTypedWork(dirty: boolean): () => void {
   const done = useRef(false);
   usePreventRemove(dirty, ({ data }) => {
     const leave = () => navigation.dispatch(data.action);
-    if (done.current) {
+    // (react-native-web has no Alert: a browser preview would be stuck on the form)
+    if (done.current || Platform.OS === 'web') {
       leave();
       return;
     }

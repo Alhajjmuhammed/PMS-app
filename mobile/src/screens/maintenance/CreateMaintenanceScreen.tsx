@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import { validators, sanitizeInput } from '../../utils/validation';
 import { usePermissions } from '../../hooks/usePermissions';
 import { msg, t } from '../../i18n';
+import { useTypedWork } from '../../hooks/useTypedWork';
 import { C } from '../../theme';
 
 export default function CreateMaintenanceScreen() {
@@ -21,6 +22,7 @@ export default function CreateMaintenanceScreen() {
   const [roomNumber, setRoomNumber] = React.useState('');
   const [category, setCategory] = React.useState('GENERAL');
   const [priority, setPriority] = React.useState('MEDIUM');
+  const saved = useTypedWork([title, description, location, roomNumber].some((text) => text.trim() !== ''));
 
   // Rooms from /rooms/choices/ (no rooms.view needed; older server: /rooms/ with
   // rooms.view). Without a list the room number is kept as free-text location.
@@ -57,6 +59,7 @@ export default function CreateMaintenanceScreen() {
       });
     },
     onSuccess: () => {
+      saved();
       queryClient.invalidateQueries({ queryKey: ['maintenanceRequests'] });
       Alert.alert(t('Success'), t('Maintenance request created!'), [
         {

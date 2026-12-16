@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { canEditHousekeepingTask, canWorkOnHousekeepingTask } from '../../utils/permissions';
 import { ErrorMessage } from '../../components';
 import { t, tCode } from '../../i18n';
+import { useTypedWork } from '../../hooks/useTypedWork';
 import { displayDate } from '../../utils/dates';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
@@ -20,6 +21,7 @@ export default function HousekeepingTaskScreen() {
   const { user } = useAuth();
 
   const [notes, setNotes] = React.useState('');
+  const saved = useTypedWork(notes.trim() !== '');
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['housekeepingTask', taskId],
@@ -49,6 +51,7 @@ export default function HousekeepingTaskScreen() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['housekeepingTask', taskId] });
       queryClient.invalidateQueries({ queryKey: ['housekeepingTasks'] });
+      saved();
       Alert.alert(t('Success'), t('Task completed!'), [
         { text: t('OK'), onPress: () => navigation.goBack() },
       ]);

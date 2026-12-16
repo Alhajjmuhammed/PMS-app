@@ -10,6 +10,7 @@ import { isForbidden } from '../../services/api';
 import { createReservationParams, lookupDeniedText } from '../../utils/reservations';
 import { C } from '../../theme';
 import { msg, t } from '../../i18n';
+import { useTypedWork } from '../../hooks/useTypedWork';
 
 type GuestMode = 'existing' | 'new';
 
@@ -38,6 +39,9 @@ export default function CreateReservationScreen({ navigation, route }: any) {
   });
   const [availability, setAvailability] = useState<{ count: number } | null>(null);
   const [price, setPrice] = useState<Price | null>(null);
+  const saved = useTypedWork(
+    [form.check_in_date, form.check_out_date, form.special_requests, ...Object.values(newGuest)].some((text) => text.trim() !== ''),
+  );
 
   const set = (patch: Partial<typeof form>) => {
     setForm({ ...form, ...patch });
@@ -46,7 +50,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
     setPrice(null);
   };
 
-  const { data: roomTypesResp, error: roomTypesError } = useQuery({
+  const { data: roomTypesResp, error: roomTypesError, isLoading: loadingRoomTypes } = useQuery({
     queryKey: ['roomTypes'],
     queryFn: () => roomsApi.types.list(),
   });
@@ -107,6 +111,7 @@ export default function CreateReservationScreen({ navigation, route }: any) {
         resp?.data?.replayed ? t('This booking was already saved') : t('Reservation created'),
         conf ? t('Confirmation #{number}', { number: conf }) : t('The reservation was created.'),
       );
+      saved();
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -261,6 +266,8 @@ export default function CreateReservationScreen({ navigation, route }: any) {
                 ))}
                 {isForbidden(guestSearchError) ? (
                   <HelperText type="error" visible>{lookupDeniedText('guests')}</HelperText>
+                ) : guestSearchError ? (
+                  <HelperText type="error" visible>{(guestSearchError as any)?.message || t('Could not load the guests.')}</HelperText>
                 ) : guestSearch.trim().length >= 2 && !searching && guestsFound.length === 0 && (
                   <HelperText type="info" visible>{t('No guests found. Use "New guest" to add one.')}</HelperText>
                 )}
@@ -292,6 +299,10 @@ export default function CreateReservationScreen({ navigation, route }: any) {
           )}
           {isForbidden(roomTypesError) ? (
             <HelperText type="error" visible>{lookupDeniedText('room types')}</HelperText>
+          ) : roomTypesError ? (
+            <HelperText type="error" visible>{(roomTypesError as any)?.message || t('Could not load the room types.')}</HelperText>
+          ) : loadingRoomTypes ? (
+            <HelperText type="info" visible>{t('Loading...')}</HelperText>
           ) : roomTypes.length === 0 ? (
             <HelperText type="info" visible>{t('No room types set up for this property.')}</HelperText>
           ) : (

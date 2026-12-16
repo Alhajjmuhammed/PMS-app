@@ -12,7 +12,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const { login } = useAuth();
+  const { login, ended } = useAuth();
 
   const handleLogin = async () => {
     // Validate email
@@ -33,14 +33,10 @@ export default function LoginScreen() {
     setError('');
 
     try {
-      console.log('Attempting login with:', email);
       // Sanitize email before sending
       const sanitizedEmail = sanitizeInput.toLowerCase(email);
       await login(sanitizedEmail, password);
-      console.log('Login successful!');
     } catch (err: any) {
-      console.error('Login error:', err);
-      console.error('Error response:', err.response);
       const errorMsg = err.response?.data?.error 
         || err.response?.data?.detail 
         || err.message 
@@ -105,6 +101,8 @@ export default function LoginScreen() {
             <HelperText type="error" visible={true} accessible={true} accessibilityLabel={t('Login error message')}>
               {error}
             </HelperText>
+          ) : ended ? (
+            <HelperText type="info" visible={true}>{t('You were signed out. Please sign in again.')}</HelperText>
           ) : null}
 
           <Button

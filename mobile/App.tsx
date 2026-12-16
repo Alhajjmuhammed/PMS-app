@@ -8,6 +8,7 @@ import RootNavigator from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/navigationRef';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { ErrorBoundary } from './src/components';
+import { ConnectionBar } from './src/components/ConnectionBar';
 import { NotificationProvider } from './src/components/NotificationProvider';
 import { shouldRetryQuery } from './src/utils/queryRetry';
 import { useLanguage } from './src/i18n';
@@ -45,6 +46,7 @@ export default function App() {
             <AuthProvider>
               <NotificationProvider>
                 <Navigation />
+                <ConnectionBar />
               </NotificationProvider>
             </AuthProvider>
           </SafeAreaProvider>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Text, TextInput, Button, SegmentedButtons, Switch } from 'react-native-paper';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import { Loading, ErrorMessage } from '../../components';
 import { usePermissions } from '../../hooks/usePermissions';
 import { GUEST_ID_PERMISSION, guestEditPayload } from '../../utils/guestId';
 import { t } from '../../i18n';
+import { differs, useTypedWork } from '../../hooks/useTypedWork';
 import { C } from '../../theme';
 
 export default function GuestEditScreen({ route, navigation }: any) {
@@ -34,6 +35,8 @@ export default function GuestEditScreen({ route, navigation }: any) {
     vip_status: false,
     notes: '',
   });
+  const loaded = useRef(formData);
+  const saved = useTypedWork(differs(formData, loaded.current));
 
   const { data: guest, isLoading, error, refetch } = useQuery({
     queryKey: ['guests', id],
@@ -41,9 +44,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
   });
 
   useEffect(() => {
-    if (guest?.data) {
+    // (read again in the background: what was typed meanwhile stays)
+    if (guest?.data && !differs(formData, loaded.current)) {
       const g = guest.data;
-      setFormData({
+      loaded.current = {
         first_name: g.first_name || '',
         last_name: g.last_name || '',
         email: g.email || '',
@@ -59,8 +63,10 @@ export default function GuestEditScreen({ route, navigation }: any) {
         nationality: g.nationality || '',
         vip_status: Number(g.vip_level) > 0,
         notes: g.notes || '',
-      });
+      };
+      setFormData(loaded.current);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guest]);
 
   const updateMutation = useMutation({
@@ -68,6 +74,7 @@ export default function GuestEditScreen({ route, navigation }: any) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guests', id] });
       queryClient.invalidateQueries({ queryKey: ['guests'] });
+      saved();
       navigation.goBack();
     },
     onError: (error: any) => {

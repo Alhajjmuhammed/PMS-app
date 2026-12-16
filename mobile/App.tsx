@@ -1,3 +1,4 @@
+import { Text } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PaperProvider } from 'react-native-paper';
@@ -10,6 +11,7 @@ import { ErrorBoundary } from './src/components';
 import { NotificationProvider } from './src/components/NotificationProvider';
 import { shouldRetryQuery } from './src/utils/queryRetry';
 import { useLanguage } from './src/i18n';
+import { ADDRESS_ERROR } from './src/config/env';
 import { navigationTheme, paperTheme } from './src/theme';
 
 const queryClient = new QueryClient({
@@ -33,6 +35,8 @@ function Navigation() {
 }
 
 export default function App() {
+  // for whoever made the build, so not translated
+  if (ADDRESS_ERROR) return <Text style={{ margin: 40, fontSize: 16 }}>{ADDRESS_ERROR}</Text>;
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>

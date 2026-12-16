@@ -7,10 +7,19 @@
 
 const { getDefaultConfig } = require('expo/metro-config');
 
+const { releaseAddressError } = require('./src/config/apiAddress');
+
 const config = getDefaultConfig(__dirname);
+
+// The address is written into the built code: without it in the cache key a build for another
+// server would keep the address of the build before it.
+config.cacheVersion = `${config.cacheVersion || ''}|${process.env.EXPO_PUBLIC_API_BASE_URL || ''}`;
 
 // Production optimizations
 if (process.env.NODE_ENV === 'production') {
+  const wrong = releaseAddressError(process.env.EXPO_PUBLIC_API_BASE_URL);
+  if (wrong) throw new Error(wrong);
+
   // Enable minification
   config.transformer = {
     ...config.transformer,

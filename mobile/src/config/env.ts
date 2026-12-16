@@ -1,25 +1,18 @@
+import { releaseAddressError } from './apiAddress';
+
 // Environment configuration
 // Optional: set EXPO_PUBLIC_API_BASE_URL in .env to point at another server,
 // e.g. a local backend: EXPO_PUBLIC_API_BASE_URL=http://192.168.1.100:8000
-// Without it the app uses the live Easyfix PMS API.
+// Without it the app uses the live Easyfix PMS API. A release build needs https (see apiAddress.js).
 
 // Live Easyfix PMS API, used when EXPO_PUBLIC_API_BASE_URL is not set
 const DEFAULT_API_BASE_URL = 'https://pmsapi.easyfixsoft.com';
 
-const getApiBaseUrl = (): string => {
-  const envApiBase = (process.env.EXPO_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const getApiBaseUrl = (): string =>
+  (process.env.EXPO_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '') || DEFAULT_API_BASE_URL;
 
-  if (envApiBase) {
-    // Release builds must talk to the API over HTTPS
-    if (!__DEV__ && !envApiBase.startsWith('https://')) {
-      console.warn('EXPO_PUBLIC_API_BASE_URL is not HTTPS; using the default API instead.');
-      return DEFAULT_API_BASE_URL;
-    }
-    return envApiBase;
-  }
-
-  return DEFAULT_API_BASE_URL;
-};
+/** Why this release build must not start (App.tsx shows it); null when all is well. */
+export const ADDRESS_ERROR: string | null = __DEV__ ? null : releaseAddressError(process.env.EXPO_PUBLIC_API_BASE_URL);
 
 const API_BASE_URL = getApiBaseUrl();
 

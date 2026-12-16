@@ -105,3 +105,13 @@ it('paper: headed as a copy, in the language chosen, in the audit log before it 
   await waitFor(() => expect(printed).toHaveBeenCalledTimes(2));
   expect(window.print).toHaveBeenCalledTimes(1);      // not logged: not printed
 });
+
+it('paper of a hotel in Zanzibar names no EFD, in Swahili either', async () => {
+  jest.spyOn(restaurantOrder, 'get').mockResolvedValue(order({ not_fiscal: 'This is not a ZRA (VFMS) fiscal receipt.' }));
+  const { container } = render(<OrderCopyPage />);
+  await screen.findByText('COPY');
+  expect(container.textContent!.match(/This is not a ZRA \(VFMS\) fiscal receipt\./g)).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'sw' } });
+  expect(container.textContent!.match(/Hii si risiti ya ZRA \(VFMS\)\./g)).toHaveLength(2);
+  expect(container.textContent).not.toContain('EFD');
+});

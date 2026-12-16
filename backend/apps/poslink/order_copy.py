@@ -23,10 +23,11 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from apps.core.business_date import property_tz
+from apps.properties.places import NOT_FISCAL, word
 
 from . import client
 from .models import OrderCopy, RoomCharge
-from .services import DISCONNECTED_DAYS, amount_text
+from .services import DISCONNECTED_DAYS, amount_text, trouble
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ def _ask(charge):
     try:
         answer = client.call(link, 'GET', f'charges/{charge.key}/order/', timeout=ASK_SECONDS)
     except client.LinkError as exc:
-        return (None, NOT_THERE, False) if exc.status == 404 else (None, str(exc), True)
+        return (None, NOT_THERE, False) if exc.status == 404 else (None, trouble(link, exc), True)
     raw = answer.get('order')
     if isinstance(raw, dict) and isinstance(raw.get('currency'), str) and raw['currency'] != charge.currency:
         return None, OTHER_CURRENCY, False
@@ -191,6 +192,7 @@ def view(charge):
         'rate_text': charge.rate_text,   # as stored with the charge, never today's rate
         'taken_back': {'at': local(charge.reversed_at), 'by': charge.reversed_by, 'reason': charge.reverse_reason}
         if reversed_ else None,
+        'not_fiscal': word(charge.link.property.location, NOT_FISCAL),   # as on the bill: no EFD in Zanzibar
         'copy': data or None, 'missing': missing, 'again': again,
         'lines': [] if data else [
             {'name': _text(x.get('name')) or '-', 'qty': _text(x.get('qty'), 12), 'amount': _line_amount(x.get('amount'))}

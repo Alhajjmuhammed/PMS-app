@@ -259,3 +259,23 @@ def test_the_bill_asks_the_database_once(c):
     with CaptureQueriesContext(connection) as many:
         c.desk.get(url)
     assert len(many) == len(one)
+
+
+def test_the_copy_uses_the_words_of_the_hotels_place(c):
+    """In Zanzibar there is no EFD: the Swahili text of the mainland names one."""
+    from apps.billing.invoice_sw import TEXTS
+    _status, charge = send(c, order())
+    said = {}
+    for place in ('', 'ZANZIBAR', 'OTHER'):
+        type(c.hotel).objects.filter(pk=c.hotel.pk).update(location=place)
+        said[place] = see(c, charge).data['not_fiscal']
+    assert said == {'': 'This is not a fiscal receipt.', 'ZANZIBAR': 'This is not a ZRA (VFMS) fiscal receipt.',
+                    'OTHER': 'This document is not a fiscal receipt.'}
+    assert ['EFD' in TEXTS[said[p]] for p in ('', 'ZANZIBAR', 'OTHER')] == [True, False, False]
+
+
+def test_a_wrong_clock_is_named_like_on_the_other_pages(c):
+    _status, charge = send(c, None)
+    c.pos.clock = 900
+    data = see(c, charge).data
+    assert 'The clocks of the two systems do not agree' in data['missing'] and data['again'] is True

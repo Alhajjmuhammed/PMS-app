@@ -64,3 +64,11 @@ it('says why there is no order, in Swahili too', async () => {
   expect(text()).toContain('Jaribu tena');
   expect(text()).not.toContain('cannot be reached');
 });
+
+it('in Zanzibar it names no EFD', async () => {
+  act(() => setUserLanguage('sw'));
+  mockOrder.mockResolvedValue(order({ not_fiscal: 'This is not a ZRA (VFMS) fiscal receipt.' }));
+  await open();
+  expect(text()).toContain('Hii si risiti ya ZRA (VFMS).');
+  expect(text()).not.toContain('EFD');
+});

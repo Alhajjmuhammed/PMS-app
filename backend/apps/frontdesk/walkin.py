@@ -153,6 +153,6 @@ def walk_in(hotel, user, *, room_id, nights, adults, children, guest_id=None, ne
         if payment['method'] in Payment.NOT_MONEY:
             raise FrontDeskError('Points, vouchers and company accounts are entered on the bill after the check-in.',
                                  'METHOD')
-        paid = take_payment(folio, user=user, **payment)
+        paid = take_payment(folio, user=user, stay_total=Decimal(price['total']), **payment)
         folio.refresh_from_db()
     return check_in, folio, paid

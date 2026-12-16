@@ -106,6 +106,15 @@ def test_pays_in_dollars(h, c):
     assert (paid.received_currency, paid.received_amount, paid.amount) == ('USD', D('94.40'), D('236000'))
 
 
+def test_the_whole_stay_in_dollars_leaves_no_shillings(h, c):
+    """236,236 is 94.49 dollars, and 94.49 x 2,500 is 236,225: the guest owes nothing in the end."""
+    rate, _ = set_rate(h['hotel'], second_currency='USD', unit_currency='USD', rate=D('2500'))
+    r = press(c, h, rate='100100', payment={'amount': '94.49', 'currency': 'USD', 'rate_id': rate.pk,
+                                            'payment_method': 'CASH'})
+    assert r.status_code == 201, r.data
+    assert Payment.objects.get().amount == D('236236')
+
+
 def test_pressed_twice(h, c):
     key = {'idempotency_key': 'walk-in-key-1'}
     first, again = press(c, h, **key), press(c, h, **key)

@@ -26,7 +26,7 @@ export default function SeasonPrices({ plans, roomTypes, seasons, season, onSeas
   season: string; onSeason: (season: string) => void; onNewPlan: () => void;
   currency: string; step: string; say: (text: string, ok?: boolean) => void;
 }) {
-  const [plan, setPlan] = useState(String(plans[0]?.id ?? ''));
+  const [plan, setPlan] = useState(String((plans.find((x) => x.is_active !== false && x.room_rates_count) ?? plans[0])?.id ?? ''));
   const [rates, setRates] = useState<RoomRate[] | null>(null);
   const [editing, setEditing] = useState<{ type: RoomType; row: RoomRate | null } | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -176,7 +176,7 @@ export default function SeasonPrices({ plans, roomTypes, seasons, season, onSeas
         onSubmit={save} footer={<SlideOverActions onCancel={() => setEditing(null)} saving={saving} saveLabel={t('Save price')} />}>
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
         <FormSection title={t('One night before tax ({currency})', { currency })}>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 items-end gap-3">
             {amount('single_rate', t('1 guest *'), true)}
             {amount('double_rate', t('2 guests *'), true)}
             {amount('extra_adult', t('Each adult more'), false, '0')}
@@ -188,7 +188,7 @@ export default function SeasonPrices({ plans, roomTypes, seasons, season, onSeas
         </label>
         {weekly && (
           <FormSection title={t('Weekday prices')}>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 items-end gap-3">
               {WEEK.map((f, i) => amount(f, weekdayName(i, 'long'), false, t('as above')))}
             </div>
             <p className="text-xs text-slate-500">{t('A weekday price is for 1 or 2 guests alike. It is the night that starts on that day.')}</p>

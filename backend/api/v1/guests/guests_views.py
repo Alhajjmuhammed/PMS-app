@@ -289,7 +289,7 @@ class LoyaltyProgramDetailView(generics.RetrieveUpdateDestroyAPIView):
         count = members(program.property).count()
         if count and (program.is_active or not others.exists()):
             return Response({
-                'error': f'{count} guests have points or a loyalty number. Switch the program off instead: the guests '
+                'error': f'Guests with points or a loyalty number: {count}. Switch the program off instead: the guests '
                          'keep their points.', 'code': 'HAS_MEMBERS', 'members': count}, status=status.HTTP_409_CONFLICT)
         audit(request, 'DELETE', f'Loyalty program {program.name} deleted', target=program, prop=program.property)
         program.delete()

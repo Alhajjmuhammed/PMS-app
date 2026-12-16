@@ -85,7 +85,7 @@ describe('walk-in', () => {
     const box = (await screen.findByText('This phone number is known. Is it this guest?')).parentElement!;
     fireEvent.click(within(box).getByRole('button', { name: 'Yes, this one' }));
     api.post.mockReturnValueOnce(new Promise(() => {}));
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Check in' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Check the guest in' }) as HTMLButtonElement).disabled).toBe(false));
     press();
     expect(api.post.mock.calls[1][1].guest_id).toBe(9);
     expect(api.post.mock.calls[1][1].guest).toBeUndefined();

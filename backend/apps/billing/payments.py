@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from apps.core.money import format_money, property_currency
 
-from .exchange import amount_due, convert, current_rate, folio_due, round_to_unit, second_currency, to_base, unit_of
+from .exchange import amount_due, convert, current_rate, folio_due, round_to_unit, second_currency, to_base, to_second, unit_of
 from .models import CashierShift, Folio, Invoice, Payment
 
 
@@ -188,12 +188,14 @@ def rate_in_force(folio, currency, rate_id):
 
 @transaction.atomic
 def take_payment(folio, *, amount, method, reference='', card_last_four='', notes='', user=None, key=None,
-                 company_account=None, currency='', rate_id=None):
+                 company_account=None, currency='', rate_id=None, stay_total=None):
     """
     Record a payment staff received. Returns the Payment.
     ``currency``: the currency ``amount`` was received in when that is the hotel's second
     currency, with ``rate_id``, the ExchangeRate the person was shown. What it pays of
     the bill is worked out here, never by the app.
+    ``stay_total``: a walk-in pays before all nights are on the bill: the sum he was told.
+    Exactly that in the second currency pays exactly that sum, as it does for a balance.
     ``key``: idempotency key; a second call with it returns the first payment
     (``payment.replayed`` is True) and records nothing.
     ``company_account``: the CompanyAccount that owes a CITY_LEDGER payment.
@@ -228,7 +230,8 @@ def take_payment(folio, *, amount, method, reference='', card_last_four='', note
         check_whole_units(amount, currency)
         rate = rate_in_force(folio, currency, rate_id)
         received.update(exchange_rate=rate.rate, exchange_rate_unit=rate.unit_currency, exchange_rate_text=str(rate))
-        amount = to_base(amount, rate, folio.balance)
+        told = stay_total and amount == to_second(stay_total, rate)
+        amount = to_base(amount, rate, stay_total if told else folio.balance)
         if amount <= 0:
             raise PaymentError(f'This amount is worth less than {format_money(unit_of(rate.base_currency), rate.base_currency)}'
                                '.', 'INVALID_AMOUNT', field='amount')

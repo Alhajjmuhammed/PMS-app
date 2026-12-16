@@ -101,19 +101,24 @@ export default function WalkInPage() {
   }, [choices]);
 
   /* guests the hotel already knows, while the name or the phone is typed */
-  const wanted = person.phone.trim().length >= 4 ? person.phone.trim() : person.last_name.trim() || person.first_name.trim();
+  const phone = person.phone.replace(/\D/g, '').length >= 7 ? person.phone.trim() : '';
+  const name = [person.last_name.trim(), person.first_name.trim()].find((x) => x.length >= 3) ?? '';
   const mayFind = can('guests.view');
   useEffect(() => {
     if (chosen || asked || !mayFind) return;
-    if (wanted.length < 3) { setMatches([]); return; }
+    const wanted = [phone, name].filter(Boolean);
+    if (!wanted.length) { setMatches([]); return; }
     let here = true;
     const timer = setTimeout(() => {
-      api.get('/api/v1/guests/search/', { params: { q: wanted } })
-        .then(({ data }) => { if (here) setMatches((data.results ?? []).slice(0, 5)); })
+      Promise.all(wanted.map((q) => api.get('/api/v1/guests/search/', { params: { q } })))
+        .then((answers) => {
+          const all: Match[] = answers.flatMap((r) => r.data.results ?? []);
+          if (here) setMatches(all.filter((m, i) => all.findIndex((x) => x.id === m.id) === i).slice(0, 5));
+        })
         .catch(() => { if (here) setMatches([]); });   // a help only: the server checks the number again
     }, 350);
     return () => { here = false; clearTimeout(timer); };
-  }, [wanted, chosen, asked, mayFind]);
+  }, [phone, name, chosen, asked, mayFind]);
 
   const field = (key: keyof typeof EMPTY) => ({
     id: `walk-${key}`,
@@ -154,11 +159,11 @@ export default function WalkInPage() {
     if (!room.clean && !dirtyOk) { setError(t('This room is not clean yet. Choose another room, or tick that the guest may go in.')); return; }
     setSaving(true);
     setError('');
-    const { first_name, last_name, phone, id_type, id_number } = person;
+    const { first_name, last_name, id_type, id_number } = person;
     try {
       const { data } = await sendOnce('walk-in', (key) => api.post<Done>(URL, {
         ...(chosen ? { guest_id: chosen.id } : {
-          guest: { first_name: first_name.trim(), last_name: last_name.trim(), phone: phone.trim() }, same_phone_ok: otherPerson,
+          guest: { first_name: first_name.trim(), last_name: last_name.trim(), phone: person.phone.trim() }, same_phone_ok: otherPerson,
         }),
         room_id: room.id, nights, adults, children, ...(rate !== '' ? { rate } : {}), expected_total: price.total,
         dirty_ok: dirtyOk, ...(id_number.trim() ? { id_type, id_number: id_number.trim() } : {}),
@@ -235,7 +240,7 @@ export default function WalkInPage() {
                       <label className={labelClass} htmlFor="walk-phone">{t('Phone *')}</label>
                       <input {...field('phone')} type="tel" required maxLength={20} autoFocus placeholder="0712 345 678" className={inputClass} />
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 items-end gap-3">
                       <div>
                         <label className={labelClass} htmlFor="walk-first_name">{t('First Name *')}</label>
                         <input {...field('first_name')} required maxLength={100} className={inputClass} />
@@ -270,7 +275,7 @@ export default function WalkInPage() {
                   </div>
                 )}
                 {chosen?.is_blacklisted && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{t('⚠ This guest is blacklisted')}</p>}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 items-end gap-3">
                   <div>
                     <label className={labelClass} htmlFor="walk-id_type">{t('ID Type')}</label>
                     <select {...field('id_type')} required={!!person.id_number.trim()} className={inputClass}>
@@ -290,7 +295,7 @@ export default function WalkInPage() {
             {/* ── stay ── */}
             <div className={card}>
               <FormSection title={t('Stay')}>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 items-end gap-3">
                   <div>
                     <label className={labelClass} htmlFor="walk-nights">{t('Nights')}</label>
                     <input {...stayField('nights')} type="number" required min={1} max={365} className={inputClass} />
@@ -402,7 +407,7 @@ export default function WalkInPage() {
 
             {errorBox}
             <button type="submit" disabled={saving || !room || loading} className={clsx(btnPrimary, 'w-full !py-3 !text-base')}>
-              {saving ? t('Checking in…') : t('Check in')}
+              {saving ? t('Checking in…') : t('Check the guest in')}
             </button>
             {!room && choices && !loading && <p className="text-center text-sm text-slate-500">{t('Choose a room type first.')}</p>}
           </div>

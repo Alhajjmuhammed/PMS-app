@@ -22,7 +22,7 @@ export default function PriceCalendar({ roomTypes, plans, onDay }: {
 }) {
   const today = toLocalDateString();
   const [month, setMonth] = useState(() => { const d = parseLocalDate(today); return new Date(d.getFullYear(), d.getMonth(), 1); });
-  const [roomType, setRoomType] = useState(String(roomTypes[0]?.id ?? ''));
+  const [roomType, setRoomType] = useState(String((roomTypes.find((x) => Number(x.base_rate) > 0) ?? roomTypes[0])?.id ?? ''));
   const [plan, setPlan] = useState('');
   const [adults, setAdults] = useState('2');
   const [minors, setMinors] = useState('0');
@@ -113,12 +113,12 @@ export default function PriceCalendar({ roomTypes, plans, onDay }: {
                     <span className="md:hidden">{`${weekdayName((parseLocalDate(day.date).getDay() + 6) % 7)} `}</span>{parseLocalDate(day.date).getDate()}
                     {day.date === today && ` · ${t('Today')}`}
                   </span>
-                  <span className="block min-w-0 flex-1">{body(day)}</span>
+                  <span className="block min-w-0 flex-1 md:w-full md:flex-none">{body(day)}</span>
                 </>
               );
-              const box = 'flex w-full gap-3 px-4 py-2.5 text-left md:block md:h-full md:min-h-[6rem] md:px-3 md:py-2';
+              const box = 'flex w-full gap-3 px-4 py-2.5 text-left md:flex-col md:justify-start md:gap-0 md:h-full md:min-h-[6rem] md:px-3 md:py-2';
               return (
-                <li key={day.date} className={clsx('border-b border-slate-100 md:border-r', day.date < today && 'opacity-60')}>
+                <li key={day.date} className={clsx('border-b border-slate-100 md:border-r', day.date < today && clsx('opacity-60', last >= today && 'max-md:hidden'))}>
                   {onDay && day.date >= today
                     ? <button type="button" title={t('Change the price of {day}', { day: name })} onClick={() => onDay(Number(roomType), day.date)} className={clsx(box, 'hover:bg-brand-50')}>{content}</button>
                     : <div className={box}>{content}</div>}
@@ -129,7 +129,7 @@ export default function PriceCalendar({ roomTypes, plans, onDay }: {
         </div>
       )}
       <div className="space-y-1 text-sm text-slate-500">
-        <p>{t('The first rule that has a price counts: price of the day, weekday price, season, all-year price of the plan, price of the room type.')}</p>
+        <p>{t('The first of these that is set counts: the price of the day, of the season, the all-year price of the plan, the price of the room type. A season and the all-year price can have their own weekday prices.')}</p>
         <p>{t('These are the prices for new bookings. Bookings already made keep their price.')}</p>
       </div>
     </div>

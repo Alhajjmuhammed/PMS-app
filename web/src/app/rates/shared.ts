@@ -3,7 +3,7 @@ import { formatMoney } from '@/lib/format';
 import { dateLocale, t } from '@/lib/i18n';
 
 export interface RoomType { id: number; name: string; base_rate?: string | number; max_occupancy?: number; is_active?: boolean }
-export interface Plan { id: number; name: string; code: string; is_active?: boolean }
+export interface Plan { id: number; name: string; code: string; is_active?: boolean; room_rates_count?: number }
 export interface Season { id: number; name: string; start_date: string; end_date: string; priority: number; is_active: boolean }
 export interface RoomRate {
   id: number; rate_plan: number; room_type: number; season: number | null; is_active: boolean;

@@ -52,6 +52,7 @@ interface Property {
   star_rating: number;
   total_rooms: number;
   check_in_time: string;
+  no_show_percent: string;
   check_out_time: string;
   currency: string;
   timezone: string;
@@ -64,13 +65,15 @@ const EMPTY_FORM: Omit<Property, 'id' | 'total_rooms'> = {
   name: '', code: '', property_type: 'HOTEL',
   address: '', city: '', state: '', country: '', postal_code: '',
   phone: '', email: '', website: '',
-  star_rating: 3, check_in_time: '14:00', check_out_time: '12:00',
+  star_rating: 3, check_in_time: '14:00', check_out_time: '12:00', no_show_percent: '0',
   currency: 'TZS', timezone: 'Africa/Dar_es_Salaam', tax_id: '', vrn: '', is_active: true,
 };
 
 const TAX_HINT = msg('Printed on invoices with the hotel name, address, phone and email. Leave empty if the hotel has none.');
 const TIME_ZONE_HINT = msg('The hotel\'s clock: "today", payment times and daily reports follow it. Best changed right after a night audit: payments taken near midnight may then be counted on another day in reports.');
 const CURRENCY_HINT = msg('The currency all prices and bills are shown in. Changing it does not convert amounts already entered.');
+
+const NO_SHOW_HINT = msg('The part of the room price that the night audit charges when a guest does not arrive. 0 charges nothing. Only a booking that already has a bill can be charged.');
 
 const TYPE_COLORS: Record<string, string> = {
   HOTEL:      'bg-blue-100 text-blue-700',
@@ -607,6 +610,11 @@ function PropertiesManager() {
             </div>
           </div>
           <div>
+            <label className={labelClass} htmlFor="new-no-show">{t('No-show charge (%)')}</label>
+            <input {...f('no_show_percent')} id="new-no-show" type="number" min="0" max="100" step="0.01" required className={inputClass} />
+            <p className="mt-1 text-xs text-gray-500">{t(NO_SHOW_HINT)}</p>
+          </div>
+          <div>
             <label className={labelClass} htmlFor="new-property-timezone">{t('Time Zone')}</label>
             <select {...f('timezone')} id="new-property-timezone" className={inputClass}>
               {timeZoneChoices(form.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
@@ -681,6 +689,7 @@ function PropertiesManager() {
             { label: t('Operations'), rows: [
               [t('Check-in'), viewingProp.check_in_time],
               [t('Check-out'), viewingProp.check_out_time],
+              [t('No-show charge'), `${Number(viewingProp.no_show_percent)}%`],
             ]},
           ].map(({ label, rows }) => {
             const filled = (rows as [string, string][]).filter(([, v]) => v);
@@ -866,6 +875,11 @@ function SinglePropertySettings() {
                       ))}
                     </select>
                     <p className="mt-1 text-xs text-gray-500">{t(CURRENCY_HINT)}</p>
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="property-no-show">{t('No-show charge (%)')}</label>
+                    <input {...f('no_show_percent')} id="property-no-show" type="number" min="0" max="100" step="0.01" required className={inputClass} />
+                    <p className="mt-1 text-xs text-gray-500">{t(NO_SHOW_HINT)}</p>
                   </div>
                   <div>
                     <label className={labelClass} htmlFor="property-timezone">{t('Time Zone')}</label>

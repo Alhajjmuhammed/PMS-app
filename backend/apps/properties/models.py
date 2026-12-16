@@ -2,6 +2,7 @@
 Property and Hotel Models for Hotel PMS
 """
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -59,6 +60,9 @@ class Property(models.Model):
     total_floors = models.PositiveIntegerField(_('total floors'), default=1)
     check_in_time = models.TimeField(_('check-in time'), default='14:00')
     check_out_time = models.TimeField(_('check-out time'), default='12:00')
+    # What the night audit charges a guest who did not come, as a share of the room price.
+    no_show_percent = models.DecimalField(_('no-show charge (%)'), max_digits=5, decimal_places=2, default=0,
+                                          validators=[MinValueValidator(0), MaxValueValidator(100)])
     
     # Taxes and Settings
     tax_id = models.CharField(_('tax ID'), max_length=50, blank=True)   # TIN in Tanzania

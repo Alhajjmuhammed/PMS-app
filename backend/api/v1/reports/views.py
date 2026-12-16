@@ -798,7 +798,6 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
     @transaction.atomic
     def _run_audit_steps(self, night_audit, user):
         """Run automatic audit steps."""
-        from apps.billing.models import FolioCharge, ChargeCode
         from decimal import Decimal
         
         # One at a time: pressed twice, or the automatic audit of the same date is running
@@ -821,55 +820,9 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 message='Processing no-show reservations'
             )
             
-            # Same rule as the automatic audit (apps.core.tasks): arrivals due
-            # on or before this date that never checked in and whose stay is
-            # not over yet, including unconfirmed (PENDING) bookings.
-            no_show_reservations = Reservation.objects.select_for_update(no_key=True).filter(
-                hotel=property_obj,
-                check_in_date__lte=business_date,
-                check_out_date__gt=business_date,
-                status__in=[Reservation.Status.PENDING, Reservation.Status.CONFIRMED],
-            ).order_by('pk')   # locked: somebody may be checking a late guest in right now
-            
-            no_show_count = 0
-            for reservation in no_show_reservations:
-                # Update status to no-show — count every one marked, not just those with folios
-                reservation.status = Reservation.Status.NO_SHOW
-                reservation.save()
-                no_show_count += 1
-                
-                # Post no-show charge if folio exists (best-effort — don't fail the audit)
-                try:
-                    folio = Folio.objects.select_for_update(no_key=True).filter(
-                        reservation=reservation).first() if billing_on else None
-                    if folio:
-                        penalty = reservation.total_amount * Decimal('0.2')  # 20% penalty
-                        charge_code, _ = ChargeCode.objects.get_or_create(
-                            code='NOSHOW',
-                            defaults={
-                                'name': 'No-Show Charge',
-                                'category': 'OTHER',
-                                'default_amount': penalty
-                            }
-                        )
-                        FolioCharge.objects.create(
-                            folio=folio,
-                            charge_code=charge_code,
-                            description=f'No-show penalty for {reservation.confirmation_number}',
-                            unit_price=penalty,
-                            quantity=1,
-                            charge_date=business_date,
-                            posted_by=user
-                        )
-                except (ValidationError, ValueError, AttributeError) as e:
-                    logger.error(f"Error posting no-show charge for {reservation.confirmation_number}: {str(e)}")
-                    AuditLog.objects.create(
-                        night_audit=night_audit,
-                        step='NO_SHOWS',
-                        message=f'Error posting no-show charge for {reservation.confirmation_number}: {str(e)}',
-                        is_error=True
-                    )
-            
+            from apps.reservations.services import mark_no_shows
+            no_show_count = mark_no_shows(property_obj, business_date, user=user)
+
             night_audit.no_shows_processed = True
             night_audit.save()
             

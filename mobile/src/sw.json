@@ -723,6 +723,7 @@
   "No {room_type} room free {start} to {end} for the modification of {number}.": "Hakuna chumba cha {room_type} kilicho wazi kuanzia {start} hadi {end} kwa mabadiliko ya {number}.",
   "No {room_type} rooms available for {start} to {end}.": "Hakuna vyumba vya {room_type} vilivyo wazi kuanzia {start} hadi {end}.",
   "No-Show Charge": "Tozo ya kutofika",
+  "No-show charge (%)": "Tozo ya kutofika (%)",
   "No-show penalty for {number}": "Adhabu ya kutofika, nafasi {number}",
   "None": "Hakuna",
   "Normal": "Kawaida",

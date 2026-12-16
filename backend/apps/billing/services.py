@@ -11,7 +11,7 @@ from typing import Dict, Any, Optional
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import F
-from apps.core.money import money
+from apps.core.money import money, property_currency
 from .models import ChargeCode, Folio, FolioCharge, Invoice, InvoiceCounter, Payment
 
 
@@ -438,3 +438,20 @@ def post_audit_night(reservation, night, posted_by=None, charge_code=None):
             return 0
         return sum(post_room_night(folio, line, night, posted_by=posted_by, charge_code=charge_code) is not None
                    for line in reservation.rooms.all())
+
+
+def post_no_show(folio, reservation, percent, day, posted_by=None):
+    """
+    Charge ``percent`` of the booking's room price to its (locked) folio. Once for a
+    booking: one that was put back and is missed again is not charged twice, unless the
+    first charge was voided.
+    """
+    from .exchange import round_to_unit
+    amount = round_to_unit(reservation.total_amount * percent / 100, property_currency(reservation.hotel))
+    reference = f'NOSHOW:{reservation.pk}'
+    if amount <= 0 or FolioCharge.objects.filter(folio=folio, reference=reference, voided_by_line=None).exists():
+        return None
+    code, _ = ChargeCode.objects.get_or_create(code='NOSHOW', defaults={'name': 'No-Show Charge', 'category': 'OTHER'})
+    return FolioCharge.objects.create(
+        folio=folio, charge_code=code, description=f'No-show penalty for {reservation.confirmation_number}',
+        unit_price=amount, quantity=1, charge_date=day, reference=reference, posted_by=posted_by)

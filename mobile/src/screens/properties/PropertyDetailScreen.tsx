@@ -24,6 +24,7 @@ const FIELDS: [string, string][] = [
   ['timezone', msg('Time zone')],
   ['check_in_time', msg('Check-in time')],
   ['check_out_time', msg('Check-out time')],
+  ['no_show_percent', msg('No-show charge (%)')],
   ['total_rooms', msg('Rooms')],
 ];
 

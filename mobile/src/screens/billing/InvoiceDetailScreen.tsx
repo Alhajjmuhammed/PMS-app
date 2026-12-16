@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { Card, Text, Button, Divider, DataTable } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import { billingApi } from '../../services/apiServices';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ErrorMessage } from '../../components';
 import { InvoiceHotel } from '../../components/InvoiceHotel';
+import { RestaurantOrderModal } from '../../components/RestaurantOrder';
 import { money, toNumber } from '../../utils/format';
 import { inSecondCurrency, paymentLine } from '../../utils/payments';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -14,12 +15,26 @@ import { t, tCode, tServer } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
 
+/** A line of the bill; the number of a restaurant order in it opens that order. */
+function LineText({ text, number, onOpen }: { text: string; number?: string; onOpen: () => void }) {
+  if (!number) return <>{text}</>;
+  const at = text.lastIndexOf(number);
+  return (
+    <>
+      {at < 0 ? `${text} ` : text.slice(0, at)}
+      <Text style={styles.orderLink} onPress={onOpen} accessibilityRole="link" accessibilityLabel={t('Show order {number}', { number })}>{number}</Text>
+      {at < 0 ? '' : text.slice(at + number.length)}
+    </>
+  );
+}
+
 export default function InvoiceDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<any>();
   const invoiceId = route.params?.invoiceId;
   const { canDo, canAccessScreen } = usePermissions();
   const queryClient = useQueryClient();
+  const [orderOf, setOrderOf] = useState<number | null>(null);   // the restaurant charge whose order is open
 
   const { data: invoice, isLoading, error, refetch } = useQuery({
     queryKey: ['invoice', invoiceId],
@@ -81,6 +96,7 @@ export default function InvoiceDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
+      <RestaurantOrderModal chargeId={orderOf} onClose={() => setOrderOf(null)} />
       <InvoiceHotel doc={doc} />
 
       {/* Invoice Header */}
@@ -141,7 +157,10 @@ export default function InvoiceDetailScreen() {
               <DataTable.Row key={item.id ?? index}>
                 <DataTable.Cell style={styles.wide}>
                   {/* Own Text: a plain string is cut after one line, which hid the order number on a phone */}
-                  <Text variant="bodyMedium" style={styles.lineText}>{tServer(item.description || '-')}</Text>
+                  <Text variant="bodyMedium" style={styles.lineText}>
+                    <LineText text={tServer(item.description || '-')} number={item.restaurant_charge ? item.order_number : ''}
+                      onOpen={() => setOrderOf(item.restaurant_charge)} />
+                  </Text>
                 </DataTable.Cell>
                 <DataTable.Cell numeric style={styles.narrow}>{String(item.quantity ?? 1)}</DataTable.Cell>
                 <DataTable.Cell numeric style={styles.amount}>{money(item.amount)}</DataTable.Cell>
@@ -391,6 +410,10 @@ const styles = StyleSheet.create({
   paymentAmount: {
     color: C.ok,
     fontWeight: '600',
+  },
+  orderLink: {
+    color: C.brand,
+    textDecorationLine: 'underline',
   },
   paymentTitle: {
     flexShrink: 1,

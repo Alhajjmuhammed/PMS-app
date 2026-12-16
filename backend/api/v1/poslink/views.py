@@ -156,6 +156,7 @@ class OverviewView(_StaffView):
             'settings': SettingsSerializer(services.settings_of(prop)).data,
             'currency': property_currency(prop), 'second_currency': rate.second_currency if rate else None,
             'links': [link_info(link) for link in prop.pos_links.all()],
+            'off_because': services.hotel_off(prop),
             'can_connect': is_system_admin(request.user),
             'can_see_statement': has_perm(request.user, 'billing.view'),
         })

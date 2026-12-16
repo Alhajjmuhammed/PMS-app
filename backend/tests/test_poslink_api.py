@@ -400,8 +400,9 @@ def test_disconnected_key_stops_after_ninety_days(c):
     c.pos.charge(c.stay(), '5000.00')
     PosLink.objects.update(disconnected_at=timezone.now() - timedelta(days=89))
     assert c.pos.get(c.pos.last_key)[0] == 200
-    assert c.pos.ping()[0] == 401
+    assert c.pos.ping()[1]['why'] == 'disconnected'   # the restaurant's page can say the true reason
     PosLink.objects.update(disconnected_at=timezone.now() - timedelta(days=91))
+    assert c.pos.ping()[0] == 401
     assert c.pos.get(c.pos.last_key)[0] == 401 and c.pos.rooms('101')[0] == 401
 
 

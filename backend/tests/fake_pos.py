@@ -53,6 +53,10 @@ class FakePos:
         self.closed = []         # stays the PMS told us have ended
         self.calls = []          # (method, path) of every call with a good signature
         self.enabled = True
+        self.why = None          # why it is off (None: an older POS that does not say)
+        self.told = []           # what the PMS said about its own side ('changed/')
+        self.no_changed = False  # an older POS that cannot be told
+        self.clock = 0           # its clock is wrong by so many seconds
         self.down = False        # every call of the PMS gets a 503
         self.slow = 0            # seconds before every answer
         self.no_list = False     # an older POS without the charges list
@@ -62,6 +66,9 @@ class FakePos:
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
+
+            def date_time_string(self, timestamp=None):
+                return super().date_time_string(time.time() + pos.clock)
 
             def _answer(self, status, data):
                 raw = json.dumps(data).encode()
@@ -83,7 +90,7 @@ class FakePos:
                 stamp = self.headers.get('X-Easyfix-Timestamp', '')
                 good = signature(pos.key, stamp, self.command, self.path, body)
                 if (self.headers.get('X-Easyfix-Link') != pos.link_id or not stamp.isdigit()
-                        or abs(time.time() - int(stamp)) > 300
+                        or abs(time.time() + pos.clock - int(stamp)) > 300
                         or not hmac.compare_digest(good, self.headers.get('X-Easyfix-Signature', ''))):
                     return self._answer(401, {'error': 'Not signed correctly.', 'code': 'UNAUTHORIZED'})
                 pos.calls.append((self.command, self.path))
@@ -110,7 +117,11 @@ class FakePos:
         query = dict(urllib.parse.parse_qsl(parts.query))
         what = (method, parts.path.removeprefix(BASE_PATH))
         if what == ('GET', 'ping/'):
-            return 200, {'ok': True, 'enabled': self.enabled, 'name': self.name, 'currency': self.currency}
+            return 200, {'ok': True, 'enabled': self.enabled, 'name': self.name, 'currency': self.currency,
+                         **({'why': self.why} if self.why and not self.enabled else {})}
+        if what == ('POST', 'changed/') and not self.no_changed:
+            self.told.append(json.loads(body))
+            return 200, {'ok': True}
         if what == ('GET', 'open-bills/'):
             return 200, self.open_bills.get(query.get('stay'), {'orders': [], 'pending': []})
         if what == ('POST', 'stay-closed/'):

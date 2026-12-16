@@ -12,12 +12,13 @@ import json
 import logging
 import re
 import secrets
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -87,17 +88,31 @@ def feature_on(prop):
             and PosLink.objects.filter(property=prop, connected_at__isnull=False).exists())
 
 
-def charging_on(link):
-    """New charges are accepted from this POS."""
+def why_off(link):
+    """Why no new charges are accepted from this POS, in one word ('' = they are). The POS shows its own text."""
     from api.perms import module_on
     prop = link.property
-    return (link.is_connected and prop.is_active and prop.plan == Property.Plan.ALL_IN_ONE
-            and module_on(prop, 'billing') and settings_of(prop).enabled)
+    if not link.is_connected:
+        return 'disconnected'
+    if not prop.is_active:
+        return 'inactive'
+    if prop.plan != Property.Plan.ALL_IN_ONE:
+        return 'plan'
+    if not module_on(prop, 'billing'):
+        return 'billing'
+    return '' if settings_of(prop).enabled else 'switch'
+
+
+def hotel_off(prop):
+    """Why the hotel takes no charges although its own switch is on; '' = nothing in the way."""
+    from api.perms import module_on
+    return 'inactive' if not prop.is_active else '' if module_on(prop, 'billing') else 'billing'
 
 
 def _require_on(link):
-    if not charging_on(link):
-        raise LinkRefused('The hotel does not accept charges to rooms now. Ask the hotel reception.', 'LINK_OFF')
+    why = why_off(link)
+    if why:
+        raise LinkRefused('The hotel does not accept charges to rooms now. Ask the hotel reception.', 'LINK_OFF', why=why)
 
 
 # ── the stay ─────────────────────────────────────────────────────────────────
@@ -341,7 +356,7 @@ def _post_charge(link, key, data):
         raise LinkRefused(*why)
     amount, rate = _in_hotel_currency(link, data['amount'], data['currency'])
     if amount <= 0:
-        raise LinkRefused("This amount is too small for the hotel's currency.", 'CURRENCY')
+        raise LinkRefused("This amount is too small for the hotel's currency.", 'CURRENCY', too_small=True)
     if amount >= Decimal('1e8') or folio.total_charges + folio.total_taxes + amount > MAX_BILL:
         raise _bad('This amount is too large.', 'amount')
     left = limit_left(check_in)
@@ -537,6 +552,8 @@ def connect(link_pk, key, data):
             link.key, link.repeat_until = link.pending_key, link.pending_until
             link.pending_key, link.pending_until = '', None
             link.connected_at, link.disconnected_at = now, None
+            # the POS asks by itself right after connecting; the timer only when it did not
+            link.told_state, link.tell_at, link.tell_tries = '', now + timedelta(minutes=2), 0
         link.base_url, link.name, link.currency = base_url, name, currency
         link.timezone = _text(data, 'timezone', 50)
         link.last_call_at = now
@@ -545,9 +562,73 @@ def connect(link_pk, key, data):
 
 
 def ping_answer(link):
-    rate = current_rate(link.property)
-    return {'ok': True, 'enabled': charging_on(link), 'name': link.property.name,
+    rate, why = current_rate(link.property), why_off(link)
+    PosLink.objects.filter(pk=link.pk).update(told_state=why or 'on', tell_at=None, tell_tries=0)
+    return {'ok': True, 'enabled': not why, **({'why': why} if why else {}), 'name': link.property.name,
             'currency': property_currency(link.property), 'second_currency': rate.second_currency if rate else None}
+
+
+# ── telling the POS that our side was switched on or off ─────────────────────
+
+def tell_changes(prop):
+    """
+    Something about the hotel was saved: the restaurants that know another state are told as soon
+    as it is stored. Without it the tills go on offering (or hiding) the room for minutes.
+    """
+    for link in PosLink.objects.filter(property=prop, connected_at__isnull=False).only('pk'):
+        after_commit(lambda pk=link.pk: _tell_soon(pk))
+
+
+def _tell_soon(pk):
+    link = PosLink.objects.select_related('property').get(pk=pk)
+    if link.told_state == (why_off(link) or 'on') or (link.disconnected_at and not link.told_state):
+        return
+    PosLink.objects.filter(pk=pk).update(tell_at=timezone.now() + timedelta(minutes=2), tell_tries=0)   # the timer's turn
+    if not run_later('apps.poslink.tasks.tell_state', pk):
+        threading.Thread(target=_tell_in_thread, args=(pk,), daemon=True).start()   # no worker on this server
+
+
+def _tell_in_thread(pk):
+    close_old_connections()
+    try:
+        tell_state(pk)
+    except Exception:
+        logger.exception('Restaurant %s was not told about the change', pk)
+    finally:
+        connection.close()
+
+
+def tell_state(pk):
+    """Tell one POS how our side is now. True: it knows."""
+    for _again in range(3):   # switched again while the call was on its way
+        link = PosLink.objects.select_related('property').filter(pk=pk, connected_at__isnull=False).first()
+        if link is None or not link.key:
+            return False
+        why = why_off(link)
+        if link.told_state == (why or 'on'):
+            PosLink.objects.filter(pk=pk).update(tell_at=None, tell_tries=0)
+            return True
+        try:
+            client.call(link, 'POST', 'changed/', body={'enabled': not why, 'why': why})
+        except client.LinkError as exc:
+            tries = min(link.tell_tries + 1, 100)
+            wait = min(5 * 2 ** min(tries - 1, 4), 60)   # 5, 10, 20 ... 60 minutes
+            PosLink.objects.filter(pk=pk).update(tell_tries=tries, tell_at=timezone.now() + timedelta(minutes=wait))
+            logger.warning('Restaurant %s was not told that charging is %s: %s', pk, why or 'on', exc)
+            return False
+        PosLink.objects.filter(pk=pk).update(told_state=why or 'on', tell_at=None, tell_tries=0)
+    return True
+
+
+def tell_waiting_states():
+    """The timer: every POS that knows another state than ours, whatever changed it."""
+    now, told = timezone.now(), 0
+    links = PosLink.objects.filter(connected_at__isnull=False).exclude(tell_at__gt=now).exclude(
+        disconnected_at__lt=now - timedelta(days=DISCONNECTED_DAYS)).select_related('property').order_by('pk')
+    for link in links:
+        if link.told_state != (why_off(link) or 'on'):
+            told += tell_state(link.pk)
+    return told
 
 
 def test_link(link):
@@ -556,14 +637,35 @@ def test_link(link):
         answer = client.call(link, 'GET', 'ping/')
     except client.LinkError as exc:
         message = str(exc)
-        if exc.status == 401:
+        if exc.wrong_clock:
+            message = _clock_text(link, exc.clock_off)
+        elif exc.status == 401:
             message = 'The restaurant system does not accept our key. Make a new code and connect again.'
         return {'ok': False, 'enabled': False, 'message': message}
     if answer.get('ok') is not True:
         return {'ok': False, 'enabled': False, 'message': 'The restaurant system sent an answer that cannot be read.'}
     enabled = answer.get('enabled') is True
-    return {'ok': True, 'enabled': enabled, 'message': 'The connection works.' if enabled else
-            'The connection works, but charging to rooms is switched off in the restaurant system.'}
+    why = answer.get('why')
+    return {'ok': why != 'disconnected' or enabled, 'enabled': enabled, 'message': 'The connection works.' if enabled else
+            WHY_RESTAURANT.get(why if isinstance(why, str) else '', WHY_RESTAURANT['switch'])}
+
+
+# Why the restaurant's side is off, as its ping/ says ('switch' also for an older POS that does not say why)
+WHY_RESTAURANT = {
+    'switch': 'The connection works, but charging to rooms is switched off in the restaurant system.',
+    'plan': 'The connection works, but the restaurant does not have the plan "All in one".',
+    'inactive': 'The connection works, but the restaurant is switched off in the restaurant system.',
+    'subscription': "The connection works, but the restaurant's Easyfix subscription is not active.",
+    'disconnected': 'The restaurant has ended this connection. Disconnect here too, or connect again with a new code.',
+}
+
+
+def _clock_text(link, off):
+    """Both times, so that anybody can see which clock is wrong."""
+    now = timezone.localtime(timezone.now(), property_tz(link.property))
+    here, there = (t.strftime('%Y-%m-%d %H:%M') for t in (now, now + timedelta(seconds=off)))
+    return (f'The clocks of the two systems do not agree: here it is {here}, at the restaurant system {there}. '
+            'Set the wrong one right. A new code does not help.')
 
 
 def _pages(link, start, end):
@@ -602,6 +704,7 @@ def disconnect(link):
             link.disconnected_at = timezone.now()
         link.pending_key, link.pending_until = '', None
         link.save()
+    after_commit(lambda: _tell_soon(link.pk))
     return link
 
 
@@ -680,6 +783,7 @@ def tell_stay_closed(pk):
 
 
 def tell_waiting():
+    tell_waiting_states()
     due = LinkedStay.objects.filter(told_at__isnull=True, next_try_at__lte=timezone.now())
     return sum(tell_stay_closed(pk) for pk in list(due.order_by('next_try_at').values_list('pk', flat=True)[:50]))
 

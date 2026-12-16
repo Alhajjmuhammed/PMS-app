@@ -23,6 +23,8 @@ export interface LinkSettings { enabled: boolean; stay_limit: string | null; rec
 export interface Overview {
   settings: LinkSettings; currency: string; second_currency: string | null; links: Link[];
   can_connect: boolean; can_see_statement: boolean;
+  /** The hotel itself takes no charges, whatever its switch says. */
+  off_because?: '' | 'inactive' | 'billing';
 }
 export interface WaitingCharge { key: string; order_number: string; amount: string; currency: string }
 export interface StayCharges {

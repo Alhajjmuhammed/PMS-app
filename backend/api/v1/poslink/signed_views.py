@@ -143,7 +143,8 @@ class ConnectView(_SignedView):
         return Response(answer)
 
 
-class PingView(_SignedView):
+class PingView(_AlsoDisconnected):
+    """Answers a disconnected restaurant for some weeks too: it then shows the true reason."""
     required_perms = {'GET': PUBLIC}
 
     def get(self, request):

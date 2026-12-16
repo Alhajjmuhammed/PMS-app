@@ -811,7 +811,7 @@ export default function MaintenancePage() {
               {canWorkOn(viewReq) && viewReq.status === 'IN_PROGRESS' && (
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => handleOnHold(viewReq)} disabled={acting}
-                    className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
+                    className="inline-flex items-center justify-center gap-2 bg-amber-700 hover:bg-amber-800 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-lg transition-colors">
                     <PauseIcon className="w-4 h-4" />
                     {acting ? '…' : t('Put On Hold')}
                   </button>

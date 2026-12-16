@@ -63,13 +63,18 @@ if [ -d "$APP_DIR/.git" ]; then
     as_app "cd $APP_DIR && git pull --ff-only origin main" || log_warn "Git pull failed or not configured"
 fi
 
+# Files unpacked by root (DEPLOYMENT.md, "Updating") belong to the app user again
+chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+
 # Backend
 log_info "Installing backend dependencies..."
 as_app "cd $APP_DIR/backend && [ -d venv ] || python3 -m venv venv"
 as_app "cd $APP_DIR/backend && venv/bin/pip install -q --upgrade pip && venv/bin/pip install -q -r requirements.production.txt"
 
-log_info "Running database migrations..."
-as_app "cd $APP_DIR/backend && venv/bin/python manage.py migrate --noinput"
+# Web frontend. Built before the database is changed: it takes minutes, and the old version that
+# still runs cannot take payments once the database has the new columns.
+log_info "Building web frontend..."
+as_app "cd $APP_DIR/web && npm ci --no-audit --no-fund && npm run build"
 
 log_info "Collecting static files..."
 as_app "cd $APP_DIR/backend && venv/bin/python manage.py collectstatic --noinput --clear"
@@ -77,9 +82,8 @@ as_app "cd $APP_DIR/backend && venv/bin/python manage.py collectstatic --noinput
 log_info "Running Django deployment checks..."
 as_app "cd $APP_DIR/backend && venv/bin/python manage.py check --deploy" || log_warn "Deployment checks have warnings"
 
-# Web frontend
-log_info "Building web frontend..."
-as_app "cd $APP_DIR/web && npm ci --no-audit --no-fund && npm run build"
+log_info "Running database migrations..."
+as_app "cd $APP_DIR/backend && venv/bin/python manage.py migrate --noinput"
 
 if [ "$1" = "--no-restart" ]; then
     log_info "Build complete (services not restarted)."

@@ -2870,7 +2870,7 @@
   "Today's Revenue": "Mapato ya leo",
   "Today's bookings": "Nafasi za leo",
   "Today's housekeeping overview": "Muhtasari wa usafi wa leo",
-  "Today's night audit can only run after {hour}:00 (property time). The hotel owner can override with \"force\": true.": "Ukaguzi wa usiku wa leo unaweza kufanyika baada ya saa {hour}:00 tu (saa za hoteli). Mmiliki wa hoteli anaweza kuuruhusu mapema.",
+  "Today's night audit can only run after {hour}:00 (property time). The hotel owner can run it earlier.": "Ukaguzi wa usiku wa leo unaweza kufanyika baada ya saa {hour}:00 tu (saa za hoteli). Mmiliki wa hoteli anaweza kuuruhusu mapema.",
   "Together": "Jumla",
   "Toggle menu": "Onyesha au ficha menyu",
   "Too many invalid codes. Please log in again.": "Umeweka namba zisizo sahihi mara nyingi mno. Tafadhali ingia tena.",

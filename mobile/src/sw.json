@@ -1223,7 +1223,7 @@
   "Today's Departures": "Wanaoondoka leo",
   "Today's arrivals: {arrivals}": "Wanaowasili leo: {arrivals}",
   "Today's departures: {departures}": "Wanaoondoka leo: {departures}",
-  "Today's night audit can only run after {hour}:00 (property time). The hotel owner can override with \"force\": true.": "Ukaguzi wa usiku wa leo unaweza kufanyika baada ya saa {hour}:00 tu (saa za hoteli). Mmiliki wa hoteli anaweza kuuruhusu mapema.",
+  "Today's night audit can only run after {hour}:00 (property time). The hotel owner can run it earlier.": "Ukaguzi wa usiku wa leo unaweza kufanyika baada ya saa {hour}:00 tu (saa za hoteli). Mmiliki wa hoteli anaweza kuuruhusu mapema.",
   "Too many invalid codes. Please log in again.": "Umeweka namba zisizo sahihi mara nyingi mno. Tafadhali ingia tena.",
   "Too many verification attempts. Please try again later.": "Umejaribu mara nyingi mno. Jaribu tena baadaye.",
   "Total Revenue": "Jumla ya mapato",

@@ -555,17 +555,18 @@ class ReinstateNoShowView(APIView):
         for rr in reservation.rooms.all():
             needed[rr.room_type_id] = needed.get(rr.room_type_id, 0) + 1
         room_types = RoomType.objects.select_for_update(no_key=True).filter(id__in=needed).order_by('id')
+        # The nights that are over need no room: his own may have been sold to somebody else then
+        first = max(reservation.check_in_date, property_today(reservation.hotel))
         for rt in room_types:
             free = AvailabilityService.room_type_free_count(
-                reservation.hotel_id, rt.id, reservation.check_in_date, reservation.check_out_date,
+                reservation.hotel_id, rt.id, first, reservation.check_out_date,
                 exclude_reservation_id=reservation.id,
             )
             if free < needed[rt.id]:
                 return Response(
                     {
                         'error': AvailabilityService.no_rooms_text(
-                            reservation.hotel_id, rt, reservation.check_in_date, reservation.check_out_date,
-                            reservation.id),
+                            reservation.hotel_id, rt, first, reservation.check_out_date, reservation.id),
                         'code': 'NO_AVAILABILITY',
                         'available': free,
                     },

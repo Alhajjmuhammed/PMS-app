@@ -11,6 +11,9 @@ describe('apiErrorMessage', () => {
     expect(refused({ rooms: [{}, { adults: ['Too many.'] }] })).toBe('adults: Too many.');
     expect(refused({ rooms: [{ non_field_errors: ['Choose one.'] }] })).toBe('Choose one.');
   });
+  it('does not show the name of a table', () => {
+    expect(refused({ detail: 'No GroupBooking matches the given query.' })).toBe('Not saved.');
+  });
   it('a refusal without a text says what was not done', () => {
     expect(refused({ guest: {}, rooms: [{}], ok: false })).toBe('Not saved.');
   });

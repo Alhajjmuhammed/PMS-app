@@ -5,16 +5,19 @@ from decimal import Decimal as D
 
 import pytest
 
+from apps.billing.exchange import folio_due
 from apps.billing.models import Folio, Payment
+from apps.core.business_date import property_today
 from apps.frontdesk.models import CheckIn
 from apps.frontdesk.services import check_in_guest, check_out_guest, move_guest
 from apps.guests.models import Guest, LoyaltyProgram
 from apps.properties.currency import CurrencyRefused, check_change
 from apps.rates.models import DateRate, RatePlan, RoomRate
 from apps.reservations.models import GroupBooking, GroupRoomHold, Reservation
-from apps.reservations.services import AvailabilityService
+from apps.reservations.services import AvailabilityService, mark_no_shows
 from apps.rooms.models import Room, RoomType
 from tests.money_helpers import charge, client, make_folio, make_hotel, make_res, user_for
+from tests.poslink_helpers import Connected, link_on  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 API = '/api/v1'
@@ -321,3 +324,56 @@ def test_a_group_changed_to_keep_another_type_is_checked(db):
     assert more.status_code == 409 and more.data['available'] == 2, more.data
     assert [(x['room_type'], x['rooms']) for x in c.get(url).data['rooms']] == [(sea.pk, 1)]
     assert c.patch(url, {'rooms': [{'room_type': h['rt'].pk, 'rooms': 2}]}, format='json').status_code == 200
+
+
+def test_a_restaurant_charge_finds_the_guest_after_a_move_and_in_a_booking_of_several_rooms(db, link_on):
+    with Connected(rooms=5) as c:
+        today = property_today(c.hotel)
+        made = c.desk.post(f'{API}/reservations/bookings/', {
+            'guest_id': c.h['guest'].pk, 'check_in_date': str(today), 'check_out_date': str(today + timedelta(2)),
+            'rooms': [{'room_type_id': c.h['rt'].pk}, {'room_type_id': c.h['rt'].pk, 'guest_name': 'Neema Rajabu'}]}, format='json').data
+        stays = [check_in_guest(r['id'], c.h['rooms'][n].pk, c.manager) for r, n in zip(made['reservations'], (1, 2))]
+        stay = c.stay('103')
+        assert 'Neema' in str(stay)
+        moved, folio = stays[1]
+        move_guest(moved.pk, c.h['rooms'][4].pk, 'noise', c.manager)
+        # the cashier had the old room on the screen; and asked again
+        before = folio.charges.count()
+        old = c.pos.charge(stay, '5000.00', order='A')
+        new = c.pos.charge(c.stay('105'), '7000.00', order='B')
+        assert new[0] in (200, 201), new
+        assert len(c.lines(folio)) == (2 if old[0] in (200, 201) else 1), old
+        assert folio.charges.count() > before and not c.lines(stays[0][1]) and not c.lines()
+        assert not c.pos.rooms('103')[1]['stays']
+        # whoever pays for all rooms pays the meal too, once
+        owed = sum(folio_due(Folio.objects.get(pk=f.pk)) for _c, f in stays)
+        url = f"{API}/billing/bookings/{made['booking']['id']}/payments/"
+        assert D(c.desk.get(url).data['amount_due']) == owed
+        paid = c.desk.post(url, {'amount': str(int(owed)), 'payment_method': 'CASH'}, format='json')
+        assert paid.status_code == 200, paid.data
+        assert all(folio_due(Folio.objects.get(pk=f.pk)) == 0 for _c, f in stays)
+
+
+def test_a_no_show_of_a_group_gives_nothing_back_to_it_and_can_come_late(h):
+    g = group(h, rt=2)
+    late, _there = book(h, 'rt', 'rt', group_id=g.pk)
+    assert free(h) == 3
+    mark_no_shows(h['hotel'], h['today'])
+    assert free(h) == 5                                   # both did not come: free for others, not kept again
+    assert h['api'].post(f'{API}/reservations/{late.pk}/reinstate/').status_code == 200
+    assert free(h) == 4
+    others = book(h, *['rt'] * 4)
+    again = h['api'].post(f'{API}/reservations/{_there.pk}/reinstate/')
+    assert again.status_code == 409 and free(h) == 0, others
+
+
+def test_a_late_guest_needs_no_room_for_the_night_that_is_over(h):
+    """He was to come yesterday; his room was sold for that one night and is free again."""
+    late = book(h, 'sea')[0]
+    yesterday = h['today'] - timedelta(days=1)
+    Reservation.objects.filter(pk=late.pk).update(check_in_date=yesterday, status='NO_SHOW')
+    for _ in h['seas']:
+        one = book(h, 'sea', nights=1)[0]
+        Reservation.objects.filter(pk=one.pk).update(check_in_date=yesterday, check_out_date=h['today'], status='CHECKED_IN')
+    back = h['api'].post(f'{API}/reservations/{late.pk}/reinstate/')
+    assert back.status_code == 200, back.data

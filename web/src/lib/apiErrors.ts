@@ -14,6 +14,8 @@ export function apiErrorMessage(err: any, fallback = t('Something went wrong. Pl
       ? t('Cannot reach the server. Check your connection and try again.')
       : fallback;
   }
+  // Django's words for a row that is not there ("No GroupBooking matches the given query.")
+  if (/^No \w+ matches the given query\.$/.test(String(data?.detail ?? ''))) return fallback;
   if (typeof data === 'string' && data && !data.trim().startsWith('<')) return tServer(data);
   if (data && typeof data === 'object') {
     for (const key of ['detail', 'error', 'message']) {

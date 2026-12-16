@@ -165,6 +165,16 @@ class AvailabilityService:
         return result
 
     @staticmethod
+    def no_rooms_text(hotel_id, room_type, start, end, exclude_reservation_id=None):
+        """Why a booking is refused: full, or the last rooms are kept for a group."""
+        total = AvailabilityService.sellable_rooms(hotel_id, room_type.pk).count()
+        nights = AvailabilityService.nights(hotel_id, start, end, [room_type.pk], exclude_reservation_id)
+        kept = any(held and booked < total <= booked + held for booked, held in nights.get(room_type.pk, {}).values())
+        dates = f'{start.isoformat()} to {end.isoformat()}'
+        return (f'The last {room_type.name} rooms for {dates} are kept for a group.' if kept
+                else f'No {room_type.name} rooms available for {dates}.')
+
+    @staticmethod
     def night_totals(hotel_id, start, end, room_type_id=None):
         """{night: (booked, held)} for every night, of one room type or the whole hotel."""
         result, day = {}, start

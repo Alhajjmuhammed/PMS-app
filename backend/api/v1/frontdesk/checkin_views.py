@@ -308,8 +308,8 @@ class ConvertWalkInView(APIView):
             if free < 1:
                 return Response(
                     {
-                        'error': f'No {room_type.name} rooms available for '
-                                 f'{check_in_date.isoformat()} to {check_out_date.isoformat()}.',
+                        'error': AvailabilityService.no_rooms_text(
+                            walk_in.property_id, room_type, check_in_date, check_out_date),
                         'code': 'NO_AVAILABILITY',
                         'available': 0,
                     },

@@ -214,8 +214,8 @@ class ReservationDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
                 )
                 if free < needed[rt.id]:
                     raise NoAvailability({
-                        'error': f'No {rt.name} rooms available for '
-                                 f'{new_in.isoformat()} to {new_out.isoformat()}.',
+                        'error': AvailabilityService.no_rooms_text(
+                            reservation.hotel_id, rt, new_in, new_out, reservation.id),
                         'code': 'NO_AVAILABILITY',
                         'available': free,
                     })
@@ -334,8 +334,7 @@ class ReservationCreateView(APIView):
         if free < 1:
             return Response(
                 {
-                    'error': f'No {room_type.name} rooms available for '
-                             f'{check_in.isoformat()} to {check_out.isoformat()}.',
+                    'error': AvailabilityService.no_rooms_text(hotel.id, room_type, check_in, check_out),
                     'code': 'NO_AVAILABILITY',
                     'available': 0,
                 },
@@ -561,9 +560,9 @@ class ReinstateNoShowView(APIView):
             if free < needed[rt.id]:
                 return Response(
                     {
-                        'error': f'No {rt.name} rooms available for '
-                                 f'{reservation.check_in_date.isoformat()} to '
-                                 f'{reservation.check_out_date.isoformat()}.',
+                        'error': AvailabilityService.no_rooms_text(
+                            reservation.hotel_id, rt, reservation.check_in_date, reservation.check_out_date,
+                            reservation.id),
                         'code': 'NO_AVAILABILITY',
                         'available': free,
                     },

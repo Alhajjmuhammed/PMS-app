@@ -94,7 +94,7 @@ def book_rooms(hotel, user, *, booker, rooms, check_in, check_out, source=Reserv
             dates = f'{check_in.isoformat()} to {check_out.isoformat()}'
             raise BookingError(
                 f'Only {free} {room_type.name} rooms are free for {dates}, and this booking needs {wanted}.'
-                if free else f'No {room_type.name} rooms available for {dates}.',
+                if free else AvailabilityService.no_rooms_text(hotel.pk, room_type, check_in, check_out),
                 'NO_AVAILABILITY', 409, available=free, room_type=room_type.pk, room_type_name=room_type.name)
 
     # All prices before the first room is booked: rooms of one booking cost the same also

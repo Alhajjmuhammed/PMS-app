@@ -1216,6 +1216,7 @@
   "The hotel owes the guest {amount}. Refund it before the guest leaves, or the folio stays open until it is refunded.": "Hoteli inadaiwa {amount} na mgeni. Mrudishie kabla hajaondoka, la sivyo folio itabaki wazi mpaka arudishiwe.",
   "The hotel owes the guest {amount}. The folio stays open until it is refunded.": "Hoteli inadaiwa na mgeni {amount}. Folio itabaki wazi hadi zirudishwe.",
   "The hotel server does not send notifications to phones at the moment. You see them in the list in this app and on the web.": "Kwa sasa seva ya hoteli haitumi arifa kwenye simu. Unaziona kwenye orodha ndani ya programu hii na kwenye tovuti.",
+  "The last {room_type} rooms for {start} to {end} are kept for a group.": "Vyumba vya mwisho vya {room_type} kuanzia {start} hadi {end} vimehifadhiwa kwa ajili ya kundi.",
   "The mail server could not be reached.": "Seva ya barua pepe haikupatikana.",
   "The mail server did not accept this address for now.": "Seva ya barua pepe haikukubali anwani hii kwa sasa.",
   "The mail server refused the email.": "Seva ya barua pepe ilikataa barua pepe hii.",

@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
   label: { color: C.muted, flexShrink: 1 },
   strong: { color: C.ink, fontWeight: 'bold' },
-  value: { textAlign: 'right', flexShrink: 1 },
+  value: { textAlign: 'right' },
   heading: { marginBottom: 8, fontWeight: '600' },
   divider: { marginVertical: 12 },
   payment: { flexShrink: 1 },

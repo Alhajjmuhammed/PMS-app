@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from apps.billing.models import Folio
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
 from apps.reservations.models import Reservation
+from api.locking import LockedUpdateMixin
 from api.permissions import IsFrontDeskOrAbove
 from api.guest_id import GuestDocumentAccessMixin, may_see_guest_id
 from .serializers import (
@@ -74,7 +75,7 @@ class GuestListView(generics.ListCreateAPIView):
         serializer.save(home_property=self.request.user.assigned_property)
 
 
-class GuestDetailView(generics.RetrieveUpdateDestroyAPIView):
+class GuestDetailView(LockedUpdateMixin, generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
     serializer_class = GuestSerializer
 

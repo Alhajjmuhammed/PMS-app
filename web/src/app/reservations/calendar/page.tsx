@@ -23,6 +23,8 @@ export default function ReservationCalendarPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const { permissions } = usePermissions();
+  /** Day ("YYYY-MM-DD") whose whole list is shown. */
+  const [openDay, setOpenDay] = useState<string | null>(null);
 
   useEffect(() => {
     loadReservations();
@@ -42,7 +44,9 @@ export default function ReservationCalendarPage() {
       const all: any[] = response.data.results || response.data || [];
       // Client-side fallback: keep only stays that touch this month, in case
       // the server ignores / interprets the filter differently.
-      setReservations(all.filter((r) => stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
+      // A cancelled booking or a no-show takes no room: not in the calendar.
+      setReservations(all.filter((r) => !['CANCELLED', 'NO_SHOW'].includes(r.status)
+        && stayOverlaps(r.check_in_date, r.check_out_date, start, end)));
     } catch (error) {
       setError(apiErrorMessage(error, t('Failed to load reservations.')));
     } finally {
@@ -153,7 +157,7 @@ export default function ReservationCalendarPage() {
                     </div>
 
                     <div className="space-y-1">
-                      {dayReservations.slice(0, 3).map(res => (
+                      {(openDay === toLocalDateString(day) ? dayReservations : dayReservations.slice(0, 3)).map(res => (
                         <div
                           key={res.id}
                           onClick={() => router.push(`/reservations/${res.id}`)}
@@ -163,9 +167,10 @@ export default function ReservationCalendarPage() {
                         </div>
                       ))}
                       {dayReservations.length > 3 && (
-                        <div className="text-xs text-slate-500">
-                          {t('+{count} more', { count: dayReservations.length - 3 })}
-                        </div>
+                        <button type="button" className="text-xs text-slate-500 hover:text-brand-700"
+                          onClick={() => setOpenDay(openDay === toLocalDateString(day) ? null : toLocalDateString(day))}>
+                          {openDay === toLocalDateString(day) ? t('Show less') : t('+{count} more', { count: dayReservations.length - 3 })}
+                        </button>
                       )}
                     </div>
                   </div>

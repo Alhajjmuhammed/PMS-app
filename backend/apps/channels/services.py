@@ -263,7 +263,7 @@ class ReservationWebhookService:
 
         # of=('self',): Postgres can't lock the nullable side of the
         # reservation outer join, so lock only the ChannelReservation row.
-        existing = ChannelReservation.objects.select_for_update(of=('self',)).filter(
+        existing = ChannelReservation.objects.select_for_update(of=('self',), no_key=True).filter(
             property_channel=self.property_channel, channel_booking_id=booking_id,
         ).select_related('reservation').first()
 
@@ -274,8 +274,10 @@ class ReservationWebhookService:
         check_in, check_out, nights, rate, total = self._stay(data)
         sent = (check_in, check_out, nights, rate, total, self._currency(data))
         adults, children = self._people(data.get('adults'), 1) or 1, self._people(data.get('children'), 0)
-        # Same lock as direct bookings: one booking per room type at a time
-        room_type = RoomType.objects.select_for_update().get(pk=mapping.room_type_id)
+        # Same locks, in the same order, as a change of dates at the desk: booking, room type
+        if existing and existing.reservation_id:
+            Reservation.objects.select_for_update(no_key=True).filter(pk=existing.reservation_id).first()
+        room_type = RoomType.objects.select_for_update(no_key=True).get(pk=mapping.room_type_id)
 
         if existing and existing.reservation_id:
             return self._modify(existing, room_type, data, sent)
@@ -347,7 +349,7 @@ class ReservationWebhookService:
 
     def _modify(self, existing, room_type, data, sent):
         check_in, check_out, _nights, _rate, total, currency = sent
-        reservation = Reservation.objects.select_for_update().get(pk=existing.reservation_id)
+        reservation = Reservation.objects.select_for_update(no_key=True).get(pk=existing.reservation_id)
         number = reservation.confirmation_number
         res_room = reservation.rooms.order_by('id').first()
         unchanged = existing.raw_data == data or (
@@ -412,7 +414,7 @@ class ReservationWebhookService:
         if existing is None or not existing.reservation_id:
             raise ChannelBookingRejected(f'Unknown booking {booking_id}; nothing to cancel.',
                                          status_code=404)
-        reservation = Reservation.objects.select_for_update().get(pk=existing.reservation_id)
+        reservation = Reservation.objects.select_for_update(no_key=True).get(pk=existing.reservation_id)
         if reservation.status == 'CANCELLED':
             return reservation, 'duplicate', (
                 f'Booking {reservation.confirmation_number} was cancelled already.')

@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { downloadCsv } from '@/lib/csv';
+import { format } from 'date-fns';
 import {
   ClipboardDocumentListIcon, ArrowDownTrayIcon, DocumentArrowDownIcon,
   MagnifyingGlassIcon, ChevronLeftIcon, ChevronRightIcon,
@@ -83,6 +85,9 @@ export default function AuditLogsPage() {
     }
   };
 
+  /** Other filters start at their first page: page 3 of the old list may not exist in the new one. */
+  const changeFilters = (next: typeof filters) => { setFilters(next); setPage(1); };
+
   const handleSearch = () => {
     // Let useEffect handle the fetch — just reset to page 1
     // If already on page 1, manually trigger since page state won't change
@@ -142,27 +147,12 @@ export default function AuditLogsPage() {
       const response = await api.get('/api/v1/accounts/activity-logs/export/', { params });
       const exportedLogs: AuditLog[] = response.data.logs || [];
 
-      const headers = ['ID', 'Timestamp', 'User', 'Email', 'Action', 'Model', 'Object ID', 'Description', 'IP Address'];
-      const rows = exportedLogs.map((log) => [
-        log.id,
-        log.timestamp,
-        `"${(log.user_name || '').replace(/"/g, '""')}"`,
-        log.user_email,
-        log.action_display || log.action,
-        log.model_name,
-        log.object_id,
-        `"${(log.description || '').replace(/"/g, '""')}"`,
-        log.ip_address || '',
-      ]);
-
-      const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `audit-logs-${toLocalDateString()}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadCsv(`audit-logs-${toLocalDateString()}.csv`,
+        ['ID', t('Timestamp'), t('User'), t('Email'), t('Action'), t('Resource'), `${t('Resource')} ID`, t('Details'), t('IP Address')],
+        exportedLogs.map((log) => [
+          log.id, format(hotelTime(log.timestamp), 'yyyy-MM-dd HH:mm:ss'), log.user_name, log.user_email,
+          t(log.action_display || log.action), t(MODELS[log.model_name?.toLowerCase()] ?? log.model_name), log.object_id, log.description, log.ip_address,
+        ]));
       showToast(exportedLogs.length === 1 ? t('Exported 1 log') : t('Exported {count} logs', { count: exportedLogs.length }));
     } catch (err) {
       showToast(apiErrorMessage(err, t('Failed to export audit logs')), false);
@@ -216,7 +206,7 @@ export default function AuditLogsPage() {
               <input
                 className={inputClass}
                 value={filters.user}
-                onChange={(e) => setFilters({ ...filters, user: e.target.value })}
+                onChange={(e) => changeFilters({ ...filters, user: e.target.value })}
                 placeholder="user@example.com"
               />
             </div>
@@ -226,7 +216,7 @@ export default function AuditLogsPage() {
               <select
                 className={inputClass}
                 value={filters.action}
-                onChange={(e) => setFilters({ ...filters, action: e.target.value })}
+                onChange={(e) => changeFilters({ ...filters, action: e.target.value })}
               >
                 {actionTypes.map((type) => (
                   <option key={type.value} value={type.value}>
@@ -241,7 +231,7 @@ export default function AuditLogsPage() {
               <select
                 className={inputClass}
                 value={filters.model_name}
-                onChange={(e) => setFilters({ ...filters, model_name: e.target.value })}
+                onChange={(e) => changeFilters({ ...filters, model_name: e.target.value })}
               >
                 {resourceTypes.map((type) => (
                   <option key={type.value} value={type.value}>
@@ -257,7 +247,7 @@ export default function AuditLogsPage() {
                 type="date"
                 className={inputClass}
                 value={filters.start_date}
-                onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
+                onChange={(e) => changeFilters({ ...filters, start_date: e.target.value })}
               />
             </div>
 
@@ -267,7 +257,7 @@ export default function AuditLogsPage() {
                 type="date"
                 className={inputClass}
                 value={filters.end_date}
-                onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
+                onChange={(e) => changeFilters({ ...filters, end_date: e.target.value })}
               />
             </div>
           </div>

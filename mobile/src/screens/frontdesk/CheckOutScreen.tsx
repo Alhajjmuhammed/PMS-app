@@ -129,7 +129,7 @@ export default function CheckOutScreen({ route, navigation }: any) {
             {nights.length > 0 && <Text variant="bodySmall" style={styles.heading}>{t('Nights not charged yet (counted above)')}</Text>}
             {nights.map((n) => (
               <View key={`${n.date}-${n.room}`} style={styles.row}>
-                <Text variant="bodySmall">{n.date}{n.room ? ` · ${t('Room {number}', { number: n.room })}` : ''}</Text>
+                <Text variant="bodySmall">{displayDate(n.date)}{n.room ? ` · ${t('Room {number}', { number: n.room })}` : ''}</Text>
                 <Text variant="bodySmall">{money(n.amount)}</Text>
               </View>
             ))}

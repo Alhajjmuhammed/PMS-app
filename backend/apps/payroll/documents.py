@@ -4,7 +4,7 @@ Everything comes from what was stored with the payslip; nothing is worked out ag
 """
 import calendar
 
-from apps.billing.documents import hotel_block
+from apps.billing.documents import hotel_block, printable
 from apps.billing.invoice_sw import translator
 from apps.core.money import format_money
 
@@ -77,11 +77,11 @@ def render_payslips(docs, lang='en'):
     width = A4[0] - 36 * mm
 
     def p(text, style=normal, bold=False):
-        text = escape(str(text))
+        text = escape(printable(text))
         return Paragraph(f'<b>{text}</b>' if bold else text, style)
 
     def fact(label, value, style=normal):
-        return Paragraph(f'<b>{escape(tr(label))}</b> {escape(str(value))}', style)
+        return Paragraph(f'<b>{escape(tr(label))}</b> {escape(printable(value))}', style)
 
     def one(doc):
         def cash(value):

@@ -210,7 +210,7 @@ def save_role_set(actor, prop, role_code, codes, request=None):
         codes |= set(before) - set(P.effective_permissions(actor))
     _check_grant(actor, prop, set(codes) - set(before))
     from apps.accounts.models import RolePermissionSet
-    row, _ = RolePermissionSet.objects.select_for_update().get_or_create(property=prop, role_code=role_code)
+    row, _ = RolePermissionSet.objects.select_for_update(no_key=True).get_or_create(property=prop, role_code=role_code)
     row.permissions = sorted(codes)
     row.updated_by = actor
     row.save()

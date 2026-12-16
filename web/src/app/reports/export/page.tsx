@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { downloadCsv } from '@/lib/csv';
 import { useAuth } from '@/contexts/AuthContext';
 import { format, subDays } from 'date-fns';
 import {
@@ -54,10 +55,11 @@ const EXPORTS: ExportItem[] = [
   {
     id: 'reservations',
     title: msg('Reservations'),
-    description: msg('All reservations for this property (CSV)'),
+    description: msg('Every reservation with a stay in these dates, also when it began before or ends after them (CSV)'),
     endpoint: '/api/v1/reservations/',
     perm: 'reservations.view',
-    params: (start, end) => ({ start_date: start, end_date: end }),
+    // The server reads these two as "the stay touches [start, end]" (the calendar uses them too).
+    params: (start, end) => ({ check_in_date__gte: start, check_out_date__lte: end }),
   },
 ];
 
@@ -68,33 +70,65 @@ const ICONS: Record<string, React.ReactNode> = {
   reservations: <CalendarDaysIcon    className="w-5 h-5 text-amber-600" />,
 };
 
-function normaliseForCsv(raw: unknown, itemId: string): unknown[] {
-  if (Array.isArray(raw)) return raw;
-  if (Array.isArray((raw as any).data)) return (raw as any).data;
-  if (Array.isArray((raw as any).results)) return (raw as any).results;
-  // Guest report: flatten summary + nationalities + types into labelled rows
-  if (itemId === 'guests' && (raw as any).top_nationalities) {
-    const d = raw as any;
-    return [
-      { category: t('Summary'), label: t('Total Guests'),              value: d.total_guests },
-      { category: t('Summary'), label: t('New Guests'),                value: d.new_guests },
-      { category: t('Summary'), label: t('Returning Guests'),          value: d.returning_guests },
-      { category: t('Summary'), label: t('Total Reservations'),        value: d.total_reservations },
-      { category: t('Summary'), label: t('Avg Stay Duration (nights)'),value: d.avg_stay_duration },
-      ...d.top_nationalities.map((n: any) => ({ category: t('Nationality'), label: n.country || t('Unknown'), value: n.count })),
-      ...d.by_type.map((row: any) => ({ category: t('Guest Type'), label: tCode(row.type), value: row.count })),
-    ];
-  }
-  return [raw as Record<string, unknown>];
-}
+type Column = [header: string, value: (row: any) => unknown];
 
-function jsonToCsv(data: unknown): string {
-  if (!Array.isArray(data) || data.length === 0) return '';
-  const headers = Object.keys(data[0] as object);
-  const rows = (data as Record<string, unknown>[]).map(row =>
-    headers.map(h => JSON.stringify(row[h] ?? '')).join(',')
-  );
-  return [headers.join(','), ...rows].join('\n');
+/** The rows of an answer and what each file shows of them: one value per column, no nested records. */
+function tableOf(id: string, raw: any): { columns: Column[]; rows: any[] } {
+  switch (id) {
+    case 'revenue':
+      return {
+        columns: [
+          [t('Date'), (r) => r.date], [t('Room Revenue'), (r) => r.room_revenue], [t('F&B Revenue'), (r) => r.fb_revenue],
+          [t('Other Revenue'), (r) => r.other_revenue], [t('Total Revenue'), (r) => r.total],
+        ],
+        rows: raw.data,
+      };
+    case 'occupancy':
+      return {
+        columns: [
+          [t('Date'), (r) => r.date], [t('Rooms Sold'), (r) => r.rooms_sold], [t('Occupancy %'), (r) => r.occupancy],
+          ['ADR', (r) => r.adr], ['RevPAR', (r) => r.revpar],
+        ],
+        rows: raw.data,
+      };
+    case 'guests':
+      return {
+        columns: [[t('Category'), (r) => r[0]], [t('Name'), (r) => r[1]], [t('Total'), (r) => r[2]]],
+        rows: [
+          [t('Summary'), t('Total Guests'), raw.total_guests],
+          [t('Summary'), t('New Guests'), raw.new_guests],
+          [t('Summary'), t('Returning Guests'), raw.returning_guests],
+          [t('Summary'), t('Total Reservations'), raw.total_reservations],
+          [t('Summary'), t('Avg Stay Duration (nights)'), raw.avg_stay_duration],
+          ...raw.top_nationalities.map((n: any) => [t('Nationality'), n.country || t('Unknown'), n.count]),
+          ...raw.by_type.map((row: any) => [t('Guest Type'), tCode(row.type), row.count]),
+        ],
+      };
+    default:
+      return {
+        columns: [
+          [t('Confirmation #'), (r) => r.confirmation_number],
+          [t('Guest'), (r) => `${r.guest?.first_name ?? ''} ${r.guest?.last_name ?? ''}`.trim()],
+          [t('Phone'), (r) => r.guest?.phone],
+          [t('Email'), (r) => r.guest?.email],
+          [t('Nationality'), (r) => r.guest?.nationality],
+          [t('Room Type'), (r) => r.rooms?.map((x: any) => x.room_type_name).filter(Boolean).join(', ')],
+          [t('Room #'), (r) => r.assigned_room_number ?? r.rooms?.map((x: any) => x.room_number).filter(Boolean).join(', ')],
+          [t('Check-in'), (r) => r.check_in_date],
+          [t('Check-out'), (r) => r.check_out_date],
+          [t('Nights'), (r) => r.nights],
+          [t('Adults'), (r) => r.adults],
+          [t('Children'), (r) => r.children],
+          [t('Status'), (r) => tCode(r.status)],
+          [t('Booking Source'), (r) => r.channel_name || tCode(r.source)],
+          [t('Reference'), (r) => r.external_id],
+          [t('Total'), (r) => r.total_amount],
+          [t('Special Requests'), (r) => r.special_requests],
+          [t('Booked on'), (r) => format(hotelTime(r.created_at), 'yyyy-MM-dd HH:mm')],
+        ],
+        rows: raw.results ?? raw,
+      };
+  }
 }
 
 export default function ExportCenterPage() {
@@ -117,17 +151,13 @@ export default function ExportCenterPage() {
     setLoading(item.id);
     try {
       const resp = await api.get(item.endpoint, { params: item.params(dates.start, dates.end) });
-      const raw = resp.data;
-      // Normalise: extract array from known shapes (guest report gets flattened)
-      const arr = normaliseForCsv(raw, item.id);
-      const csv = jsonToCsv(arr);
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${item.id}-${dates.start}-${dates.end}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const { columns, rows } = tableOf(item.id, resp.data);
+      if (rows.length === 0) {
+        showToast(t('Nothing to export for these dates'), false);
+        return;
+      }
+      downloadCsv(`${item.id}-${dates.start}-${dates.end}.csv`, columns.map(([header]) => header),
+        rows.map((row) => columns.map(([, value]) => value(row))));
       showToast(t('{title} exported', { title: t(item.title) }), true);
     } catch (err) {
       showToast(apiErrorMessage(err, t('Failed to export {title}', { title: t(item.title) })), false);

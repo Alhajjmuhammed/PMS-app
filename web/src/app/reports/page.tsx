@@ -58,7 +58,7 @@ export default function ReportsPage() {
     { href: '/reports/revenue',   icon: CurrencyDollarIcon,   label: t('Revenue Report'),   desc: t('Daily revenue by category'), color: 'bg-violet-100 text-violet-600' },
     { href: '/reports/occupancy', icon: BuildingOfficeIcon,    label: t('Occupancy Report'), desc: t('Room occupancy & ADR trends'), color: 'bg-blue-100 text-blue-600' },
     { href: '/reports/guests',    icon: UsersIcon,             label: t('Guest Analytics'),  desc: t('Guest behaviour & demographics'), color: 'bg-emerald-100 text-emerald-600' },
-    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download CSV / JSON reports'), color: 'bg-amber-100 text-amber-600' },
+    { href: '/reports/export',    icon: TableCellsIcon,        label: t('Export Center'),    desc: t('Download report data as CSV files'), color: 'bg-amber-100 text-amber-600' },
   ].filter((l) => isRouteAllowed(l.href, user, permissions));
 
   return (
@@ -110,6 +110,7 @@ export default function ReportsPage() {
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
                 {t('Period — {start} → {end}', { start: showDate(parseLocalDate(period.start)), end: showDate(parseLocalDate(period.end)) })}
               </p>
+              <p className="text-xs text-slate-500 -mt-2 mb-3">{t('Revenue and occupancy count only the days closed by the night audit.')}</p>
               <StatGrid>
                 {financial && <>
                   <StatCard label={t('Total Revenue')} value={moneyOrDash(period.total_revenue)} tone="violet" />

@@ -41,6 +41,7 @@ export default function CreateMaintenanceScreen() {
     return room.id;
   };
 
+  const sending = React.useRef(false);   // a second tap before the button is disabled
   const createMutation = useMutation({
     mutationFn: async () => {
       const number = roomNumber.trim();
@@ -79,6 +80,7 @@ export default function CreateMaintenanceScreen() {
     onError: (error: any) => {
       Alert.alert(t('Error'), error?.message || error?.response?.data?.error || t('Failed to create request'));
     },
+    onSettled: () => { sending.current = false; },
   });
 
   const handleSubmit = () => {
@@ -114,6 +116,8 @@ export default function CreateMaintenanceScreen() {
       return;
     }
 
+    if (sending.current) return;
+    sending.current = true;
     createMutation.mutate();
   };
 

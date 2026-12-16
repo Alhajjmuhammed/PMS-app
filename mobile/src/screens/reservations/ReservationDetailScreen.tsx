@@ -114,7 +114,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
           <Card.Title title={t('Pricing')} />
           <Card.Content>
             <View style={styles.row}>
-              <Text variant="titleMedium">{t('Total Amount:')}</Text>
+              <Text variant="titleMedium">{t('Total before tax:')}</Text>
               <Text variant="titleLarge" style={styles.totalAmount}>
                 {money(res.total_amount)}
               </Text>

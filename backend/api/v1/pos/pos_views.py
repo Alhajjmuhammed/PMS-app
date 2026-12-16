@@ -26,6 +26,7 @@ from .pos_serializers import (
 )
 from api.perms import require_perm
 from api.permissions import IsAdminOrManager, IsPOSStaff, IsFrontDeskOrPOS
+from api.locking import LockedUpdateMixin
 from api.params import parse_date
 
 
@@ -326,7 +327,7 @@ class POSOrderListCreateView(generics.ListCreateAPIView):
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 
-class POSOrderDetailView(generics.RetrieveUpdateDestroyAPIView):
+class POSOrderDetailView(LockedUpdateMixin, generics.RetrieveUpdateDestroyAPIView):
     """Retrieve, update or delete a POS order."""
     serializer_class = POSOrderSerializer
 
@@ -342,8 +343,12 @@ class POSOrderDetailView(generics.RetrieveUpdateDestroyAPIView):
             outlet__property=self.request.user.assigned_property
         ).select_related('outlet', 'server').prefetch_related('items')
 
-    @transaction.atomic
     def perform_update(self, serializer):
+        from rest_framework.exceptions import ValidationError
+        order = serializer.instance
+        changed = {k for k, v in serializer.validated_data.items() if v != getattr(order, k)}
+        if (order.status != POSOrder.Status.OPEN or order.is_posted_to_room) and changed & {'discount', 'check_in'}:
+            raise ValidationError('This order is finished: its amounts and its room cannot be changed.')
         # Changing the discount of an existing order needs its own permission
         discount = serializer.validated_data.get('discount')
         if discount is not None and discount != serializer.instance.discount:
@@ -374,9 +379,10 @@ class ClosePOSOrderView(APIView):
     """Close a POS order."""
     permission_classes = [IsAuthenticated, IsPOSStaff]
     
+    @transaction.atomic
     def post(self, request, pk):
         try:
-            order = POSOrder.objects.get(
+            order = POSOrder.objects.select_for_update(of=('self',), no_key=True).get(
                 pk=pk,
                 outlet__property=request.user.assigned_property
             )
@@ -408,7 +414,7 @@ class PostToRoomView(APIView):
     def post(self, request, pk):
         try:
             # Lock the order row: two taps / two terminals must not both post it
-            order = POSOrder.objects.select_for_update(of=('self',)).get(
+            order = POSOrder.objects.select_for_update(of=('self',), no_key=True).get(
                 pk=pk,
                 outlet__property=request.user.assigned_property
             )
@@ -456,6 +462,9 @@ class PostToRoomView(APIView):
                     except Folio.DoesNotExist:
                         pass
 
+            if folio is not None:
+                from apps.billing.payments import lock_folio
+                lock_folio(folio)   # the guest may be checking out at this moment
             if folio is None or folio.status != 'OPEN':
                 return Response(
                     {'error': 'No open folio found for this room stay'},
@@ -545,6 +554,9 @@ class POSOrderItemCreateView(generics.CreateAPIView):
     def perform_create(self, serializer):
         # Ensure the order belongs to the user's property
         order = serializer.validated_data.get('order')
+        if order:   # it may be posted to a room at this moment
+            order = POSOrder.objects.select_for_update(of=('self',), no_key=True).get(pk=order.pk)
+            serializer.validated_data['order'] = order
         if order and order.outlet.property != self.request.user.assigned_property:
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Order does not belong to your property.')

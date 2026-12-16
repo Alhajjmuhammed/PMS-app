@@ -186,12 +186,20 @@ class TestInvoiceNumbers:
     def test_in_sequence_per_property(self):
         a, b = make_bill('NUA'), make_bill('NUB')
         numbers = []
-        for h in (a, b, a):
+        for h, name in ((a, 'Ann'), (b, 'Ann'), (a, 'Ann Ltd')):
             c, _ = client_for(h['hotel'], f'm{len(numbers)}@nu.test')
-            resp = c.post('/api/v1/billing/invoices/', {'folio': h['folio'].pk, 'bill_to_name': 'Ann'}, format='json')
+            resp = c.post('/api/v1/billing/invoices/', {'folio': h['folio'].pk, 'bill_to_name': name}, format='json')
             assert resp.status_code == 201, resp.data
             numbers.append(resp.data['invoice_number'])
         assert numbers == ['INV-NUA-000001', 'INV-NUB-000001', 'INV-NUA-000002']
+
+    def test_the_same_bill_asked_for_twice_is_one_invoice(self):
+        h = make_bill('NUE')
+        c, _ = client_for(h['hotel'], 'm@nue.test')
+        first, second, other = (c.post('/api/v1/billing/invoices/', {
+            'folio': h['folio'].pk, 'bill_to_name': name}, format='json') for name in ('Ann', 'Ann', 'Ann Ltd'))
+        assert (first.status_code, second.status_code, other.status_code) == (201, 200, 201)
+        assert first.data['id'] == second.data['id'] != other.data['id']
 
     def test_a_number_already_used_is_skipped(self):
         h = make_bill('NUC')

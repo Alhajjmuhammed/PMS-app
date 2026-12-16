@@ -233,25 +233,28 @@ export default function GuestsPage() {
     if (!form.last_name.trim()) { showToast(t('Last name is required'), false); return; }
     if (!form.phone.trim()) { showToast(t('Phone number is required'), false); return; }
     setSaving(true);
+    // An emptied field of an existing guest is sent empty: left out, the old value would stay.
+    const isNew = editingId === 'new';
+    const text = (value: string) => value || (isNew ? undefined : '');
     try {
       const payload: any = withoutGuestIdUnlessAllowed({
         first_name: form.first_name,
         last_name: form.last_name,
         phone: form.phone,
         language: form.language,
-        gender: form.gender || undefined,
-        date_of_birth: form.date_of_birth || undefined,
-        nationality: form.nationality || undefined,
-        id_type: form.id_type || undefined,
-        id_number: form.id_number || undefined,
-        address: form.address || undefined,
-        city: form.city || undefined,
-        state: form.state || undefined,
-        country: form.country || undefined,
-        postal_code: form.postal_code || undefined,
+        gender: text(form.gender),
+        date_of_birth: form.date_of_birth || (isNew ? undefined : null),
+        nationality: text(form.nationality),
+        id_type: text(form.id_type),
+        id_number: text(form.id_number),
+        address: text(form.address),
+        city: text(form.city),
+        state: text(form.state),
+        country: text(form.country),
+        postal_code: text(form.postal_code),
       }, canSeeId);
-      if (form.email) payload.email = form.email;
-      if (editingId === 'new') {
+      if (form.email || !isNew) payload.email = form.email;
+      if (isNew) {
         await guestService.create(payload);
         showToast(t('Guest created successfully'));
       } else {

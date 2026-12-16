@@ -11,7 +11,7 @@ import { usePermissions } from '@/contexts/AuthContext';
 import { hotelTime, parseLocalDate, showDate } from '@/lib/dates';
 import { isRefund, isVoided, type FolioDiscount, type FolioPayment } from '@/lib/payments';
 import type { SecondCurrency } from '@/lib/secondCurrency';
-import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
+import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendError, sendOnce } from '@/lib/requestKey';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
 import FolioCorrections, { type Correction } from '@/components/billing/FolioCorrections';
 import clsx from 'clsx';
@@ -154,7 +154,7 @@ export default function FolioDetailPage() {
       setShowChargeForm(false);
       await load();
     } catch (e: any) {
-      showToast(isDefiniteAnswer(e) ? apiErrorMessage(e, t('Failed to add charge')) : t(NO_ANSWER_TEXT), false);
+      showToast(sendError(e, t('Failed to add charge')), false);
     } finally {
       setSavingCharge(false);
     }

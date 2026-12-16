@@ -10,7 +10,7 @@ import {
   followRate, inSecondCurrency, MOBILE_MONEY_METHODS, paymentBody, paymentFormError, paysOfBill, referenceLabel,
   type PaymentForm, type SecondCurrency,
 } from '../../utils/payments';
-import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '../../utils/requestKey';
+import { forgetRecordedKey, sendError, sendOnce } from '../../utils/requestKey';
 import { C } from '../../theme';
 import { t } from '../../i18n';
 
@@ -91,7 +91,7 @@ export default function PaymentScreen() {
     },
     onError: (error: any) => {
       if (error?.statusCode === 409) optionsQuery.refetch();   // another rate: show the new amount
-      Alert.alert(t('Error'), isDefiniteAnswer(error) ? error?.message || t('Failed to record payment') : t(NO_ANSWER_TEXT));
+      Alert.alert(t('Error'), sendError(error, t('Failed to record payment')));
     },
     onSettled: () => { sending.current = false; },
   });

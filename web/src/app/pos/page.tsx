@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { moduleOn } from '@/lib/permissions';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { clearRequestKey, sendError, sendOnce } from '@/lib/requestKey';
 import {
   ShoppingCartIcon,
   CurrencyDollarIcon,
@@ -161,12 +162,16 @@ export default function POSPage() {
 
   const getSubtotal = () => cart.reduce((s, i) => s + parseFloat(i.price) * i.quantity, 0);
 
+  // An emptied cart is the end of that order: the same items for the next guest are a new one
+  useEffect(() => { if (cart.length === 0) clearRequestKey('order'); }, [cart.length]);
+
   const handlePlaceOrder = async () => {
     if (!selectedOutlet) { showToast(t('Please select an outlet'), 'error'); return; }
     if (cart.length === 0) { showToast(t('Cart is empty'), 'error'); return; }
     setSubmitting(true);
     try {
-      await api.post('/api/v1/pos/orders/', {
+      const { data } = await sendOnce('order', (key) => api.post('/api/v1/pos/orders/', {
+        idempotency_key: key,
         outlet: selectedOutlet,
         table_number: tableNumber,
         guest_name: guestName,
@@ -174,14 +179,14 @@ export default function POSPage() {
         covers,
         notes,
         items: cart.map(i => ({ menu_item: i.id, quantity: i.quantity })),
-      });
-      showToast(t('Order placed successfully!'));
+      }));
+      showToast(data?.replayed ? t('This order was already placed: {number}', { number: data.order_number }) : t('Order placed successfully!'));
       setCart([]);
       setTableNumber(''); setGuestName(''); setRoomNumber(''); setNotes(''); setCovers(1);
       await loadOpenOrders();
       await loadStats();
     } catch (e: any) {
-      showToast(apiErrorMessage(e, t('Failed to place order')), 'error');
+      showToast(sendError(e, t('Failed to place order')), 'error');
     } finally { setSubmitting(false); }
   };
 

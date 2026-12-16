@@ -247,3 +247,21 @@ class TaxConfiguration(models.Model):
     
     def __str__(self):
         return f"{self.property.name} - {self.name} ({self.rate}%)"
+
+
+class SentRequest(models.Model):
+    """
+    What a request with an ``idempotency_key`` has made, so that the same request sent
+    again after a lost answer gets that entry back instead of a second one
+    (api/idempotency.py). Old rows are cleaned up with the activity logs.
+    """
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, null=True, related_name='+')
+    kind = models.CharField(max_length=20)
+    key = models.CharField(max_length=64)
+    digest = models.CharField(max_length=64)   # of everything that was sent
+    object_id = models.PositiveBigIntegerField(null=True)
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['kind', 'key'], name='sent_request_once')]

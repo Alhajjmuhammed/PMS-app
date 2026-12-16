@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.audit import audit
+from api.idempotency import send_once
 from api.perms import HasPerm, PermissionDenied, has_perm, is_full_editor
 from apps.accounts.models import User
 from apps.core.business_date import property_today
@@ -49,6 +50,11 @@ class PayrollView(APIView):
         if found is None:
             raise exceptions.NotFound()
         return found
+
+    def loan(self, pk):
+        """The advance that an earlier try of the same request has made or changed."""
+        row = StaffLoan.objects.filter(pk=pk, employee__property=self.prop).first()
+        return row and s.LoanSerializer(row).data
 
     def log(self, action, text, target=None):
         audit(self.request, action, f'Payroll: {text}', target=target, prop=self.prop)
@@ -245,6 +251,10 @@ class LoansView(PayrollView):
         return Response(s.LoanSerializer(rows, many=True).data)
 
     def post(self, request):
+        return send_once(request, 'advance', self.prop, self._create, self.loan)
+
+    def _create(self):
+        request = self.request
         data = self.read(s.LoanSerializer)
         row = data.save(by=request.user, by_name=services.name_of(request.user))
         self.log('CREATE', f'advance for {row.employee.name} added', row)
@@ -280,6 +290,9 @@ class RepayView(PayrollView):
     required_perms = {'POST': 'payroll.employees'}
 
     def post(self, request, pk):
+        return send_once(request, 'repayment', self.prop, lambda: self._repay(request, pk), self.loan)
+
+    def _repay(self, request, pk):
         data = self.read(s.RepaySerializer).validated_data
         row = services.repay_by_hand(self.prop, pk, user=request.user, **data)
         self.log('UPDATE', f'repayment of {row.employee.name} recorded', row)

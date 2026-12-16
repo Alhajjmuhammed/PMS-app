@@ -18,7 +18,7 @@ from apps.billing.payments import PaymentError
 from apps.guests.models import Company
 
 from .serializers import ReasonSerializer, person_name
-from .views import idempotency_key
+from api.idempotency import idempotency_key
 
 
 def accounts_of(user):

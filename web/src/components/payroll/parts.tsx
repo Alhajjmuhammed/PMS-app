@@ -12,6 +12,7 @@ import {
 } from '@/components/ui';
 import api from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiErrors';
+import { sendError } from '@/lib/requestKey';
 import { msg, t } from '@/lib/i18n';
 import { MONTHS, RunStatus } from '@/lib/payroll';
 
@@ -137,6 +138,8 @@ export interface FormSpec {
   initial: Values;
   /** Saves; what it throws is shown in the panel, which then stays open. */
   save: (values: Values) => Promise<void>;
+  /** `save` uses `sendOnce`: when no answer came, say that pressing again is safe. */
+  once?: boolean;
 }
 
 /** One panel for every payroll form. Give it a new `key` for each form that is opened. */
@@ -157,7 +160,7 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
       await spec.save(values);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err, t('This could not be saved.')));
+      setError((spec.once ? sendError : apiErrorMessage)(err, t('This could not be saved.')));
     } finally {
       busy.current = false;
       setSaving(false);

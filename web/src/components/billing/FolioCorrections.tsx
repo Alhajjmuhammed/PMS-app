@@ -2,13 +2,12 @@
 
 import { useState } from 'react';
 import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/apiErrors';
 import { formatMoney } from '@/lib/format';
 import {
   MONEY_METHODS, NOT_MONEY, needsReference, referenceLabel, type FolioDiscount, type FolioPayment,
 } from '@/lib/payments';
 import { stepFor } from '@/lib/secondCurrency';
-import { isDefiniteAnswer, NO_ANSWER_TEXT, sendOnce } from '@/lib/requestKey';
+import { sendError, sendOnce } from '@/lib/requestKey';
 import { ArrowUturnLeftIcon, NoSymbolIcon, ReceiptPercentIcon } from '@heroicons/react/24/outline';
 import { DetailSection, FormSection, SlideOver, SlideOverActions, inputClass, labelClass } from '@/components/ui';
 import { msg, t } from '@/lib/i18n';
@@ -82,7 +81,7 @@ export default function FolioCorrections({ folioId, correction, onClose, onDone 
       const r = await send();
       onDone(r.data, t(DONE[kind]));
     } catch (err) {
-      setError(isDefiniteAnswer(err) ? apiErrorMessage(err, t('Not possible')) : t(NO_ANSWER_TEXT));
+      setError(sendError(err, t('Not possible')));
     } finally {
       setSaving(false);
     }

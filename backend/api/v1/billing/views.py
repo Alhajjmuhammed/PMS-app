@@ -1,4 +1,3 @@
-import re
 from decimal import Decimal
 
 from rest_framework import generics, status
@@ -26,6 +25,7 @@ from apps.billing.payments import (
 )
 from api.audit import audit
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
+from api.idempotency import idempotency_key
 from api.locking import LockedUpdateMixin
 from api.params import parse_id
 from api.perms import HasPerm, PermissionDenied, has_perm
@@ -39,20 +39,6 @@ class ChargeCodeWritePermission(HasPerm):
     (see api/endpoint_perms.py).
     """
     fallback = {'GET': 'billing.view', 'WRITE': SUPERUSER}
-
-
-def idempotency_key(request):
-    """
-    The key the app made for this payment (body ``idempotency_key`` or header
-    ``Idempotency-Key``), or None for apps that do not send one.
-    """
-    raw = request.data.get('idempotency_key') if hasattr(request.data, 'get') else None
-    raw = raw or request.headers.get('Idempotency-Key')
-    if raw in (None, ''):
-        return None
-    if not isinstance(raw, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', raw.strip()):
-        raise ValidationError({'idempotency_key': ['Use 8 to 64 letters, digits, "-" or "_" (for example a UUID).']})
-    return raw.strip()
 
 
 from .serializers import (

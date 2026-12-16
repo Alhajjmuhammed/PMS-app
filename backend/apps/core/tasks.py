@@ -97,6 +97,10 @@ def cleanup_old_activity_logs(days=90):
     old_logs = ActivityLog.objects.filter(timestamp__lt=cutoff_date)
     count = old_logs.count()
     old_logs.delete()
+
+    # keys of entries sent long ago (api/idempotency.py): nobody sends those again
+    from apps.properties.models import SentRequest
+    SentRequest.objects.filter(at__lt=cutoff_date).delete()
     
     logger.info(f"Cleaned up {count} old activity logs (older than {days} days)")
     return f"Deleted {count} old activity logs"

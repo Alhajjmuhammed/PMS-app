@@ -14,6 +14,7 @@ import GuestEmails from '@/components/GuestEmails';
 import StayRoomCharges from '@/components/StayRoomCharges';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
+import { sendError, sendOnce } from '@/lib/requestKey';
 import { reservationService, guestService, roomTypeService, roomService } from '@/lib/services';
 import clsx from 'clsx';
 import { parseISO } from 'date-fns';
@@ -287,7 +288,8 @@ export default function ReservationsPage() {
 
     setSaving(true);
     try {
-      await reservationService.create({
+      const made = await sendOnce('booking', (key) => reservationService.create({
+        idempotency_key: key,
         guest_id: parseInt(form.guest_id),
         room_type_id: parseInt(form.room_type_id),
         check_in_date: form.check_in_date,
@@ -296,12 +298,14 @@ export default function ReservationsPage() {
         children: parseInt(form.children) || 0,
         source: form.source,
         special_requests: form.special_requests,
-      });
-      showToast(t('Reservation created successfully'));
+      }));
+      showToast(made?.replayed
+        ? t('This booking was already saved: {number}', { number: made.confirmation_number })
+        : t('Reservation created successfully'));
       closePanel();
       loadAll();
     } catch (err: any) {
-      setFormError(apiErrorMessage(err, t('Failed to create reservation')));
+      setFormError(sendError(err, t('Failed to create reservation')));
     } finally {
       setSaving(false);
     }

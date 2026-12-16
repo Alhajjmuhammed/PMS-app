@@ -94,7 +94,7 @@ class TestNoShowReinstate:
         return f'/api/v1/reservations/{res.id}/reinstate/'
 
     def test_manager_reinstates_no_show_and_it_can_check_in(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=2), status='NO_SHOW')
         c, _ = client_for(h['hotel'], 'mgr@a.example.com', 'MANAGER')
         resp = c.post(self.url(res), {'reason': 'late arrival'}, format='json')
@@ -110,13 +110,13 @@ class TestNoShowReinstate:
         assert ci.status_code == 201, ci.data
 
     def test_front_desk_cannot_reinstate(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1), status='NO_SHOW')
         c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
         assert c.post(self.url(res)).status_code == 403
 
     def test_reinstate_rechecks_availability(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1), status='NO_SHOW')
         # both rooms were resold meanwhile
         make_res(h, today, today + timedelta(days=1), rooms=2)
@@ -127,7 +127,7 @@ class TestNoShowReinstate:
         assert res.status == 'NO_SHOW'
 
     def test_only_no_show_and_not_after_stay(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         c, _ = client_for(h['hotel'], 'mgr@a.example.com')
         confirmed = make_res(h, today, today + timedelta(days=1))
         assert c.post(self.url(confirmed)).status_code == 400
@@ -238,7 +238,7 @@ class TestNightAuditTask:
 
 class TestCheckInPostsPerRoom:
     def test_check_in_charges_and_audit_does_not_double_charge(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=2))
         c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
         resp = c.post('/api/v1/frontdesk/check-in/', {
@@ -431,7 +431,7 @@ class TestOTAWebhook:
 # ---------------------------------------------------------------------------
 class TestWalkInConversion:
     def _walk_in(self, h, rate='90'):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         return WalkIn.objects.create(property=h['hotel'], first_name='W', last_name='I',
                                      phone='5', room_type=h['rt'], check_in_date=today,
                                      check_out_date=today + timedelta(days=3),
@@ -447,7 +447,7 @@ class TestWalkInConversion:
         assert res.rooms.get().total_rate == Decimal('270')
 
     def test_conversion_checks_availability(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         make_res(h, today, today + timedelta(days=1), rooms=2)
         wi = self._walk_in(h)
         c, _ = client_for(h['hotel'], 'mgr@a.example.com')
@@ -462,7 +462,7 @@ class TestWalkInConversion:
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize('status', ['CHECKED_OUT', 'NO_SHOW', 'CANCELLED'])
 def test_cannot_cancel_closed_reservation(h, status):
-    today = date.today()
+    today = datetime.now(dt_timezone.utc).date()
     res = make_res(h, today, today + timedelta(days=1), status=status)
     c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
     assert c.post(f'/api/v1/reservations/{res.id}/cancel/').status_code == 400
@@ -475,7 +475,7 @@ def test_cannot_cancel_closed_reservation(h, status):
 # ---------------------------------------------------------------------------
 class TestCashierShift:
     def test_close_uses_own_cash_payments_only(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1))
         # OTA-style guest whose home property is elsewhere: folio is still ours
         other = make_hotel('BBB')
@@ -526,7 +526,7 @@ def _spy_select_for_update():
 class TestLocks:
     def test_check_in_rechecks_room_under_lock(self, h):
         """A room taken between validation and save is refused."""
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1))
         c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
         from api.v1.frontdesk import checkin_serializers
@@ -543,7 +543,7 @@ class TestLocks:
         assert not CheckIn.objects.exists()
 
     def test_legacy_check_in_locks_room(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1))
         c, _ = client_for(h['hotel'], 'desk@a.example.com', 'FRONT_DESK')
         calls, patcher = _spy_select_for_update()
@@ -554,7 +554,7 @@ class TestLocks:
         assert Room in calls and Reservation in calls
 
     def test_post_to_room_locks_order_and_posts_once(self, h):
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1), status='CHECKED_IN')
         ci = CheckIn.objects.create(reservation=res, room=h['rooms'][0], guest=h['guest'],
                                     expected_check_out=res.check_out_date,
@@ -585,7 +585,7 @@ class TestPOSTax:
     def test_folio_gets_order_tax_not_recomputed_tax(self, h):
         TaxConfiguration.objects.create(property=h['hotel'], name='VAT', code='VAT', rate=10,
                                         applies_to_services=True, applies_to_room=False)
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         res = make_res(h, today, today + timedelta(days=1), status='CHECKED_IN')
         ci = CheckIn.objects.create(reservation=res, room=h['rooms'][0], guest=h['guest'],
                                     expected_check_out=res.check_out_date,
@@ -613,7 +613,7 @@ class TestPOSTax:
     def test_other_charges_still_compute_tax(self, h):
         TaxConfiguration.objects.create(property=h['hotel'], name='VAT', code='VAT', rate=10,
                                         applies_to_services=True, applies_to_room=False)
-        today = date.today()
+        today = datetime.now(dt_timezone.utc).date()
         folio = folio_for(make_res(h, today, today + timedelta(days=1)), 'F-SVC')
         code = ChargeCode.objects.create(code='LAUN', name='Laundry', category='LAUNDRY')
         charge = FolioCharge.objects.create(folio=folio, charge_code=code, description='L',
@@ -625,7 +625,7 @@ class TestPOSTax:
 # Finding 10 - dashboard revenue_today
 # ---------------------------------------------------------------------------
 def test_dashboard_money_received_today_counts_todays_payments(h):
-    today = date.today()
+    today = datetime.now(dt_timezone.utc).date()
     res = make_res(h, today, today + timedelta(days=1))
     folio = folio_for(res, 'F-REV')
     Payment.objects.create(folio=folio, payment_method='CASH', amount=Decimal('120.40'))

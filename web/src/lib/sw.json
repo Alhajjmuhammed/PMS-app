@@ -3410,6 +3410,7 @@
   "This booking came from a booking site. Make a new booking for the other rooms.": "Nafasi hii ilitoka kwenye tovuti ya kuweka nafasi. Weka nafasi mpya kwa vyumba vingine.",
   "This booking is not confirmed. Confirm it first.": "Nafasi hii haijathibitishwa. Ithibitishe kwanza.",
   "This booking is over or cancelled. Make a new booking instead.": "Nafasi hii imekwisha au imeghairiwa. Weka nafasi mpya badala yake.",
+  "This booking starts on {date}. If the guest is here already, first change the arrival date to today: then the extra nights get their price.": "Nafasi hii inaanza {date}. Kama mgeni ameshafika, kwanza badilisha tarehe ya kufika iwe leo: ndipo usiku wa ziada utapata bei yake.",
   "This booking was already saved: {number}": "Nafasi hii ilishahifadhiwa: {number}",
   "This booking was changed by somebody else just now. Open it again.": "Nafasi hii imebadilishwa na mtu mwingine sasa hivi. Ifungue tena.",
   "This cannot be changed after creation.": "Hii haiwezi kubadilishwa baada ya kuundwa.",

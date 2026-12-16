@@ -205,6 +205,10 @@ def check_in_guest(reservation_id, room_id, user, **details):
         raise FrontDeskError('Reservation has already been checked in', 'ALREADY_CHECKED_IN')
     if reservation.status not in (Reservation.Status.CONFIRMED, Reservation.Status.PENDING):
         raise FrontDeskError(f'Cannot check in a reservation with status {reservation.status}', 'WRONG_STATUS')
+    if reservation.check_in_date > property_today(reservation.hotel):
+        # the nights before the booking would have no price, and nobody checked that a room is free for them
+        raise FrontDeskError(f'This booking starts on {reservation.check_in_date.isoformat()}. If the guest is here already, '
+                             'first change the arrival date to today: then the extra nights get their price.', 'TOO_EARLY')
     reason = room_blocker(room, reservation)
     if reason:
         raise FrontDeskError(reason, 'ROOM_NOT_AVAILABLE', room=room.room_number)

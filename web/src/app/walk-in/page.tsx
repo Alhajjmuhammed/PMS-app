@@ -1,7 +1,7 @@
 'use client';
 
 /** A guest at the desk without a booking: name, stay, room and payment on one screen, saved all at once. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { CheckCircleIcon, UserPlusIcon } from '@heroicons/react/24/outline';
@@ -57,6 +57,7 @@ export default function WalkInPage() {
   const [chosen, setChosen] = useState<Match | null>(null);
   const [matches, setMatches] = useState<Match[]>([]);
   const [asked, setAsked] = useState(false);          // the server asked: is it one of these?
+  const searching = useRef(0);                        // an answer to an older search is not shown
   const [otherPerson, setOtherPerson] = useState(false);
   const [stay, setStay] = useState(EMPTY_STAY);
   const [choices, setChoices] = useState<Choices | null>(null);
@@ -110,16 +111,16 @@ export default function WalkInPage() {
     if (chosen || asked || !mayFind) return;
     const wanted = [phone, name].filter(Boolean);
     if (!wanted.length) { setMatches([]); return; }
-    let here = true;
+    const mine = ++searching.current;
     const timer = setTimeout(() => {
       Promise.all(wanted.map((q) => api.get('/api/v1/guests/search/', { params: { q } })))
         .then((answers) => {
           const all: Match[] = answers.flatMap((r) => r.data.results ?? []);
-          if (here) setMatches(all.filter((m, i) => all.findIndex((x) => x.id === m.id) === i).slice(0, 5));
+          if (mine === searching.current) setMatches(all.filter((m, i) => all.findIndex((x) => x.id === m.id) === i).slice(0, 5));
         })
-        .catch(() => { if (here) setMatches([]); });   // a help only: the server checks the number again
+        .catch(() => { if (mine === searching.current) setMatches([]); });   // a help only: the server checks the number again
     }, 350);
-    return () => { here = false; clearTimeout(timer); };
+    return () => { searching.current += 1; clearTimeout(timer); };
   }, [phone, name, chosen, asked, mayFind]);
 
   const field = (key: keyof typeof EMPTY) => ({
@@ -137,7 +138,7 @@ export default function WalkInPage() {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => { const { value } = e.target; setStay((s) => ({ ...s, [key]: value })); },
   });
 
-  const choose = (m: Match) => { setChosen(m); setMatches([]); setAsked(false); setError(''); };
+  const choose = (m: Match) => { searching.current += 1; setChosen(m); setMatches([]); setAsked(false); setError(''); };
   const pickType = (x: TypeChoice) => {
     setTypeId(x.id);
     setRoomId(String(x.rooms[0].id));
@@ -178,6 +179,7 @@ export default function WalkInPage() {
     } catch (err: any) {
       const answer = err?.response?.data;
       if (answer?.code === 'GUEST_KNOWN') {
+        searching.current += 1;   // a search answering just now must not clear the question
         setMatches(answer.matches ?? []);
         setAsked(true);
       }

@@ -92,6 +92,23 @@ describe('walk-in', () => {
     expect(api.post.mock.calls[1][1].guest).toBeUndefined();
   });
 
+  it('a search that answers while the server asks does not take the question away', async () => {
+    let found: (value: any) => void = () => {};
+    api.get.mockImplementation((url: string) => (url.includes('search')
+      ? new Promise((resolve) => { found = resolve; }) : Promise.resolve({ data: choices() })));
+    const answer = refuse(409, { code: 'GUEST_KNOWN', error: 'There is already a guest with this phone number.',
+      matches: [{ id: 9, first_name: 'Juma', last_name: 'Ali', phone: '+255712345678' }] });
+    answer.catch(() => found({ data: { results: [] } }));
+    api.post.mockReturnValueOnce(answer);
+    render(<WalkInPage />);
+    await fill();
+    await waitFor(() => expect(api.get.mock.calls.some(([url]: any) => url.includes('search'))).toBe(true));
+    press();
+    await screen.findByText('This phone number is known. Is it this guest?');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    screen.getByText('This phone number is known. Is it this guest?');
+  });
+
   it('does not put a guest in a dirty room without a word, and offers no payment without the permission', async () => {
     allow('frontdesk.checkin', 'reservations.create');
     render(<WalkInPage />);

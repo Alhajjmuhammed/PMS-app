@@ -91,7 +91,7 @@ export default function NightAuditPage() {
       const existing = await api.get('/api/v1/reports/night-audits/', { params: { business_date: auditDate } });
       const allList: any[] = existing.data.results ?? existing.data;
       const list = allList.filter((a: any) => a.business_date === auditDate);
-      const pending = list.find((a: any) => a.status === 'PENDING');
+      const pending = list.find((a: any) => a.status === 'PENDING' || a.status === 'ROLLED_BACK');
       const inProgress = list.find((a: any) => a.status === 'IN_PROGRESS');
       const alreadyCompleted = list.find((a: any) => a.status === 'COMPLETED');
 

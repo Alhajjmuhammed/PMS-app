@@ -705,11 +705,6 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
                 {'error': 'Audit is already completed'},
                 status=status.HTTP_400_BAD_REQUEST
             )
-        if night_audit.status == NightAudit.Status.ROLLED_BACK:
-            return Response(
-                {'error': 'Audit has been rolled back'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
         
         serializer = StartNightAuditSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -723,8 +718,8 @@ class StartNightAuditView(FinancialRedactionMixin, APIView):
         if date_error:
             return Response({'error': date_error}, status=status.HTTP_400_BAD_REQUEST)
         
-        # Start the audit (or resume if already IN_PROGRESS)
-        if night_audit.status == NightAudit.Status.PENDING:
+        # Start the audit (again, after a rollback), or resume if already IN_PROGRESS
+        if night_audit.status in (NightAudit.Status.PENDING, NightAudit.Status.ROLLED_BACK):
             night_audit.status = NightAudit.Status.IN_PROGRESS
             night_audit.started_at = timezone.now()
             with transaction.atomic():

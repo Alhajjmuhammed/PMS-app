@@ -87,3 +87,33 @@ def test_the_forecast_does_not_change_by_itself():
     api = client(user_for(h['hotel'], 'ADMIN'))
     first, second = (api.get('/api/v1/reports/revenue-forecast/').data for _ in range(2))
     assert first == second and {f['forecasted_revenue'] for f in first['forecast']} == {123456.0}
+
+
+def rolled_back_day():
+    """Three closed days; the first one is rolled back."""
+    h = make_hotel(rooms=2)
+    owner = user_for(h['hotel'], 'ADMIN')
+    arrive(h, 0, owner, nights=5)
+    return h, client(owner), owner
+
+
+@pytest.mark.parametrize('by_hand', (True, False))
+def test_a_day_that_was_rolled_back_can_be_closed_again(day, by_hand):
+    h, api, owner = rolled_back_day()
+    first = h['today']
+    for _ in range(3):
+        run_night_audit(property_id=h['hotel'].pk)
+        day(24)
+    audit = NightAudit.objects.get(property=h['hotel'], business_date=first)
+    before = DailyStatistics.objects.filter(property=h['hotel'], date=first).values('rooms_sold', 'room_revenue').get()
+    assert api.post(f'/api/v1/reports/night-audits/{audit.pk}/rollback/').status_code == 200
+    if by_hand:
+        for step in ('start', 'complete'):
+            r = api.post(f'/api/v1/reports/night-audits/{audit.pk}/{step}/')
+            assert r.status_code == 200, r.content
+    else:
+        assert [r['business_date'] for r in run_night_audit(property_id=h['hotel'].pk)][0] == first.isoformat()
+    audit.refresh_from_db()
+    assert audit.status == 'COMPLETED'
+    # the same figures again, and no night charged twice
+    assert DailyStatistics.objects.filter(property=h['hotel'], date=first).values('rooms_sold', 'room_revenue').get() == before

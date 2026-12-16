@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { hotelTime, toLocalDateString } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { describeLog } from '@/lib/auditText';
 
 interface AuditLog {
   id: number;
@@ -41,6 +42,11 @@ const MODELS: Record<string, string> = {
   invoice: msg('Invoice'), payment: msg('Payment'), fiscalreceipt: msg('TRA receipt'),
   housekeepingtask: msg('Housekeeping task'), activitylog: msg('Audit log'),
   emaillog: msg('Email message'), smslog: msg('SMS message'),
+  foliodiscount: msg('Discount'), companyaccount: msg('Company account'), companysettlement: msg('Company payment'),
+  cashiershift: msg('Cashier shift'), exchangerate: msg('Exchange rate'), checkout: msg('Check-out'),
+  propertychannel: msg('Booking site'), poslink: msg('Restaurant'), linksettings: msg('Room charges'), staysettings: msg('Room charges'),
+  employee: msg('Employee'), payrun: msg('Pay run'), payslip: msg('Payslip'), payitem: msg('Allowance or deduction'),
+  staffloan: msg('Salary advance'), rateset: msg('Payroll rates'), payrollsettings: msg('Payroll settings'),
 };
 
 export default function AuditLogsPage() {
@@ -151,7 +157,7 @@ export default function AuditLogsPage() {
         ['ID', t('Timestamp'), t('User'), t('Email'), t('Action'), t('Resource'), `${t('Resource')} ID`, t('Details'), t('IP Address')],
         exportedLogs.map((log) => [
           log.id, format(hotelTime(log.timestamp), 'yyyy-MM-dd HH:mm:ss'), log.user_name, log.user_email,
-          t(log.action_display || log.action), t(MODELS[log.model_name?.toLowerCase()] ?? log.model_name), log.object_id, log.description, log.ip_address,
+          t(log.action_display || log.action), t(MODELS[log.model_name?.toLowerCase()] ?? log.model_name), log.object_id, describeLog(log.description ?? ''), log.ip_address,
         ]));
       showToast(exportedLogs.length === 1 ? t('Exported 1 log') : t('Exported {count} logs', { count: exportedLogs.length }));
     } catch (err) {
@@ -308,7 +314,7 @@ export default function AuditLogsPage() {
                     <td className={`${tdClass} text-xs text-slate-500 font-mono hidden md:table-cell`}>{log.ip_address}</td>
                     <td className={`${tdClass} hidden lg:table-cell`}>
                       {log.description ? (
-                        <span className="text-xs text-slate-600">{log.description}</span>
+                        <span className="text-xs text-slate-600">{describeLog(log.description)}</span>
                       ) : (
                         <span className="text-slate-400 text-xs">-</span>
                       )}

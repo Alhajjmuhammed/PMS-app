@@ -209,6 +209,15 @@ class ReservationRoom(models.Model):
         on_delete=models.PROTECT,
         related_name='reservation_rooms'
     )
+    # The guest is in a room of another type but keeps the price agreed for this one
+    # (empty: the price is that of room_type).
+    priced_as = models.ForeignKey(
+        'rooms.RoomType',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+'
+    )
     room = models.ForeignKey(
         'rooms.Room',
         on_delete=models.SET_NULL,

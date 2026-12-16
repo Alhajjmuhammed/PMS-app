@@ -3,19 +3,28 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
-import { apiErrorMessage } from '@/lib/apiErrors';
+import { apiErrorMessage, isForbiddenError } from '@/lib/apiErrors';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  TagIcon, PlusIcon,
+  TagIcon, PlusIcon, CalendarDaysIcon, CalendarIcon, BanknotesIcon, SunIcon,
   PencilSquareIcon, TrashIcon,
 } from '@heroicons/react/24/outline';
 import {
-  PageHeader, StatGrid, StatCard, TableCard, LoadingState, EmptyState,
+  PageHeader, Tabs, TableCard, LoadingState, EmptyState,
   SlideOver, SlideOverActions, FormSection, ConfirmDialog, Toast,
   btnPrimary, thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
+import { formatMoney, hasDecimals } from '@/lib/format';
+import { deniedLookupMessage } from '@/lib/objectRules';
 import { msg, t, tCode } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
+import DayPrices from './DayPrices';
+import PriceCalendar from './PriceCalendar';
+import SeasonPrices from './SeasonPrices';
+import Seasons from './Seasons';
+import { RoomType, Season, bySeasonRank } from './shared';
+
+type Tab = 'calendar' | 'seasons' | 'prices' | 'days' | 'plans';
 
 const RATE_TYPES: Record<string, string> = {
   RACK: msg('Rack Rate'), BAR: msg('Best Available Rate'), CORPORATE: msg('Corporate Rate'), GOVERNMENT: msg('Government Rate'),
@@ -36,6 +45,13 @@ export default function RatesPage() {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
+  const [tab, setTab] = useState<Tab>('calendar');
+  const [roomTypes, setRoomTypes] = useState<RoomType[] | null>(null);
+  const [typesDenied, setTypesDenied] = useState(false);
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [season, setSeason] = useState('');
+  const [day, setDay] = useState<{ type: number; day: string } | null>(null);
+
   const showToast = (msg: string, ok = true) => {
     setToast({ msg, ok });
     setTimeout(() => setToast(null), 3500);
@@ -43,7 +59,25 @@ export default function RatesPage() {
 
   useEffect(() => {
     loadRates();
+    api.get('/api/v1/rooms/types/', { params: { page_size: 500 } })
+      .then((r) => setRoomTypes((r.data.results ?? r.data).filter((x: RoomType) => x.is_active !== false)))
+      .catch((err) => {
+        setRoomTypes([]);
+        if (isForbiddenError(err)) setTypesDenied(true);
+        else showToast(apiErrorMessage(err, t('The room types could not be loaded.')), false);
+      });
+    if (canManage) loadSeasons();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadSeasons = async () => {
+    try {
+      const { data } = await api.get('/api/v1/rates/seasons/', { params: { all: 1, page_size: 500 } });
+      setSeasons([...(data.results ?? data)].sort((a: Season, b: Season) => a.start_date.localeCompare(b.start_date) || bySeasonRank(a, b)));
+    } catch (err) {
+      showToast(apiErrorMessage(err, t('The seasons could not be loaded.')), false);
+    }
+  };
 
   const loadRates = async () => {
     try {
@@ -114,7 +148,19 @@ export default function RatesPage() {
     }
   };
 
-  const typeCount = new Set(rates.map((r) => r.rate_type).filter(Boolean)).size;
+  // "TZS" of the hotel: the code formatMoney writes in front of an amount
+  const currency = formatMoney(0).split('\u00a0')[0];
+  const step = hasDecimals(currency) ? '0.01' : '1';
+  const usable = rates.filter((r) => r.is_active !== false);
+  const tabs: { key: Tab; label: string; icon: typeof TagIcon }[] = [
+    { key: 'calendar', label: t('What a night costs'), icon: CalendarDaysIcon },
+    ...(canManage ? [
+      { key: 'seasons' as const, label: t('Seasons'), icon: SunIcon },
+      { key: 'prices' as const, label: t('Prices'), icon: BanknotesIcon },
+      { key: 'days' as const, label: t('Single days'), icon: CalendarIcon },
+    ] : []),
+    { key: 'plans', label: t('Rate Plans'), icon: TagIcon },
+  ];
 
   return (
     <Layout>
@@ -125,22 +171,40 @@ export default function RatesPage() {
           icon={TagIcon}
           title={t('Rate Management')}
           subtitle={`${rates.length === 1 ? t('1 rate plan') : t('{count} rate plans', { count: rates.length })}${canManage ? '' : ` · ${t('active plans, view only')}`}`}
-          actions={canManage ? (
+          actions={canManage && tab === 'plans' ? (
             <button onClick={openNew} className={btnPrimary}>
               <PlusIcon className="w-4 h-4" /> {t('New Rate Plan')}
             </button>
           ) : undefined}
         />
 
-        <StatGrid cols={2}>
-          <StatCard label={t('Rate Plans')} value={rates.length} />
-          <StatCard label={t('Rate Types')} value={typeCount} tone="brand" />
-        </StatGrid>
+        <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-        {loading ? (
+        {tab !== 'plans' && typesDenied && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{deniedLookupMessage(['room types'])}</p>
+        )}
+        {tab !== 'plans' && (!roomTypes || loading) && <LoadingState />}
+        {roomTypes && !loading && !typesDenied && <>
+          {tab === 'calendar' && (
+            <PriceCalendar roomTypes={roomTypes} plans={usable}
+              onDay={canManage ? (type, date) => { setDay({ type, day: date }); setTab('days'); } : undefined} />
+          )}
+          {tab === 'seasons' && (
+            <Seasons seasons={seasons} onChange={loadSeasons} say={showToast} onPrices={(id) => { setSeason(String(id)); setTab('prices'); }} />
+          )}
+          {tab === 'prices' && (
+            <SeasonPrices plans={rates} roomTypes={roomTypes} seasons={seasons} season={season} onSeason={setSeason}
+              onNewPlan={() => { setTab('plans'); openNew(); }} currency={currency} step={step} say={showToast} />
+          )}
+          {tab === 'days' && (
+            <DayPrices plans={usable} roomTypes={roomTypes} start={day} onStarted={() => setDay(null)} currency={currency} step={step} say={showToast} />
+          )}
+        </>}
+
+        {tab === 'plans' && (loading ? (
           <LoadingState />
         ) : rates.length === 0 ? (
-          <EmptyState icon={TagIcon} title={t('No rates configured')} />
+          <EmptyState icon={TagIcon} title={t('No rates configured')} text={t('Until there is a plan, every night costs the price of the room type.')} />
         ) : (
           <TableCard>
             <table className="table-actions w-full text-sm">
@@ -183,7 +247,7 @@ export default function RatesPage() {
               </tbody>
             </table>
           </TableCard>
-        )}
+        ))}
       </div>
 
       <SlideOver

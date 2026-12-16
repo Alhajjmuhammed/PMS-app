@@ -199,7 +199,7 @@ def test_rows_are_locked_in_one_order(h, user):
         assert order[:2] == ['Reservation', 'Room'] and set(order[2:]) == {'Folio'}
         order.clear()
         move_old(client(user), stay, h['rooms'][1])
-        assert order == ['Reservation', 'Room']
+        assert order == ['Reservation', 'RoomType', 'Room']
 
 
 def test_second_desk_waiting_for_the_lock_sees_the_first_guest(h, c, user):

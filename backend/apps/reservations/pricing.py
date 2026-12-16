@@ -49,7 +49,7 @@ def book_room(reservation, room_type, nightly=None, rate=None, **fields):
 def _price_nights(line, start, end):
     """Prices of nights that were not agreed yet, for a guest who keeps the room."""
     nightly, _plan = PricingService.price_stay(
-        line.room_type, start, end, line.adults, line.children, line.reservation.rate_plan, ignore_closed=True)
+        line.priced_as or line.room_type, start, end, line.adults, line.children, line.reservation.rate_plan, ignore_closed=True)
     return {night['date']: night['rate'] for night in nightly}
 
 
@@ -78,6 +78,38 @@ def change_dates(reservation):
     if lines:
         reservation.total_amount = sum((line.total_rate for line in lines), Decimal('0'))
         reservation.save(update_fields=['total_amount'])
+
+
+def put_in_room(line, room):
+    """
+    The guest of this line is in ``room``. A room of another type is counted as used of its
+    own type; the price stays that of the type the guest booked.
+    """
+    if room.room_type_id != line.room_type_id:
+        line.priced_as_id = line.priced_as_id or line.room_type_id
+        if line.priced_as_id == room.room_type_id:
+            line.priced_as_id = None
+        line.room_type_id = room.room_type_id
+    line.room = room
+    line.save(update_fields=['room', 'room_type', 'priced_as'])
+
+
+def reprice_nights(line, rates):
+    """
+    Agree other prices for some nights of the stay ({date: rate}); the rest keeps its price.
+    The room type the guest is in is the one he pays for from now on.
+    """
+    reservation = line.reservation
+    start, end = reservation.check_in_date, reservation.check_out_date
+    agreed = {detail.date: detail.rate for detail in line.rate_details.all()}
+    days = [start + timedelta(days=i) for i in range((end - start).days)]
+    nights = {day: rates.get(day, agreed.get(day, line.rate_per_night)) for day in days}
+    line.rate_details.all().delete()
+    _store(line, nights)
+    line.priced_as = None
+    line.save(update_fields=['total_rate', 'rate_per_night', 'priced_as'])
+    reservation.total_amount = sum((x.total_rate for x in reservation.rooms.all()), Decimal('0'))
+    reservation.save(update_fields=['total_amount'])
 
 
 def night_rate(line, night):

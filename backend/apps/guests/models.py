@@ -282,6 +282,15 @@ class LoyaltyProgram(models.Model):
         blank=True,
         help_text=_('What one point is worth when a guest pays with points. Empty: points cannot pay a bill.')
     )
+    spend_per_point = models.DecimalField(
+        _('amount for one point'),
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_('Members get one point for every full amount of this size they paid when they check out. '
+                    'Empty: points are only given by hand.')
+    )
     is_active = models.BooleanField(_('active'), default=True)
     
     class Meta:
@@ -337,6 +346,7 @@ class LoyaltyTransaction(models.Model):
     description = models.CharField(_('description'), max_length=200)
     reference = models.CharField(_('reference'), max_length=100, blank=True)
     balance_after = models.PositiveIntegerField(_('balance after'))
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_at = models.DateTimeField(_('created at'), auto_now_add=True)
     
     class Meta:

@@ -167,6 +167,7 @@ class LoyaltyProgramSerializer(serializers.ModelSerializer):
             'description',
             'points_per_currency',
             'point_value',
+            'spend_per_point',
             'is_active',
             'tiers_count'
         
@@ -180,6 +181,24 @@ class LoyaltyProgramSerializer(serializers.ModelSerializer):
         if value is not None and value <= 0:
             raise serializers.ValidationError("The value of a point must be greater than zero.")
         return value
+
+    def validate_spend_per_point(self, value):
+        """Empty (points are only given by hand) or more than zero."""
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("The amount for one point must be greater than zero.")
+        return value
+
+    def validate(self, data):
+        from apps.billing.loyalty import check_worth
+        from apps.billing.payments import PaymentError
+        data = super().validate(data)
+        now = self.instance
+        try:
+            check_worth(data.get('spend_per_point', getattr(now, 'spend_per_point', None)),
+                        data.get('point_value', getattr(now, 'point_value', None)))
+        except PaymentError as e:
+            raise serializers.ValidationError({'point_value': str(e)})
+        return data
 
     def validate_points_per_currency(self, value):
         """Validate points per currency is positive."""
@@ -210,6 +229,18 @@ class LoyaltyTierSerializer(serializers.ModelSerializer):
         
         read_only_fields = ['id']
     
+    def validate(self, data):
+        """Two levels that start at the same number of points: nobody could tell which one counts."""
+        data = super().validate(data)
+        program = data.get('program', getattr(self.instance, 'program', None))
+        points = data.get('min_points', getattr(self.instance, 'min_points', None))
+        same = LoyaltyTier.objects.filter(program=program, min_points=points)
+        if self.instance is not None:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise serializers.ValidationError({'min_points': 'Another level starts at the same number of points.'})
+        return data
+
     def validate_min_points(self, value):
         """Validate min points is non-negative."""
         if value < 0:
@@ -235,6 +266,7 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
     transaction_type_display = serializers.CharField(
         source='get_transaction_type_display', read_only=True
     )
+    created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True, default='')
     
     class Meta:
         ref_name = 'LoyaltyTransactionSerializerExtended'
@@ -248,7 +280,7 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
             'reference',
             'balance_after',
             'created_at',
-            'guest_name', 'transaction_type_display'
+            'guest_name', 'transaction_type_display', 'created_by_name'
         
         ]
         
@@ -289,6 +321,7 @@ class LoyaltyTransactionSerializer(serializers.ModelSerializer):
         with transaction.atomic():
             guest = Guest.objects.select_for_update(no_key=True).get(pk=guest.pk)
             validated_data['guest'] = guest
+            validated_data['created_by'] = user if user and user.is_authenticated else None
             return self._apply(guest, points, validated_data)
 
     def _apply(self, guest, points, validated_data):

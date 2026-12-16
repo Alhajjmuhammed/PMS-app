@@ -19,6 +19,7 @@ urlpatterns = [
     
     # Date Rates (overrides)
     path('date-rates/', rate_plan_views.DateRateListCreateView.as_view(), name='date_rate_list'),
+    path('date-rates/range/', rate_plan_views.DateRateRangeView.as_view(), name='date_rate_range'),
     path('date-rates/<int:pk>/', rate_plan_views.DateRateDetailView.as_view(), name='date_rate_detail'),
     path('date-rates/date/<str:date>/', rate_plan_views.DateRateByDateView.as_view(), name='date_rate_by_date'),
     
@@ -29,6 +30,7 @@ urlpatterns = [
     
     # Rate Calculation
     path('calculate/', rate_plan_views.CalculateRateView.as_view(), name='calculate_rate'),
+    path('calendar/', rate_plan_views.PriceCalendarView.as_view(), name='price_calendar'),
     path('stats/', rate_plan_views.RateStatsView.as_view(), name='rate_stats'),
     
     # Seasons (existing)

@@ -198,6 +198,9 @@ VIEW_PERMS = {
     'guests.guests_views.LoyaltyTransactionsByGuestView': {'GET': 'loyalty.view'},
     'guests.guests_views.EarnLoyaltyPointsView': {'POST': 'loyalty.adjust'},
     'guests.guests_views.RedeemLoyaltyPointsView': {'POST': 'loyalty.redeem'},
+    'guests.guests_views.LoyaltyMembersView': {'GET': 'loyalty.view'},
+    # whoever may redeem points works with the guests of the program
+    'guests.guests_views.JoinLoyaltyView': {'POST': 'loyalty.redeem', 'DELETE': 'loyalty.redeem'},
     'guests.guests_views.GuestLoyaltyDashboardView': {'GET': 'loyalty.view'},
     'guests.views.GuestLoyaltyBalanceView': {'GET': 'loyalty.view'},
 
@@ -213,6 +216,8 @@ VIEW_PERMS = {
     'frontdesk.checkin_views.RoomMoveDetailView': _crud('frontdesk.view', None, 'frontdesk.room_move'),
     'frontdesk.checkin_views.WalkInListCreateView': _crud('frontdesk.view', 'frontdesk.checkin'),
     'frontdesk.checkin_views.WalkInDetailView': _crud('frontdesk.view', None, 'frontdesk.checkin', 'frontdesk.checkin'),
+    # POST also needs reservations.create, and billing.payment for a payment (checked in the view)
+    'frontdesk.walkin_views.WalkInCheckInView': {'GET': 'frontdesk.checkin', 'POST': 'frontdesk.checkin'},
     'frontdesk.checkin_views.ConvertWalkInView': {'POST': 'frontdesk.convert'},
     'frontdesk.checkin_views.FrontDeskDashboardView': {'GET': 'frontdesk.view'},
     'frontdesk.views.CheckInView': {'POST': 'frontdesk.checkin'},
@@ -222,7 +227,7 @@ VIEW_PERMS = {
     'frontdesk.views.ArrivalsView': {'GET': 'frontdesk.view'},
     'frontdesk.views.DeparturesView': {'GET': 'frontdesk.view'},
     'frontdesk.views.InHouseView': {'GET': 'frontdesk.view'},
-    'frontdesk.views.RoomMoveView': {'POST': 'frontdesk.room_move'},
+    'frontdesk.views.RoomMoveView': {'GET': 'frontdesk.room_move', 'POST': 'frontdesk.room_move'},
     'frontdesk.guest_message_views.GuestMessageListCreateView': _crud('frontdesk.view', 'frontdesk.messages'),
     'frontdesk.guest_message_views.GuestMessageDetailView': _crud('frontdesk.view', None, 'frontdesk.messages',
                                                                   'frontdesk.messages'),
@@ -334,6 +339,8 @@ VIEW_PERMS = {
     'rates.rate_plan_views.RoomRateByPlanView': {'GET': 'rates.view'},
     'rates.rate_plan_views.BulkRoomRateCreateView': {'POST': 'rates.manage'},
     'rates.rate_plan_views.DateRateListCreateView': _crud('rates.manage', 'rates.manage'),
+    'rates.rate_plan_views.DateRateRangeView': {'POST': 'rates.manage'},
+    'rates.rate_plan_views.PriceCalendarView': {'GET': 'rates.view'},
     'rates.rate_plan_views.DateRateDetailView': _crud('rates.manage', None, 'rates.manage', 'rates.manage'),
     'rates.rate_plan_views.DateRateByDateView': {'GET': 'rates.view'},
     'rates.rate_plan_views.YieldRuleListCreateView': _crud('rates.manage', 'rates.manage'),

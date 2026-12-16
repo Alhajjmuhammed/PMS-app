@@ -90,4 +90,5 @@ def check_out(request, reservation, **details):
             'message': f"The hotel owes the guest {money(bill['credit'], reservation.hotel)}. The folio stays open "
                        'until it is refunded.'})
     return record, {'warnings': warnings, 'unpaid_amount': f'{record.unpaid_amount:.2f}',
+                    'points_earned': bill.get('points_earned', 0) if bill else 0,
                     'folio_id': bill['folio_id'] if bill else None}

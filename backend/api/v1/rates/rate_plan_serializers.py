@@ -64,6 +64,12 @@ class RatePlanSerializer(PropertyUniqueMixin, serializers.ModelSerializer):
         return data
 
 
+def room_rate_exists(rate_plan, room_type, season, but=None):
+    """unique_together does not see two rows without a season."""
+    found = RoomRate.objects.filter(rate_plan=rate_plan, room_type=room_type, season=season)
+    return (found.exclude(pk=but.pk) if but else found).exists()
+
+
 class RoomRateSerializer(serializers.ModelSerializer):
     """Serializer for room rates."""
     
@@ -99,6 +105,14 @@ class RoomRateSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate room rate."""
+        now = self.instance
+        for name, value in data.items():
+            if name.endswith('_rate') or name.startswith('extra_'):
+                if value is not None and value < 0:
+                    raise serializers.ValidationError({name: 'The price cannot be negative.'})
+        plan, room_type, season = (data.get(name, getattr(now, name, None)) for name in ('rate_plan', 'room_type', 'season'))
+        if room_rate_exists(plan, room_type, season, now):
+            raise serializers.ValidationError('This room type already has a price in this plan and season. Change that one.')
         single_rate = data.get('single_rate')
         double_rate = data.get('double_rate')
 
@@ -135,9 +149,17 @@ class DateRateSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate date rate."""
-        rate = data.get('rate')
-        if rate and rate < 0:
+        now = self.instance
+        rate = data.get('rate', getattr(now, 'rate', None))
+        if rate is not None and rate < 0:
             raise serializers.ValidationError("Rate cannot be negative.")
+        if rate is None and not data.get('is_closed', getattr(now, 'is_closed', False)):
+            raise serializers.ValidationError({'rate': 'Enter a price, or close the day.'})
+        # unique_together does not see two rows for all plans
+        same = DateRate.objects.filter(**{name: data.get(name, getattr(now, name, None))
+                                          for name in ('room_type', 'rate_plan', 'date')})
+        if (same.exclude(pk=now.pk) if now else same).exists():
+            raise serializers.ValidationError({'date': 'This day already has its own price. Change that one.'})
         
         return data
 
@@ -233,4 +255,32 @@ class RateCalculationSerializer(serializers.Serializer):
         if check_out <= check_in:
             raise serializers.ValidationError("Check-out must be after check-in.")
         
+        return data
+
+
+class DateRangeSerializer(serializers.Serializer):
+    """The same price (or "closed for sale") for single days, or for every day of a range."""
+
+    room_types = serializers.ListField(
+        child=serializers.PrimaryKeyRelatedField(queryset=RoomType.objects.all()), min_length=1, max_length=100)
+    rate_plan = serializers.PrimaryKeyRelatedField(queryset=RatePlan.objects.all(), required=False, allow_null=True,
+                                                   default=None)
+    start_date = serializers.DateField()
+    end_date = serializers.DateField()
+    weekdays = serializers.ListField(child=serializers.IntegerField(min_value=0, max_value=6), required=False,
+                                     help_text='0 = Monday ... 6 = Sunday; empty: every day')
+    rate = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False, allow_null=True,
+                                    default=None)
+    is_closed = serializers.BooleanField(default=False)
+    # Take the own prices and closings of these days away: the usual price counts again
+    clear = serializers.BooleanField(default=False)
+
+    def validate(self, data):
+        days = (data['end_date'] - data['start_date']).days + 1
+        if days < 1:
+            raise serializers.ValidationError({'end_date': 'The last day is before the first day.'})
+        if days > 366:
+            raise serializers.ValidationError({'end_date': 'At most one year at once.'})
+        if not data['clear'] and data['rate'] is None and not data['is_closed']:
+            raise serializers.ValidationError({'rate': 'Enter a price, or close the day.'})
         return data

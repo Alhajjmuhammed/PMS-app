@@ -11,6 +11,8 @@ import {
 import Layout from '@/components/Layout';
 import QuoteBox from '@/components/QuoteBox';
 import GuestEmails from '@/components/GuestEmails';
+import RoomMovePanel from '@/components/RoomMovePanel';
+import RoomMoves from '@/components/RoomMoves';
 import StayRoomCharges from '@/components/StayRoomCharges';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
@@ -23,7 +25,7 @@ import {
   PlusIcon, EyeIcon, PencilSquareIcon,
   XCircleIcon, CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon,
   CheckCircleIcon, ArrowRightCircleIcon, ArrowLeftCircleIcon,
-  ClockIcon, Squares2X2Icon, NoSymbolIcon, MagnifyingGlassIcon, CalendarIcon,
+  ClockIcon, ArrowsRightLeftIcon, Squares2X2Icon, NoSymbolIcon, MagnifyingGlassIcon, CalendarIcon,
 } from '@heroicons/react/24/outline';
 import {
   PageHeader, StatGrid, StatCard, Tabs, TableCard, LoadingState, EmptyState,
@@ -106,7 +108,7 @@ interface Room {
   status: string;
 }
 
-type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin' | 'checkout';
+type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin' | 'checkout' | 'move';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'];
 
@@ -531,6 +533,15 @@ export default function ReservationsPage() {
                               <PencilSquareIcon className="w-4 h-4" />
                             </button>
                           )}
+                          {can('frontdesk.room_move') && r.status === 'CHECKED_IN' && (
+                            <button
+                              onClick={() => { setSelected(r); setPanel('move'); }}
+                              title={t('Move room')}
+                              className="p-1.5 rounded-lg text-brand-500 hover:text-brand-700 hover:bg-brand-50 transition-colors"
+                            >
+                              <ArrowsRightLeftIcon className="w-4 h-4" />
+                            </button>
+                          )}
                           {canCancelReservation(permissions, r.status) && (
                             <button
                               onClick={() => openCancel(r)}
@@ -593,6 +604,12 @@ export default function ReservationsPage() {
             <button onClick={() => setPanel('checkout')} disabled={saving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 transition-colors">
               <ArrowLeftCircleIcon className="w-4 h-4" /> {t('Check Out')}
+            </button>
+          )}
+          {can('frontdesk.room_move') && selected.status === 'CHECKED_IN' && (
+            <button onClick={() => setPanel('move')} disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 disabled:opacity-60 transition-colors">
+              <ArrowsRightLeftIcon className="w-4 h-4" /> {t('Move room')}
             </button>
           )}
           {canReinstateReservation(permissions, selected.status) && (
@@ -713,6 +730,8 @@ export default function ReservationsPage() {
             </div>
           )}
 
+          {can('frontdesk.view') && ['CHECKED_IN', 'CHECKED_OUT'].includes(selected.status) && <RoomMoves reservationId={selected.id} />}
+
           {/* Staff activity */}
           {(selected.created_by_name || selected.modified_by_name || selected.cancelled_by_name ||
             selected.checked_in_by_name || selected.checked_out_by_name) && (
@@ -738,6 +757,11 @@ export default function ReservationsPage() {
           ]} />
         </>}
       </SlideOver>
+
+      {panel === 'move' && selected && (
+        <RoomMovePanel of={{ reservation: selected.id }} onClose={closePanel}
+          onMoved={(text) => { closePanel(); showToast(text); loadAll(); }} />
+      )}
 
       {/* ── CHECK-IN slide-over ── */}
       <SlideOver

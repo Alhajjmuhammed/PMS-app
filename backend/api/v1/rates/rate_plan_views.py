@@ -2,11 +2,13 @@
 Views for Rates Management
 """
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters
+from django.shortcuts import get_object_or_404
 from django.db.models import Avg, Min, Max, Q
 from django.db import transaction
 from datetime import timedelta
@@ -14,6 +16,8 @@ from decimal import Decimal
 
 from apps.core.money import property_currency
 from apps.rates.models import RatePlan, RoomRate, DateRate, YieldRule
+from apps.rates.services import PricingService
+from apps.rooms.models import RoomType
 from .rate_plan_serializers import (
     RatePlanSerializer,
     RatePlanDetailSerializer,
@@ -21,11 +25,13 @@ from .rate_plan_serializers import (
     DateRateSerializer,
     YieldRuleSerializer,
     BulkRoomRateSerializer,
+    DateRangeSerializer,
+    room_rate_exists,
     RateCalculationSerializer
 )
 from api.permissions import IsAdminOrManager, IsFrontDeskOrAbove
 from api.scoping import scope_serializer
-from api.params import parse_date
+from api.params import parse_date, parse_decimal, parse_id, to_id
 
 
 # ===== Rate Plans =====
@@ -89,7 +95,7 @@ class RoomRateListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = RoomRateSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['rate_plan', 'room_type', 'is_active']
+    filterset_fields = ['rate_plan', 'room_type', 'season', 'is_active']
     ordering_fields = ['single_rate', 'double_rate']
     ordering = ['room_type__name']
     
@@ -103,7 +109,13 @@ class RoomRateListCreateView(generics.ListCreateAPIView):
             ).select_related('rate_plan', 'room_type')
         return RoomRate.objects.all().select_related('rate_plan', 'room_type')
     
+    @transaction.atomic
     def perform_create(self, serializer):
+        data = serializer.validated_data
+        # two people adding the same price: the second waits here and is told
+        list(RatePlan.objects.select_for_update(no_key=True).filter(pk=data['rate_plan'].pk).values_list('pk', flat=True))
+        if room_rate_exists(data['rate_plan'], data['room_type'], data.get('season')):
+            raise ValidationError('This room type already has a price in this plan and season. Change that one.')
         serializer.save()
 
 
@@ -196,7 +208,7 @@ class DateRateListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsAdminOrManager]
     serializer_class = DateRateSerializer
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['room_type', 'is_closed']
+    filterset_fields = ['room_type', 'rate_plan', 'is_closed']
     ordering_fields = ['date', 'rate']
     ordering = ['date']
     
@@ -220,8 +232,77 @@ class DateRateListCreateView(generics.ListCreateAPIView):
         
         return queryset
     
-    def perform_create(self, serializer):
-        serializer.save()
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        # one at a time per room type: a second tap finds the day of the first (DateRateSerializer)
+        room_type = request.data.get('room_type') if hasattr(request.data, 'get') else None
+        if str(room_type or '').isdigit():
+            list(RoomType.objects.select_for_update(no_key=True).filter(pk=to_id(room_type) or 0).values_list('pk', flat=True))
+        return super().create(request, *args, **kwargs)
+
+
+class DateRateRangeView(APIView):
+    """
+    POST: one price, or "closed for sale", for every day of a range (weekdays only, if
+    given); days that have their own price get the new one. ``clear`` takes them away.
+    Sending it twice gives the same result.
+    """
+    permission_classes = [IsAuthenticated, IsAdminOrManager]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = scope_serializer(DateRangeSerializer(data=request.data, context={'request': request}), request)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        room_types, plan = data['room_types'], data['rate_plan']
+        prop = None if request.user.is_superuser and request.user.assigned_property is None \
+            else request.user.assigned_property
+        if any(rt.hotel_id != (prop.pk if prop else room_types[0].hotel_id) for rt in room_types) or (
+                plan and plan.property_id != room_types[0].hotel_id):
+            raise ValidationError({'room_types': 'Room type belongs to a different property.'})
+        # one at a time per room type (no unique constraint for days of all plans)
+        list(RoomType.objects.select_for_update(no_key=True).filter(
+            pk__in=[rt.pk for rt in room_types]).order_by('pk').values_list('pk', flat=True))
+        count = (data['end_date'] - data['start_date']).days + 1
+        days = [data['start_date'] + timedelta(days=i) for i in range(count)]
+        if data.get('weekdays'):
+            days = [day for day in days if day.weekday() in data['weekdays']]
+        existing = DateRate.objects.filter(room_type__in=room_types, rate_plan=plan, date__in=days)
+        if data['clear']:
+            deleted = existing.count()
+            existing.delete()
+            return Response({'days': deleted})
+        existing.delete()
+        DateRate.objects.bulk_create(
+            DateRate(room_type=rt, rate_plan=plan, date=day, rate=data['rate'], is_closed=data['is_closed'])
+            for rt in room_types for day in days)
+        return Response({'days': len(days) * len(set(room_types))})
+
+
+class PriceCalendarView(APIView):
+    """
+    GET ?room_type=&start_date=&end_date=&adults=&children=&rate_plan=: what a night costs
+    on each day and which rule gave the price (before tax). At most 62 days.
+    """
+    permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
+
+    def get(self, request):
+        prop = request.user.assigned_property
+        query = request.query_params
+        room_type = get_object_or_404(
+            RoomType.objects.filter(**({'hotel': prop} if prop else {})).select_related('hotel'),
+            pk=parse_id(query.get('room_type'), 'room_type', required=True))
+        plan_id = parse_id(query.get('rate_plan'), 'rate_plan')
+        plan = get_object_or_404(RatePlan, pk=plan_id, property=room_type.hotel) if plan_id else None
+        start = parse_date(query, 'start_date', required=True)
+        end = parse_date(query, 'end_date', required=True)
+        if not 0 <= (end - start).days < 62:
+            raise ValidationError({'end_date': 'Ask for 1 to 62 days.'})
+        people = [int(parse_decimal(query.get(name, default), name, minimum=least, maximum=50, places=0))
+                  for name, default, least in (('adults', '2', 1), ('children', '0', 0))]
+        days = PricingService.price_calendar(room_type, start, end, *people, rate_plan=plan)
+        return Response({'currency': property_currency(room_type.hotel), 'days': [
+            {**day, 'rate': None if day['rate'] is None else f"{day['rate']:.2f}"} for day in days]})
 
 
 class DateRateDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -320,8 +401,6 @@ class CalculateRateView(APIView):
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
     def post(self, request):
-        from apps.rates.services import PricingService
-
         serializer = scope_serializer(RateCalculationSerializer(data=request.data), request)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

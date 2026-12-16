@@ -8,6 +8,8 @@ from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
+from apps.billing.loyalty import active_program, level_of
+from apps.guests.phone import with_phone
 from apps.reservations.models import Reservation
 from api.locking import LockedUpdateMixin
 from api.permissions import IsFrontDeskOrAbove
@@ -129,10 +131,9 @@ class GuestSearchView(APIView):
         )
         
         prop = request.user.assigned_property
-        if prop:
-            guests = guests.filter(home_property=prop)
-        
-        guests = guests[:20]
+        mine = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
+        # the same number written another way: 0712 345 678 finds +255712345678
+        guests = mine.filter(Q(pk__in=guests.values('pk')) | Q(pk__in=with_phone(mine, query).values('pk')))[:20]
         
         return Response({
             'results': GuestSerializer(guests, many=True, context={'request': request}).data
@@ -320,12 +321,7 @@ class GuestLoyaltyBalanceView(APIView):
             guest_qs = Guest.objects.all()
         guest = get_object_or_404(guest_qs, pk=guest_id)
         
-        # Get last transaction for current balance
-        last_transaction = LoyaltyTransaction.objects.filter(
-            guest=guest
-        ).order_by('-created_at').first()
-        
-        balance = last_transaction.balance_after if last_transaction else 0
+        balance = guest.loyalty_points
         
         # Get total earned and redeemed
         stats = LoyaltyTransaction.objects.filter(guest=guest).aggregate(
@@ -336,10 +332,7 @@ class GuestLoyaltyBalanceView(APIView):
         # Determine tier
         tier = None
         if balance > 0:
-            tier_obj = LoyaltyTier.objects.filter(
-                program__property=guest.home_property,
-                min_points__lte=balance
-            ).order_by('-min_points').first()
+            tier_obj = level_of(active_program(guest.home_property), balance)
             
             if tier_obj:
                 tier = {

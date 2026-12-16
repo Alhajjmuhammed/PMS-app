@@ -168,6 +168,10 @@ class RoomMoveSerializer(serializers.ModelSerializer):
     from_room_number = serializers.CharField(source='from_room.room_number', read_only=True)
     to_room_number = serializers.CharField(source='to_room.room_number', read_only=True)
     moved_by_name = serializers.CharField(source='moved_by.get_full_name', read_only=True)
+    from_room_type = serializers.CharField(source='from_room.room_type.name', read_only=True)
+    to_room_type = serializers.CharField(source='to_room.room_type.name', read_only=True)
+    reservation = serializers.IntegerField(source='check_in.reservation_id', read_only=True)
+    confirmation_number = serializers.CharField(source='check_in.reservation.confirmation_number', read_only=True)
     
     class Meta:
         ref_name = 'RoomMoveSerializerExtended'
@@ -181,11 +185,12 @@ class RoomMoveSerializer(serializers.ModelSerializer):
             'reason',
             'notes',
             'moved_by',
-            'guest_name', 'from_room_number', 'to_room_number', 'moved_by_name'
-        
+            'guest_name', 'from_room_number', 'to_room_number', 'moved_by_name',
+            'from_room_type', 'to_room_type', 'reservation', 'confirmation_number',
+            'new_price', 'price_before', 'price_after',
         ]
         
-        read_only_fields = ['id', 'moved_by', 'move_time']
+        read_only_fields = ['id', 'moved_by', 'move_time', 'new_price', 'price_before', 'price_after']
     
     def validate(self, data):
         """Validate room move."""

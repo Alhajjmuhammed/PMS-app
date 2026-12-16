@@ -160,6 +160,11 @@ class RoomMove(models.Model):
         null=True
     )
     notes = models.TextField(_('notes'), blank=True)
+    # Price of the nights that were not on the bill yet, before and after the move (before
+    # tax). Empty: nothing to choose (same room type), or a move made before this was kept.
+    new_price = models.BooleanField(_('price of the new room'), null=True, blank=True)
+    price_before = models.DecimalField(_('price before'), max_digits=12, decimal_places=2, null=True, blank=True)
+    price_after = models.DecimalField(_('price after'), max_digits=12, decimal_places=2, null=True, blank=True)
     
     class Meta:
         verbose_name = _('room move')

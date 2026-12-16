@@ -7,7 +7,7 @@
  * Use these instead of hand-written copies so every page stays consistent.
  */
 
-import { ReactNode, useCallback, useEffect, useRef } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import {
@@ -449,17 +449,35 @@ export function ConfirmDialog({
 
 /* ── Toast (top-right) ──────────────────────────────────────────────────── */
 
+/** How long a message can be read at least, also when the page takes it away earlier (an older message's timer did). */
+const TOAST_MS = { ok: 2500, error: 8000 };
+
 export function Toast({ toast }: { toast: { msg: string; ok: boolean } | null }) {
-  if (!toast) return null;
+  const [shown, setShown] = useState(toast);
+  const since = useRef(0);
+  useEffect(() => {
+    if (toast) {
+      since.current = Date.now();
+      setShown(toast);
+      return undefined;
+    }
+    const timer = setTimeout(() => setShown(null), Math.max(0, since.current + (shown?.ok ? TOAST_MS.ok : TOAST_MS.error) - Date.now()));
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toast]);
+  if (!shown) return null;
   return (
-    <div className={clsx(
-      'fixed top-5 right-5 z-[60] flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
-      toast.ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white',
+    <div role={shown.ok ? 'status' : 'alert'} className={clsx(
+      'fixed top-5 right-5 z-[60] flex max-w-[min(32rem,calc(100vw-2.5rem))] items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium',
+      shown.ok ? 'bg-emerald-700 text-white' : 'bg-red-600 text-white',
     )}>
-      {toast.ok
+      {shown.ok
         ? <CheckCircleIcon className="w-5 h-5 flex-shrink-0" />
         : <ExclamationCircleIcon className="w-5 h-5 flex-shrink-0" />}
-      {toast.msg}
+      <span className="min-w-0 break-words">{shown.msg}</span>
+      <button type="button" aria-label={t('Close')} onClick={() => setShown(null)} className="-mr-1 rounded p-0.5 hover:bg-white/20">
+        <XMarkIcon className="h-4 w-4" />
+      </button>
     </div>
   );
 }

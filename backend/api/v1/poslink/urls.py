@@ -13,5 +13,7 @@ urlpatterns = [
     path('links/<int:pk>/test/', views.LinkTestView.as_view(), name='link_test'),
     path('stays/<int:pk>/', views.StayView.as_view(), name='stay'),
     path('statement/', views.StatementView.as_view(), name='statement'),
+    path('charges/<int:pk>/order/', views.OrderView.as_view(), name='order'),
+    path('charges/<int:pk>/order/printed/', views.OrderPrintedView.as_view(), name='order_printed'),
     path('links/<int:pk>/differences/', views.DifferencesView.as_view(), name='differences'),
 ]

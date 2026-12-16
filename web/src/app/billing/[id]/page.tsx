@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
 import api from '@/lib/api';
@@ -14,6 +14,7 @@ import type { SecondCurrency } from '@/lib/secondCurrency';
 import { forgetRecordedKey, isDefiniteAnswer, NO_ANSWER_TEXT, sendError, sendOnce } from '@/lib/requestKey';
 import PaymentFields, { EMPTY_PAYMENT, paymentBody } from '@/components/billing/PaymentFields';
 import FolioCorrections, { type Correction } from '@/components/billing/FolioCorrections';
+import { OrderNumber, RestaurantOrderPanel } from '@/components/billing/RestaurantOrder';
 import clsx from 'clsx';
 import {
   CreditCardIcon, DocumentArrowDownIcon, ArrowLeftIcon, DocumentTextIcon, PlusIcon,
@@ -40,7 +41,7 @@ interface Charge {
   charge_date: string;
   discount: number | null;
   /** Only on charges of a connected restaurant. */
-  restaurant?: { note: string; taken_back: boolean; reason: string };
+  restaurant?: { note: string; taken_back: boolean; reason: string; charge?: number; order?: string };
   /** The charge this line takes back. */
   void_of: number | null;
   /** Posted by mistake and taken back by a line of its own. */
@@ -97,6 +98,9 @@ export default function FolioDetailPage() {
 
   // Void, refund, discount
   const [correction, setCorrection] = useState<Correction | null>(null);
+  // The restaurant order behind a line
+  const [order, setOrder] = useState<{ id: number; number: string } | null>(null);
+  const closeOrder = useCallback(() => setOrder(null), []);
 
   // Close folio confirm
   const [confirmClose, setConfirmClose] = useState(false);
@@ -370,7 +374,10 @@ export default function FolioDetailPage() {
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{showDate(parseLocalDate(c.charge_date))}</td>
                       <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
-                        <span className={c.restaurant?.taken_back || c.voided ? 'line-through' : undefined}>{tServer(c.description)}</span>
+                        <span className={c.restaurant?.taken_back || c.voided ? 'line-through' : undefined}>
+                          <OrderNumber text={tServer(c.description)} number={c.restaurant?.charge ? c.restaurant.order : ''}
+                            onOpen={() => setOrder({ id: c.restaurant!.charge!, number: c.restaurant!.order! })} />
+                        </span>
                         {c.restaurant && (
                           <span className="block text-xs text-slate-500">
                             {!c.restaurant.taken_back ? tServer(c.restaurant.note)
@@ -583,6 +590,8 @@ export default function FolioDetailPage() {
           onDone={(changed, message) => { setFolio(changed); setCorrection(null); showToast(message); }}
         />
       )}
+
+      {order && <RestaurantOrderPanel chargeId={order.id} number={order.number} onClose={closeOrder} />}
 
       {/* ── Close folio confirm ── */}
       <ConfirmDialog

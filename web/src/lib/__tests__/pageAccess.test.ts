@@ -37,13 +37,13 @@ const EXPECTED_EXTRA: Record<string, string[]> = {
   FRONT_DESK: ['/quick-actions', '/checkin', '/checkout', '/reservations', '/reservations/new',
     '/reservations/calendar', '/reservations/[id]', '/reservations/[id]/edit', '/rooms', '/rooms/[id]',
     '/rooms/types', '/rooms/types/[id]', '/guests', '/guests/new', '/guests/[id]', '/maintenance',
-    '/maintenance/new', '/maintenance/[id]', '/pos', '/billing', '/billing/companies', '/billing/[id]', '/billing/[id]/invoice', '/billing/fiscal-receipts', '/rates'],
+    '/maintenance/new', '/maintenance/[id]', '/pos', '/billing', '/billing/companies', '/billing/[id]', '/billing/[id]/invoice', '/restaurant-charges/[id]/copy', '/billing/fiscal-receipts', '/rates'],
   HOUSEKEEPING: ['/rooms', '/rooms/[id]', '/rooms/types', '/rooms/types/[id]', '/housekeeping',
     '/housekeeping/new', '/housekeeping/[id]'],
   MAINTENANCE: ['/rooms', '/rooms/[id]', '/rooms/types', '/rooms/types/[id]', '/maintenance',
     '/maintenance/new', '/maintenance/[id]'],
   ACCOUNTANT: ['/reservations', '/reservations/calendar', '/reservations/[id]', '/guests', '/guests/[id]',
-    '/billing', '/billing/new', '/billing/[id]', '/billing/[id]/invoice', '/billing/fiscal-receipts', '/billing/payments', '/billing/companies', '/billing/reports', '/cashier', '/reports',
+    '/billing', '/billing/new', '/billing/[id]', '/billing/[id]/invoice', '/restaurant-charges/[id]/copy', '/billing/fiscal-receipts', '/billing/payments', '/billing/companies', '/billing/reports', '/cashier', '/reports',
     '/reports/revenue', '/reports/occupancy', '/reports/guests', '/reports/export', '/night-audit',
     '/payroll', '/payroll/runs/[id]', '/payroll/employees', '/payroll/rates', '/payroll/reports', '/payroll/payslips/[id]',
     '/my-payslips', '/my-payslips/[id]'],
@@ -61,6 +61,7 @@ const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/settings/guest-emails': [],
   '/restaurant': ['property.settings'],
   '/restaurant-charges': ['billing.view'],
+  '/restaurant-charges/[id]/copy': ['billing.view'],
   '/quick-actions': ['frontdesk.view'],                       // frontdesk/dashboard-stats/
   '/checkin': ['reservations.view', 'frontdesk.checkin'],     // -> /reservations?status=CONFIRMED
   '/checkout': ['reservations.view', 'frontdesk.checkout'],   // -> /reservations?status=CHECKED_IN

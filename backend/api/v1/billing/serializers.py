@@ -65,6 +65,9 @@ class FolioChargeSerializer(serializers.ModelSerializer):
             first = getattr(obj, 'pos_charge', None)
             data['restaurant'] = {'note': TAX_NOTE, 'taken_back': bool(first and first.reversed_at),
                                   'reason': first.reverse_reason if first else ''}
+            charge = first or getattr(obj, 'pos_reversal', None)
+            if charge:   # the order behind it (api/v1/poslink/views.OrderView)
+                data['restaurant'].update(charge=charge.pk, order=charge.order_number)
         return data
 
 

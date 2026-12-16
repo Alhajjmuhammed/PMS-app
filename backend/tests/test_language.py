@@ -227,6 +227,10 @@ def test_restaurant_connection_has_a_swahili_text():
     texts = _texts_of('apps/poslink/services.py', {'LinkRefused': 0, 'LinkError': 0, '_bad': 0, 'add': 1, 'append': 0})
     texts |= _texts_of('apps/poslink/client.py', {'LinkError': 0})
     texts |= _texts_of('api/v1/poslink/views.py', {'LinkRefused': 0})
+    order = _texts_of('apps/poslink/order_copy.py', {})    # the web and the app
+    assert len(order) == 4 and all(x in WEB and x in MOBILE for x in order)
+    assert 'This restaurant order was not found.' in WEB and 'This restaurant order was not found.' in MOBILE
+    assert all(x in MOBILE for x in _texts_of('apps/poslink/client.py', {'LinkError': 0}) if '{}' not in x)
     texts = {x for x in texts if not TO_THE_RESTAURANT.search(x)}
     assert len(texts) > 25
     known = {re.sub(r'\{\w+\}', '{}', k) for k in WEB}

@@ -885,6 +885,12 @@ def line_words(description):
             'values': {**({'name': name} if name else {}), 'number': number}}
 
 
+def order_behind(line):
+    """Which charge (and order) a restaurant line of a bill comes from, its taking back included."""
+    charge = getattr(line, 'pos_charge', None) or getattr(line, 'pos_reversal', None)
+    return {'restaurant_charge': charge.pk, 'order_number': charge.order_number} if charge else {}
+
+
 # ── reports ──────────────────────────────────────────────────────────────────
 
 def report_line(prop, start, end=None):

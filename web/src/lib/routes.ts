@@ -118,6 +118,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteRule> = {
   '/modules': { kind: 'superuser' },
   '/plan': { kind: 'superuser' },
   '/restaurant': { kind: 'any', perms: ['property.settings'], restaurant: 'setup' },
+  '/restaurant-charges/[id]/copy': any('billing.view'),   // of a line on a bill: also after the restaurant was disconnected
   '/restaurant-charges': { kind: 'any', perms: ['billing.view'], restaurant: true },
   '/property': anyNoProperty('property.view'),
   '/audit-logs': anyNoProperty('audit.view'),

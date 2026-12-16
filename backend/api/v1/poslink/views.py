@@ -9,6 +9,7 @@ from io import StringIO
 
 from django.http import Http404, HttpResponse
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -23,8 +24,8 @@ from apps.billing.invoice_sw import translator
 from apps.core.business_date import property_today
 from apps.core.money import property_currency
 from apps.frontdesk.models import CheckIn
-from apps.poslink import client, services
-from apps.poslink.models import LinkSettings, PosLink, StaySettings
+from apps.poslink import client, order_copy, services
+from apps.poslink.models import LinkSettings, PosLink, RoomCharge, StaySettings
 from apps.poslink.services import LinkRefused, amount_text
 from apps.properties.models import Property
 
@@ -307,3 +308,39 @@ class DifferencesView(_StaffView):
                 'The restaurant system cannot send its list yet. Check the differences there.'
                 if exc.status == 404 else services.trouble(link, exc), 'NO_ANSWER') from None
         return Response({**found, 'from': start.isoformat(), 'to': end.isoformat()})
+
+
+# ── the order behind a charge ────────────────────────────────────────────────
+
+def _own_charge(request, pk):
+    """
+    A charge on a bill of the caller's hotel, as the bills themselves (a system admin who chose no
+    hotel: any). It stays readable when the hotel has no restaurant any more: so does the bill.
+    """
+    charges = RoomCharge.objects.exclude(state=RoomCharge.State.BURNED).select_related('link__property', 'folio')
+    prop = request.user.assigned_property
+    if prop or not is_system_admin(request.user):
+        charges = charges.filter(link__property=prop)
+    charge = charges.filter(pk=pk).first()
+    if charge is None:
+        raise NotFound('This restaurant order was not found.')
+    return charge
+
+
+class OrderView(_StaffView):
+    """What the guest ordered, for one restaurant line on a bill."""
+    required_perms = {'GET': 'billing.view'}
+
+    def get(self, request, pk):
+        return Response(order_copy.view(_own_charge(request, pk)))
+
+
+class OrderPrintedView(_StaffView):
+    """Called when somebody prints the copy: it is written to the audit log."""
+    required_perms = {'POST': 'billing.view'}
+
+    def post(self, request, pk):
+        charge = _own_charge(request, pk)
+        audit(request, 'PRINT', f'Copy of restaurant order {charge.order_number} printed, room {charge.room}',
+              target=charge, prop=charge.link.property, extra={'folio': charge.folio and charge.folio.folio_number})
+        return Response({'ok': True})

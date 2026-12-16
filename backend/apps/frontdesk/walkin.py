@@ -115,7 +115,7 @@ def walk_in(hotel, user, *, room_id, nights, adults, children, guest_id=None, ne
     if room_type is None:
         raise FrontDeskError('Room not found', 'NOT_FOUND', 404)
     if AvailabilityService.room_type_free_count(hotel.pk, room_type.pk, today, until) < 1:
-        raise FrontDeskError(f'No {room_type.name} rooms available for {today.isoformat()} to {until.isoformat()}.',
+        raise FrontDeskError(AvailabilityService.no_rooms_text(hotel.pk, room_type, today, until),
                              'NO_AVAILABILITY', 409, available=0)
     try:
         price, nightly, plan = _price(room_type, today, until, adults, children, rate)

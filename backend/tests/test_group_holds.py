@@ -96,6 +96,18 @@ class TestKept:
         no_show = make_res(h, start=10, nights=1, status='NO_SHOW', assign=False)
         assert h['api'].post(f'/api/v1/reservations/{no_show.pk}/reinstate/').status_code == 409
 
+    def test_the_refusal_says_why(self, h):
+        group(h, rooms=3)
+        assert [book(h).status_code for _ in range(2)] == [201, 201]
+        assert 'are kept for a group.' in book(h).data['error']       # 2 sold, the last 3 kept
+        group(h, rooms=1, start=30, cutoff=20)
+        for _ in range(4):
+            book(h, 30, 1)
+        Reservation.objects.filter(check_in_date=day(h, 30)).update(check_out_date=day(h, 33))
+        GroupBooking.objects.filter(check_in_date=day(h, 30)).update(status='CANCELLED')
+        assert book(h, 30).status_code == 201
+        assert book(h, 30).data['error'].startswith('No ')            # simply full
+
     def test_booking_sites(self, h):
         group(h, 4)
         site = PropertyChannel.objects.create(channel=Channel.objects.create(name='Site', code='S'), property=h['hotel'],

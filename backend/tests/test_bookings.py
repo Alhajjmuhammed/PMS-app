@@ -119,6 +119,7 @@ class TestTogether:
         assert resp.status_code == 200 and len(resp.data['confirmed']) == 3
         assert h['api'].post(f'{url}confirm/').data['code'] == 'NOTHING_TO_DO'
         first, second, third = Reservation.objects.order_by('pk')
+        Reservation.objects.update(check_in_date=h['today'], check_out_date=h['today'] + (first.check_out_date - first.check_in_date))
         check_in_guest(first.pk, h['rooms'][0].pk, h['user'])
         page = h['api'].get(url).data
         assert [r['can_cancel'] for r in page['rooms']] == [False, True, True]

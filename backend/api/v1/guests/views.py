@@ -8,6 +8,7 @@ from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from apps.guests.models import Guest, GuestDocument, GuestPreference, Company, LoyaltyProgram, LoyaltyTier, LoyaltyTransaction
+from apps.guests.phone import with_phone
 from apps.reservations.models import Reservation
 from api.locking import LockedUpdateMixin
 from api.permissions import IsFrontDeskOrAbove
@@ -129,10 +130,9 @@ class GuestSearchView(APIView):
         )
         
         prop = request.user.assigned_property
-        if prop:
-            guests = guests.filter(home_property=prop)
-        
-        guests = guests[:20]
+        mine = Guest.objects.filter(home_property=prop) if prop else Guest.objects.all()
+        # the same number written another way: 0712 345 678 finds +255712345678
+        guests = mine.filter(Q(pk__in=guests.values('pk')) | Q(pk__in=with_phone(mine, query).values('pk')))[:20]
         
         return Response({
             'results': GuestSerializer(guests, many=True, context={'request': request}).data

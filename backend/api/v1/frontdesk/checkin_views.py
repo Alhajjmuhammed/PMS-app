@@ -261,6 +261,12 @@ class WalkInDetailView(generics.RetrieveUpdateDestroyAPIView):
             qs = qs.filter(property=prop)
         return qs
 
+    def perform_destroy(self, instance):
+        if instance.is_converted:
+            from rest_framework.exceptions import ValidationError as DRFValidationError
+            raise DRFValidationError({'detail': 'This walk-in is already a booking, so it cannot be deleted.'})
+        instance.delete()
+
 
 class ConvertWalkInView(APIView):
     """Convert walk-in to reservation."""

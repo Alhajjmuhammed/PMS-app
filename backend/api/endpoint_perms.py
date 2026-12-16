@@ -213,6 +213,8 @@ VIEW_PERMS = {
     'frontdesk.checkin_views.RoomMoveDetailView': _crud('frontdesk.view', None, 'frontdesk.room_move'),
     'frontdesk.checkin_views.WalkInListCreateView': _crud('frontdesk.view', 'frontdesk.checkin'),
     'frontdesk.checkin_views.WalkInDetailView': _crud('frontdesk.view', None, 'frontdesk.checkin', 'frontdesk.checkin'),
+    # POST also needs reservations.create, and billing.payment for a payment (checked in the view)
+    'frontdesk.walkin_views.WalkInCheckInView': {'GET': 'frontdesk.checkin', 'POST': 'frontdesk.checkin'},
     'frontdesk.checkin_views.ConvertWalkInView': {'POST': 'frontdesk.convert'},
     'frontdesk.checkin_views.FrontDeskDashboardView': {'GET': 'frontdesk.view'},
     'frontdesk.views.CheckInView': {'POST': 'frontdesk.checkin'},

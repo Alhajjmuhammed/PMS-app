@@ -22,6 +22,7 @@
   "A room with this number already exists in this property.": "Chumba chenye namba hii kipo tayari katika hoteli hii.",
   "A valid integer is required.": "Weka namba kamili iliyo sahihi.",
   "A valid number is required.": "Weka namba iliyo sahihi.",
+  "A value that was sent is too large or has characters that cannot be stored.": "Kuna thamani iliyotumwa ambayo ni kubwa mno au ina herufi zisizoweza kuhifadhiwa.",
   "A {method} payment can only be entered in {currency}.": "Malipo ya {method} huwekwa kwa {currency} tu.",
   "A {method} payment can only be given back the same way: no money was received for it.": "Malipo ya {method} hurudishwa kwa njia hiyohiyo tu: hakuna fedha iliyopokelewa.",
   "AAA Rate": "Bei ya AAA",

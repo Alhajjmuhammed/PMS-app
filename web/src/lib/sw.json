@@ -53,6 +53,7 @@
   "A room with this number already exists in this property.": "Chumba chenye namba hii kipo tayari katika hoteli hii.",
   "A valid integer is required.": "Weka namba kamili iliyo sahihi.",
   "A valid number is required.": "Weka namba iliyo sahihi.",
+  "A value that was sent is too large or has characters that cannot be stored.": "Kuna thamani iliyotumwa ambayo ni kubwa mno au ina herufi zisizoweza kuhifadhiwa.",
   "A verification code has been sent to your email": "Namba ya uthibitisho imetumwa kwenye barua pepe yako",
   "A verification code has been sent to your phone": "Namba ya uthibitisho imetumwa kwenye simu yako",
   "A working list of this hotel, not an official form.": "Orodha ya kazi ya hoteli hii, si fomu rasmi.",

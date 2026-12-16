@@ -249,7 +249,7 @@ def test_offers_are_not_saved_by_themselves():
     assert [(x['kind'], x['rate']) for x in page['suggestions']] == [('VAT', '15'), ('LEVY', '12'), ('INFRASTRUCTURE', '')]
     assert page['warnings'] == [] and not s.hotel.taxes.exists()
     s.tax({k: v for k, v in page['suggestions'][1].items() if k != 'why'})
-    assert [x['kind'] for x in s.api.get(f'{TAXES}advice/').data['suggestions']] == ['VAT', 'INFRASTRUCTURE']
+    assert [x['kind'] for x in s.api.get(f'{TAXES}advice/').data['suggestions']] == ['INFRASTRUCTURE']
     for place, kinds in (('MAINLAND', [('VAT', '18')]), ('OTHER', []), ('', [])):
         s.hotel.location = place
         s.hotel.save()

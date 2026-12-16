@@ -73,6 +73,9 @@ def warnings(prop):
 def advice(prop):
     """For the settings page: what can be added, and what looks wrong."""
     have = {kind_of(t) for t in prop.taxes.all()}
+    either = {Kind.VAT.value, Kind.LEVY.value}
+    if any(t.is_active and kind_of(t) in either for t in prop.taxes.all()):
+        have |= either   # one or the other, never both
     return {
         'location': prop.location, 'star_rating': prop.star_rating,
         'suggestions': [s for s in SUGGESTIONS.get(prop.location, ()) if s['kind'] not in have],

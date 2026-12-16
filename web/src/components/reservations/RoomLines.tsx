@@ -39,6 +39,12 @@ export default function RoomLines({ rooms, onChange, roomTypes, checkIn, checkOu
 }) {
   const change = (i: number, patch: Partial<RoomLine>) => onChange(rooms.map((r, at) => (at === i ? { ...r, ...patch } : r)));
   const many = rooms.length > 1;
+  // A single room has no fields for a name and a price: what was typed there for one of
+  // several rooms must not stay behind unseen when that room is the last one left.
+  const takeOut = (i: number) => {
+    const rest = rooms.filter((_, at) => at !== i);
+    onChange(rest.length === 1 && !detailed ? rest.map((r) => ({ ...r, guest_name: '', room_rate: '' })) : rest);
+  };
   const [totals, setTotals] = useState<Record<number, number | null>>({});
   const prices = rooms.map((_, i) => totals[i] ?? null);
   return (
@@ -48,7 +54,7 @@ export default function RoomLines({ rooms, onChange, roomTypes, checkIn, checkOu
           {many && (
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-slate-700">{t('Room {number} of {total}', { number: i + 1, total: rooms.length })}</p>
-              <button type="button" onClick={() => onChange(rooms.filter((_, at) => at !== i))}
+              <button type="button" onClick={() => takeOut(i)}
                 aria-label={t('Take out room {number}', { number: i + 1 })}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
                 <TrashIcon className="h-4 w-4" />

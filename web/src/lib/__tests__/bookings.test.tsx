@@ -127,6 +127,16 @@ describe('New reservation', () => {
     expect(posts('/reservations/create/')).toEqual([expect.objectContaining({ guest_id: 1, room_type_id: 1, adults: 1, children: 0, check_in_date: '2027-01-05' })]);
   });
 
+  it('the price of a room that was one of two does not stay behind, shown but not sent', async () => {
+    answers();
+    await open();
+    fireEvent.click(screen.getByText('Add another room'));
+    fireEvent.change(document.getElementById('rate-1')!, { target: { value: '50000' } });
+    expect(screen.getByText(/2 nights at .*50,000/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Take out room 1'));
+    expect(screen.queryByText(/50,000/)).toBeNull();
+  });
+
   it('two rooms become one booking, and its page opens', async () => {
     await open();
     (api.post as jest.Mock).mockResolvedValue({ data: { id: 1, booking, reservations: [] } });

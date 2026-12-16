@@ -67,6 +67,7 @@ export default function WalkInPage() {
   const [pay, setPay] = useState(false);
   const [payment, setPayment] = useState<PaymentForm>(EMPTY_PAYMENT);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');     // gone as soon as the rooms are there
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [round, setRound] = useState(0);              // raise it to ask for rooms and prices again
@@ -81,8 +82,8 @@ export default function WalkInPage() {
     setLoading(true);
     const timer = setTimeout(() => {
       api.get<Choices>(URL, { params: { nights, adults, children, ...(rate !== '' ? { rate } : {}) } })
-        .then(({ data }) => { if (here) setChoices(data); })
-        .catch((err) => { if (here) { setChoices(null); setError(apiErrorMessage(err, t('The free rooms could not be loaded.'))); } })
+        .then(({ data }) => { if (here) { setChoices(data); setLoadError(''); } })
+        .catch((err) => { if (here) { setChoices(null); setLoadError(apiErrorMessage(err, t('The free rooms could not be loaded.'))); } })
         .finally(() => { if (here) setLoading(false); });
     }, 300);
     return () => { here = false; clearTimeout(timer); };
@@ -96,7 +97,8 @@ export default function WalkInPage() {
     if (!choices) return;
     const now = choices.types.find((x) => x.id === typeId);
     if (!now || !usable(now)) { setTypeId(null); setRoomId(''); return; }
-    if (!now.rooms.some((r) => String(r.id) === roomId)) setRoomId(String(now.rooms[0].id));
+    // another room than the one ticked as "not clean, all the same"
+    if (!now.rooms.some((r) => String(r.id) === roomId)) { setRoomId(String(now.rooms[0].id)); setDirtyOk(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choices]);
 
@@ -192,7 +194,7 @@ export default function WalkInPage() {
     setChoices(null);
   };
 
-  const errorBox = error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>;
+  const errorBox = (error || loadError) && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error || loadError}</p>;
   const header = <PageHeader icon={UserPlusIcon} title={t('Walk-in guest')} subtitle={t('A guest without a booking: straight into a room')} />;
 
   if (done) {

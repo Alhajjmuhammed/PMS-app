@@ -18,6 +18,7 @@ from apps.frontdesk.models import CheckIn, RoomMove, WalkIn
 from apps.frontdesk.services import FrontDeskError, check_in_guest, move_choices, move_guest
 from apps.guests.models import Guest
 from api.idempotency import send_once
+from api.params import parse_id
 from api.permissions import IsFrontDeskOrAbove
 from .serializers import (
     CheckInSerializer, CheckOutSerializer, 
@@ -136,16 +137,22 @@ class CheckOutView(APIView):
 
 class RoomMoveView(APIView):
     """
-    GET ?reservation=<id>: the free rooms and what the move would cost (move_choices).
+    GET ?reservation=<id> or ?room=<id> (who is in it): the free rooms and what the move would cost (move_choices).
     POST: move the guest; with an idempotency key a second press answers with the same move.
     """
     permission_classes = [IsAuthenticated, IsFrontDeskOrAbove]
 
     def get(self, request):
         prop = request.user.assigned_property
-        pk = request.query_params.get('reservation', '')
-        reservation = Reservation.objects.select_related('hotel').filter(
-            pk=pk, **({'hotel': prop} if prop else {})).first() if pk.isdecimal() else None
+        mine = Reservation.objects.select_related('hotel').filter(**({'hotel': prop} if prop else {}))
+        pk, room = (parse_id(request.query_params.get(name), name) for name in ('reservation', 'room'))
+        if room:   # the guest who is in this room now
+            reservation = mine.filter(status=Reservation.Status.CHECKED_IN, check_in__room_id=room,
+                                      check_in__check_out__isnull=True).first()
+            if reservation is None:
+                return Response({'error': 'No guest is in this room.'}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            reservation = mine.filter(pk=pk).first() if pk else None
         if reservation is None:
             return Response({'error': 'Reservation not found'}, status=status.HTTP_404_NOT_FOUND)
         try:

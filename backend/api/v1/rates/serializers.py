@@ -27,14 +27,21 @@ class SeasonSerializer(serializers.ModelSerializer):
     class Meta:
         model = Season
         fields = ['id', 'property', 'property_name', 'name', 'start_date', 'end_date', 'priority', 'is_active']
+        extra_kwargs = {'property': {'required': False}}   # the user's own hotel (view)
     
     def validate(self, data):
         """Validate season dates."""
-        if data.get('start_date') and data.get('end_date'):
-            if data['end_date'] <= data['start_date']:
-                raise serializers.ValidationError({
-                    'end_date': 'End date must be after start date.'
-                })
+        start, end = (data.get(name, getattr(self.instance, name, None)) for name in ('start_date', 'end_date'))
+        if start and end and end < start:   # (a season of one day is fine)
+            raise serializers.ValidationError({'end_date': 'The last day is before the first day.'})
+        prop = getattr(self.instance, 'property', None) or self.context['request'].user.assigned_property \
+            or data.get('property')
+        if prop is None:
+            raise serializers.ValidationError({'property': 'This field is required.'})
+        same = Season.objects.filter(property=prop, name__iexact=data.get('name', getattr(self.instance, 'name', '')),
+                                     start_date=start, end_date=end)
+        if (same.exclude(pk=self.instance.pk) if self.instance else same).exists():   # also the same form sent twice
+            raise serializers.ValidationError({'name': 'This season already exists.'})
         return data
 
 

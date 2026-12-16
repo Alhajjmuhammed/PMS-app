@@ -1,8 +1,10 @@
+from django.db import transaction
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 from apps.rates.models import RatePlan, Season, RoomRate, DateRate, Package, Discount, YieldRule
+from apps.properties.models import Property
 from api.permissions import IsAdminOrManager
 from .serializers import (
     RatePlanSerializer, SeasonSerializer, 
@@ -48,11 +50,20 @@ class SeasonListView(generics.ListCreateAPIView):
     serializer_class = SeasonSerializer
     
     def get_queryset(self):
-        queryset = Season.objects.filter(is_active=True)
+        queryset = Season.objects.all()
+        if self.request.query_params.get('all') != '1':   # the rates page shows the switched-off ones too
+            queryset = queryset.filter(is_active=True)
         if hasattr(self.request.user, 'assigned_property') and self.request.user.assigned_property:
             queryset = queryset.filter(property=self.request.user.assigned_property)
         return queryset.order_by('start_date')
     
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        # one at a time: a second tap finds the season of the first (SeasonSerializer)
+        list(Property.objects.select_for_update(no_key=True).filter(
+            pk=request.user.assigned_property_id).values_list('pk', flat=True))
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         prop = self.request.user.assigned_property
         if prop:

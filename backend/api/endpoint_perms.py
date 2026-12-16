@@ -339,6 +339,8 @@ VIEW_PERMS = {
     'rates.rate_plan_views.RoomRateByPlanView': {'GET': 'rates.view'},
     'rates.rate_plan_views.BulkRoomRateCreateView': {'POST': 'rates.manage'},
     'rates.rate_plan_views.DateRateListCreateView': _crud('rates.manage', 'rates.manage'),
+    'rates.rate_plan_views.DateRateRangeView': {'POST': 'rates.manage'},
+    'rates.rate_plan_views.PriceCalendarView': {'GET': 'rates.view'},
     'rates.rate_plan_views.DateRateDetailView': _crud('rates.manage', None, 'rates.manage', 'rates.manage'),
     'rates.rate_plan_views.DateRateByDateView': {'GET': 'rates.view'},
     'rates.rate_plan_views.YieldRuleListCreateView': _crud('rates.manage', 'rates.manage'),

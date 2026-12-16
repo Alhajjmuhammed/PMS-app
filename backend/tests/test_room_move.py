@@ -222,7 +222,8 @@ def test_another_hotels_guest(h, c):
     stay, _ = check_in_guest(res.pk, other['rooms'][0].pk, None)
     assert c.get(URL, {'reservation': res.pk}).status_code == 404
     assert move(c, stay, h['rooms'][1]).status_code == 404
-    assert c.get(URL, {'reservation': 'x'}).status_code == 404
+    assert c.get(URL).status_code == 404 and c.get(URL, {'reservation': 'x'}).status_code == 400
+    assert c.get(URL, {'room': stay.room_id}).status_code == 404
 
 
 def test_check_in_to_another_type_keeps_the_price_and_counts_the_room(h):
@@ -278,3 +279,10 @@ def test_two_moves_into_one_room(h):
     move_guest(a.pk, h['rooms'][2].pk, 'x', h['user'])
     with pytest.raises(FrontDeskError):
         move_guest(b.pk, h['rooms'][2].pk, 'x', h['user'])
+
+
+def test_the_room_page_finds_the_guest_by_the_room(h, c):
+    stay = stay_in(h)
+    r = c.get(URL, {'room': h['rooms'][0].pk})
+    assert (r.status_code, r.data['check_in_id'], r.data['guest_name']) == (200, stay.pk, stay.guest.full_name)
+    assert c.get(URL, {'room': h['rooms'][1].pk}).status_code == 404

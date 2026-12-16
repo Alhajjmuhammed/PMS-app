@@ -69,6 +69,32 @@ class PricingService:
         return nights, rate_plan
 
     @staticmethod
+    def price_calendar(room_type, start, end, adults=2, children=0, rate_plan=None):
+        """
+        What one night costs a guest who arrives that day, for every day from ``start`` to
+        ``end``, and which rule gave the price. The rules are those of price_stay: a longer
+        stay adds up the same nights (another plan may count when plans ask for more nights).
+        [{'date', 'rate' (Decimal or None), 'closed', 'source', 'season', 'plan', 'rules'}]
+        """
+        days = []
+        day = start
+        while day <= end:
+            plan = rate_plan or PricingService.default_plan(room_type.hotel_id, room_type.pk, day)
+            tomorrow = day + timedelta(days=1)
+            nights, _error = PricingService.nightly_rates(plan, room_type, day, tomorrow, adults, children, True)
+            row = {'date': day, 'rate': None, 'closed': False, 'source': None, 'season': None, 'rules': [],
+                   'plan': plan.name if plan else None}
+            if nights:
+                PricingService._apply_yield_rules(room_type.hotel, nights, day, tomorrow)
+                night = nights[0]
+                row.update(rate=max(night['rate'], Decimal('0')).quantize(CENT, ROUND_HALF_UP), source=night['source'],
+                           closed=night['closed'], season=night['season'] if night['source'] != 'BASE' else None,
+                           rules=[{'name': rule.name, 'percent': rule.adjustment_percent} for rule in night.get('rules', [])])
+            days.append(row)
+            day = tomorrow
+        return days
+
+    @staticmethod
     def calculate_room_rate(room_type_id, rate_plan_id, check_in_date, check_out_date, adults=1, children=0):
         """
         A quote for a stay: the nights of ``price_stay`` plus the tax the folio will
@@ -169,7 +195,7 @@ class PricingService:
         """
         Price of every night of a stay (check-in night up to, not including, the
         check-out day) before yield rules and tax. Returns (nights, error):
-        nights = [{'date', 'rate' (Decimal), 'season'}]. ``rate_plan`` None: only the
+        nights = [{'date', 'rate' (Decimal), 'season', 'source', 'closed'}]. ``rate_plan`` None: only the
         date rates for all plans and the base rate count.
 
         Per night:
@@ -178,7 +204,7 @@ class PricingService:
             with no base rate either, an error;
           - the price: a date rate (DateRate) of this plan, else one for all plans; else
             the rate's day-of-week rate; else single (1 adult) / double (2+ adults) rate;
-            a closed date is an error;
+            a closed date is an error (a date rate without a price only closes the day);
           - plus extra_adult per adult beyond 2 and extra_child per child.
         """
         from apps.rates.models import DateRate
@@ -205,10 +231,15 @@ class PricingService:
         while day < check_out_date:
             room_rate, season = PricingService.room_rate_for_night(day, seasons, rates_by_season)
             date_rate = date_rates.get(day)
-            if room_rate is None and date_rate is None and base_rate <= 0:
-                return None, f'No rate found for date {day}'
             if date_rate is not None and date_rate.is_closed and not ignore_closed:
                 return None, f'Room type closed on {day}'
+            closed = date_rate is not None and date_rate.is_closed
+            if date_rate is not None and date_rate.rate is None:
+                date_rate = None   # only closed for sale: the usual price counts
+            if room_rate is None and date_rate is None and base_rate <= 0:
+                return None, f'No rate found for date {day}'
+            # which rule gave the price (PricingService.price_calendar shows it)
+            source = 'DATE' if date_rate is not None else 'BASE' if room_rate is None else 'SEASON' if season else 'PLAN'
             if room_rate is None:
                 rate = date_rate.rate if date_rate is not None else base_rate
             else:
@@ -218,12 +249,12 @@ class PricingService:
                 if date_rate is not None:
                     rate = date_rate.rate
                 elif weekday is not None:
-                    rate = weekday
+                    rate, source = weekday, 'WEEKDAY'
                 else:
                     rate = room_rate.double_rate if adults >= 2 else room_rate.single_rate
                 rate = rate + room_rate.extra_adult * max(0, adults - 2) + room_rate.extra_child * max(0, children)
             nights.append({'date': day, 'rate': Decimal(rate),
-                           'season': season.name if season else 'Standard'})
+                           'season': season.name if season else 'Standard', 'source': source, 'closed': closed})
             day += timedelta(days=1)
         return nights, None
 
@@ -249,6 +280,7 @@ class PricingService:
                     else (night['date'] - today).days
                 if rule.min_threshold <= figure and (rule.max_threshold is None or figure <= rule.max_threshold):
                     night['rate'] *= 1 + rule.adjustment_percent / 100
+                    night.setdefault('rules', []).append(rule)
 
     @staticmethod
     def _occupancy(hotel, check_in_date, check_out_date):

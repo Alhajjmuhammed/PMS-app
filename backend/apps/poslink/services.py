@@ -233,6 +233,7 @@ def read_charge(data):
         if sold_at is None or timezone.is_naive(sold_at):
             raise _bad('"at" must be a time with its offset.', 'at')
     return {
+        'key': _text(data, 'key', 64, required=True),
         'stay': _text(data, 'stay', 60, required=True), 'room': _text(data, 'room', 20, required=True),
         'amount': _money(data, 'amount', positive=True), 'net': _money(data, 'net', required=False),
         'tax': _money(data, 'tax', required=False),
@@ -294,6 +295,8 @@ def post_charge(link, key, data):
     """
     if not KEY_PATTERN.match(key or ''):
         raise _bad('The Idempotency-Key header is missing or not usable.', 'Idempotency-Key')
+    if data.pop('key') != key:   # only the body is signed: without this a copied call could be posted again
+        raise _bad('"key" in the body must be the same as the Idempotency-Key header.', 'key')
     found = _known(link, key, data)
     if found:
         return found, False

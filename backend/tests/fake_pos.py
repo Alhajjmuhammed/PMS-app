@@ -169,7 +169,7 @@ class FakePos:
         """``stay``: one entry of rooms(). Sent again with the same ``key``: the same charge."""
         key = key or str(uuid.uuid4())
         body = {
-            'stay': stay['stay'], 'room': stay['room'], 'amount': amount, 'net': amount, 'tax': '0.00',
+            'key': key, 'stay': stay['stay'], 'room': stay['room'], 'amount': amount, 'net': amount, 'tax': '0.00',
             'currency': self.currency, 'order_number': order, 'order_ref': f'ref-{order}',
             'description': f'Restaurant: order {order}', 'outlet': self.name, 'cashier': 'Neema',
             'at': datetime.now(timezone.utc).isoformat(timespec='seconds'),

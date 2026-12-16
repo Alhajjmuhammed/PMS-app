@@ -151,6 +151,20 @@ def test_an_old_call_sent_again_posts_nothing_new(c):
     assert through_django(*sent[-2])[0] == 200 and c.balance() == 0   # the old charge again
 
 
+def test_a_copied_call_cannot_become_another_charge(c):
+    """The header with the key is not signed, so the signed body names the key too."""
+    sent = []
+
+    def spy(*args):
+        sent.append(args)
+        return through_django(*args)
+    c.pos.send = spy
+    c.pos.charge(c.stay(), '5000.00')
+    method, path, headers, body = sent[-1]
+    status, answer = through_django(method, path, {**headers, 'Idempotency-Key': 'another-key-1'}, body)
+    assert status == 400 and c.balance() == 5000 and c.posted() == 1, answer
+
+
 def test_calls_are_limited(c, monkeypatch):
     from api.v1.poslink.signed_views import _PerAddress, _PerLink
     monkeypatch.setattr(_PerLink, 'THROTTLE_RATES', {'pos_link': '4/minute', 'pos_link_ip': '1000/minute'})   # connect/ was the first

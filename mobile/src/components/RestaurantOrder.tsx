@@ -103,7 +103,7 @@ export function OrderDetails({ order }: { order: any }) {
           {copy.changed ? ` ${t('The restaurant has changed it since the charge.')}` : ''}
         </Text>
       )}
-      <Text variant="bodySmall" style={[styles.label, styles.heading]}>{t('This is not a TRA fiscal receipt.')}</Text>
+      <Text variant="bodySmall" style={[styles.label, styles.heading]}>{t('This is not a fiscal receipt.')}</Text>
     </>
   );
 }

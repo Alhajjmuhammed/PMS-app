@@ -49,7 +49,7 @@ it('opens from the number in the line', async () => {
   mockOrder.mockResolvedValue(order());
   await open();
   expect(mockOrder).toHaveBeenCalledWith(7);
-  for (const part of ['T4', 'Juice <i>', 'Only the items of this room are shown', 'TZS 382', 'TZS 4,382', 'USD 1.75', 'TZS 15,340', 'This is not a TRA fiscal receipt.']) {
+  for (const part of ['T4', 'Juice <i>', 'Only the items of this room are shown', 'TZS 382', 'TZS 4,382', 'USD 1.75', 'TZS 15,340', 'This is not a fiscal receipt.']) {
     expect(text()).toContain(part);
   }
 });

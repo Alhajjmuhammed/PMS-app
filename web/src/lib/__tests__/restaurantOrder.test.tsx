@@ -92,10 +92,10 @@ it('paper: headed as a copy, in the language chosen, in the audit log before it 
   const { container } = render(<OrderCopyPage />);
   await screen.findByText('COPY');
   expect(container.textContent).toContain('Copy of a restaurant bill charged to room 205');
-  expect(container.textContent).toContain('This is not a TRA fiscal receipt.');
+  expect(container.textContent).toContain('This is not a fiscal receipt.');
   fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'sw' } });
   expect(container.textContent).toContain('NAKALA');
-  expect(container.textContent).toContain('Hii si risiti ya TRA (EFD).');
+  expect(container.textContent).toContain('Hii si risiti ya EFD.');
   fireEvent.change(screen.getByLabelText('Paper'), { target: { value: '80mm' } });
   expect(container.querySelector('style')?.textContent).toContain('size: 80mm');
   fireEvent.click(screen.getByRole('button', { name: 'Print' }));

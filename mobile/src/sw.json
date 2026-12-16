@@ -1119,7 +1119,6 @@
   "The whole order": "Oda yote",
   "The whole order was charged to this room.": "Oda yote imewekwa kwenye chumba hiki.",
   "This charge was taken back on {date}. The guest does not pay it.": "Gharama hii iliondolewa {date}. Mgeni hailipi.",
-  "This is not a TRA fiscal receipt.": "Hii si risiti ya TRA (EFD).",
   "This restaurant order was not found.": "Oda hii ya mgahawa haikupatikana.",
   "TIN:": "TIN:",
   "TRA receipt no.: {number} · Verification code: {code} · {date}": "Namba ya risiti ya TRA: {number} · Namba ya uthibitisho: {code} · {date}",

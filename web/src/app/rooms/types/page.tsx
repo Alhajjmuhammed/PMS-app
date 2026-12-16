@@ -18,6 +18,7 @@ import {
   thClass, theadRowClass, tbodyClass, trClass, tdClass, labelClass, inputClass,
 } from '@/components/ui';
 import { t } from '@/lib/i18n';
+import { bedText } from '@/lib/bedTypes';
 import { tNodes } from '@/lib/i18nNodes';
 
 /* ── Types ── */
@@ -267,7 +268,7 @@ export default function RoomTypesPage() {
                           </div>
                         </div>
                       </td>
-                      <td className={clsx(tdClass, 'text-xs text-slate-500 hidden sm:table-cell')}>{rt.bed_type || '—'}</td>
+                      <td className={clsx(tdClass, 'text-xs text-slate-500 hidden sm:table-cell')}>{bedText(rt.bed_type)}</td>
                       <td className={tdClass}>
                         <span className="text-sm font-semibold text-slate-700">{moneyOrDash(rt.base_rate)}</span>
                         <span className="text-xs text-slate-400">{t('/night')}</span>
@@ -388,7 +389,7 @@ export default function RoomTypesPage() {
             [t('Code'), viewingType.code],
             [t('Base Rate'), t('{amount}/night', { amount: moneyOrDash(viewingType.base_rate) })],
             [t('Max Occupancy'), (viewingType.max_occupancy !== 1 ? t('{max_occupancy} guests', { max_occupancy: viewingType.max_occupancy }) : t('{max_occupancy} guest', { max_occupancy: viewingType.max_occupancy }))],
-            [t('Bed Type'), viewingType.bed_type || '—'],
+            [t('Bed Type'), bedText(viewingType.bed_type)],
           ]} />
           {(viewingType.amenities ?? []).length > 0 && (
             <section>

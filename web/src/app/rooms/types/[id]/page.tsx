@@ -12,10 +12,10 @@ import {
 import { roomTypeService } from '@/lib/services';
 import { usePermissions } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/lib/apiErrors';
-import { t, tCode } from '@/lib/i18n';
+import { t } from '@/lib/i18n';
+import { bedChoices, bedText } from '@/lib/bedTypes';
 import { tNodes } from '@/lib/i18nNodes';
 
-const BED_TYPES = ['single', 'double', 'queen', 'king', 'twin', 'suite'];
 
 export default function RoomTypeDetailPage() {
   const params = useParams();
@@ -166,7 +166,7 @@ export default function RoomTypeDetailPage() {
               [t('Code'), roomType?.code],
               [t('Base Rate'), t('{amount} / night', { amount: moneyOrDash(roomType?.base_rate) })],
               [t('Max Occupancy'), t('{max_occupancy} guests', { max_occupancy: roomType?.max_occupancy })],
-              [t('Bed Type'), <span key="bed" className="capitalize">{roomType?.bed_type}</span>],
+              [t('Bed Type'), bedText(roomType?.bed_type)],
             ]} />
 
             {roomType?.description && (
@@ -263,8 +263,8 @@ export default function RoomTypeDetailPage() {
                   onChange={(e) => setFormData({ ...formData, bed_type: e.target.value })}
                   className={inputClass}
                 >
-                  {BED_TYPES.map((b) => (
-                    <option key={b} value={b}>{tCode(b)}</option>
+                  {bedChoices(formData.bed_type).map((b) => (
+                    <option key={b} value={b}>{bedText(b)}</option>
                   ))}
                 </select>
               </div>

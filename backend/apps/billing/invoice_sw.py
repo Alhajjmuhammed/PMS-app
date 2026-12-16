@@ -62,6 +62,8 @@ TEXTS = {
     'Voided: Room rate for {date} - Room {room}': 'Imefutwa: Bei ya chumba kwa {date} - Chumba {room}',
     'No-show penalty for {number}': 'Adhabu ya kutofika, nafasi {number}',
     'Voided: No-show penalty for {number}': 'Imefutwa: Adhabu ya kutofika, nafasi {number}',
+    'POS Order #{number} - {outlet}': 'Oda ya POS #{number} - {outlet}',
+    'Voided: POS Order #{number} - {outlet}': 'Imefutwa: Oda ya POS #{number} - {outlet}',
     'M-Pesa': 'M-Pesa',
     'Mixx by Yas (Tigo Pesa)': 'Mixx by Yas (Tigo Pesa)',
     'Airtel Money': 'Airtel Money',

@@ -27,6 +27,7 @@ VOIDED, VOIDED_START = 'Voided: {description}', 'Voided: '
 OWN_LINES = (
     (re.compile(r'Room rate for (?P<date>\d{4}-\d\d-\d\d) - Room (?P<room>.+)'), 'Room rate for {date} - Room {room}'),
     (re.compile(r'No-show penalty for (?P<number>\S+)'), 'No-show penalty for {number}'),
+    (re.compile(r'POS Order #(?P<number>\d+) - (?P<outlet>.+)'), 'POS Order #{number} - {outlet}'),
 )
 # Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
 RESTAURANT_RECEIPT = {

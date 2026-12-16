@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from api.audit import audit
 from api.perms import HasPerm
-from apps.billing.exchange import current_rate, rate_text, set_rate
+from apps.billing.exchange import current_rate, doubt, rate_text, set_rate
 from apps.billing.models import ExchangeRate
 from apps.core.money import property_currency
 from apps.properties.models import Property
@@ -22,6 +22,7 @@ class RateSerializer(serializers.Serializer):
     """
     {"second_currency": "TZS", "unit_currency": "USD", "rate": "2500"}: 1 USD = 2,500 TZS.
     {"second_currency": ""}: take only the property's currency.
+    A rate that looks like a mistake needs "confirm": true (409 RATE_CHECK without it).
     """
     second_currency = serializers.CharField(allow_blank=True, max_length=3)
     unit_currency = serializers.CharField(required=False, allow_blank=True, max_length=3)
@@ -95,8 +96,20 @@ class ExchangeRateView(APIView):
             return Response({'error': 'Set the currency of the hotel first.'}, status=status.HTTP_400_BAD_REQUEST)
         serializer = RateSerializer(data=request.data, context={'base': property_currency(prop)})
         serializer.is_valid(raise_exception=True)
-        before = current_rate(prop)
-        entry, changed = set_rate(prop, user=request.user, **serializer.validated_data)
+        before, data = current_rate(prop), serializer.validated_data
+        if data['second_currency'] and request.data.get('confirm') is not True:
+            base, unit = property_currency(prop), data['unit_currency']
+            other = data['second_currency'] if unit == base else base
+            found = doubt(data['rate'], unit, other, before)
+            if found:
+                kind, compared = found
+                new = rate_text(data['rate'], unit, other)
+                return Response({
+                    'code': 'RATE_CHECK', 'kind': kind, 'rate': new, 'compared': compared,
+                    'error': f'The new rate is very different: {compared} → {new}. Is it right?' if kind == 'changed' else
+                             f'{new} is far from the usual rate (about {compared}). Is it right?',
+                }, status=status.HTTP_409_CONFLICT)
+        entry, changed = set_rate(prop, user=request.user, **data)
         if changed:
             old = str(before) if before else 'off'
             audit(request, 'UPDATE', f'Exchange rate of {prop.name}: {old} -> {entry}', target=entry, prop=prop,

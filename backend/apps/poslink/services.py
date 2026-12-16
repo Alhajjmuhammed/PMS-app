@@ -140,8 +140,13 @@ def _in_house(prop):
 
 
 def charged(check_in):
-    """What the restaurants have on the bill of this stay, without what was taken back."""
-    return RoomCharge.objects.filter(check_in=check_in, state=RoomCharge.State.POSTED).aggregate(
+    """
+    What the restaurants have on the bill of this stay, without what was taken back. In the
+    hotel's currency of now, like the limit it is compared with.
+    """
+    return RoomCharge.objects.filter(
+        check_in=check_in, state=RoomCharge.State.POSTED,
+        currency_posted=property_currency(check_in.reservation.hotel)).aggregate(
         total=Sum('amount_posted'))['total'] or ZERO
 
 
@@ -234,6 +239,9 @@ def _text(data, name, length, required=False):
     return ' '.join(raw.split())[:length]
 
 
+_NOT_STORED = ('stay', 'room', 'expect_posted', 'expect_currency')
+
+
 def read_charge(data):
     """The body of charges/, checked."""
     if not isinstance(data, dict):
@@ -259,6 +267,9 @@ def read_charge(data):
         'description': _text(data, 'description', 200), 'outlet': _text(data, 'outlet', 100),
         'cashier': _text(data, 'cashier', 100), 'sold_at': sold_at,
         'lines': [{k: str(x.get(k, ''))[:120] for k in ('name', 'qty', 'amount')} for x in lines],
+        # what the cashier was shown: the amount on the hotel's bill (missing from an older POS)
+        'expect_posted': None if data.get('expect_posted') is None else _money(data, 'expect_posted'),
+        'expect_currency': _text(data, 'expect_currency', 3).upper(),
     }
 
 
@@ -292,8 +303,11 @@ def _charge_code():
         'name': 'Restaurant', 'category': RESTAURANT_CATEGORY, 'is_taxable': False, 'is_active': False})[0]
 
 
-def _in_hotel_currency(link, amount, currency):
-    """(amount, ExchangeRate or None)"""
+def _in_hotel_currency(link, amount, currency, order_ref=''):
+    """
+    (amount on the bill, ExchangeRate or None). Parts of one order at one rate are rounded
+    together: what they add up to is the whole order converted once, however it is split.
+    """
     prop = link.property
     own = property_currency(prop)
     if currency == own:
@@ -301,7 +315,45 @@ def _in_hotel_currency(link, amount, currency):
     rate = current_rate(prop)
     if rate is None or rate.second_currency != currency:
         raise LinkRefused(f'The hotel does not take {currency}. Its currency is {own}.', 'CURRENCY')
-    return convert(amount, rate.rate, rate.unit_currency, own), rate
+    before = RoomCharge.objects.filter(
+        link=link, order_ref=order_ref, state=RoomCharge.State.POSTED, currency=currency, currency_posted=own,
+        rate_text=str(rate)).aggregate(sent=Sum('amount'), posted=Sum('amount_posted')) if order_ref else {}
+    whole = convert(amount + (before.get('sent') or ZERO), rate.rate, rate.unit_currency, own)
+    return max(whole - (before.get('posted') or ZERO), ZERO), rate
+
+
+def quote(link, currency, amounts, order_ref=''):
+    """
+    What ``amounts`` of the restaurant would be on a bill now, for the people who have to say
+    yes to it: the owner when connecting, the cashier before a charge in another currency.
+    """
+    if not 1 <= len(amounts) <= 10:
+        raise _bad('"amount" must be given 1 to 10 times.', 'amount')
+    amounts = [_money({'amount': a}, 'amount', positive=True) for a in amounts]
+    currency = _text({'currency': currency}, 'currency', 3, required=True).upper()
+    order_ref = _text({'order_ref': order_ref}, 'order_ref', 100)
+    rows = [(a, *_in_hotel_currency(link, a, currency, order_ref)) for a in amounts]
+    rate, own = rows[0][2], property_currency(link.property)
+    return {
+        'currency': currency, 'currency_posted': own,
+        'quotes': [{'amount': amount_text(a), 'amount_posted': amount_text(posted)} for a, posted, _rate in rows],
+        'rate': _plain(rate.rate) if rate else None, 'rate_text': str(rate) if rate else None,
+        'rate_at': timezone.localtime(rate.created_at, property_tz(link.property)).isoformat() if rate else None,
+    }
+
+
+def _as_shown(data, amount, own, rate):
+    """Refuse to put another amount on the bill than the one the cashier and the guest saw."""
+    if data['expect_posted'] is None:
+        if rate is not None:   # an older restaurant system: nobody there has seen the hotel's amount
+            raise LinkRefused(
+                f"The restaurant system must be updated before it can charge {data['currency']} to a hotel that "
+                f'uses {own}.', 'CURRENCY')
+        return
+    if (data['expect_posted'], data['expect_currency']) != (amount, own):
+        raise LinkRefused(
+            'The amount on the hotel bill has changed. Check the new amount and charge again.', 'AMOUNT_CHANGED',
+            amount_posted=amount_text(amount), currency_posted=own, rate_text=str(rate) if rate else None)
 
 
 def post_charge(link, key, data):
@@ -354,11 +406,13 @@ def _post_charge(link, key, data):
     why = _why_not(check_in, folio)
     if why:
         raise LinkRefused(*why)
-    amount, rate = _in_hotel_currency(link, data['amount'], data['currency'])
+    own = property_currency(link.property)
+    amount, rate = _in_hotel_currency(link, data['amount'], data['currency'], data['order_ref'])
     if amount <= 0:
         raise LinkRefused("This amount is too small for the hotel's currency.", 'CURRENCY', too_small=True)
     if amount >= Decimal('1e8') or folio.total_charges + folio.total_taxes + amount > MAX_BILL:
         raise _bad('This amount is too large.', 'amount')
+    _as_shown(data, amount, own, rate)
     left = limit_left(check_in)
     if left is not None and amount > left:
         raise LinkRefused('This is more than the guest may still charge to the room.', 'OVER_LIMIT',
@@ -367,9 +421,9 @@ def _post_charge(link, key, data):
     outlet = data['outlet'] or link.name
     charge = RoomCharge.objects.create(   # first, so that a second one with this key stops here
         link=link, key=key, sent=_compared(data), check_in=check_in, folio=folio, room=room,
-        guest=short_name(check_in.guest), amount_posted=amount, currency_posted=property_currency(link.property),
+        guest=short_name(check_in.guest), amount_posted=amount, currency_posted=own,
         rate=rate.rate if rate else None, rate_text=str(rate) if rate else '',
-        **{**{k: v for k, v in data.items() if k not in ('stay', 'room')}, 'outlet': outlet})
+        **{**{k: v for k, v in data.items() if k not in _NOT_STORED}, 'outlet': outlet})
     place = f' ({outlet})' if outlet else ''
     line = FolioCharge(
         folio=folio, charge_code=_charge_code(), description=f"Restaurant{place}, order {data['order_number']}"[:200],
@@ -386,6 +440,8 @@ def _post_charge(link, key, data):
     charge.save(update_fields=['folio_charge', 'answer'])
     folio.refresh_from_db()
     _after_change(folio, None)
+    if link.currency != data['currency']:
+        PosLink.objects.filter(pk=link.pk).update(currency=data['currency'])
     return charge, True
 
 
@@ -472,7 +528,7 @@ def charge_row(charge, tz):
         'key': charge.key, 'charge': charge.answer.get('charge', ''), 'order_number': charge.order_number,
         'room': charge.room, 'guest': charge.guest, 'amount': amount_text(charge.amount), 'currency': charge.currency,
         'amount_posted': amount_text(charge.amount_posted), 'currency_posted': charge.currency_posted,
-        'rate': _plain(charge.rate) if charge.rate else None,
+        'rate': _plain(charge.rate) if charge.rate else None, 'rate_text': charge.rate_text,
         'reversed': charge.state == RoomCharge.State.REVERSED,
         'reversed_at': timezone.localtime(charge.reversed_at, tz).isoformat() if charge.reversed_at else None,
         'at': timezone.localtime(charge.created_at, tz).isoformat(),
@@ -561,14 +617,21 @@ def connect(link_pk, key, data):
     return {'ok': True, 'property_name': prop.name, 'currency': own, 'second_currency': second}, fresh
 
 
-def ping_answer(link):
+def _side(link):
+    """(our side as the POS is told it, the same in one short text to compare with what it knows)."""
     rate, why = current_rate(link.property), why_off(link)
-    PosLink.objects.filter(pk=link.pk).update(told_state=why or 'on', tell_at=None, tell_tries=0)
-    return {'ok': True, 'enabled': not why, **({'why': why} if why else {}), 'name': link.property.name,
-            'currency': property_currency(link.property), 'second_currency': rate.second_currency if rate else None}
+    own, second = property_currency(link.property), rate.second_currency if rate else None
+    side = {'enabled': not why, **({'why': why} if why else {}), 'currency': own, 'second_currency': second}
+    return side, why if why == 'disconnected' else f"{why or 'on'} {own}/{second or ''}"
 
 
-# ── telling the POS that our side was switched on or off ─────────────────────
+def ping_answer(link):
+    side, state = _side(link)
+    PosLink.objects.filter(pk=link.pk).update(told_state=state, tell_at=None, tell_tries=0)
+    return {'ok': True, 'name': link.property.name, **side}
+
+
+# ── telling the POS that our side was switched on or off, or has another currency ──
 
 def tell_changes(prop):
     """
@@ -581,7 +644,7 @@ def tell_changes(prop):
 
 def _tell_soon(pk):
     link = PosLink.objects.select_related('property').get(pk=pk)
-    if link.told_state == (why_off(link) or 'on') or (link.disconnected_at and not link.told_state):
+    if link.told_state == _side(link)[1] or (link.disconnected_at and not link.told_state):
         return
     PosLink.objects.filter(pk=pk).update(tell_at=timezone.now() + timedelta(minutes=2), tell_tries=0)   # the timer's turn
     if not run_later('apps.poslink.tasks.tell_state', pk):
@@ -604,19 +667,19 @@ def tell_state(pk):
         link = PosLink.objects.select_related('property').filter(pk=pk, connected_at__isnull=False).first()
         if link is None or not link.key:
             return False
-        why = why_off(link)
-        if link.told_state == (why or 'on'):
+        side, state = _side(link)
+        if link.told_state == state:
             PosLink.objects.filter(pk=pk).update(tell_at=None, tell_tries=0)
             return True
         try:
-            client.call(link, 'POST', 'changed/', body={'enabled': not why, 'why': why})
+            client.call(link, 'POST', 'changed/', body={'why': '', **side})
         except client.LinkError as exc:
             tries = min(link.tell_tries + 1, 100)
             wait = min(5 * 2 ** min(tries - 1, 4), 60)   # 5, 10, 20 ... 60 minutes
             PosLink.objects.filter(pk=pk).update(tell_tries=tries, tell_at=timezone.now() + timedelta(minutes=wait))
-            logger.warning('Restaurant %s was not told that charging is %s: %s', pk, why or 'on', exc)
+            logger.warning('Restaurant %s was not told that our side is %s: %s', pk, state, exc)
             return False
-        PosLink.objects.filter(pk=pk).update(told_state=why or 'on', tell_at=None, tell_tries=0)
+        PosLink.objects.filter(pk=pk).update(told_state=state, tell_at=None, tell_tries=0)
     return True
 
 
@@ -626,7 +689,7 @@ def tell_waiting_states():
     links = PosLink.objects.filter(connected_at__isnull=False).exclude(tell_at__gt=now).exclude(
         disconnected_at__lt=now - timedelta(days=DISCONNECTED_DAYS)).select_related('property').order_by('pk')
     for link in links:
-        if link.told_state != (why_off(link) or 'on'):
+        if link.told_state != _side(link)[1]:
             told += tell_state(link.pk)
     return told
 
@@ -648,6 +711,8 @@ def test_link(link):
         return {'ok': False, 'enabled': False, 'message': trouble(link, exc)}
     if answer.get('ok') is not True:
         return {'ok': False, 'enabled': False, 'message': 'The restaurant system sent an answer that cannot be read.'}
+    if _code(answer) and _code(answer) != link.currency:   # the restaurant has another currency since it connected
+        PosLink.objects.filter(pk=link.pk).update(currency=_code(answer))
     enabled = answer.get('enabled') is True
     why = answer.get('why')
     return {'ok': why != 'disconnected' or enabled, 'enabled': enabled, 'message': 'The connection works.' if enabled else
@@ -660,6 +725,8 @@ WHY_RESTAURANT = {
     'plan': 'The connection works, but the restaurant does not have the plan "All in one".',
     'inactive': 'The connection works, but the restaurant is switched off in the restaurant system.',
     'subscription': "The connection works, but the restaurant's Easyfix subscription is not active.",
+    'currency': 'The connection works, but the currency was not confirmed in the restaurant system. The administrator there '
+                'has to check the prices and confirm it.',
     'disconnected': 'The restaurant has ended this connection. Disconnect here too, or connect again with a new code.',
 }
 
@@ -714,6 +781,12 @@ def disconnect(link):
 
 # ── check-out ────────────────────────────────────────────────────────────────
 
+def _code(answer):
+    """The currency the POS names (an older one does not), '' when it is none."""
+    code = answer.get('currency')
+    return code if isinstance(code, str) and re.fullmatch(r'[A-Z]{3}', code) else ''
+
+
 def _open_bills(link, token):
     try:
         answer = client.call(link, 'GET', 'open-bills/', query={'stay': token}, timeout=5)
@@ -722,8 +795,9 @@ def _open_bills(link, token):
             'restaurant': link.name, 'asked': True,
             'orders': [{'number': str(o['number'])[:60], 'total': amount_text(Decimal(str(o['total']))),
                         'status': str(o.get('status') or '')[:40]} for o in orders],
-            'pending': [{'amount': amount_text(Decimal(str(p['amount'])))} for p in pending],
-            'currency': link.currency,
+            'pending': [{'amount': amount_text(Decimal(str(p['amount']))), 'currency': _code(p) or _code(answer) or
+                         link.currency} for p in pending],
+            'currency': _code(answer) or link.currency,
         }
     except (client.LinkError, KeyError, TypeError, AttributeError, InvalidOperation, ValueError):
         return {'restaurant': link.name, 'asked': False, 'orders': [], 'pending': [], 'currency': link.currency}
@@ -857,19 +931,22 @@ def statement(prop, start, end, link=None):
     charges = charges_between(prop, start, end).select_related('link', 'folio').order_by('created_at', 'id')
     if link is not None:
         charges = charges.filter(link=link)
-    rows, total, back = [], ZERO, ZERO
+    own, rows = property_currency(prop), []
+    sums = {own: [ZERO, ZERO]}   # by currency: an earlier currency of the hotel is never added to this one
     for c in charges:
-        total += c.amount_posted
+        of = sums.setdefault(c.currency_posted or own, [ZERO, ZERO])
+        of[0] += c.amount_posted
         if c.state == RoomCharge.State.REVERSED:
-            back += c.amount_posted
+            of[1] += c.amount_posted
         rows.append({
             **charge_row(c, tz), 'id': c.pk, 'restaurant': c.link.name, 'outlet': c.outlet, 'cashier': c.cashier,
             'folio_id': c.folio_id, 'folio_number': c.folio.folio_number if c.folio else '',
             'net': amount_text(c.net), 'tax': amount_text(c.tax),
             'reversed_by': c.reversed_by, 'reverse_reason': c.reverse_reason,
         })
-    return {'charges': rows, 'currency': property_currency(prop), 'total': amount_text(total),
-            'taken_back': amount_text(back), 'net_total': amount_text(total - back)}
+    totals = [{'currency': currency, 'total': amount_text(total), 'taken_back': amount_text(back),
+               'net_total': amount_text(total - back)} for currency, (total, back) in sums.items()]
+    return {'charges': rows, **totals[0], 'other_totals': totals[1:]}
 
 
 def _day(text, tz):

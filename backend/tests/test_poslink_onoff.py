@@ -11,6 +11,7 @@ from apps.properties.models import Property
 from .poslink_helpers import STAFF, Connected, admin_client, link_on, new_code  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures('link_on')
+TZS = {'currency': 'TZS', 'second_currency': None}
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def switch(c, on):
 
 def test_switching_on_and_off_is_told_at_once(c, commit):
     assert c.pos.ping()[1]['why'] == 'switch'
-    for on, said in ((True, {'enabled': True, 'why': ''}), (False, {'enabled': False, 'why': 'switch'})):
+    for on, said in ((True, {'enabled': True, 'why': '', **TZS}), (False, {'enabled': False, 'why': 'switch', **TZS})):
         with commit():
             switch(c, on)
         assert c.pos.told[-1] == said
@@ -77,14 +78,14 @@ def test_a_restaurant_that_cannot_be_told_is_told_later(c, commit):
     with commit():
         switch(c, True)
     link = PosLink.objects.get()
-    assert (link.told_state, link.tell_tries) == ('switch', 1) and link.tell_at > timezone.now() + timedelta(minutes=4)
+    assert (link.told_state, link.tell_tries) == ('switch TZS/', 1) and link.tell_at > timezone.now() + timedelta(minutes=4)
     c.pos.down = False
     assert services.tell_waiting_states() == 0   # not yet
     PosLink.objects.update(tell_at=timezone.now() - timedelta(seconds=1))
     services.tell_waiting()
-    assert c.pos.told == [{'enabled': True, 'why': ''}]
+    assert c.pos.told == [{'enabled': True, 'why': '', **TZS}]
     assert services.tell_waiting_states() == 0
-    assert PosLink.objects.get().told_state == 'on'
+    assert PosLink.objects.get().told_state == 'on TZS/'
 
 
 def test_an_older_restaurant_system_is_not_asked_all_the_time(c, commit):
@@ -97,7 +98,7 @@ def test_an_older_restaurant_system_is_not_asked_all_the_time(c, commit):
         services.tell_waiting_states()
     assert PosLink.objects.get().tell_at > timezone.now() + timedelta(minutes=55)
     assert c.pos.ping()[1]['enabled'] is True   # its own timer asked
-    assert (PosLink.objects.get().told_state, PosLink.objects.get().tell_at) == ('on', None)
+    assert (PosLink.objects.get().told_state, PosLink.objects.get().tell_at) == ('on TZS/', None)
 
 
 def test_without_a_worker_it_is_told_all_the_same(c, commit, monkeypatch):

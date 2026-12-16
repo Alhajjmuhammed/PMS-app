@@ -31,6 +31,7 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
   const [page, setPage] = useState<RatePage | null>(null);
   const [form, setForm] = useState<{ second: string; unit: string; rate: string } | null>(null);
   const [confirm, setConfirm] = useState<null | 'off' | 'big'>(null);
+  const [doubt, setDoubt] = useState<{ kind?: string; rate?: string; compared?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -59,22 +60,21 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
     try {
       setPage((await api.post(url, body)).data);
       setForm(null);
-    } catch (err) {
-      setError(apiErrorMessage(err, t('Failed to save the exchange rate')));
+    } catch (err: any) {
+      if (err?.response?.data?.code === 'RATE_CHECK') {   // looks like a mistake: the person has to say that it is right
+        setDoubt(err.response.data);
+        setConfirm('big');
+      } else setError(apiErrorMessage(err, t('Failed to save the exchange rate')));
     } finally {
       setSaving(false);
     }
   };
-  const save = () => form && post({ second_currency: form.second, unit_currency: form.unit, rate: form.rate });
+  const save = (sure = false) => form && post({
+    second_currency: form.second, unit_currency: form.unit, rate: form.rate, ...(sure ? { confirm: true } : {}) });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form) return;
-    const old = Number(current?.rate ?? 0);
-    const same = current?.second_currency === form.second && current?.unit_currency === form.unit;
-    // a forgotten zero costs real money
-    if (same && old > 0 && Math.abs(Number(form.rate) / old - 1) > 0.2) setConfirm('big');
-    else save();
+    save();
   };
 
   const other = form ? (form.unit === own ? form.second : own) : '';
@@ -171,8 +171,10 @@ export default function ExchangeRate({ propertyId, canManage }: { propertyId: nu
         onConfirm={() => post({ second_currency: '' })} onCancel={() => setConfirm(null)} />
       <ConfirmDialog
         open={confirm === 'big'} title={t('Check the Rate')} confirmLabel={t('Save Rate')} danger={false} busy={saving}
-        message={tNodes('The new rate is very different: {old} → {new}. Is it right?', { old: current?.text, new: <span className="font-semibold">{newText}</span> })}
-        onConfirm={save} onCancel={() => setConfirm(null)} />
+        message={doubt?.kind === 'unusual'
+          ? tNodes('{rate} is far from the usual rate (about {usual}). Is it right?', { rate: <span className="font-semibold">{doubt.rate}</span>, usual: doubt.compared })
+          : tNodes('The new rate is very different: {old} → {new}. Is it right?', { old: doubt?.compared, new: <span className="font-semibold">{doubt?.rate}</span> })}
+        onConfirm={() => save(true)} onCancel={() => setConfirm(null)} />
     </div>
   );
 }

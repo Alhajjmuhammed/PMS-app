@@ -176,8 +176,20 @@ class FakePos:
     def rooms(self, number):
         return self.call('GET', f'rooms/?q={urllib.parse.quote(number)}')
 
-    def charge(self, stay, amount, /, *, order='ORD-1', key=None, keep=True, **changes):
-        """``stay``: one entry of rooms(). Sent again with the same ``key``: the same charge."""
+    def quote(self, *amounts, order='', currency=None):
+        query = [('currency', currency or self.currency), *(('amount', a) for a in amounts)]
+        return self.call('GET', 'quote/?' + urllib.parse.urlencode([*query, ('order_ref', order and f'ref-{order}')]))
+
+    def charge(self, stay, amount, /, *, order='ORD-1', key=None, keep=True, shown=True, **changes):
+        """
+        ``stay``: one entry of rooms(). Sent again with the same ``key``: the same charge.
+        ``shown``: (amount, currency) the cashier said yes to; True: what the hotel says now; None: an older POS.
+        """
+        if shown is True:
+            found = self.quote(amount, order=order)[1]
+            shown = (found['quotes'][0]['amount_posted'], found['currency_posted']) if 'quotes' in found else None
+        if shown:
+            changes = {'expect_posted': shown[0], 'expect_currency': shown[1], **changes}
         key = key or str(uuid.uuid4())
         body = {
             'key': key, 'stay': stay['stay'], 'room': stay['room'], 'amount': amount, 'net': amount, 'tax': '0.00',

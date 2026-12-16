@@ -152,15 +152,26 @@ describe('exchange rate setting', () => {
       { second_currency: 'TZS', unit_currency: 'USD', rate: '2500' });
   });
 
-  it('asks again when the rate jumps', async () => {
+  it('asks again when the server finds the rate strange, and then sends it as meant', async () => {
     jest.spyOn(api, 'get').mockResolvedValue(page(rate));
-    const post = jest.spyOn(api, 'post').mockResolvedValue(page(rate));
+    const refuse = (data: any) => Promise.reject({ response: { status: 409, data: { code: 'RATE_CHECK', error: 'x', ...data } } });
+    const post = jest.spyOn(api, 'post')
+      .mockImplementationOnce(() => refuse({ kind: 'unusual', rate: '1 TZS = 2,500 USD', compared: '1 USD = 2,500 TZS' }))
+      .mockImplementationOnce(() => refuse({ kind: 'changed', rate: '1 USD = 250 TZS', compared: '1 USD = 2,500 TZS' }))
+      .mockResolvedValue(page(rate));
     render(<ExchangeRate propertyId={3} canManage />);
     fireEvent.click(await screen.findByText('Change Rate'));
     fireEvent.change(screen.getByLabelText(/is worth/), { target: { value: '250' } });
-    fireEvent.click(screen.getByText('Save Rate'));
-    expect(await screen.findByText('Check the Rate')).toBeTruthy();
-    expect(post).not.toHaveBeenCalled();
+    const save = () => fireEvent.click(screen.getAllByText('Save Rate')[0]);
+    save();
+    expect((await screen.findByText('1 TZS = 2,500 USD')).parentElement!.textContent).toMatch(/about 1 USD = 2,500 TZS/);
+    fireEvent.click(screen.getAllByText('Cancel').pop()!);
+    save();
+    await waitFor(() => expect(screen.getAllByText('1 USD = 250 TZS').length).toBe(2));
+    expect(post.mock.calls[1][1]).not.toHaveProperty('confirm');
+    fireEvent.click(screen.getAllByText('Save Rate').pop()!);
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    expect(post.mock.calls[2][1]).toMatchObject({ rate: '250', confirm: true });
   });
 
   it('is read only without the permission', async () => {

@@ -235,6 +235,14 @@ def test_refused_rates(h, body):
     assert PayRun.objects.get().exchange_rates == {}
 
 
+def test_the_currency_is_never_guessed(h):
+    h.person_in('USD', 1000)
+    run = h.run()
+    for body in ({'unit_currency': 'USD', 'rate': '2600', 'confirm': True}, {'currency': '', 'unit_currency': 'USD', 'rate': '2600'}, []):
+        h.refused('post', f'runs/{run}/exchange-rate/', body, status=400)
+    assert PayRun.objects.get().exchange_rates == {}
+
+
 def test_who_may_enter_the_rate(h):
     h.person_in('USD', 1000)
     run = h.run()

@@ -287,7 +287,9 @@ class NewRunSerializer(serializers.Serializer):
 class MonthRateSerializer(RateSerializer):
     """{"currency": "USD", "unit_currency": "USD", "rate": "2600"}: 1 USD = 2,600 TZS."""
     def to_internal_value(self, data):
-        return super().to_internal_value({'second_currency': data.get('currency') or 'USD', 'unit_currency': data.get('unit_currency'),
+        if not hasattr(data, 'get') or not data.get('currency'):
+            raise serializers.ValidationError({'currency': ['This field is required.']})
+        return super().to_internal_value({'second_currency': data['currency'], 'unit_currency': data.get('unit_currency'),
                                           'rate': data.get('rate')})
 
 

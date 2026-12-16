@@ -19,13 +19,15 @@ from apps.billing.services import (
     InsufficientBalanceError
 )
 from apps.core.money import property_currency
+from apps.billing.booking_payments import bills_due, pay_for_all_rooms, rest_due, total_due
+from apps.reservations.models import Booking
 from apps.billing.adjustments import DISCOUNT_CODES, apply_discount, cancel_discount, void_charge
 from apps.billing.payments import (
     PaymentError, lock_folio, refund_payment, take_payment, void_payment,
 )
 from api.audit import audit
 from api.permissions import IsAccountantOrAbove, CanViewBilling, IsAccountantOrFrontDesk
-from api.idempotency import idempotency_key
+from api.idempotency import idempotency_key, send_once
 from api.locking import LockedUpdateMixin
 from api.params import parse_id
 from api.perms import HasPerm, PermissionDenied, has_perm
@@ -253,10 +255,14 @@ class AddChargeView(APIView):
 
 def chosen_account(request, folio, raw):
     """The company account named in the request, only of the folio's hotel (else None)."""
+    return account_of_hotel(folio.hotel, raw)
+
+
+def account_of_hotel(prop, raw):
     pk = parse_id(raw, 'company_account')
     if pk is None:
         return None
-    account = CompanyAccount.objects.filter(pk=pk, property=folio.hotel).first()
+    account = CompanyAccount.objects.filter(pk=pk, property=prop).first()
     if account is None:
         raise ValidationError({'company_account': ['This company has no account at this hotel.']})
     return account
@@ -266,6 +272,32 @@ def check_may_use_method(user, method):
     """Paying with points spends the guest's points: that is a permission of its own."""
     if method == Payment.PaymentMethod.LOYALTY_POINTS and not has_perm(user, 'loyalty.redeem'):
         raise PermissionDenied('loyalty.redeem')
+
+
+def ways_to_pay(prop, loyalty):
+    """The payment methods with whether each can be used now, and the company accounts."""
+    accounts = []
+    for account in with_balances(CompanyAccount.objects.filter(property=prop).select_related('company', 'property')):
+        if why_not(account):
+            continue
+        left = None if account.credit_limit is None else max(account.credit_limit - account.owed, Decimal('0'))
+        accounts.append({'id': account.pk, 'name': account.company.name, 'owed': f'{account.owed:.2f}',
+                         'credit_limit': None if account.credit_limit is None else f'{account.credit_limit:.2f}',
+                         'credit_left': None if left is None else f'{left:.2f}'})
+    blocked = {}
+    if not loyalty['available']:
+        blocked['LOYALTY'] = loyalty['reason']
+    if not accounts:
+        blocked['CITY_LEDGER'] = 'No company has an active account at this hotel.'
+    return {
+        'methods': [{
+            'value': value, 'label': str(label), 'available': value not in blocked,
+            'reason': blocked.get(value, ''), 'reference_required': value in Payment.REFERENCE_REQUIRED,
+            'second_currency': value not in Payment.NOT_MONEY,
+        } for value, label in Payment.PaymentMethod.choices],
+        'loyalty': loyalty,
+        'company_accounts': accounts,
+    }
 
 
 class PaymentOptionsView(APIView):
@@ -282,20 +314,6 @@ class PaymentOptionsView(APIView):
         loyalty = points_info(folio)
         if loyalty['available'] and not has_perm(request.user, 'loyalty.redeem'):
             loyalty.update(available=False, reason='You may not redeem loyalty points.')
-        accounts = []
-        for account in with_balances(CompanyAccount.objects.filter(property=prop).select_related(
-                'company', 'property')):
-            if why_not(account):
-                continue
-            left = None if account.credit_limit is None else max(account.credit_limit - account.owed, Decimal('0'))
-            accounts.append({'id': account.pk, 'name': account.company.name, 'owed': f'{account.owed:.2f}',
-                             'credit_limit': None if account.credit_limit is None else f'{account.credit_limit:.2f}',
-                             'credit_left': None if left is None else f'{left:.2f}'})
-        blocked = {}
-        if not loyalty['available']:
-            blocked['LOYALTY'] = loyalty['reason']
-        if not accounts:
-            blocked['CITY_LEDGER'] = 'No company has an active account at this hotel.'
         return Response({
             'folio': folio.pk,
             'balance': f'{folio.balance:.2f}',
@@ -303,15 +321,8 @@ class PaymentOptionsView(APIView):
             'amount_due': f'{folio_due(folio):.2f}',
             # the other currency this hotel takes, with the rate to send back (null: none)
             'second_currency': second_currency(prop, balance=folio_due(folio)),
-            'methods': [{
-                'value': value, 'label': str(label), 'available': value not in blocked,
-                'reason': blocked.get(value, ''), 'reference_required': value in Payment.REFERENCE_REQUIRED,
-                'second_currency': value not in Payment.NOT_MONEY,
-            } for value, label in Payment.PaymentMethod.choices],
-            'loyalty': loyalty,
-            'company_accounts': accounts,
+            **ways_to_pay(prop, loyalty),
         })
-
 
 class AddPaymentView(APIView):
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
@@ -356,6 +367,67 @@ class AddPaymentView(APIView):
         
         return Response({**FolioSerializer(folio).data, 'payment': PaymentSerializer(payment).data,
                          'replayed': getattr(payment, 'replayed', False)})
+
+
+class BookingPaymentView(APIView):
+    """
+    Pay for all rooms of a booking in one go (apps/billing/booking_payments.py).
+    GET: the open bills and how they can be paid. POST: as a payment on one bill.
+    """
+    permission_classes = [IsAuthenticated, HasPerm]
+
+    def booking(self, pk):
+        prop = self.request.user.assigned_property
+        return get_object_or_404(
+            Booking.objects.filter(**({'hotel': prop} if prop else {})).select_related('hotel', 'guest'), pk=pk)
+
+    def get(self, request, pk):
+        booking = self.booking(pk)
+        second = second_currency(booking.hotel)
+        if second is not None:   # bill by bill, so that paying it leaves nothing open on any of them
+            second['balance'] = f'{total_due(booking, second=True):.2f}'
+        due = f'{total_due(booking):.2f}'
+        return Response({
+            'booking': booking.pk, 'code': booking.code, 'balance': due, 'amount_due': due,
+            'currency': property_currency(booking.hotel), 'second_currency': second,
+            'bills': [{'folio': folio.pk, 'folio_number': folio.folio_number, 'guest': folio.guest.full_name,
+                       'reservation': folio.reservation_id, 'amount_due': f'{amount:.2f}'}
+                      for folio, amount in bills_due(booking)],
+            **ways_to_pay(booking.hotel, {
+                'available': False, 'points': 0, 'point_value': None, 'max_amount': '0.00',
+                'reason': 'Loyalty points are used on one bill at a time. Open the bill of the room.'}),
+        })
+
+    def post(self, request, pk):
+        booking = self.booking(pk)
+        key = idempotency_key(request)
+
+        def answer(payments, **extra):
+            left = rest_due(booking)
+            return {'id': booking.pk, 'payments': [
+                {**PaymentSerializer(p).data, 'folio': p.folio_id, 'folio_number': p.folio.folio_number}
+                for p in payments], 'balance': f'{left:.2f}', **extra}
+
+        def make():
+            serializer = AddPaymentSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            check_may_use_method(request.user, data['payment_method'])
+            payments = pay_for_all_rooms(
+                booking, amount=data['amount'], method=data['payment_method'],
+                reference=data.get('reference_number', ''), card_last_four=data.get('card_last_four', ''),
+                notes=data.get('notes', ''), user=request.user, key=key,
+                company_account=account_of_hotel(booking.hotel, data.get('company_account')),
+                currency=data.get('currency', ''), rate_id=data.get('rate_id'))
+            return Response(answer(payments))
+
+        def again(_pk):
+            return answer(payments_with_details().filter(
+                folio__reservation__booking=booking, idempotency_key=key).select_related('folio').order_by('pk'))
+        try:
+            return send_once(request, 'booking_payment', request.user.assigned_property, make, again)
+        except PaymentError as e:
+            return Response(e.body(), status=e.status)
 
 
 class FolioMoneyView(APIView):

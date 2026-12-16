@@ -70,41 +70,112 @@ class AvailabilityService:
 
     @staticmethod
     def room_type_free_count(hotel_id, room_type_id, check_in_date, check_out_date,
-                             exclude_reservation_id=None):
+                             exclude_reservation_id=None, for_group_id=None):
         """
-        Number of rooms of a type still free for EVERY night of the stay.
+        Number of rooms of a type still free for EVERY night of the stay. Rooms kept for a
+        group are not free, except for the group itself (see ``nights``).
 
         Counts bookings at room-type level, so reservations that have no room
         number assigned yet (all API/OTA bookings until check-in) still use up
-        inventory. Result = sellable rooms - busiest night's bookings.
+        inventory. Result = sellable rooms - rooms taken in the busiest night.
         """
-        from apps.reservations.models import ReservationRoom
-
         total = AvailabilityService.sellable_rooms(hotel_id, room_type_id).count()
         if total == 0:
             return 0
+        nights = AvailabilityService.nights(
+            hotel_id, check_in_date, check_out_date, [int(room_type_id)], exclude_reservation_id, for_group_id)
+        taken = nights.get(int(room_type_id), {}).values()
+        return max(total - max((sum(night) for night in taken), default=0), 0)
 
-        bookings = ReservationRoom.objects.filter(
-            room_type_id=room_type_id,
+    # Bookings of a group that used up one of its rooms: not given back to the group
+    # when the guest did not come or has left.
+    GROUP_USED_STATUSES = INVENTORY_STATUSES + ['CHECKED_OUT', 'NO_SHOW']
+
+    @staticmethod
+    def nights(hotel_id, start, end, room_type_ids=None, exclude_reservation_id=None, for_group_id=None):
+        """
+        {room type id: {night: (booked, held)}} for every night from start up to, not
+        including, end. This is the one place that says how many rooms are taken:
+
+          booked  rooms of bookings that hold a room (INVENTORY_STATUSES)
+          held    rooms kept for groups that the groups did not book yet. A group keeps
+                  rooms from the day it is entered until its cut-off date (the hotel's own
+                  date, that day included), unless it is cancelled. Nothing has to run to
+                  set them free.
+
+        ``for_group_id``: the rooms kept for this group are not counted as held, because it
+        is the group itself that books them. The same for the group of the booking
+        ``exclude_reservation_id`` (whose own rooms are left out).
+        Room types without any booking or group may be missing.
+        """
+        from apps.core.business_date import property_today
+        from apps.reservations.models import GroupRoomHold, ReservationRoom
+
+        # Bookings first, all in one query: a cancellation takes no lock, and one that comes
+        # in between two queries could make a room look free that went back to its group.
+        lines = ReservationRoom.objects.filter(
+            Q(reservation__status__in=AvailabilityService.INVENTORY_STATUSES)
+            | Q(reservation__status__in=AvailabilityService.GROUP_USED_STATUSES, reservation__group__isnull=False),
             reservation__hotel_id=hotel_id,
-            reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
-            reservation__check_in_date__lt=check_out_date,
-            reservation__check_out_date__gt=check_in_date,
-        )
+            reservation__check_in_date__lt=end, reservation__check_out_date__gt=start)
+        holds = GroupRoomHold.objects.filter(
+            group__hotel_id=hotel_id, rooms__gt=0, group__check_in_date__lt=end, group__check_out_date__gt=start,
+        ).exclude(group__status='CANCELLED').select_related('group__hotel')
+        if room_type_ids is not None:
+            lines = lines.filter(room_type_id__in=room_type_ids)
+            holds = holds.filter(room_type_id__in=room_type_ids)
         if exclude_reservation_id:
-            bookings = bookings.exclude(reservation_id=exclude_reservation_id)
-        stays = list(bookings.values_list(
-            'reservation__check_in_date', 'reservation__check_out_date'
-        ))
+            lines = lines.exclude(reservation_id=exclude_reservation_id)
+        lines = list(lines.values_list(
+            'room_type_id', 'reservation__group_id', 'reservation__status',
+            'reservation__check_in_date', 'reservation__check_out_date'))
 
-        peak = 0
-        night = check_in_date
-        while night < check_out_date:
-            booked = sum(1 for ci, co in stays if ci <= night < co)
-            peak = max(peak, booked)
-            night += timedelta(days=1)
+        result = {}
 
-        return max(total - peak, 0)
+        def add(room_type_id, first, last, booked=0, held=0):
+            days = result.setdefault(room_type_id, {})
+            day = max(first, start)
+            while day < min(last, end):
+                was = days.get(day, (0, 0))
+                days[day] = (was[0] + booked, was[1] + held)
+                day += timedelta(days=1)
+
+        used = {}   # (group, room type) -> [(arrival, departure)]
+        for room_type_id, group_id, status, first, last in lines:
+            if status in AvailabilityService.INVENTORY_STATUSES:
+                add(room_type_id, first, last, booked=1)
+            if group_id:
+                used.setdefault((group_id, room_type_id), []).append((first, last))
+
+        holds = list(holds)
+        if holds and for_group_id is None and exclude_reservation_id:
+            for_group_id = Reservation.objects.filter(pk=exclude_reservation_id).values_list('group_id', flat=True).first()
+        today = property_today(holds[0].group.hotel) if holds else None
+        for hold in holds:
+            group = hold.group
+            if group.pk == for_group_id or (group.cutoff_date and group.cutoff_date < today):
+                continue
+            stays = used.get((group.pk, hold.room_type_id), ())
+            day = max(group.check_in_date, start)
+            while day < min(group.check_out_date, end):
+                left = hold.rooms - sum(1 for first, last in stays if first <= day < last)
+                if left > 0:
+                    add(hold.room_type_id, day, day + timedelta(days=1), held=left)
+                day += timedelta(days=1)
+        return result
+
+    @staticmethod
+    def night_totals(hotel_id, start, end, room_type_id=None):
+        """{night: (booked, held)} for every night, of one room type or the whole hotel."""
+        result, day = {}, start
+        while day < end:
+            result[day] = (0, 0)
+            day += timedelta(days=1)
+        for days in AvailabilityService.nights(
+                hotel_id, start, end, [int(room_type_id)] if room_type_id else None).values():
+            for day, (booked, held) in days.items():
+                result[day] = (result[day][0] + booked, result[day][1] + held)
+        return result
 
     @staticmethod
     def get_available_rooms(hotel_id, room_type_id, check_in_date, check_out_date, count=1):
@@ -131,17 +202,20 @@ class AvailabilityService:
         )
         available = rooms.exclude(id__in=booked_room_ids).order_by('room_number')
 
+        # Per type not more rooms than can still be sold: bookings without a room number and
+        # rooms kept for a group are not in the list above.
         limit = int(count) if count else None
-        if room_type_id:
-            free = AvailabilityService.room_type_free_count(
-                hotel_id, room_type_id, check_in_date, check_out_date
-            )
-            if free == 0:
-                return available.none()
-            limit = min(limit, free) if limit else free
-        if limit:
-            available = available[:limit]
-        return available
+        left, keep = {}, []
+        for room in available:
+            if room.room_type_id not in left:
+                left[room.room_type_id] = AvailabilityService.room_type_free_count(
+                    hotel_id, room.room_type_id, check_in_date, check_out_date)
+            if left[room.room_type_id] > 0:
+                left[room.room_type_id] -= 1
+                keep.append(room.pk)
+            if limit and len(keep) >= limit:
+                break
+        return rooms.filter(pk__in=keep).order_by('room_number')
     
     @staticmethod
     def get_availability_calendar(hotel_id, room_type_id, start_date, end_date):
@@ -157,20 +231,10 @@ class AvailabilityService:
         Returns:
             dict: Availability data by date
         """
-        from apps.reservations.models import ReservationRoom
-
         # The same rule as room_type_free_count: a booking without a room number yet
         # (every one until check-in) holds a room too.
         total_rooms = AvailabilityService.sellable_rooms(hotel_id, room_type_id).count()
-        bookings = ReservationRoom.objects.filter(
-            reservation__hotel_id=hotel_id,
-            reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
-            reservation__check_in_date__lt=end_date,
-            reservation__check_out_date__gt=start_date,
-        )
-        if room_type_id:
-            bookings = bookings.filter(room_type_id=room_type_id)
-        stays = list(bookings.values_list('reservation__check_in_date', 'reservation__check_out_date'))
+        taken = AvailabilityService.night_totals(hotel_id, start_date, end_date, room_type_id)
 
         # Build calendar
         calendar = {}
@@ -179,14 +243,15 @@ class AvailabilityService:
         while current_date < end_date:
             next_date = current_date + timedelta(days=1)
 
-            occupied = sum(1 for ci, co in stays if ci <= current_date < co)
-            available = max(total_rooms - occupied, 0)
+            occupied, held = taken[current_date]
+            available = max(total_rooms - occupied - held, 0)
             occupancy_rate = (occupied / total_rooms * 100) if total_rooms > 0 else 0
             
             calendar[current_date.isoformat()] = {
                 'date': current_date.isoformat(),
                 'total_rooms': total_rooms,
                 'occupied': occupied,
+                'held_for_groups': held,
                 'available': available,
                 'occupancy_rate': round(occupancy_rate, 2)
             }

@@ -252,21 +252,12 @@ class PricingService:
 
     @staticmethod
     def _occupancy(hotel, check_in_date, check_out_date):
-        """{night: percent of the sellable rooms booked}."""
-        from apps.reservations.models import ReservationRoom
+        """{night: percent of the sellable rooms booked or kept for a group}."""
         from apps.reservations.services import AvailabilityService
 
         rooms = AvailabilityService.sellable_rooms(hotel.pk).count()
-        stays = list(ReservationRoom.objects.filter(
-            reservation__hotel=hotel, reservation__status__in=AvailabilityService.INVENTORY_STATUSES,
-            reservation__check_in_date__lt=check_out_date, reservation__check_out_date__gt=check_in_date,
-        ).values_list('reservation__check_in_date', 'reservation__check_out_date'))
-        result, day = {}, check_in_date
-        while day < check_out_date:
-            booked = sum(1 for start, end in stays if start <= day < end)
-            result[day] = booked * 100 / rooms if rooms else 0
-            day += timedelta(days=1)
-        return result
+        return {day: (booked + held) * 100 / rooms if rooms else 0 for day, (booked, held)
+                in AvailabilityService.night_totals(hotel.pk, check_in_date, check_out_date).items()}
 
     @staticmethod
     def get_rate_comparison(room_type_id, check_in_date, check_out_date, property_id):

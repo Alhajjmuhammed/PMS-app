@@ -15,6 +15,7 @@ urlpatterns = [
     path('folios/<int:pk>/charges/', views.FolioChargesView.as_view(), name='folio_charges'),
     path('folios/<int:pk>/add-charge/', views.AddChargeView.as_view(), name='add_charge'),
     path('folios/<int:pk>/payments/', views.AddPaymentView.as_view(), name='add_payment'),
+    path('bookings/<int:pk>/payments/', views.BookingPaymentView.as_view(), name='booking_payments'),
     path('folios/<int:pk>/payment-options/', views.PaymentOptionsView.as_view(), name='payment_options'),
     path('folios/<int:pk>/discounts/', views.FolioDiscountView.as_view(), name='folio_discount'),
     path('discounts/<int:pk>/cancel/', views.CancelDiscountView.as_view(), name='discount_cancel'),

@@ -516,12 +516,12 @@ export default function MaintenancePage() {
                     return (
                       <tr key={req.id} className={clsx(trClass, 'cursor-pointer')} onClick={() => openView(req)}>
                         <td className={tdClass}>
-                          <span className="font-mono text-xs font-bold text-slate-700">{req.request_number}</span>
+                          <span className="whitespace-nowrap font-mono text-xs font-bold text-slate-700">{req.request_number}</span>
                         </td>
-                        <td className={clsx(tdClass, 'font-medium text-slate-800 max-w-[200px] truncate')}>
-                          {req.title}
+                        <td className={clsx(tdClass, 'font-medium text-slate-800 max-w-[200px]')}>
+                          <span className="line-clamp-2 break-words" title={req.title}>{req.title}</span>
                           {req.assigned_to === null && req.status === 'PENDING' && (
-                            <span className="ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">{t('POOL')}</span>
+                            <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700">{t('POOL')}</span>
                           )}
                         </td>
                         <td className={clsx(tdClass, 'text-slate-500 text-xs hidden sm:table-cell')}>

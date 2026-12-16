@@ -42,6 +42,7 @@ urlpatterns = [
     # Payment endpoints
     path('payments/', views.PaymentListView.as_view(), name='payment_list'),
     path('payments/<int:pk>/', views.PaymentDetailView.as_view(), name='payment_detail'),
+    path('charges/<int:pk>/void/', views.VoidChargeView.as_view(), name='charge_void'),
     path('payments/<int:pk>/void/', views.VoidPaymentView.as_view(), name='payment_void'),
     path('payments/<int:pk>/refund/', views.RefundPaymentView.as_view(), name='payment_refund'),
     

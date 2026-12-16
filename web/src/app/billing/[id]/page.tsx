@@ -36,10 +36,15 @@ interface Charge {
   quantity: string;
   unit_price: string;
   amount: string;
+  tax_amount: string;
   charge_date: string;
   discount: number | null;
   /** Only on charges of a connected restaurant. */
   restaurant?: { note: string; taken_back: boolean; reason: string };
+  /** The charge this line takes back. */
+  void_of: number | null;
+  /** Posted by mistake and taken back by a line of its own. */
+  voided: { reason: string; by: string; date: string } | null;
 }
 interface Folio {
   id: number;
@@ -365,14 +370,25 @@ export default function FolioDetailPage() {
                     <tr key={c.id} className={trClass}>
                       <td className={clsx(tdClass, 'text-slate-400 text-xs')}>{showDate(parseLocalDate(c.charge_date))}</td>
                       <td className={clsx(tdClass, c.discount ? 'text-amber-700' : 'text-slate-700')}>
-                        <span className={c.restaurant?.taken_back ? 'line-through' : undefined}>{tServer(c.description)}</span>
+                        <span className={c.restaurant?.taken_back || c.voided ? 'line-through' : undefined}>{tServer(c.description)}</span>
                         {c.restaurant && (
                           <span className="block text-xs text-slate-500">
                             {!c.restaurant.taken_back ? tServer(c.restaurant.note)
                               : c.restaurant.reason ? t('Taken back: {reason}', { reason: c.restaurant.reason }) : t('Taken back')}
                           </span>
                         )}
+                        {c.voided && (
+                          <span className="block text-xs text-red-600">
+                            {c.voided.by ? t('Voided by {name}: {reason}', { name: c.voided.by, reason: c.voided.reason })
+                              : t('Voided: {reason}', { reason: c.voided.reason })}
+                          </span>
+                        )}
                         {Number(c.quantity) !== 1 && <span className="sm:hidden"> × {Number(c.quantity)}</span>}
+                        {canVoid && folio.status === 'OPEN' && !c.voided && !c.void_of && !c.discount && !c.restaurant && (
+                          <button onClick={() => setCorrection({ kind: 'void-charge', charge: c })}
+                            aria-label={t('Void {name}', { name: tServer(c.description) })}
+                            className="block text-xs font-semibold text-red-600 hover:text-red-700">{t('Void')}</button>
+                        )}
                       </td>
                       <td className={clsx(tdClass, 'text-right text-slate-500 max-sm:hidden')}>{Number(c.quantity)}</td>
                       <td className={clsx(tdClass, 'text-right font-medium text-slate-800 whitespace-nowrap')}>{formatMoney(c.amount)}</td>

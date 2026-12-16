@@ -2,7 +2,8 @@
 from datetime import timedelta
 
 import pytest
-from django.db import connection
+from django.db import connection  # noqa: F401 (skipif)
+
 from django.utils import timezone
 
 from apps.channels.models import Channel

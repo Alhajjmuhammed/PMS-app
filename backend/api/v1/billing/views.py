@@ -19,7 +19,7 @@ from apps.billing.services import (
     InsufficientBalanceError
 )
 from apps.core.money import property_currency
-from apps.billing.adjustments import DISCOUNT_CODES, apply_discount, cancel_discount
+from apps.billing.adjustments import DISCOUNT_CODES, apply_discount, cancel_discount, void_charge
 from apps.billing.payments import (
     PaymentError, lock_folio, refund_payment, take_payment, void_payment,
 )
@@ -44,7 +44,7 @@ class ChargeCodeWritePermission(HasPerm):
 from .serializers import (
     FolioSerializer, FolioListSerializer, FolioCreateSerializer,
     ChargeCodeSerializer, ChargeCodeCreateSerializer,
-    AddChargeSerializer, AddPaymentSerializer, PaymentSerializer,
+    AddChargeSerializer, AddPaymentSerializer, FolioChargeSerializer, PaymentSerializer,
     DiscountSerializer, FolioDiscountSerializer, ReasonSerializer, RefundSerializer, SecondCurrencySerializer,
 )
 
@@ -60,6 +60,10 @@ def both_amounts(payment):
 def received_extra(payment):
     """The same for the details of the audit log."""
     return {'received': payment_received(payment)} if payment.received_currency else {}
+
+
+def charges_with_details():
+    return FolioCharge.objects.select_related('folio', 'charge_code', 'voided_by_line__posted_by', 'pos_charge')
 
 
 def payments_with_details():
@@ -128,7 +132,7 @@ class FolioDetailView(LockedUpdateMixin, generics.RetrieveUpdateAPIView):
     
     def get_queryset(self):
         qs = Folio.objects.select_related('guest', 'reservation', 'company') \
-                          .prefetch_related('charges__charge_code', 'reservation__rooms__room',
+                          .prefetch_related(Prefetch('charges', charges_with_details()), 'reservation__rooms__room',
                                             Prefetch('payments', payments_with_details()),
                                             'discounts__created_by', 'discounts__cancelled_by')
         prop = self.request.user.assigned_property
@@ -186,12 +190,11 @@ class FolioChargesView(generics.ListAPIView):
     permission_classes = [IsAuthenticated, IsAccountantOrAbove]
     
     def get_serializer_class(self):
-        from .serializers import FolioChargeSerializer
         return FolioChargeSerializer
     
     def get_queryset(self):
         folio_id = self.kwargs.get('pk')
-        qs = FolioCharge.objects.filter(folio_id=folio_id).select_related('charge_code', 'folio')
+        qs = charges_with_details().filter(folio_id=folio_id)
         prop = self.request.user.assigned_property
         if prop:
             qs = qs.filter(
@@ -357,7 +360,7 @@ class AddPaymentView(APIView):
 
 class FolioMoneyView(APIView):
     """
-    Base of the corrections on a folio (void, refund, discount): finds the record in
+    Base of the corrections on a folio (void, refund, discount, void of a charge): finds the record in
     the user's hotel, does the change, writes the audit log and answers with the folio.
     """
     permission_classes = [IsAuthenticated, HasPerm]
@@ -382,8 +385,8 @@ class FolioMoneyView(APIView):
         if not replayed:
             audit(request, 'UPDATE', f'Folio {folio.folio_number}: {text}', target=result,
                   prop=folio.hotel, extra={'folio': folio.pk, **extra})
-        key = 'discount' if isinstance(result, FolioDiscount) else 'payment'
-        one = FolioDiscountSerializer if key == 'discount' else PaymentSerializer
+        key, one = {FolioDiscount: ('discount', FolioDiscountSerializer), FolioCharge: ('charge', FolioChargeSerializer),
+                    Payment: ('payment', PaymentSerializer)}[type(result)]
         return Response({**FolioSerializer(folio).data, key: one(result).data, 'replayed': replayed})
 
 
@@ -396,6 +399,17 @@ class VoidPaymentView(FolioMoneyView):
         void_payment(payment, reason=data['reason'], user=request.user)
         return payment, (f'payment {payment.payment_number} of {both_amounts(payment)} voided: {payment.void_reason}'), {
             **received_extra(payment), 'amount': payment.amount, 'method': payment.payment_method, 'reason': payment.void_reason}
+
+
+class VoidChargeView(FolioMoneyView):
+    """Take back a charge of the hotel that was posted by mistake (both lines stay on the bill)."""
+    model = FolioCharge
+    serializer_class = ReasonSerializer
+
+    def change(self, request, charge, data):
+        line = void_charge(charge, reason=data['reason'], user=request.user)
+        return line, f'charge "{charge.description}" of {charge.amount} (tax {charge.tax_amount}) voided: {line.void_reason}', {
+            'charge': charge.pk, 'amount': charge.amount, 'tax': charge.tax_amount, 'reason': line.void_reason}
 
 
 class RefundPaymentView(FolioMoneyView):
@@ -710,11 +724,10 @@ class FolioChargeListView(generics.ListAPIView):
     ordering = ['-charge_date']
     
     def get_serializer_class(self):
-        from .serializers import FolioChargeSerializer
         return FolioChargeSerializer
     
     def get_queryset(self):
-        qs = FolioCharge.objects.select_related('folio', 'charge_code')
+        qs = charges_with_details()
         if self.request.user.assigned_property:
             qs = qs.filter(
                 Q(folio__reservation__hotel=self.request.user.assigned_property) |

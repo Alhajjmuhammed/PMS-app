@@ -154,6 +154,11 @@ class FolioCharge(models.Model):
     discount = models.ForeignKey('billing.FolioDiscount', on_delete=models.RESTRICT, null=True, blank=True,
                                  related_name='lines', editable=False)
 
+    # The opposite line of a charge that was posted by mistake; the mistake stays on the bill.
+    void_of = models.OneToOneField('self', on_delete=models.RESTRICT, null=True, blank=True,
+                                   related_name='voided_by_line', editable=False)
+    void_reason = models.CharField(_('void reason'), max_length=255, blank=True, editable=False)
+
     # As on Payment: the same charge sent again after a dropped connection is posted once.
     idempotency_key = models.CharField(_('idempotency key'), max_length=64, null=True, blank=True, editable=False)
     

@@ -21,6 +21,7 @@ from .models import RESTAURANT_CATEGORY
 
 CENT = Decimal('0.01')
 NOT_FISCAL = 'This is not a fiscal receipt.'
+VOIDED, VOIDED_START = 'Voided: {description}', 'Voided: '
 # Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
 RESTAURANT_RECEIPT = {
     'restaurant': 'Restaurant charges: fiscal receipt issued by the restaurant.',
@@ -115,7 +116,7 @@ def tax_breakdown(charges, taxes):
             continue
         is_room = charge.charge_code.category == 'ROOM'
         mine = [t for t in taxes if (t.applies_to_room if is_room else t.applies_to_services)]
-        parts = [charge.amount * t.rate / 100 if t.is_percentage else t.rate for t in mine]
+        parts = [charge.amount * t.rate / 100 if t.is_percentage else -t.rate if charge.void_of_id else t.rate for t in mine]
         # The tax of a discount is its share of taxes that were each rounded: some cents more or less.
         slack = 1 if charge.discount_id else CENT
         if not parts or abs(sum(parts) - total) >= slack:
@@ -125,7 +126,7 @@ def tax_breakdown(charges, taxes):
         parts[-1] = total - sum(parts[:-1])   # the rows add up to the tax charged
         for tax, part in zip(mine, parts):
             add(tax.pk, tax.name, _num(tax.rate) if tax.is_percentage else None, charge.amount, part)
-    out = list(rows.values())
+    out = [row for row in rows.values() if row['amount'] or row['taxable']]   # a voided charge leaves nothing
     if len(out) > 1:
         for row in out:
             if row['name'] == 'Tax' and row['rate'] is None:
@@ -197,6 +198,8 @@ def build_document(folio, invoice=None):
             'unit_price': str(c.unit_price), 'amount': str(c.amount), 'tax_amount': str(c.tax_amount),
             'discount': c.discount_id is not None,
             **({'note': TAX_NOTE} if c.pk in restaurant else {}),
+            **({'words': {'text': VOIDED, 'values': {'description': c.description[len(VOIDED_START):]}}}
+               if c.void_of_id and c.description.startswith(VOIDED_START) else {}),
             **({'words': words} if c.pk in restaurant and (words := line_words(c.description)) else {}),
         } for c in charges],
         **({'restaurant_receipt': RESTAURANT_RECEIPT[settings_of(hotel).receipt_by]} if restaurant else {}),

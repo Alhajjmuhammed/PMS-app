@@ -50,6 +50,7 @@ describe('walk-in', () => {
     fireEvent.change(screen.getByLabelText('First Name *'), { target: { value: 'Juma' } });
     fireEvent.change(screen.getByLabelText('Last Name *'), { target: { value: 'Ali' } });
     fireEvent.click(await screen.findByRole('radio', { name: /Standard/ }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Check the guest in' }) as HTMLButtonElement).disabled).toBe(false));
   };
   const press = () => fireEvent.submit(document.querySelector('form')!);
 

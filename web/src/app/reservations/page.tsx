@@ -232,6 +232,7 @@ export default function ReservationsPage() {
         const r = list.find((x) => x.id === pendingView.current);
         pendingView.current = null;
         if (r) openView(r);
+        else showToast(t('Reservation not found'), false);
       }
       setGuests(guestData.results ?? guestData);
       setRoomTypes(rtData.results ?? rtData);
@@ -552,12 +553,12 @@ export default function ReservationsPage() {
               <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
                 <span className="text-sm text-slate-500">{t('{count} total', { count: filtered.length })}</span>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
+                  <button aria-label={t('Previous page')} onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
                   <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page: safePage, total: totalPages })}</span>
-                  <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+                  <button aria-label={t('Next page')} onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>

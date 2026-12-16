@@ -225,12 +225,12 @@ export default function BillingPage() {
                   {t('{start}–{end} of {total}', { start: (safePage - 1) * perPage + 1, end: Math.min(safePage * perPage, folios.length), total: folios.length })}
                 </span>
                 <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
+                  <button aria-label={t('Previous page')} onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage === 1}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronLeftIcon className="w-4 h-4" />
                   </button>
                   <span className="px-2 text-sm text-slate-600">{t('Page {page} of {total}', { page: safePage, total: totalPages })}</span>
-                  <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+                  <button aria-label={t('Next page')} onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
                     className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
                     <ChevronRightIcon className="w-4 h-4" />
                   </button>

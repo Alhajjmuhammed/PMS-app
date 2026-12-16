@@ -239,11 +239,11 @@ function Pagination({ total, safePage, perPage, totalPages, onPageChange, onPerP
       <div className="flex items-center gap-3">
         <span className="text-sm text-slate-500">{t('{start}–{end} of {total}', { start, end, total })}</span>
         <div className="flex items-center gap-1">
-          <button onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
+          <button aria-label={t('Previous page')} onClick={() => onPageChange(Math.max(1, safePage - 1))} disabled={safePage === 1}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
             <ChevronLeftIcon className="w-4 h-4" />
           </button>
-          <button onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
+          <button aria-label={t('Next page')} onClick={() => onPageChange(Math.min(totalPages, safePage + 1))} disabled={safePage === totalPages}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30">
             <ChevronRightIcon className="w-4 h-4" />
           </button>

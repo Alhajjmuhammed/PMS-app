@@ -19,7 +19,7 @@ const NOT_YET: string[] = [];
 
 const SRC = path.join(__dirname, '../..');
 const swahili: Record<string, string> = sw;
-const FUNCTIONS = ['t', 'msg', 'tNodes', 'translate', 'tr'];
+const FUNCTIONS = ['t', 'msg', 'tNodes', 'translate', 'tr', 'tIn'];
 
 function sources(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -58,7 +58,7 @@ const calls = translated.flatMap((f) => {
   walk(f.source, (n) => {
     if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression) || !FUNCTIONS.includes(n.expression.text)) return;
     const fn = n.expression.text;
-    literals(n.arguments[fn === 'translate' ? 1 : 0]).filter((a) => a.text.trim())
+    literals(n.arguments[fn === 'translate' || fn === 'tIn' ? 1 : 0]).filter((a) => a.text.trim())
       .forEach((a) => found.push({ at: lineOf(f, a), fn, text: a.text, node: n }));
   });
   return found;

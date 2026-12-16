@@ -18,7 +18,11 @@ export interface User {
     currency?: string;
     /** The hotel's clock, e.g. Africa/Dar_es_Salaam. */
     timezone?: string;
+    /** MAINLAND, ZANZIBAR, OTHER; '' = not chosen yet. */
+    location?: string;
   } | null;
+  /** System admin without a chosen property: the places his hotels are in. */
+  locations?: string[];
   mfa_enabled?: boolean;
   mfa_method?: string;
   /** Effective permission codes (implied ones included). Missing on old servers. */

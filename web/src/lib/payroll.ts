@@ -26,12 +26,14 @@ export interface EmployeeFile extends Employee { salaries: Salary[]; items: PayI
 
 export const FIGURES = [
   'gross', 'taxable', 'paye', 'pension_employee', 'student_loan', 'advances', 'other_deductions', 'total_deductions', 'net',
-  'pension_employer', 'sdl', 'wcf',
+  'pension_employer', 'sdl', 'wcf', 'health_employee', 'health_employer',
 ] as const;
 export type Figures = Record<(typeof FIGURES)[number], string>;
 
 export interface Run {
   id: number; month: string; status: RunStatus; currency: string; sdl_applies: boolean; totals: Partial<Figures>;
+  /** Where the hotel was when it was calculated: its words (NSSF or ZSSF). */
+  place?: string;
   calculated_by_name: string; calculated_at: string | null; approved_by_name: string; approved_at: string | null;
   paid_by_name: string; paid_at: string | null; paid_on: string | null; paid_method: string; paid_reference: string;
 }
@@ -54,6 +56,9 @@ export interface Rates {
   id: number | null; valid_from: string; bands: { over: string; rate: string }[]; nonresident_rate: string;
   nonresident_after_pension: boolean; secondary_rate: string; pension_employee_rate: string; pension_employer_rate: string;
   sdl_rate: string; sdl_min_employees: number; wcf_rate: string; wcf_fixed_only: boolean; student_loan_rate: string;
+  pension_base?: 'GROSS' | 'BASIC'; health_on?: boolean; health_employee_rate?: string; health_employer_rate?: string;
+  /** The place they were entered for. */
+  place?: string;
   note: string; created_by_name: string; created_at: string | null; confirmed_by_name: string; confirmed_at: string | null;
 }
 export interface PayrollSettings {

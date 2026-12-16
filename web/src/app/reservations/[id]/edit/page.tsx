@@ -7,6 +7,7 @@ import { PencilSquareIcon } from '@heroicons/react/24/outline';
 import {
   PageHeader, LoadingState, FormSection, btnPrimary, btnSecondary, labelClass, inputClass,
 } from '@/components/ui';
+import api from '@/lib/api';
 import { reservationService } from '@/lib/services';
 import { apiErrorMessage } from '@/lib/apiErrors';
 import { t } from '@/lib/i18n';
@@ -20,6 +21,9 @@ export default function EditReservationPage() {
   // guest/room changes (guest and rooms are read-only in ReservationSerializer).
   const [guestLabel, setGuestLabel] = useState('');
   const [roomLabel, setRoomLabel] = useState('');
+  // A guest who is in the house, at a hotel with a tax per person: the nights already on the bill
+  const [inHouse, setInHouse] = useState<{ adults: number; children: number } | null>(null);
+  const [sinceArrival, setSinceArrival] = useState(false);
   const [formData, setFormData] = useState({
     check_in_date: '',
     check_out_date: '',
@@ -54,12 +58,19 @@ export default function EditReservationPage() {
         children: data.children || 0,
         special_requests: data.special_requests || '',
       });
+      if (data.status === 'CHECKED_IN') {
+        const { data: taxes } = await api.get<any>('/api/v1/properties/taxes/active/').catch(() => ({ data: [] }));
+        const list = Array.isArray(taxes) ? taxes : taxes.results ?? [];
+        if (list.some((x: { per_person?: boolean }) => x.per_person)) setInHouse({ adults: data.adults || 1, children: data.children || 0 });
+      }
     } catch (error) {
       setMessage({ text: apiErrorMessage(error, t('Failed to load reservation.')), ok: false });
     } finally {
       setLoading(false);
     }
   };
+
+  const guestsChanged = !!inHouse && (formData.adults !== inHouse.adults || (formData.children || 0) !== inHouse.children);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +84,7 @@ export default function EditReservationPage() {
         adults: formData.adults,
         children: formData.children || 0,   // the emptied field is NaN
         special_requests: formData.special_requests,
+        ...(guestsChanged && sinceArrival && { guests_since: 'arrival' }),
       });
       setMessage({ text: t('Reservation updated successfully!'), ok: true });
       // /reservations/<id> only redirects to the list, so go there directly
@@ -180,6 +192,15 @@ export default function EditReservationPage() {
                   />
                 </div>
               </div>
+              {guestsChanged && (
+                <label className="flex items-start gap-3 text-sm text-gray-700">
+                  <input type="checkbox" checked={sinceArrival} onChange={(e) => setSinceArrival(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-gray-300" />
+                  <span>
+                    {t('This number was right since the arrival')}
+                    <span className="block text-xs text-slate-500">{t('The tax per person changes from tonight on. Tick this to put the nights before right as well.')}</span>
+                  </span>
+                </label>
+              )}
             </FormSection>
 
             <FormSection title={t('Notes')}>

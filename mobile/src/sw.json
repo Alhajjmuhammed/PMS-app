@@ -1115,6 +1115,7 @@
   "The business date of a started or completed night audit cannot be changed.": "Siku ya biashara ya ukaguzi ulioanza au uliokamilika haiwezi kubadilishwa.",
   "The channel manager is switched off for this property.": "Moduli ya tovuti za kuweka nafasi imezimwa kwa hoteli hii.",
   "The chosen property does not exist any more. Choose another one.": "Hoteli uliyochagua haipo tena. Chagua nyingine.",
+  "The code could not be sent. Enter one of your 8-character backup codes, or ask your administrator.": "Msimbo haukuweza kutumwa. Weka mojawapo ya namba zako za akiba zenye herufi 8, au muulize msimamizi wako.",
   "The code {code} is linked already on this site.": "Msimbo {code} tayari umeunganishwa kwenye tovuti hii.",
   "The contract of {company} ended on {date}.": "Mkataba wa {company} uliisha tarehe {date}.",
   "The contract of {company} starts on {date}.": "Mkataba wa {company} unaanza tarehe {date}.",

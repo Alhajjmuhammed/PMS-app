@@ -18,6 +18,7 @@ from django.conf import settings as django_settings
 
 from apps.accounts.models import StaffProfile, ActivityLog
 from apps.accounts.mfa_utils import MFAManager, EmailMFA, SMSMFA
+from apps.notifications.mailer import email_ready
 from .serializers import (
     StaffProfileSerializer,
     StaffProfileCreateSerializer,
@@ -638,9 +639,13 @@ class PasswordResetRequestView(APIView):
     throttle_classes = [SensitiveRateThrottle]
 
     def post(self, request):
-        email = request.data.get('email', '').strip().lower()
+        email = str(request.data.get('email') or '').strip().lower()
         if not email:
             return Response({'error': 'Email is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not (email_ready() or django_settings.DEBUG):   # the same for every address: says nothing about accounts
+            return Response({'error': 'This server cannot send email, so no code was sent. '
+                                      'Ask your manager or the hotel owner to set a new password.',
+                             'code': 'EMAIL_NOT_SET_UP'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
         # Per-address cap on mailed codes. Over the cap we silently do nothing
         # and return the usual response (no enumeration, no mail bombing).
@@ -669,9 +674,9 @@ class PasswordResetConfirmView(APIView):
     throttle_classes = [SensitiveRateThrottle]
 
     def post(self, request):
-        email = request.data.get('email', '').strip().lower()
+        email = str(request.data.get('email') or '').strip().lower()
         code = str(request.data.get('code', '')).strip()
-        new_password = request.data.get('new_password', '')
+        new_password = str(request.data.get('new_password') or '')
 
         if not email or not code or not new_password:
             return Response({'error': 'email, code and new_password are required.'}, status=status.HTTP_400_BAD_REQUEST)

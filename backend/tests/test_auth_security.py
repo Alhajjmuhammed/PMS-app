@@ -33,7 +33,9 @@ PASSWORD = 'Str0ng-Pass-123!'
 def _clear_cache():
     # Rate-limit counters / codes live in the (shared locmem) cache
     cache.clear()
-    yield
+    # a limit counts per minute of the clock: a test that runs over the minute's end would start counting again
+    with mock.patch('django_ratelimit.core.time', mock.Mock(time=lambda: 1_800_000_000)):
+        yield
     cache.clear()
 
 
@@ -168,6 +170,22 @@ class TestMFAVerifyLimits:
         assert r.json()['token']
 
 
+    @pytest.mark.parametrize('trouble', (OSError('no such host'), None))
+    def test_a_code_that_could_not_be_sent_is_told(self, hotel, trouble):
+        """The backup codes still work; the screens say so."""
+        mk(hotel, 'mail@example.com', mfa_enabled=True, mfa_method='EMAIL', backup_codes=['ABCD1234'])
+        c = APIClient()
+        if trouble:
+            with mock.patch('apps.accounts.mfa_utils.send_mail', side_effect=trouble):
+                r = login(c, 'mail@example.com', PASSWORD)
+        else:
+            with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', EMAIL_HOST=''):
+                r = login(c, 'mail@example.com', PASSWORD)
+        assert r.status_code == 200 and r.json()['code_sent'] is False and 'has been sent' not in r.json()['message']
+        r = c.post('/api/v1/auth/mfa/verify/', {'mfa_token': r.json()['mfa_token'], 'mfa_code': 'ABCD1234'}, format='json')
+        assert r.status_code == 200
+
+
 # --------------------------------------------------------------------------
 # 2. Password reset
 # --------------------------------------------------------------------------
@@ -216,6 +234,21 @@ class TestPasswordReset:
         assert all(r.status_code == 200 for r in responses)
         assert len({r.json()['message'] for r in responses}) == 1
         assert len(mail.outbox) == 3
+
+    def test_a_server_without_email_says_so(self, hotel):
+        mk(hotel, 'known@example.com')
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend', EMAIL_HOST=''):
+            answers = [APIClient().post(RESET_REQ, {'email': e}, format='json') for e in ('known@example.com', 'x@example.com')]
+        assert [a.status_code for a in answers] == [503, 503] and answers[0].json() == answers[1].json()
+        assert answers[0].json()['code'] == 'EMAIL_NOT_SET_UP'
+        assert cache.get('pwd_reset:known@example.com') is None
+
+    @pytest.mark.parametrize('email', (5, ['a'], {'a': 1}, None, True))
+    def test_odd_values_are_no_server_error(self, hotel, email):
+        c = APIClient()
+        for url in (RESET_REQ, RESET_CONFIRM):
+            r = c.post(url, {'email': email, 'code': email, 'new_password': email}, format='json')
+            assert r.status_code in (200, 400), r.content
 
     def test_same_response_for_unknown_email(self, hotel):
         mk(hotel, 'known@example.com')

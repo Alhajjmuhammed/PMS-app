@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Redirect to MFA verification page. The temp token goes via
       // sessionStorage, not the URL (history / logs / Referer).
       storeMfaToken(response.mfa_token ?? '');
-      router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}`);
+      router.push(`/login/mfa?method=${encodeURIComponent(response.mfa_method ?? '')}${response.code_sent === false ? '&sent=0' : ''}`);
     } else {
       await loadUser();
       router.push('/dashboard');

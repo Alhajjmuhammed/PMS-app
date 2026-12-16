@@ -40,6 +40,9 @@ MFA_MAX_ATTEMPTS_PER_TOKEN = 5  # wrong codes before the mfa_token is invalidate
 _TOO_MANY_LOGINS = 'Too many login attempts. Please try again later.'
 
 
+CODE_NOT_SENT = 'The code could not be sent. Enter one of your 8-character backup codes, or ask your administrator.'
+
+
 def _mfa_attempts_key(mfa_token):
     return f"mfa_attempts:{mfa_token}"
 
@@ -111,6 +114,7 @@ class LoginView(APIView):
                 # Send MFA code based on user's MFA method. SMS users get the
                 # code by email while no SMS provider is configured.
                 mfa_method = MFAManager.effective_method(user)
+                code_sent = True
                 if mfa_method is None:
                     cache.delete(cache_key)
                     return Response(
@@ -123,17 +127,20 @@ class LoginView(APIView):
                     mfa_message = "Enter the 6-digit code from your authenticator app"
                 elif mfa_method == 'EMAIL':
                     # Send email with code — call EmailMFA directly to avoid re-fetching user
-                    EmailMFA.send_code(user)
+                    code_sent = EmailMFA.send_code(user)
                     mfa_message = f"A 6-digit code has been sent to {user.email}"
                 elif mfa_method == 'SMS':
                     # Send SMS with code — call SMSMFA directly to avoid re-fetching user
-                    SMSMFA.send_code(user)
+                    code_sent = SMSMFA.send_code(user)
                     mfa_message = f"A 6-digit code has been sent to {user.phone}"
                 else:
                     mfa_message = "MFA is enabled. Please enter your verification code."
+                if not code_sent:
+                    mfa_message = CODE_NOT_SENT
                 
                 return Response({
                     'mfa_required': True,
+                    'code_sent': code_sent,
                     'mfa_token': mfa_token,
                     # The method the code is actually delivered by (EMAIL for
                     # SMS users while SMS is unavailable)

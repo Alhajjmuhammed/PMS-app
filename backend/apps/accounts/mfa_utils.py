@@ -241,6 +241,9 @@ class EmailMFA:
         Returns:
             bool: True if sent successfully
         """
+        from apps.notifications.mailer import email_ready
+        if not (email_ready() or settings.DEBUG):   # (in development it is printed on the console)
+            return False
         code = EmailMFA.generate_email_code()
         
         # Store code in cache with 10-minute expiry
@@ -256,7 +259,7 @@ class EmailMFA:
                 fail_silently=False,
             )
             return True
-        except (SMTPException, ConnectionError) as e:
+        except (SMTPException, OSError) as e:   # refused, no answer, unknown mail server
             import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to send email MFA code to user {user.id}: {str(e)}")

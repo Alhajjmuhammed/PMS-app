@@ -47,6 +47,7 @@ export interface LoginResponse {
   user?: User;
   mfa_required?: boolean;
   mfa_method?: string;
+  code_sent?: boolean;
   mfa_token?: string;
 }
 
@@ -76,6 +77,7 @@ export const authService = {
       user: data.user,
       mfa_required: data.mfa_required,
       mfa_method: data.mfa_method,
+      code_sent: data.code_sent,
       mfa_token: data.mfa_token,
     };
   },

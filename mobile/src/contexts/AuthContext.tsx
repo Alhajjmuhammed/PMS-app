@@ -78,6 +78,7 @@ export interface User extends PermUser {
 export interface MFAPending {
   mfa_token: string;
   mfa_method: string;
+  code_sent?: boolean;
 }
 
 interface AuthContextType {
@@ -202,7 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // MFA required — store pending state and wait for code
     if (data.mfa_required) {
-      setMfaPending({ mfa_token: data.mfa_token, mfa_method: data.mfa_method });
+      setMfaPending({ mfa_token: data.mfa_token, mfa_method: data.mfa_method, code_sent: data.code_sent });
       return;
     }
 

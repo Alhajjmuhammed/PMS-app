@@ -109,7 +109,7 @@ def earn_at_check_out(reservation, folios, user=None):
         spent += max(min(paid, folio.total_charges + folio.total_taxes), Decimal('0'))
     points = int(spent // program.spend_per_point)
     if points > 0:
-        change_points(guest, points, 'EARN', f'Stay {reservation.confirmation_number}',
+        change_points(guest, points, 'EARN', f'Points of the stay {reservation.confirmation_number}',
                       reservation.confirmation_number, user)
     return points
 

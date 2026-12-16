@@ -127,7 +127,8 @@ def english(node):
 
 @pytest.mark.parametrize('path', [
     'apps/billing/payments.py', 'apps/billing/adjustments.py', 'apps/billing/company_accounts.py',
-    'apps/billing/loyalty.py', 'apps/billing/services.py', 'apps/frontdesk/services.py', 'api/v1/frontdesk/checkout.py',
+    'apps/billing/loyalty.py', 'apps/billing/services.py', 'apps/frontdesk/services.py', 'apps/frontdesk/walkin.py',
+    'api/v1/frontdesk/checkout.py', 'api/v1/frontdesk/views.py', 'api/v1/guests/guests_views.py',
     'api/v1/billing/cashier_shift_views.py', 'api/v1/billing/company_views.py', 'api/v1/billing/exchange_views.py',
     'api/v1/pos/pos_views.py', 'apps/notifications/guest_email.py',
 ])

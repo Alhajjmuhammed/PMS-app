@@ -146,8 +146,9 @@ describe('rates', () => {
     let done: (v: any) => void = () => {};
     api.post.mockReturnValue(new Promise((resolve) => { done = resolve; }));
     render(<RatesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rate Plans' }));
     expect(await screen.findByText('Best Available Rate')).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'New Rate Plan' }));
     const save = await screen.findByRole('button', { name: 'Create Rate' }) as HTMLButtonElement;
     fireEvent.submit(document.getElementById('slideover-form')!);
     expect(save.disabled).toBe(true);

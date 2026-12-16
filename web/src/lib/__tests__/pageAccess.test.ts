@@ -36,7 +36,7 @@ const EVERYBODY = ['/dashboard', '/profile', '/settings', '/settings/notificatio
 const EXPECTED_EXTRA: Record<string, string[]> = {
   FRONT_DESK: ['/quick-actions', '/checkin', '/checkout', '/reservations', '/reservations/new',
     '/reservations/calendar', '/reservations/[id]', '/reservations/[id]/edit', '/rooms', '/rooms/[id]',
-    '/rooms/types', '/rooms/types/[id]', '/guests', '/guests/new', '/guests/[id]', '/maintenance',
+    '/rooms/types', '/rooms/types/[id]', '/walk-in', '/rooms/moves', '/guests/loyalty', '/guests', '/guests/new', '/guests/[id]', '/maintenance',
     '/maintenance/new', '/maintenance/[id]', '/pos', '/billing', '/billing/companies', '/billing/[id]', '/billing/[id]/invoice', '/restaurant-charges/[id]/copy', '/billing/fiscal-receipts', '/rates'],
   HOUSEKEEPING: ['/rooms', '/rooms/[id]', '/rooms/types', '/rooms/types/[id]', '/housekeeping',
     '/housekeeping/new', '/housekeeping/[id]'],
@@ -73,6 +73,9 @@ const PAGE_NEEDS: Record<string, PermissionCode[]> = {
   '/rooms': ['rooms.view'],
   '/rooms/new': ['rooms.view', 'rooms.edit'],                 // floors + room types lists, rooms/create/
   '/rooms/[id]': ['rooms.view'],
+  '/walk-in': ['frontdesk.checkin', 'reservations.create'],   // the guest lookup only with guests.view
+  '/rooms/moves': ['frontdesk.view'],
+  '/guests/loyalty': ['loyalty.view'],
   '/rooms/types': ['rooms.view'],
   '/rooms/types/new': ['rooms.edit'],
   '/rooms/types/[id]': ['rooms.view'],

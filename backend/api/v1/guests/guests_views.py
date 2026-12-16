@@ -240,6 +240,10 @@ class LoyaltyProgramListCreateView(generics.ListCreateAPIView):
 def only_one_on(prop, serializer):
     """A guest has one number of points, so only one program can be on (see lock_programs)."""
     lock_programs(prop)
+    name = serializer.validated_data.get('name')
+    same = LoyaltyProgram.objects.filter(property=prop, name__iexact=name or '')
+    if name and (same.exclude(pk=serializer.instance.pk) if serializer.instance else same).exists():   # also sent twice
+        raise serializers.ValidationError({'name': 'There is already a program with this name.'})
     if not serializer.validated_data.get('is_active', serializer.instance is None):
         return
     others = LoyaltyProgram.objects.filter(property=prop, is_active=True)

@@ -6,7 +6,7 @@ import { housekeepingApi } from '../../services/api';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useAuth } from '../../contexts/AuthContext';
 import { canEditHousekeepingTask, canWorkOnHousekeepingTask } from '../../utils/permissions';
-import { ErrorMessage } from '../../components';
+import { ErrorMessage, Loading } from '../../components';
 import { t, tCode } from '../../i18n';
 import { useTypedWork } from '../../hooks/useTypedWork';
 import { displayDate } from '../../utils/dates';

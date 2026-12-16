@@ -32,12 +32,12 @@ export default function CreateMaintenanceScreen() {
     queryKey: ['roomChoices', canReadRooms],
     queryFn: () => loadRoomChoices(canReadRooms),
   });
-  const haveRoomList = roomChoices?.source !== undefined && roomChoices.source !== 'none';
-
   // The backend expects the room's id, not its number
-  const resolveRoomId = (number: string): number | null => {
-    if (!haveRoomList) return null;
-    const room = findRoomByNumber(roomChoices!.rooms, number);
+  const resolveRoomId = async (number: string): Promise<number | null> => {
+    // Not loaded yet (lost connection): ask now, so that the request is not made without its room
+    const choices = roomChoices ?? await loadRoomChoices(canReadRooms);
+    if (choices.source === 'none') return null;
+    const room = findRoomByNumber(choices.rooms, number);
     if (!room) {
       throw new Error(t('Room {number} was not found', { number }));
     }
@@ -49,7 +49,7 @@ export default function CreateMaintenanceScreen() {
     mutationFn: async () => {
       const number = roomNumber.trim();
       // Without a room list the number only goes into the location text
-      const roomId = number ? resolveRoomId(number) : null;
+      const roomId = number ? await resolveRoomId(number) : null;
       return maintenanceApi.createRequest({
         title: sanitizeInput.trim(title),
         description: sanitizeInput.trim(description),

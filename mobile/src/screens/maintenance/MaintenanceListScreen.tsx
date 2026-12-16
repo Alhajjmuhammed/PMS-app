@@ -7,7 +7,7 @@ import { useAutoRefresh } from '../../hooks/useAutoRefresh';
 import { maintenanceApi } from '../../services/api';
 import { useNavigation } from '@react-navigation/native';
 import { usePermissions } from '../../hooks/usePermissions';
-import { ErrorMessage } from '../../components';
+import { ErrorMessage, Loading } from '../../components';
 import { t, tCode } from '../../i18n';
 import { StatusBadge } from '../../components/StatusBadge';
 import { C } from '../../theme';
@@ -115,7 +115,7 @@ export default function MaintenanceListScreen() {
         ListEmptyComponent={
           error ? (
             <ErrorMessage error={error} message={t('Failed to load requests')} onRetry={refetch} />
-          ) : (
+          ) : isLoading ? <Loading message={t('Loading...')} /> : (
             <View style={styles.empty}>
               <Text>{t('No requests found')}</Text>
             </View>

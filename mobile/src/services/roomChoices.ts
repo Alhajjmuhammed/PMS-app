@@ -33,13 +33,16 @@ export async function loadRoomChoices(canReadRooms: boolean): Promise<RoomChoice
     return { rooms: normalise(r.data), source: 'choices' };
   } catch (err) {
     const status = statusOf(err);
+    if (!status || status >= 500) throw err;   // not reached: ask again, it does not mean "no list for you"
     if (status !== 404 && status !== 405) return { rooms: [], source: 'none' };
   }
   if (!canReadRooms) return { rooms: [], source: 'none' };
   try {
     const r = await api.get('/rooms/');
     return { rooms: normalise(r.data), source: 'rooms' };
-  } catch {
+  } catch (err) {
+    const status = statusOf(err);
+    if (!status || status >= 500) throw err;
     return { rooms: [], source: 'none' };
   }
 }

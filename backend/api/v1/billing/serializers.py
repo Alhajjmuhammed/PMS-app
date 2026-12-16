@@ -204,7 +204,7 @@ class FolioListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Folio
         fields = [
-            'id', 'folio_number', 'folio_type', 'status', 'guest_name',
+            'id', 'reservation', 'folio_number', 'folio_type', 'status', 'guest_name',
             'room_number', 'total_charges', 'total_payments', 'balance', 'amount_due',
             'open_date', 'close_date'
         ]

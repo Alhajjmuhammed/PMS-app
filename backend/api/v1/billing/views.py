@@ -83,7 +83,7 @@ class FolioListCreateView(generics.ListCreateAPIView):
     """List all folios or create a new folio."""
     permission_classes = [IsAuthenticated, CanViewBilling]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields = ['status', 'folio_type', 'guest']
+    filterset_fields = ['status', 'folio_type', 'guest', 'reservation']
     search_fields = ['folio_number', 'guest__first_name', 'guest__last_name']
     ordering_fields = ['open_date', 'folio_number', 'total_charges']
     ordering = ['-open_date']

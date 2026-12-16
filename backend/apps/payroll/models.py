@@ -2,8 +2,13 @@
 Payroll of one hotel: employees, what they earn, the monthly pay run and its payslips.
 
 Salaries are sensitive: nothing here is registered in the Django admin, written to the
-logs or put in an audit text. Amounts are in the hotel's currency (always TZS, see
-services.check_currency).
+logs or put in an audit text.
+
+A pay run and everything in it is in TZS, whatever the currency of the hotel: that is what
+tax and contributions are counted in. Only a salary, an allowance, a deduction or a correction
+(SalaryChange, PayItem) may be agreed in another currency; it becomes shillings with the rate
+typed for that month (PayRun.exchange_rates, see services.Shillings). Advances, the service
+charge and the minimum wage are always in TZS.
 
 What is fixed and what is not:
   - SalaryChange, RateSet and PayRunEvent are only ever added to: they are the history;
@@ -16,6 +21,7 @@ from django.db import models
 from django.db.models import Q
 
 ZERO = Decimal('0')
+CURRENCY = 'TZS'
 computed = property   # models here have a field named property
 
 
@@ -25,6 +31,10 @@ class Frozen(Exception):
 
 def _amount(**kw):
     return models.DecimalField(max_digits=14, decimal_places=2, **kw)
+
+
+def _agreed_in():
+    return models.CharField('currency it is agreed in', max_length=3, default=CURRENCY)
 
 
 class PayrollSettings(models.Model):
@@ -177,6 +187,7 @@ class SalaryChange(models.Model):
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='salaries')
     basis = models.CharField(max_length=10, choices=Basis.choices, default=Basis.MONTHLY)
     amount = _amount()
+    currency = _agreed_in()
     valid_from = models.DateField()
     reason = models.CharField(max_length=200, blank=True)
     by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
@@ -200,6 +211,7 @@ class PayItem(models.Model):
     kind = models.CharField(max_length=12, choices=Kind.choices)
     name = models.CharField(max_length=100)
     amount = _amount()
+    currency = _agreed_in()
     taxable = models.BooleanField(default=True)
     pensionable = models.BooleanField(default=True)
     first_month = models.DateField()                          # the first day of a month
@@ -218,7 +230,7 @@ class PayItem(models.Model):
 
 
 class StaffLoan(models.Model):
-    """A salary advance or loan, taken back in instalments until nothing is left."""
+    """A salary advance or loan in TZS, taken back in instalments until nothing is left."""
 
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='loans')
     name = models.CharField(max_length=100, default='Salary advance')
@@ -257,7 +269,10 @@ class PayRun(models.Model):
     property = models.ForeignKey('properties.Property', on_delete=models.PROTECT, related_name='pay_runs')
     month = models.DateField()   # its first day
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
-    currency = models.CharField(max_length=3)
+    currency = models.CharField(max_length=3)   # always TZS
+    # {"USD": {"rate": "2600", "unit": "USD", "by_name": ..., "at": ...}}: what one ``unit`` was
+    # worth when the salaries of this month were turned into shillings. Fixed with the run.
+    exchange_rates = models.JSONField(default=dict, blank=True)
     # What it was worked out with: copies, so a later change of rates or settings changes nothing here.
     rate_set = models.ForeignKey(RateSet, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
     rates = models.JSONField(default=dict, blank=True)

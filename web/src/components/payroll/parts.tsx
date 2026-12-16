@@ -124,7 +124,7 @@ export interface Field {
   hint?: string;
   /** Text of "no month" for a month that may stay open. */
   empty?: string;
-  step?: string;
+  step?: string | ((values: Values) => string);
   max?: number;
   negative?: boolean;
   shown?: (values: Values) => boolean;
@@ -192,7 +192,7 @@ export function FormPanel({ spec, onClose }: { spec: FormSpec; onClose: () => vo
       <input id={id} value={value} required={f.required} maxLength={number ? undefined : f.max ?? 200}
         type={number ? 'number' : f.type ?? 'text'} inputMode={number ? 'decimal' : undefined}
         min={number && !f.negative ? 0 : undefined} max={number ? f.max : undefined}
-        step={number ? f.step ?? (f.type === 'amount' ? '1' : '0.01') : undefined}
+        step={number ? (typeof f.step === 'function' ? f.step(values) : f.step) ?? (f.type === 'amount' ? '1' : '0.01') : undefined}
         onChange={(e) => set(f.name, e.target.value)} className={inputClass} />
     );
   };

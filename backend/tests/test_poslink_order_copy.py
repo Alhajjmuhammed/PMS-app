@@ -1,15 +1,20 @@
 """The restaurant order behind a charge: kept as it came, asked for when it is missing, shown to the reception only."""
 import copy as copying
+import json
+import re
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from rest_framework.test import APIClient
 
 from apps.accounts.models import ActivityLog
+from apps.poslink import order_pdf
 from apps.poslink.models import OrderCopy, RoomCharge
 from apps.poslink.order_copy import ENDED, NOT_THERE, OTHER_CURRENCY
 
 from .money_helpers import client, make_hotel, user_for
+from .test_invoice_document import pdf_text
 from .poslink_helpers import STAFF, Connected, link_on, system_admin  # noqa: F401
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('link_on')]
@@ -279,3 +284,75 @@ def test_a_wrong_clock_is_named_like_on_the_other_pages(c):
     c.pos.clock = 900
     data = see(c, charge).data
     assert 'The clocks of the two systems do not agree' in data['missing'] and data['again'] is True
+
+
+# ── the copy as a PDF, for the phone ──────────────────────────────────────────
+
+def pdf(c, charge, by=None, **params):
+    return (by or c.desk).get(f'{STAFF}charges/{charge.pk}/order/pdf/', params)
+
+
+def size_of(content):
+    """(pages, width, height) in mm"""
+    boxes = re.findall(rb'/MediaBox \[ 0 0 ([\d.]+) ([\d.]+) \]', content)
+    return len(boxes), *(round(float(x) / 72 * 25.4) for x in boxes[0])
+
+
+@pytest.mark.parametrize('paper,width', [('a4', 210), ('80mm', 80), ('58mm', 58)])
+def test_the_pdf_has_what_the_web_page_has_on_every_paper(c, paper, width):
+    _status, charge = send(c, order())
+    response = pdf(c, charge, paper=paper)
+    assert response.status_code == 200 and response['Content-Type'] == 'application/pdf'
+    pages, wide, high = size_of(response.content)
+    assert (pages, wide) == (1, width) and (high == 297 if paper == 'a4' else 80 <= high < 250)
+    text = ' '.join(pdf_text(response.content).split())
+    for part in ('COPY', 'Copy of a restaurant bill charged to room 101', 'This is not a fiscal receipt.', 'The Grill', 'ORD-1', 'T4', '16 Dec 2026, 12:10',
+                 'Pilau', '2 × TZS 5,000', 'TZS 10,000', '-TZS 1,000', 'TZS 2,340', 'Charged to room 101', 'TZS 15,340',
+                 'Printed by the hotel reception on'):
+        assert part in text, (paper, part)
+
+
+def test_the_pdf_in_swahili_and_of_a_charge_that_was_taken_back(c):
+    _status, charge = send(c, order(part={'kind': 'items'}, items=ORDER['items'][:1]), amount='11800.00')
+    c.pos.reverse(charge.key)
+    text = ' '.join(pdf_text(pdf(c, charge, lang='sw', paper='80mm').content).split())
+    for part in ('NAKALA', 'Hii si risiti ya EFD.', 'Wrong room', 'TZS 1,800'):
+        assert part in text, part
+    assert 'Copy of' not in text and 'taken back' not in text
+
+
+def test_the_pdf_without_a_copy_and_in_two_currencies_still_comes(c):
+    _status, charge = send(c, None)
+    c.pos.down = True
+    text = ' '.join(pdf_text(pdf(c, charge, paper='58mm').content).split())
+    assert 'COPY' in text and 'Only the items that came with the charge are known.' in text and 'TZS 15,340' in text
+    RoomCharge.objects.filter(pk=charge.pk).update(currency_posted='USD', amount_posted=Decimal('5.90'))
+    assert 'On the hotel bill USD 5.90' in ' '.join(pdf_text(pdf(c, charge).content).split())
+
+
+def test_a_long_receipt_is_one_page(c):
+    items = [{'name': f'Dish number {i} with a rather long name', 'qty': 1, 'price': '100.00', 'amount': '100.00'} for i in range(150)]
+    _status, charge = send(c, order(items=items, subtotal='15000.00', discount='0.00', tax='340.00'))
+    pages, wide, high = size_of(pdf(c, charge, paper='80mm').content)
+    assert (pages, wide) == (1, 80) and 900 < high < 2500
+    assert size_of(pdf(c, charge).content)[0] > 1
+
+
+def test_getting_the_pdf_is_logged_and_only_for_those_who_may_see_the_bill(c):
+    _status, charge = send(c, order())
+    assert pdf(c, charge, paper='A0').status_code == 400
+    other = make_hotel('ELSE')['hotel']
+    assert pdf(c, charge, client(user_for(other, role='ADMIN'))).status_code == 404
+    assert pdf(c, charge, client(user_for(c.hotel, role='HOUSEKEEPING'))).status_code == 403
+    assert not ActivityLog.objects.filter(action='PRINT').exists()
+    assert pdf(c, charge).status_code == 200
+    assert 'Copy of restaurant order ORD-1 printed, room 101' in ActivityLog.objects.get(action='PRINT').description
+
+
+def test_the_words_are_those_of_the_web_page():
+    from apps.poslink.order_sw import TEXTS
+    web = json.loads((Path(__file__).resolve().parents[2] / 'web/src/lib/sw.json').read_text(encoding='utf-8'))
+    assert {k: web.get(k) for k in TEXTS} == TEXTS
+    page = (Path(__file__).resolve().parents[1] / 'apps/poslink/order_pdf.py').read_text(encoding='utf-8')
+    used = set(re.findall(r"""tr\('((?:[^'])+)'""", page)) | set(order_pdf.PART.values()) | set(order_pdf.TYPES.values())
+    assert sorted(used - set(TEXTS)) == []

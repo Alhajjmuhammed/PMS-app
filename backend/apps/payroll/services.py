@@ -7,6 +7,11 @@ approves figures that a later change of a salary, an advance or a rate made wron
 then on the run and its payslips are fixed. A mistake found later is put right with a
 correction (PayItem ADJUSTMENT) in a later run, or the owner reopens the run while it is
 not yet paid.
+
+A run is always in TZS. An amount agreed in another currency is turned into shillings first,
+each agreed amount once and rounded half up to the whole shilling (Shillings); from there on
+it is worked with like any amount in shillings. The rate is typed for every month again: no
+earlier rate is ever used by itself, it is only offered.
 """
 import calendar
 from datetime import timedelta
@@ -14,19 +19,21 @@ from decimal import Decimal
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
+from apps.billing.exchange import convert, current_rate, rate_text, usual_unit
 from apps.core.business_date import property_today
-from apps.core.money import property_currency
+from apps.core.money import format_money, property_currency
 from apps.properties.places import Place, rules_of, word
 
 from .calc import Advance, Item, Pay, work_out
 from .defaults import suggestions
 from .models import (
-    Employee, LoanRepayment, PayrollSettings, PayRun, PayRunEvent, Payslip, RateSet, RunInput, SalaryChange, StaffLoan,
+    CURRENCY, Employee, LoanRepayment, PayrollSettings, PayRun, PayRunEvent, Payslip, RateSet, RunInput, SalaryChange, StaffLoan,
 )
 
 ZERO = Decimal('0')
-CURRENCY = 'TZS'
+MOST = Decimal('999999999')   # shillings of one salary or allowance; also the most that can be typed
 OTHER_PLACE = ('The statutory rates of this month were entered for another place. Enter the rates for where the hotel is now '
                'and let the owner confirm them.')
 
@@ -57,14 +64,118 @@ def month_name(month):
 
 def check_currency(prop):
     """
-    Tax bands, contributions and what is paid to the authorities are in shillings. Turning
-    a salary of another currency into shillings needs the rate of the day it is paid, so
-    such a hotel is refused instead of paying a wrong tax.
+    Tax bands, contributions and what is paid to the authorities are in shillings, whatever the
+    hotel itself counts in. Only a hotel of another country with another currency is refused:
+    its tax is not in shillings at all.
     """
-    if property_currency(prop) != CURRENCY:
+    if prop.location == Place.OTHER and property_currency(prop) not in (CURRENCY, ''):
         raise PayrollError(
-            'Payroll works only in TZS, because tax and contributions are in TZS. '
-            f'The currency of this property is {property_currency(prop) or "not set"}.', 'currency')
+            'Payroll counts tax and contributions in TZS. This property is in another country and its currency is '
+            f'{property_currency(prop)}.', 'currency')
+
+
+# ── amounts agreed in another currency ────────────────────────────────────────
+
+def rate_of(entry, currency):
+    """'1 USD = 2,600 TZS'"""
+    return rate_text(Decimal(entry['rate']), entry['unit'], CURRENCY if entry['unit'] == currency else currency)
+
+
+class Shillings:
+    """
+    Turns what was agreed into TZS with the rates of one pay run: the whole agreed amount
+    (per month, day or hour), once, half up to the whole shilling. Amounts in TZS are not
+    touched. ``agreed`` remembers the others for the payslip.
+    """
+
+    def __init__(self, run):
+        self.run, self.agreed = run, []
+
+    def __call__(self, row, **what):
+        if row.currency == CURRENCY:
+            return row.amount
+        entry = self.run.exchange_rates.get(row.currency)
+        if entry is None:
+            raise PayrollError(f'Enter the exchange rate of {month_name(self.run.month)} for {row.currency} first.',
+                               'no_exchange_rate')
+        amount = convert(row.amount, Decimal(entry['rate']), entry['unit'], CURRENCY)
+        if abs(amount) > MOST:
+            raise PayrollError(f'{format_money(row.amount, row.currency)} at {rate_of(entry, row.currency)} is too much for one '
+                               'payslip. Check the amount and the rate.', 'too_much')
+        self.agreed.append({**what, 'currency': row.currency, 'amount': f'{row.amount:.2f}',
+                            'rate': rate_of(entry, row.currency), 'shillings': str(amount)})
+        return amount
+
+
+def currencies_of(run, people=None):
+    """The other currencies something in this run is agreed in, with the highest salary (or else amount) in each."""
+    if run.is_final:
+        return {x['currency']: Decimal(x['amount']) for s in run.slips.all() for x in s.inputs.get('agreed', [])}
+    start, end, salaries, others = first_day(run.month), last_day(run.month), {}, {}
+    for e in employees_of(run) if people is None else people:
+        from_day, to_day = max(start, e.start_date), min(end, e.end_date or end)
+        for s, _days in _salaries(e, from_day, to_day)[1]:
+            salaries[s.currency] = max(salaries.get(s.currency, ZERO), s.amount)
+        for i in _items(e, run, from_day <= to_day):
+            others[i.currency] = max(others.get(i.currency, ZERO), abs(i.amount))
+    found = {**others, **salaries}
+    found.pop(CURRENCY, None)
+    return dict(sorted(found.items()))
+
+
+def latest_rate(prop, currency, run=None):
+    """
+    What this hotel last wrote down for the currency, in another pay run or as the rate for
+    its guests: {rate, unit, at, pay_run ('' for the guests' rate)} or None. Only ever a suggestion.
+    """
+    found = []
+    for other in PayRun.objects.filter(property=prop, exchange_rates__has_key=currency).exclude(pk=run.pk if run else None):
+        entry = other.exchange_rates[currency]
+        found.append({'rate': Decimal(entry['rate']), 'unit': entry['unit'], 'at': parse_datetime(entry['at']),
+                      'pay_run': month_name(other.month)})
+    guests = current_rate(prop)
+    if guests and {guests.base_currency, guests.second_currency} == {CURRENCY, currency}:
+        found.append({'rate': guests.rate, 'unit': guests.unit_currency, 'at': guests.created_at, 'pay_run': ''})
+    return max(found, key=lambda x: x['at'], default=None)
+
+
+@transaction.atomic
+def set_exchange_rate(prop, pk, *, currency, unit, rate, user):
+    """The rate of one currency for one month. Returns (run, changed); a calculated run has to be calculated again."""
+    run = locked_run(prop, pk)
+    _open(run)
+    check_rate_wanted(run, currency)
+    now = run.exchange_rates.get(currency)
+    if now and now['unit'] == unit and Decimal(now['rate']) == rate:
+        return run, False
+    entry = {'rate': f'{rate.normalize():f}', 'unit': unit, 'by_name': name_of(user), 'at': timezone.now().isoformat()}
+    run.exchange_rates = {**run.exchange_rates, currency: entry}
+    run.save(update_fields=['exchange_rates'])
+    _event(run, 'RATE', user, rate_of(entry, currency))
+    _typed(run)
+    return run, True
+
+
+def check_rate_wanted(run, currency):
+    if currency not in currencies_of(run):
+        raise PayrollError(f'Nothing in this pay run is agreed in {currency}.', 'not_needed')
+
+
+def exchange_of(run, people=None):
+    """For the screen: every other currency of the run with its rate, or with what could be suggested."""
+    out = []
+    for currency in currencies_of(run, people):
+        entry = run.exchange_rates.get(currency)
+        last = None if run.is_final else latest_rate(run.property, currency, run)
+        out.append({
+            'currency': currency, 'unit': (entry or last or {}).get('unit') or usual_unit(currency, CURRENCY),
+            'rate': entry and entry['rate'], 'text': entry and rate_of(entry, currency),
+            'by_name': entry and entry['by_name'], 'at': entry and entry['at'],
+            'suggestion': last and {
+                'rate': f"{last['rate'].normalize():f}", 'unit': last['unit'], 'at': last['at'].isoformat(),
+                'text': rate_of(last, currency), 'pay_run': last['pay_run']},
+        })
+    return out
 
 
 def settings_of(prop):
@@ -129,7 +240,7 @@ def confirm_rates(prop, user, pk=None):
 # ── salaries ──────────────────────────────────────────────────────────────────
 
 @transaction.atomic
-def change_salary(employee, *, basis, amount, valid_from, reason='', user=None):
+def change_salary(employee, *, basis, amount, valid_from, currency=CURRENCY, reason='', user=None):
     """Add a salary from a day on. Months already approved stay as they are, so they are refused."""
     _lock_property(employee.property)
     fixed = Payslip.objects.filter(
@@ -144,12 +255,12 @@ def change_salary(employee, *, basis, amount, valid_from, reason='', user=None):
     now = employee.salaries.filter(valid_from__lte=valid_from).first()
     if not first and now and now.basis != basis and valid_from.day != 1:
         raise PayrollError('Changing between monthly, daily and hourly pay must start on the first day of a month.', 'basis')
-    return SalaryChange.objects.create(employee=employee, basis=basis, amount=amount, valid_from=valid_from,
-                                       reason=reason, by=user, by_name=name_of(user))
+    return SalaryChange.objects.create(employee=employee, basis=basis, amount=amount, currency=currency,
+                                       valid_from=valid_from, reason=reason, by=user, by_name=name_of(user))
 
 
 def _salaries(employee, start, end):
-    """(basis, [(amount, days)]) of the salary between two days; (None, []) without one."""
+    """(basis, [(SalaryChange, days)]) of the salary between two days; (None, []) without one."""
     changes = sorted(employee.salaries.all(), key=lambda s: (s.valid_from, s.pk))
     parts = []
     day = start
@@ -163,7 +274,14 @@ def _salaries(employee, start, end):
     if not parts:
         return None, []
     basis = parts[-1][0].basis
-    return basis, [(s.amount, days) for s, days in parts if s.basis == basis]
+    return basis, [(s, days) for s, days in parts if s.basis == basis]
+
+
+def _items(employee, run, employed):
+    """The allowances, deductions and corrections of this month; who does not work in it gets only single ones."""
+    start = first_day(run.month)
+    return [i for i in employee.items.all() if i.first_month <= start and (i.last_month is None or i.last_month >= start)
+            and (employed or i.once)]
 
 
 # ── the run ───────────────────────────────────────────────────────────────────
@@ -180,7 +298,7 @@ def create_run(prop, month, user):
         raise PayrollError('This month is too far ahead.', 'future')
     try:
         with transaction.atomic():
-            run = PayRun.objects.create(property=prop, month=month, currency=property_currency(prop))
+            run = PayRun.objects.create(property=prop, month=month, currency=CURRENCY)
     except IntegrityError:
         raise PayrollError(f'The pay run of {month_name(month)} already exists.', 'run_exists', 409)
     _event(run, 'CREATED', user)
@@ -245,15 +363,18 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
     elif basis != 'MONTHLY' and employed and typed.units is None:
         warnings.append(_warn('stop', 'Enter the days worked (0 when there were none).' if basis == 'DAILY'
                               else 'Enter the hours worked (0 when there were none).'))
-    items = [i for i in employee.items.all()
-             if i.first_month <= start and (i.last_month is None or i.last_month >= start)]
+    in_shillings, unused = Shillings(run), Shillings(run)
+    salaries = [((in_shillings if basis == 'MONTHLY' or s is salaries[-1][0] else unused)(   # by day or hour only the last counts
+        s, code='BASIC', name='', basis=basis, days=days), days) for s, days in salaries]
+    items = [Item(i.name, i.kind, in_shillings(i, code={'EARNING': 'ALLOWANCE'}.get(i.kind, i.kind), name=i.name), i.taxable,
+                  i.pensionable, i.once) for i in _items(employee, run, employed)]
     loans = [x for x in employee.loans.all() if x.first_month <= start and x.balance > 0]
     pay = Pay(
         basis=basis, salaries=salaries, month_days=(end - start).days + 1, units=typed.units or ZERO,
         absent_days=typed.absent_days if basis == 'MONTHLY' else ZERO, overtime_hours=typed.overtime_hours,
         overtime_multiplier=typed.overtime_multiplier or settings.overtime_multiplier,
         service_charge=typed.service_charge,
-        items=[Item(i.name, i.kind, i.amount, i.taxable, i.pensionable, i.once) for i in items if employed or i.once],
+        items=items,
         advances=[Advance(x.pk, x.name, x.instalment, x.balance) for x in loans],
         working_days=settings.working_days, working_hours=settings.working_hours,
         resident=employee.is_resident, secondary=employee.secondary_employment, in_pension=employee.in_pension,
@@ -295,7 +416,7 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
         'absent_days': str(pay.absent_days), 'overtime_hours': str(pay.overtime_hours),
         'overtime_multiplier': str(pay.overtime_multiplier), 'service_charge': str(pay.service_charge),
         'resident': pay.resident, 'secondary': pay.secondary, 'in_pension': pay.in_pension,
-        'student_loan': pay.student_loan,
+        'student_loan': pay.student_loan, **({'agreed': in_shillings.agreed} if in_shillings.agreed else {}),
     }
     person = _person(employee)
     return Payslip(run=run, employee=employee, person=person, inputs=inputs, lines=lines, warnings=warnings,

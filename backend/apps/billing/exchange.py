@@ -84,6 +84,40 @@ def usual_rate(rate, unit_currency, other):
     return rate_text(usual.quantize(Decimal('1') if usual >= 100 else Decimal('0.01')), unit_currency, other)
 
 
+def known_currency(code):
+    """Whether a wrong rate of this currency would be noticed (usual_rate)."""
+    return code in _PER_DOLLAR
+
+
+def usual_unit(currency, other):
+    """The "1" of a rate between the two: the currency that is worth more, so the rate is never below 1."""
+    return other if _PER_DOLLAR.get(currency, 1) > _PER_DOLLAR.get(other, 1) else currency
+
+
+# More than this away from the last rate of the same two currencies has to be confirmed
+FAR = Decimal('0.2')
+
+
+def odd_rate(rate, unit, other, last=None, first='Check the rate before it is used for payments.'):
+    """
+    None, or (code, text, usual rate) when somebody has to look at "1 unit = rate other" again
+    before it is saved: the first rate of the two currencies, or one far from ``last`` (a rate
+    with ``rate`` and ``unit_currency``, shown as its text).
+    """
+    new = rate_text(rate, unit, other)
+    if last is None:
+        usual = usual_rate(rate, unit, other)
+        if usual:
+            return 'unusual_rate', f'{new} is far from the usual rate (about {usual}). Is it right?', usual
+        return 'first_rate', first, ''
+    old = last.rate if last.unit_currency == unit else 1 / last.rate
+    if abs(rate / old - 1) <= FAR:
+        return None
+    if abs(rate * old - 1) <= FAR:
+        return 'far_rate', f'This rate is the last one ({last}) turned round.', ''
+    return 'far_rate', f'The new rate is very different from the last one ({last}).', ''
+
+
 def current_rate(prop, at=None):
     """The ExchangeRate in force (``at``: at that moment), or None when the hotel takes only its own currency."""
     if prop is None:

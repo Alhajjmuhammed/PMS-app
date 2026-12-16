@@ -18,6 +18,11 @@ export interface PayslipDoc {
     name: string; number: string; job_title: string; department: string; tin: string; nssf_number: string; student_loan_number: string;
   };
   pay_method: string; account: string;
+  /** What was agreed in another currency, what it became, and the rate(s); missing on old servers. */
+  agreed?: {
+    label: string; name: string; per: string; note: string; values: Record<string, string>; currency: string; amount: string; shillings: string;
+  }[];
+  rates?: string[];
   earnings: Line[]; deductions: Line[]; employer: Line[];
   gross: string; taxable: string; total_deductions: string; net: string; paid_on: string; reference: string;
 }
@@ -88,6 +93,28 @@ export default function PayslipDocument({ doc, lang }: { doc: PayslipDoc; lang: 
           <Fact label={tr('Reference:')} value={doc.reference} />
         </div>
       </section>
+      {!!doc.agreed?.length && (
+        <section className="mt-5 [break-inside:avoid]">
+          <table className="w-full border-collapse">
+            <thead><tr className="border-b border-slate-400 bg-slate-100 text-left"><th colSpan={2} className="px-2 py-1.5 font-semibold">{tr('Agreed in another currency')}</th></tr></thead>
+            <tbody>
+              {doc.agreed.map((x, i) => (
+                <tr key={i} className="border-b border-slate-200">
+                  <td className="px-2 py-1.5 [overflow-wrap:anywhere]">
+                    {[x.label && tr(x.label), x.name, x.per && tr(x.per)].filter(Boolean).join(' · ')}
+                    {x.note && <span className="block text-xs text-slate-500">{tr(x.note, x.values)}</span>}
+                  </td>
+                  <td className="py-1.5 pl-3 pr-2 text-right align-top tabular-nums">
+                    <span className="inline-block whitespace-nowrap">{formatMoney(x.amount, x.currency)}</span>{' '}
+                    <span className="inline-block whitespace-nowrap">= {money(x.shillings)}</span>
+                  </td>
+                </tr>
+              ))}
+              <tr><td colSpan={2} className="px-2 py-1.5">{tr('Exchange rate:')} {doc.rates?.join('; ')}</td></tr>
+            </tbody>
+          </table>
+        </section>
+      )}
       {table(tr('Earnings'), doc.earnings, [tr('Gross pay'), doc.gross])}
       {table(tr('Deductions'), doc.deductions, [tr('Total deductions'), doc.total_deductions])}
       <div className="mt-4 flex items-center justify-between gap-4 border border-slate-400 bg-slate-100 px-3 py-2 text-lg font-bold [break-inside:avoid]">

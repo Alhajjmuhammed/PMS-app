@@ -283,3 +283,17 @@ def test_app_calls_per_person(kind):
         if status >= 500 or status in (404, 405):
             problems.append(f"{call['id']}: {status}")
     assert not problems, f'{kind}:\n' + '\n'.join(problems)
+
+
+def test_bills_of_one_booking():
+    """The app shows the bills of a booking: only those, and each row says which booking it is of."""
+    me, prop, headers = _person('FRONT_DESK')
+    recs = _records(prop, me)
+    client = APIClient()
+    client.force_authenticate(user=me)
+    rows = client.get(f"/api/v1/billing/folios/?reservation={recs['res_edit']}", **headers).data['results']
+    assert [(r['id'], r['reservation']) for r in rows] == [(recs['folio'], recs['res_edit'])]
+    other = Property.objects.create(name='Away', code='AWAY', total_rooms=3)
+    away = Folio.objects.create(folio_number='F-AWAY', guest=Guest.objects.create(
+        first_name='B', last_name='B', phone='9', home_property=other), reservation=None)
+    assert client.get(f'/api/v1/billing/folios/{away.pk}/export/', **headers).status_code == 404

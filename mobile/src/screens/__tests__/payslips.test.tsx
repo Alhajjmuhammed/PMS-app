@@ -74,3 +74,14 @@ it('shows a payslip with the words of the printed one', async () => {
   expect(texts()).not.toContain('HESLB');   // nothing to show: no empty rows
   expect(texts()).not.toContain('Net pay');
 });
+
+it('shows a salary agreed in another currency with the rate and the shillings', async () => {
+  mockApi.mySlip.mockResolvedValue({ data: {
+    ...slip, rates: ['1 USD = 2,600 TZS'],
+    agreed: [{ label: 'Basic pay', name: '', per: 'per month', note: '', values: {}, currency: 'USD', amount: '1000.00', shillings: '2600000' }],
+  } });
+  await show(<PayslipDetailScreen route={{ params: { id: 4 } }} />);
+  for (const words of ['Agreed in another currency', 'Basic pay · per month|USD 1,000.00\n= TZS 2,600,000', 'Exchange rate:|1 USD = 2,600 TZS']) {
+    expect(texts()).toContain(words);
+  }
+});

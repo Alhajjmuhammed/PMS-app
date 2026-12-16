@@ -223,6 +223,10 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
     if basis is None:
         warnings.append(_warn('stop', 'No salary is recorded for this month.'))
         basis = 'MONTHLY'
+    elif employed > sum(days for _a, days in salaries):
+        # the first day was put earlier, or the kind of pay changes within the month
+        warnings.append(_warn('stop', 'There is no salary for {days} days of this month. Enter the salary from the first day on.',
+                              days=str(employed - sum(days for _a, days in salaries))))
     elif basis != 'MONTHLY' and employed and typed.units is None:
         warnings.append(_warn('stop', 'Enter the days worked (0 when there were none).' if basis == 'DAILY'
                               else 'Enter the hours worked (0 when there were none).'))
@@ -243,6 +247,8 @@ def _work_out(run, employee, typed, settings, rates, sdl_applies):
     lines, figures, short = work_out(pay, rates)
 
     salary = salaries[-1][0] if salaries else None
+    if basis != 'MONTHLY' and len({a for a, _d in salaries}) > 1:
+        warnings.append(_warn('check', 'The pay per day or hour changed in this month. Everything is paid at the new amount.'))
     if figures['net'] < 0:
         warnings.append(_warn('stop', 'The deductions are more than the pay.'))
     if figures['gross'] == 0:

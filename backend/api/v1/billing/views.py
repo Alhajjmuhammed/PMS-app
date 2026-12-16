@@ -63,7 +63,7 @@ def received_extra(payment):
 
 
 def charges_with_details():
-    return FolioCharge.objects.select_related('folio', 'charge_code', 'voided_by_line__posted_by', 'pos_charge')
+    return FolioCharge.objects.select_related('folio', 'charge_code', 'voided_by_line__posted_by', 'pos_charge', 'pos_reversal')
 
 
 def payments_with_details():

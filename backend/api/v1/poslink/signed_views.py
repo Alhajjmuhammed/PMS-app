@@ -19,7 +19,7 @@ from api.audit import audit
 from api.endpoint_perms import PUBLIC
 from api.ratelimit import get_client_ip
 from apps.core.business_date import property_today
-from apps.poslink import services
+from apps.poslink import order_copy, services
 from apps.poslink.models import PosLink, new_key
 from apps.poslink.services import LinkRefused
 from apps.poslink.signing import LINK_HEADER, SIGNATURE_HEADER, TIME_HEADER, is_fresh, matches
@@ -171,8 +171,10 @@ class ChargesView(_AlsoDisconnected):
         return Response(services.charges_page(self.link, start, end, int(page)))
 
     def post(self, request):
+        body = self.body()
         charge, created = services.post_charge(
-            self.link, request.headers.get('Idempotency-Key', ''), services.read_charge(self.body()))
+            self.link, request.headers.get('Idempotency-Key', ''), services.read_charge(body))
+        order_copy.keep(charge, body.get('order'))   # for the reception only; never changes the charge or its answer
         return Response(services.answer_of(charge), status=201 if created else 200)
 
 

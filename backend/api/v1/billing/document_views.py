@@ -24,7 +24,7 @@ def _loaded(request):
     return own_folios(request).select_related(
         'guest__home_property', 'company', 'reservation__hotel', 'reservation__company',
     ).prefetch_related(
-        Prefetch('charges', FolioCharge.objects.select_related('charge_code', 'discount')),
+        Prefetch('charges', FolioCharge.objects.select_related('charge_code', 'discount', 'pos_charge', 'pos_reversal')),
         Prefetch('payments', Payment.objects.select_related('company_account__company')), 'invoices', 'fiscal_receipts', 'reservation__rooms__room',
     )
 

@@ -170,3 +170,13 @@ class RoomCharge(models.Model):
 
     def __str__(self):
         return f'{self.order_number or self.key}: {self.amount_posted}'
+
+
+class OrderCopy(models.Model):
+    """The restaurant order behind a charge, as text for the reception (order_copy.py). No amount is taken from it."""
+    charge = models.OneToOneField(RoomCharge, on_delete=models.CASCADE, related_name='order_copy')
+    data = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'{self.charge_id}'

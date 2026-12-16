@@ -139,7 +139,7 @@ PK_MODELS = {
     'reports/templates/': 'reports.ReportTemplate', 'reports/night-audits/': 'reports.NightAudit',
     'notifications/guest-emails/reservations/': 'reservations.Reservation',
     'notifications/': 'notifications.Notification', 'notifications/templates/': 'notifications.NotificationTemplate',
-    'restaurant-link/links/': 'poslink.PosLink', 'restaurant-link/stays/': 'reservations.Reservation',
+    'restaurant-link/links/': 'poslink.PosLink', 'restaurant-link/charges/': 'poslink.RoomCharge', 'restaurant-link/stays/': 'reservations.Reservation',
     'notifications/emails/': 'notifications.EmailLog', 'notifications/sms/': 'notifications.SMSLog',
 }
 

@@ -57,6 +57,7 @@ class FakePos:
         self.slow = 0            # seconds before every answer
         self.no_list = False     # an older POS without the charges list
         self.page_size = 500
+        self.orders = {}         # charge key -> copy of its order, for an older charge (contract §12)
         pos = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -123,6 +124,9 @@ class FakePos:
             more = len(rows) > page * self.page_size
             return 200, {'charges': rows[(page - 1) * self.page_size:page * self.page_size],
                          'next_page': page + 1 if more else None}
+        key = what[1].removeprefix('charges/').removesuffix('/order/')
+        if method == 'GET' and key in self.orders:
+            return 200, {'order': self.orders[key]}
         return 404, {'error': 'Not found.'}
 
     # ── what it asks the PMS ─────────────────────────────────────────────────

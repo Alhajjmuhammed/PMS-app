@@ -297,8 +297,9 @@ def test_folio_and_document_say_whose_charge_it_is(c):
     c.pos.reverse(c.pos.last_key)
     rows = {r['description']: r for r in c.desk.get(f'/api/v1/billing/folios/{c.folio.pk}/').data['charges']}
     assert 'restaurant' not in rows['Other']
+    first = RoomCharge.objects.get(order_number='ORD-1')
     assert rows['Restaurant (The Grill), order ORD-1']['restaurant'] == {
-        'note': services.TAX_NOTE, 'taken_back': False, 'reason': ''}
+        'note': services.TAX_NOTE, 'taken_back': False, 'reason': '', 'charge': first.pk, 'order': 'ORD-1'}
     assert rows['Restaurant (The Grill), order ORD-2']['restaurant']['taken_back'] is True
     doc = c.desk.get(f'/api/v1/billing/folios/{c.folio.pk}/document/').data
     assert [line.get('note') for line in doc['lines']] [-4:] == [None] + [services.TAX_NOTE] * 3

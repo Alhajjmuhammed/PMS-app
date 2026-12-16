@@ -35,6 +35,7 @@ from apps.housekeeping.models import HousekeepingTask
 from apps.maintenance.models import MaintenanceRequest
 from apps.notifications.models import Notification
 from apps.payroll.models import Employee, PayRun, Payslip
+from apps.poslink.models import PosLink, RoomCharge
 from apps.pos.models import MenuCategory, MenuItem, Outlet, POSOrder
 from apps.properties.models import Property
 from apps.reservations.models import Reservation, ReservationRoom
@@ -153,6 +154,9 @@ def _records(prop, me):
                                      total=Decimal('50'), status='ISSUED')
     folio_zero = Folio.objects.create(folio_number=f'F-{prop.code}-2', reservation=res_cancel, guest=guest)
 
+    room_charge = RoomCharge.objects.create(link=PosLink.objects.create(property=prop, name='Grill'), key='key-00001',
+                                            folio=folio, room='101', order_number='ORD-1', amount=Decimal('5'))
+
     def hk(status, assigned=None, created=None):
         return HousekeepingTask.objects.create(room=room, task_type='CHECKOUT', status=status,
                                                assigned_to=assigned, created_by=created or other)
@@ -178,7 +182,7 @@ def _records(prop, me):
         'guest': guest.pk, 'guest_spare': guest_spare.pk,
         'res_pending': res_pending.pk, 'res_cancel': res_cancel.pk, 'res_edit': res_edit.pk,
         'res_confirmed': res_confirmed.pk, 'res_checked_in': res_checked_in.pk,
-        'folio': folio.pk, 'folio_zero': folio_zero.pk, 'invoice': invoice.pk,
+        'folio': folio.pk, 'folio_zero': folio_zero.pk, 'invoice': invoice.pk, 'room_charge': room_charge.pk,
         'hk_pool': hk('PENDING').pk, 'hk_other_pending': hk('PENDING', other).pk,
         'hk_mine_pending': hk('PENDING', me).pk, 'hk_mine_progress': hk('IN_PROGRESS', me).pk,
         'hk_mine_progress2': hk('IN_PROGRESS', me).pk, 'hk_mine_progress3': hk('IN_PROGRESS', me).pk,

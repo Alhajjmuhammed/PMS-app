@@ -87,7 +87,7 @@ export default function InvoiceDetailScreen() {
       <Card style={styles.card}>
         <Card.Content>
           <View style={styles.header}>
-            <View>
+            <View style={styles.headerText}>
               <Text variant="headlineSmall">{invoice.invoice_number}</Text>
               <Text variant="bodySmall" style={styles.subtitle}>
                 {invoice.bill_to_name || folio?.guest_name || ''}
@@ -342,7 +342,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
   },
+  headerText: { flexShrink: 1 },
   subtitle: {
     color: C.muted,
     marginTop: 4,

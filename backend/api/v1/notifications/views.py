@@ -400,7 +400,7 @@ class ReservationEmailsView(APIView):
         return Response({
             'email_ready': ready,
             'email_problem': '' if ready else mailer.NOT_SET_UP_TEXT,
-            'address': guest_email.guest_address(reservation),
+            'address': guest_email.guest_address(guest_email.about(reservation)),
             'emails': ReservationEmailSerializer(
                 guest_email.logs_of(reservation).select_related('requested_by')[:20], many=True).data,
         }, status=code)

@@ -13,7 +13,7 @@ from apps.reservations.bookings import open_bills
 
 from .exchange import current_rate, folio_due, to_second
 from .models import Folio, Payment
-from .payments import PaymentError, check_whole_units, method_label, rate_in_force, take_payment, to_cents
+from .payments import PaymentError, check_reference, check_whole_units, method_label, rate_in_force, take_payment, to_cents
 
 ZERO = Decimal('0')
 
@@ -41,6 +41,7 @@ def pay_for_all_rooms(booking, *, amount, method, reference='', currency='', rat
     """
     if method == Payment.PaymentMethod.LOYALTY_POINTS:
         raise PaymentError('Loyalty points are used on one bill at a time. Open the bill of the room.', 'ONE_BILL_ONLY')
+    check_reference(method, (reference or '').strip())   # before the booking code is put in its place
     mine = list(Folio.objects.filter(reservation__booking=booking).values_list('pk', flat=True))
     list(Folio.objects.select_for_update(no_key=True).filter(pk__in=mine).order_by('pk').values_list('pk', flat=True))
     own = property_currency(booking.hotel)

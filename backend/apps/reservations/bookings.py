@@ -111,7 +111,8 @@ def book_rooms(hotel, user, *, booker, rooms, check_in, check_out, source=Reserv
                     room_type, check_in, check_out, room['adults'], room['children'], plan)
             except PricingError as e:
                 hint = '' if e.code == 'CLOSED' else ' Set a price for this room type first.'
-                raise BookingError(f'{room_type.name}: {e}.{hint}', e.code)
+                reason = f'{e}.{hint}'
+                raise BookingError(f'{room_type.name} rooms cannot be booked for these nights. {reason}', e.code)
         prices.append((rate, nightly, plan))
 
     if booking is None and len(rooms) > 1:

@@ -109,14 +109,16 @@ export function StatCard({
     red: 'text-red-600',
     violet: 'text-violet-600',
   }[tone];
+  // A nought on a page whose data did not arrive is no figure of the hotel.
+  const unknown = useLoadFailed() && ['string', 'number'].includes(typeof value) && !/[1-9]/.test(String(value));
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-4 sm:px-5">
       <p className="break-words text-xs font-semibold text-slate-400 uppercase sm:tracking-wider">{label}</p>
       {/* an amount ("TZS 1,250,000"): smaller on a phone, and a very long one goes under its currency */}
       <p className={clsx('font-bold mt-1 sm:text-2xl', String(value).length > 8 ? 'text-base' : 'text-2xl', toneClass)}>
-        {typeof value === 'string' ? value.replace(/\u00a0/g, ' ') : value}
+        {unknown ? '—' : typeof value === 'string' ? value.replace(/\u00a0/g, ' ') : value}
       </p>
-      {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
+      {hint && !unknown && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
   );
 }

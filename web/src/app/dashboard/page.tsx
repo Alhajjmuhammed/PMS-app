@@ -531,7 +531,7 @@ export default function DashboardPage() {
 
         {!systemOverview && loading && (showFrontOffice || showHousekeeping || showFinance) && <LoadingState />}
 
-        {showFrontOffice && !loading && (
+        {showFrontOffice && !loading && stats && (
           <FrontOfficeOverview
             stats={stats}
             showRevenue={can('reports.financial')}
@@ -540,7 +540,7 @@ export default function DashboardPage() {
           />
         )}
 
-        {showHousekeeping && !loading && <HousekeepingDashboard stats={hkStats} />}
+        {showHousekeeping && !loading && hkStats && <HousekeepingDashboard stats={hkStats} />}
 
         {showMaintenance && <MaintenanceDashboard />}
 

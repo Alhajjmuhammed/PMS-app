@@ -19,6 +19,10 @@ describe('loginErrorMessage', () => {
     expect(loginErrorMessage(err(429, { detail: 'Request was throttled.' }))).toBe('Request was throttled.');
   });
 
+  it('a server that is broken is not a wrong password', () => {
+    expect(loginErrorMessage(err(502, '<html>bad gateway</html>'))).toBe('Something went wrong. Please try again.');
+  });
+
   it('handles network errors', () => {
     expect(loginErrorMessage(new Error('Network Error'))).toMatch(/Cannot reach the server/);
   });

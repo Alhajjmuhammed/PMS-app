@@ -23,6 +23,7 @@ import {
   btnPrimary, btnSecondary, labelClass, inputClass,
   thClass, theadRowClass, tbodyClass, trClass, tdClass,
 } from '@/components/ui';
+import { apiErrorMessage } from '@/lib/apiErrors';
 import { t } from '@/lib/i18n';
 import { tNodes } from '@/lib/i18nNodes';
 
@@ -30,25 +31,6 @@ interface PropertyOption { id: number; name: string }
 
 const EMPTY_BUILDING = { property: '', name: '', code: '', floors: '1', description: '', is_active: true };
 const EMPTY_FLOOR = { building: '', number: '', name: '', description: '' };
-
-/** Flatten a DRF error payload into one readable line. */
-function apiError(err: any, fallback: string): string {
-  const data = err?.response?.data;
-  if (!data) return err?.message || fallback;
-  if (typeof data === 'string') return data.length < 300 ? t(data) : fallback;
-  const parts: string[] = [];
-  const walk = (v: any, key?: string) => {
-    if (v == null) return;
-    if (Array.isArray(v)) { v.forEach((x) => walk(x, key)); return; }
-    if (typeof v === 'object') { Object.entries(v).forEach(([k, x]) => walk(x, k)); return; }
-    const label = key && !['detail', 'non_field_errors', 'error'].includes(key)
-      ? `${key.charAt(0).toUpperCase()}${key.slice(1).replace(/_/g, ' ')}: `
-      : '';
-    parts.push(`${label}${t(String(v))}`);
-  };
-  walk(data);
-  return parts.length ? parts.join(' ') : fallback;
-}
 
 /** Follow DRF page-number pagination until every row is loaded. */
 async function fetchAllPages<T>(fetcher: (params: any) => Promise<any>, params: any = {}): Promise<T[]> {
@@ -119,7 +101,7 @@ export default function BuildingsFloors({
       setFloors(f);
       setSelectedId((cur) => (cur && b.some((x) => x.id === cur) ? cur : b[0]?.id ?? null));
     } catch (err) {
-      showToast(apiError(err, t('Failed to load buildings')), false);
+      showToast(apiErrorMessage(err, t('Failed to load buildings')), false);
     } finally {
       setLoading(false);
     }
@@ -194,7 +176,7 @@ export default function BuildingsFloors({
       closeBuilding();
       await load();
     } catch (err) {
-      const msg = apiError(err, t('Failed to save building'));
+      const msg = apiErrorMessage(err, t('Failed to save building'));
       setFormError(msg);
       showToast(msg, false);
     } finally {
@@ -250,7 +232,7 @@ export default function BuildingsFloors({
       closeFloor();
       await load();
     } catch (err) {
-      const msg = apiError(err, t('Failed to save floor'));
+      const msg = apiErrorMessage(err, t('Failed to save floor'));
       setFormError(msg);
       showToast(msg, false);
     } finally {
@@ -268,7 +250,7 @@ export default function BuildingsFloors({
       setDeleteBuilding(null);
       await load();
     } catch (err) {
-      showToast(apiError(err, t('Failed to delete building')), false);
+      showToast(apiErrorMessage(err, t('Failed to delete building')), false);
     } finally {
       setDeleting(false);
     }
@@ -283,7 +265,7 @@ export default function BuildingsFloors({
       setDeleteFloor(null);
       await load();
     } catch (err) {
-      showToast(apiError(err, t('Failed to delete floor')), false);
+      showToast(apiErrorMessage(err, t('Failed to delete floor')), false);
     } finally {
       setDeleting(false);
     }

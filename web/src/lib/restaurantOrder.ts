@@ -10,7 +10,7 @@ export interface OrderCopy {
   /** Asked for after the charge: the order as it was then, and whether it had changed. */
   later: boolean; changed: boolean;
   type: string; table: string; items: OrderItem[]; more: number;
-  part: { kind: 'whole' | 'items' | 'equal' | 'amount'; person?: number; people?: number };
+  part: { kind: 'whole' | 'items' | 'equal' | 'equal_rest' | 'amount'; person?: number; people?: number };
   /** A split by items: the part of the amount that is not the price of the items. */
   rest: string | null;
   subtotal: string; discount: string; service_charge: string; delivery_fee: string; tax: string; total: string;

@@ -138,6 +138,9 @@ def test_parts(c):
     assert see(c, part).data['copy']['part'] == {'kind': 'amount'}
     _s, share = send(c, order(part={'kind': 'equal', 'person': 2, 'people': 3}), amount='5113.33')
     assert see(c, share).data['copy']['part'] == {'kind': 'equal', 'person': 2, 'people': 3}
+    # 5,340 was paid before: half of the rest is not half of the order
+    _s, left = send(c, order(part={'kind': 'equal', 'person': 1, 'people': 2}), amount='5000.00')
+    assert see(c, left).data['copy']['part'] == {'kind': 'equal_rest', 'person': 1, 'people': 2}
     _s, some = send(c, order(part={'kind': 'items'}, items=[{'name': 'Juice', 'qty': 1, 'price': '4000.00', 'amount': '4000.00'}]),
                     amount='4382.85')
     data = see(c, some).data['copy']

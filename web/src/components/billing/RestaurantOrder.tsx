@@ -30,6 +30,7 @@ const PART = {
   whole: msg('The whole order was charged to this room.'),
   items: msg('The bill was split by items. Only the items of this room are shown.'),
   equal: msg('The bill was shared equally: this room has share {person} of {people}. The items are those of the whole order.'),
+  equal_rest: msg('What was left to pay of this order was shared equally: this room has share {person} of {people}. The items are those of the whole order.'),
   amount: msg('Only a part of this order was charged to this room. The items are those of the whole order.'),
 };
 const TYPES: Record<string, string> = { delivery: msg('Delivery'), pickup: msg('Pick up') };

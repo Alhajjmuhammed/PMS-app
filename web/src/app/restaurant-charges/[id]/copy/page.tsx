@@ -45,7 +45,14 @@ export default function OrderCopyPage() {
 
   // A receipt is one page, as long as what is on it
   useEffect(() => {
-    if (sheet.current) setLength(Math.max(80, Math.ceil(sheet.current.offsetHeight / MM) + 12));
+    const on = sheet.current;
+    if (!on) return undefined;
+    const measure = () => setLength(Math.max(80, Math.ceil(on.offsetHeight / MM) + 20));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);      // another language, another paper, the font arrives late
+    observer.observe(on);
+    return () => observer.disconnect();
   }, [order, lang, paper]);
 
   const choose = (next: Paper) => {

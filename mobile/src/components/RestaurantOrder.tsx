@@ -22,6 +22,7 @@ function Row({ label, value, strong }: { label: string; value?: string | null; s
 const partText = (part: any): string => ({
   whole: t('The whole order was charged to this room.'),
   items: t('The bill was split by items. Only the items of this room are shown.'),
+  equal_rest: t('What was left to pay of this order was shared equally: this room has share {person} of {people}. The items are those of the whole order.', part),
   equal: t('The bill was shared equally: this room has share {person} of {people}. The items are those of the whole order.', part),
   amount: t('Only a part of this order was charged to this room. The items are those of the whole order.'),
 } as Record<string, string>)[part.kind] ?? '';

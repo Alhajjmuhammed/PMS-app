@@ -9,6 +9,7 @@ from io import StringIO
 
 from django.http import Http404, HttpResponse
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -317,7 +318,10 @@ def _own_charge(request, pk):
     prop = request.user.assigned_property
     if prop or not is_system_admin(request.user):
         charges = charges.filter(link__property=prop)
-    return get_object_or_404(charges, pk=pk)
+    charge = charges.filter(pk=pk).first()
+    if charge is None:
+        raise NotFound('This restaurant order was not found.')
+    return charge
 
 
 class OrderView(_StaffView):

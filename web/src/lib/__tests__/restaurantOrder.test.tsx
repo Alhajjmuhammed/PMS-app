@@ -43,6 +43,7 @@ it('a whole order: everything on it, and names stay text', () => {
 
 it('a split says which part, and the shares add up', () => {
   expect(shown(order({ amount: '5113.33', copy: copy({ part: { kind: 'equal', person: 2, people: 3 } }) }))).toContain('share 2 of 3');
+  expect(shown(order({ amount: '5000.00', copy: copy({ part: { kind: 'equal_rest', person: 1, people: 2 } }) }))).toContain('What was left to pay of this order was shared equally: this room has share 1 of 2');
   expect(shown(order({ amount: '5000.00', copy: copy({ part: { kind: 'amount' } }) }))).toContain('Only a part of this order');
   const items = shown(order({ amount: '4382.00', copy: copy({ part: { kind: 'items' }, rest: '382.00', items: [copy().items[1]] }) }));
   expect(items).toContain('Only the items of this room are shown');

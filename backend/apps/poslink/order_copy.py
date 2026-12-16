@@ -114,6 +114,8 @@ def clean(raw, charge):
     if kind == 'equal':
         people = _count(part.get('people'), 2, 1000)
         shown.update(people=people, person=_count(part.get('person'), 1, people))
+        if abs(charge.amount * people - total) > people * 5 * CENT:
+            shown['kind'] = 'equal_rest'        # something was paid before: the shares are of what was left
     return {
         'currency': charge.currency, 'taken_at': _time(raw.get('taken_at')), 'later': raw.get('later') is True, 'changed': raw.get('changed') is True,
         'placed_at': _time(raw.get('placed_at')), 'type': raw['type'] if raw.get('type') in TYPES else '',

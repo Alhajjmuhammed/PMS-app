@@ -21,6 +21,7 @@ import {
   PageHeader, StatGrid, StatCard, Tabs, EmptyState, Toast, labelClass, inputClass,
 } from '@/components/ui';
 import { t } from '@/lib/i18n';
+import { useUnsaved } from '@/lib/unsaved';
 
 interface Outlet { id: number; name: string; outlet_type: string; }
 interface Category { id: number; name: string; outlet: number; }
@@ -56,6 +57,7 @@ export default function POSPage() {
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  useUnsaved(cart.length > 0);
   const [openOrders, setOpenOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);

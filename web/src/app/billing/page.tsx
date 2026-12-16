@@ -160,7 +160,7 @@ export default function BillingPage() {
         />
 
         {/* Search */}
-        <form onSubmit={handleSearch} className="flex gap-2 max-w-xl">
+        <form data-filter onSubmit={handleSearch} className="flex gap-2 max-w-xl">
           <div className="relative flex-1">
             <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input

@@ -7,13 +7,14 @@
  * Use these instead of hand-written copies so every page stays consistent.
  */
 
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import {
   HomeIcon, ChevronRightIcon, XMarkIcon, TrashIcon, CheckCircleIcon, ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
 import { t } from '@/lib/i18n';
+import { mayLeave } from '@/lib/unsaved';
 
 type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
@@ -132,7 +133,7 @@ export function Tabs<K extends string>({
 }) {
   return (
     <div className="border-b border-gray-200 overflow-x-auto">
-      <nav className="-mb-px flex gap-6">
+      <nav className="-mb-px flex gap-4">
         {tabs.map(({ key, label, icon: TabIcon, count }) => (
           <button
             key={key}
@@ -201,6 +202,34 @@ export function EmptyState({ icon: IconCmp, title, text, action }: { icon: Icon;
   );
 }
 
+/** Keyboard: an opened dialog gets the focus, Tab stays inside it, and the focus goes back afterwards. */
+function useDialogFocus(box: React.RefObject<HTMLElement>, open: boolean) {
+  useEffect(() => {
+    const dialog = box.current;
+    if (!open || !dialog) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!dialog.contains(before)) dialog.focus();
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const stops = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]'))
+        .filter((x) => !x.hasAttribute('disabled') && x.offsetParent !== null);
+      if (!stops.length) return;
+      const [first, last] = [stops[0], stops[stops.length - 1]];
+      const at = document.activeElement;
+      const outside = !dialog.contains(at) || at === dialog;
+      if (e.shiftKey ? at === first || outside : at === last || !dialog.contains(at)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    dialog.addEventListener('keydown', onTab);
+    return () => {
+      dialog.removeEventListener('keydown', onTab);
+      before?.focus?.();
+    };
+  }, [box, open]);
+}
+
 /* ── Slide-over panel (Rooms add/edit design) ──────────────────────────── */
 
 export function SlideOver({
@@ -229,9 +258,14 @@ export function SlideOver({
   onSubmit?: (e: React.FormEvent) => void;
   wide?: boolean;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  // Beside the panel, Escape and the cross: easily hit by accident. ("Cancel" is meant.)
+  const leave = useCallback(() => { if (mayLeave(panel.current)) onClose(); }, [onClose]);
+  useDialogFocus(panel, open);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) leave(); };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -239,7 +273,7 @@ export function SlideOver({
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose]);
+  }, [open, leave]);
 
   if (!open) return null;
 
@@ -248,9 +282,9 @@ export function SlideOver({
   // !m-0: a page's own spacing between blocks would push the panel down and cut off its buttons
   return (
     <div className="fixed inset-0 !m-0 z-50 flex">
-      <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <aside className={clsx(
-        'w-full bg-white shadow-2xl flex flex-col overflow-hidden h-[100dvh]',
+      <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={leave} />
+      <aside ref={panel} role="dialog" aria-modal="true" tabIndex={-1} data-unsaved aria-label={typeof title === 'string' ? title : undefined} className={clsx(
+        'outline-none w-full bg-white shadow-2xl flex flex-col overflow-hidden h-[100dvh]',
         wide ? 'max-w-2xl' : 'max-w-lg',
       )}>
         <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-200 bg-gray-50 flex-shrink-0">
@@ -263,7 +297,7 @@ export function SlideOver({
               {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
             </div>
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-full hover:bg-gray-200 transition-colors flex-shrink-0" aria-label={t('Close')}>
+          <button type="button" onClick={leave} className="p-2 rounded-full hover:bg-gray-200 transition-colors flex-shrink-0" aria-label={t('Close')}>
             <XMarkIcon className="w-5 h-5 text-gray-500" />
           </button>
         </div>
@@ -371,12 +405,16 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useDialogFocus(box, open);
   if (!open) return null;
   return (
     // !m-0: inside a space-y-* list the margin would leave a strip of the page uncovered
     <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onCancel} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
+      <div ref={box} role="alertdialog" aria-modal="true" aria-label={title} tabIndex={-1}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}
+        className="relative outline-none bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
         <div className={clsx(
           'flex items-center justify-center w-12 h-12 rounded-full mx-auto mb-4',
           danger ? 'bg-red-100' : 'bg-brand-100',

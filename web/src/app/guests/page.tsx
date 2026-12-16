@@ -308,7 +308,7 @@ export default function GuestsPage() {
         </StatGrid>
 
         {/* Search */}
-        <form onSubmit={handleSearch} className="flex gap-2">
+        <form data-filter onSubmit={handleSearch} className="flex gap-2">
           <div className="relative flex-1">
             <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -331,7 +331,7 @@ export default function GuestsPage() {
         ) : (
           <>
             <TableCard>
-              <table className="w-full text-sm">
+              <table className="table-actions w-full text-sm">
                 <thead>
                   <tr className={theadRowClass}>
                     <th className={thClass}>{t('Guest')}</th>

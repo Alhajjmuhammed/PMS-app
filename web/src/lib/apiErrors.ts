@@ -9,9 +9,10 @@ import { t, tServer } from './i18n';
 export function apiErrorMessage(err: any, fallback = t('Something went wrong. Please try again.')): string {
   const data = err?.response?.data;
   if (!err?.response) {
-    return err?.message && !String(err.message).startsWith('Request failed')
-      ? String(err.message)
-      : t('Cannot reach the server. Check your connection and try again.');
+    // axios ("Network Error", a timeout) or nothing known; anything else is a fault of this page
+    return !err?.message || err.isAxiosError || /network|timeout|request failed/i.test(String(err.message))
+      ? t('Cannot reach the server. Check your connection and try again.')
+      : fallback;
   }
   if (typeof data === 'string' && data && !data.trim().startsWith('<')) return tServer(data);
   if (data && typeof data === 'object') {

@@ -4,6 +4,7 @@ import {
   API_NOTICE_EVENT, ApiNotice, PERMISSIONS_STALE_EVENT, apiErrorMessage, isBadPropertyError,
 } from './apiErrors';
 import { t } from './i18n';
+import { forgetUnsaved } from './unsaved';
 
 /**
  * Extra request option: `quiet: true` - a 403 of this request is expected and
@@ -91,7 +92,11 @@ class APIClient {
 
     // Response interceptor - Handle token refresh
     this.client.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        // Accepted by the server: what was typed is saved. (Asking for a price or reading a notification saves nothing.)
+        if ((response.config.method ?? 'get') !== 'get' && !/calculate-price|notifications/.test(response.config.url ?? '')) forgetUnsaved();
+        return response;
+      },
       async (error) => {
         const originalRequest = error.config;
 
@@ -107,7 +112,7 @@ class APIClient {
           originalRequest._retry = true;
           this.clearTokens();
           if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-            window.location.href = '/login';
+            window.location.href = '/login?ended=1';
           }
         }
 
@@ -164,6 +169,7 @@ class APIClient {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('acting_property');
+      sessionStorage.removeItem('acting_property');
     }
   }
 

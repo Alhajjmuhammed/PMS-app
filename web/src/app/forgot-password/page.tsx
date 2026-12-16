@@ -81,7 +81,7 @@ export default function ForgotPasswordPage() {
 
         {step === 1 ? (
           <Card>
-            <form onSubmit={handleSendCode} className="space-y-4">
+            <form data-filter onSubmit={handleSendCode} className="space-y-4">
               <Input
                 label={t('Email Address')}
                 type="email"
@@ -104,7 +104,7 @@ export default function ForgotPasswordPage() {
           </Card>
         ) : (
           <Card>
-            <form onSubmit={handleResetPassword} className="space-y-4">
+            <form data-filter onSubmit={handleResetPassword} className="space-y-4">
               <Input
                 label={t('Reset Code')}
                 value={code}

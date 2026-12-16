@@ -53,7 +53,10 @@ export default function CheckOutPanel({ reservationId, guestName, onClose, onDon
         ...(allowing ? { allow_unpaid: true, reason } : {}),
         ...(restaurants.length > 0 ? { restaurant_checked: true } : {}),
       });
-      onDone(r.warnings?.length ? `${t('Guest checked out successfully')}. ${tServer(r.warnings[0].message)}` : t('Guest checked out successfully'));
+      onDone([
+        t('Guest checked out successfully'), ...(r.points_earned ? [t('Loyalty points earned: {points}', { points: r.points_earned })] : []),
+        ...(r.warnings?.length ? [tServer(r.warnings[0].message)] : []),
+      ].join('. '));
     } catch (err: any) {
       setError(apiErrorMessage(err, t('Failed to check out')));
       // something was added to the bill meanwhile: show the new figures

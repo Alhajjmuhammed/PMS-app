@@ -244,6 +244,7 @@ export default function RoomsPage() {
           subtitle={`${filtered.length !== 1 ? t('{count} rooms', { count: filtered.length }) : t('{count} room', { count: filtered.length })}`}
           actions={<>
             <button onClick={() => router.push('/rooms/types')} className={btnSecondary}>{t('Room Types')}</button>
+            {can('frontdesk.view') && <button onClick={() => router.push('/rooms/moves')} className={btnSecondary}>{t('Room moves')}</button>}
             {canEdit && (
               <button onClick={openNew} className={btnPrimary}>
                 <PlusIcon className="w-4 h-4" />{' '}{t('New Room')}

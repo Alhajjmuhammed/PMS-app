@@ -130,7 +130,9 @@ def test_the_manual_audit_leaves_a_closed_bill_alone_and_counts_like_the_automat
     folio.recalculate_totals()
     type(folio).objects.filter(pk=folio.pk).update(status='CLOSED')
     audit = NightAudit.objects.create(property=h['hotel'], business_date=h['today'])
-    resp = c.post(f'/api/v1/reports/night-audits/{audit.pk}/start/', {'force': True}, format='json')
+    # before 18:00 only the owner may run today's audit, so the test must not depend on the hour
+    owner = client(user_for(h['hotel'], 'ADMIN'))
+    resp = owner.post(f'/api/v1/reports/night-audits/{audit.pk}/start/', {'force': True}, format='json')
     assert resp.status_code == 200, resp.data
     assert not FolioCharge.objects.filter(folio=folio).exists()
     audit.refresh_from_db()

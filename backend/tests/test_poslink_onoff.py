@@ -129,8 +129,11 @@ def test_a_wrong_clock_is_named_and_not_the_key(c):
         c.pos.clock = off
         message = c.desk.post(url, {}, format='json').data['message']
         assert 'clocks of the two systems do not agree' in message and 'A new code does not help' in message
+        answer = c.desk.get(f'{STAFF}links/{c.link.pk}/differences/').data
+        assert 'clocks of the two systems do not agree' in answer['error'], answer
     c.pos.clock = 0
     c.pos.key = 'other'
+    assert 'does not accept our key' in c.desk.get(f'{STAFF}links/{c.link.pk}/differences/').data['error']
     assert 'does not accept our key' in c.desk.post(url, {}, format='json').data['message']
 
 

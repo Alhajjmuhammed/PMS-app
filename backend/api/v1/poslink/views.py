@@ -303,5 +303,5 @@ class DifferencesView(_StaffView):
         except client.LinkError as exc:
             raise LinkRefused(
                 'The restaurant system cannot send its list yet. Check the differences there.'
-                if exc.status == 404 else str(exc), 'NO_ANSWER') from None
+                if exc.status == 404 else services.trouble(link, exc), 'NO_ANSWER') from None
         return Response({**found, 'from': start.isoformat(), 'to': end.isoformat()})

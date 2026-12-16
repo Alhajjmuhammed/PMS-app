@@ -631,17 +631,21 @@ def tell_waiting_states():
     return told
 
 
+def trouble(link, exc):
+    """Why the restaurant system gave no usable answer, with the true cause of a refused signature."""
+    if exc.wrong_clock:
+        return _clock_text(link, exc.clock_off)
+    if exc.status == 401:
+        return 'The restaurant system does not accept our key. Make a new code and connect again.'
+    return str(exc)
+
+
 def test_link(link):
     """Ask the POS whether it hears us: {'ok', 'message', 'enabled'}."""
     try:
         answer = client.call(link, 'GET', 'ping/')
     except client.LinkError as exc:
-        message = str(exc)
-        if exc.wrong_clock:
-            message = _clock_text(link, exc.clock_off)
-        elif exc.status == 401:
-            message = 'The restaurant system does not accept our key. Make a new code and connect again.'
-        return {'ok': False, 'enabled': False, 'message': message}
+        return {'ok': False, 'enabled': False, 'message': trouble(link, exc)}
     if answer.get('ok') is not True:
         return {'ok': False, 'enabled': False, 'message': 'The restaurant system sent an answer that cannot be read.'}
     enabled = answer.get('enabled') is True

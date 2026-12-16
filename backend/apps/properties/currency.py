@@ -42,6 +42,12 @@ def looks_wrong(currency, prices):
     return ''
 
 
+def _room_limit(prop):
+    """What restaurants may charge to one room, or None."""
+    from apps.poslink.models import LinkSettings
+    return LinkSettings.objects.filter(property=prop).values_list('stay_limit', flat=True).first()
+
+
 def examples(prop, new):
     """Amounts of this hotel as they read now and as they would read: [{kind, name, before, after}]"""
     from apps.billing.models import Folio, Payment
@@ -53,6 +59,8 @@ def examples(prop, new):
 
     for name, price in room_prices(prop):
         add('room', name, price)
+    if (limit := _room_limit(prop)) is not None:
+        add('limit', '', limit)
     folios = Folio.objects.filter(_of_property(prop, '')).exclude(total_charges=0)
     bill = folios.filter(status=Folio.Status.OPEN).order_by('-id').first() or folios.order_by('-id').first()
     if bill:
@@ -79,7 +87,7 @@ def has_amounts(prop):
     from apps.payroll.models import SalaryChange
     from apps.rates.models import DateRate, RoomRate
     return bool(
-        room_prices(prop) or any(counts(prop).values()) or paying_program(prop)
+        room_prices(prop) or _room_limit(prop) is not None or any(counts(prop).values()) or paying_program(prop)
         or RoomRate.objects.filter(room_type__hotel=prop).exists()
         or DateRate.objects.filter(room_type__hotel=prop).exists()
         or SalaryChange.objects.filter(employee__property=prop).exists())
@@ -97,8 +105,11 @@ def check_change(prop, new, confirmed=False):
     if PayRun.objects.filter(property=prop, currency=old).exists():
         raise CurrencyRefused(
             f'The currency cannot be changed: there are payslips in {old}.', 'currency_in_use')
-    if Payment.objects.filter(_of_property(prop)).exclude(received_currency='').exists() \
-            or RoomCharge.objects.filter(link__property=prop, currency_posted=old, rate__isnull=False).exists():
+    if RoomCharge.objects.filter(link__property=prop, currency_posted=old).exists():
+        # Easyfix confirmed the restaurant's real prices in this currency before the first charge
+        raise CurrencyRefused(
+            f'The currency cannot be changed: a restaurant has charged rooms in {old}.', 'currency_in_use')
+    if Payment.objects.filter(_of_property(prop)).exclude(received_currency='').exists():
         raise CurrencyRefused(
             f'The currency cannot be changed: amounts were converted to {old} at an exchange rate, so the bills '
             f'really are in {old}.', 'currency_in_use')

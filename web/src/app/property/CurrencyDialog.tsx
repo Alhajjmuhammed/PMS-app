@@ -8,7 +8,7 @@ export interface CurrencyQuestion {
   code: 'confirm_currency';
   from: string;
   to: string;
-  examples: { kind: 'room' | 'bill' | 'payment'; name: string; before: string; after: string }[];
+  examples: { kind: 'room' | 'limit' | 'bill' | 'payment'; name: string; before: string; after: string }[];
   counts: { bookings: number; open_bills: number; payments: number };
 }
 
@@ -25,7 +25,7 @@ export default function CurrencyDialog({ question, busy, onConfirm, onCancel }: 
 }) {
   if (!question) return null;
   const { from, to, examples, counts } = question;
-  const what = { room: t('Room'), bill: t('Bill'), payment: t('Payment') };
+  const what = { room: t('Room'), limit: t('Limit of restaurant charges for a room'), bill: t('Bill'), payment: t('Payment') };
   return (
     <ConfirmDialog
       open title={t('Change the currency from {from} to {to}?', { from, to })} danger={false} busy={busy}

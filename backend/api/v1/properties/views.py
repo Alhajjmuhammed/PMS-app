@@ -23,7 +23,7 @@ from .serializers import (
 def currency_refused(request, exc):
     data = dict(exc.data)
     if 'examples' in data and not has_perm(request.user, 'billing.view'):
-        data['examples'] = [e for e in data['examples'] if e['kind'] == 'room']
+        data['examples'] = [e for e in data['examples'] if e['kind'] in ('room', 'limit')]
     return Response({'error': str(exc), 'code': exc.code, **data}, status=status.HTTP_409_CONFLICT)
 
 

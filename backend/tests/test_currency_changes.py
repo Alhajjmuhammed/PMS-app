@@ -18,6 +18,7 @@ from apps.payroll.models import PayRun
 from apps.properties.admin import PropertyForm
 from apps.properties.models import Property
 from tests.money_helpers import D, charge, client, make_folio, user_for
+from tests.poslink_helpers import Connected, link_on  # noqa: F401
 from tests.test_money_second_currency import hotel_in, pay, rate_url, usd  # noqa: F401
 
 pytestmark = pytest.mark.django_db
@@ -100,6 +101,22 @@ class TestCurrency:
         r = boss(usd).patch(url(usd), {'currency': 'TZS', 'confirm_currency': 'TZS'}, format='json')
         assert r.status_code == 409 and r.data['code'] == 'currency_in_use' and currency_of(usd) == 'USD'
         assert current_rate(usd['hotel']) == usd['rate']
+
+    def test_refused_after_a_restaurant_charged_a_room(self, link_on):
+        with Connected(currency='TZS') as c:
+            assert c.pos.charge(c.stay(), '15340.00')[0] in (200, 201)
+            h = {'hotel': c.hotel}
+            r = boss(h).patch(url(h), {'currency': 'USD', 'confirm_currency': 'USD'}, format='json')
+            assert r.status_code == 409 and 'a restaurant has charged rooms in TZS' in str(r.data)
+            assert currency_of(h) == 'TZS'
+
+    def test_the_room_limit_is_among_the_amounts(self, link_on):
+        with Connected(currency='TZS') as c:
+            c.settings.stay_limit = 50000
+            c.settings.save()
+            r = boss({'hotel': c.hotel}).patch(url({'hotel': c.hotel}), {'currency': 'USD'}, format='json')
+            limit = [e for e in r.data['examples'] if e['kind'] == 'limit']
+            assert limit == [{'kind': 'limit', 'name': '', 'before': 'TZS 50,000', 'after': 'USD 50,000.00'}]
 
     def test_refused_with_payslips(self):
         h = hotel_in('TZS')

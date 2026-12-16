@@ -426,7 +426,8 @@ export default function POSPage() {
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <div className="font-bold text-gray-900">{order.order_number}</div>
+                    {/* (its click reaches the card; a button for the keyboard) */}
+                    <button type="button" aria-expanded={selectedOrder?.id === order.id} className="font-bold text-gray-900">{order.order_number}</button>
                     <div className="text-sm text-gray-500">{order.outlet_name}</div>
                     {order.table_number && <div className="text-xs text-gray-400 mt-0.5">{t('Table {number} · people: {covers}', { number: order.table_number, covers: order.covers })}</div>}
                     {order.guest_name && <div className="text-xs text-gray-400">{order.guest_name}</div>}

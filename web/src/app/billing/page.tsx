@@ -199,7 +199,9 @@ export default function BillingPage() {
                       className={clsx(trClass, 'cursor-pointer')}
                       onClick={() => router.push(`/billing/${f.id}`)}>
                       <td className={tdClass}>
-                        <span className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{f.folio_number}</span>
+                        {/* (a link: the row itself cannot be reached with the keyboard) */}
+                        <Link href={`/billing/${f.id}`} onClick={(e) => e.stopPropagation()}
+                          className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">{f.folio_number}</Link>
                       </td>
                       <td className={clsx(tdClass, 'font-medium text-slate-800')}>{f.guest_name}</td>
                       <td className={clsx(tdClass, 'text-slate-500')}>{f.room_number || '—'}</td>

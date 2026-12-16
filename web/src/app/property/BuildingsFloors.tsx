@@ -371,7 +371,7 @@ export default function BuildingsFloors({
                             )}>
                               <BuildingOffice2Icon className={clsx('w-4 h-4', isSel ? 'text-white' : 'text-slate-500')} />
                             </div>
-                            <span className="font-semibold text-slate-800">{b.name}</span>
+                            <button type="button" className="text-left font-semibold text-slate-800">{b.name}</button>
                             {isSel && <ChevronRightIcon className="w-4 h-4 text-brand-500 hidden xl:block" />}
                           </div>
                         </td>

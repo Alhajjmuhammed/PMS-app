@@ -164,13 +164,13 @@ export default function ReservationCalendarPage() {
 
                     <div className="space-y-1">
                       {(openDay === toLocalDateString(day) ? dayReservations : dayReservations.slice(0, 3)).map(res => (
-                        <div
+                        <button type="button"
                           key={res.id}
                           onClick={() => router.push(`/reservations/${res.id}`)}
-                          className="text-xs bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md cursor-pointer hover:bg-brand-200 truncate"
+                          className="block w-full text-left text-xs bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded-md hover:bg-brand-200 truncate"
                         >
                           {res.guest?.first_name} - {res.assigned_room_number ?? res.rooms?.[0]?.room_number ?? res.room?.number ?? '—'}
-                        </div>
+                        </button>
                       ))}
                       {dayReservations.length > 3 && (
                         <button type="button" className="text-xs text-slate-500 hover:text-brand-700"

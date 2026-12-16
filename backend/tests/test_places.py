@@ -116,3 +116,24 @@ def test_an_invoice_keeps_its_names_and_amounts_when_the_place_changes():
     Invoice.objects.create(invoice_number='N-1', folio=other)
     assert texts(h, 'folios', other.pk)[0]['labels'] == {'tin': 'Tax number:', 'vrn': 'VAT number:'}
     assert charge(other, 100).tax_amount == 0
+
+
+def test_the_words_are_those_of_the_apps_and_have_a_swahili_text():
+    """web/src/lib/places.json names the same things on the screens; every word has a Swahili one."""
+    import ast
+
+    from apps.payroll import reports
+    from apps.payroll.defaults import CERTAINTY
+    from apps.properties.places import _WORDS
+    from tests.test_language import MOBILE, REPO, WEB
+    import json
+    screens = json.loads((REPO / 'web/src/lib/places.json').read_text(encoding='utf-8'))
+    for place, words in _WORDS.items():
+        assert {k: screens[place].get(k) for k in words} == words
+    texts = {x for words in screens.values() for x in words.values()} | set(reports.PAID_TO.values())
+    texts |= {x for rows in CERTAINTY.values() for what, _level, why in rows for x in (what, why)}
+    texts |= {'Suggested rates, Zanzibar', 'Suggested rates, Tanzania mainland'}
+    assert sorted(texts - set(WEB)) == []
+    # what the phone shows comes with the bill and the payslip
+    on_paper = {x for words in _WORDS.values() for key, x in words.items() if key.endswith((':', '.')) and 'no.' != key[-3:]}
+    assert sorted(on_paper - set(MOBILE)) == []

@@ -69,7 +69,7 @@ _WORDS = {
         'NSSF': 'Pension fund', 'NSSF no.': 'Pension fund no.', 'NSSF no.:': 'Pension fund no.:',
         'NSSF number': 'pension fund number', 'NSSF employee': 'Pension, employee', 'NSSF employer': 'Pension, employer',
         'SDL': 'Skills levy', 'WCF': 'Work injury insurance', 'HESLB': 'Student loan', 'HESLB no.': 'Student loan no.',
-        'HESLB no.:': 'Student loan no.:', 'HESLB number': 'student loan number', 'HESLB (student loan)': 'Student loan',
+        'HESLB no.:': 'Student loan no.:', 'HESLB number': 'Student loan number', 'HESLB (student loan)': 'Student loan',
     },
 }
 

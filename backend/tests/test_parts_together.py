@@ -87,6 +87,7 @@ def test_points_for_money_on_a_bill_of_its_own_are_given_once(h):
     for res, room in zip(rooms, h['rooms']):
         check_in_guest(res.pk, room.pk, h['user'])
     extra = make_folio(h, 50000)   # a bill of the same guest without a room
+    Folio.objects.filter(pk=extra.pk).update(open_date=h['today'])   # the hotel's day, also after midnight
     got = []
     for folio in [*Folio.objects.filter(reservation__in=rooms), extra]:
         folio.refresh_from_db()

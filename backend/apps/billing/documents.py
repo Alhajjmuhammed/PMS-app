@@ -29,6 +29,10 @@ OWN_LINES = (
     (re.compile(r'Room rate for (?P<date>\d{4}-\d\d-\d\d) - Room (?P<room>.+)'), 'Room rate for {date} - Room {room}'),
     (re.compile(r'No-show penalty for (?P<number>\S+)'), 'No-show penalty for {number}'),
     (re.compile(r'POS Order #(?P<number>\d+) - (?P<outlet>.+)'), 'POS Order #{number} - {outlet}'),
+    (re.compile(r'Guests (?P<new>\d+) instead of (?P<old>\d+): (?P<night>\d{4}-\d\d-\d\d) - Room (?P<room>.+)'),
+     'Guests {new} instead of {old}: {night} - Room {room}'),   # taxes.follow_guests
+    *((re.compile(rf'{name}(?: \((?P<percent>[\d.]+)%\))?'), name) for name in (
+        'Discount on room', 'Discount on food and drinks', 'Discount on other charges')),   # adjustments.GROUPS
 )
 # Who gives the fiscal receipt for what a restaurant charged to the room: the hotel's setting.
 RESTAURANT_RECEIPT = {
@@ -47,7 +51,9 @@ def _words(charge):
     description = charge.description[len(VOIDED_START):] if voided else charge.description
     for pattern, text in OWN_LINES:
         if found := pattern.fullmatch(description):
-            return {'text': VOIDED_START + text if voided else text, 'values': found.groupdict()}
+            values = {name: value for name, value in found.groupdict().items() if value is not None}
+            text = f'{text} ({{percent}}%)' if 'percent' in values else text
+            return {'text': VOIDED_START + text if voided else text, 'values': values}
     return {'text': VOIDED, 'values': {'description': description}} if voided else None
 
 

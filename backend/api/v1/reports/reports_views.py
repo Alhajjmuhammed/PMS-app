@@ -32,6 +32,10 @@ from api.permissions import IsAdminOrManager, IsAccountantOrAbove
 from api.params import parse_date
 
 
+# A booking that was cancelled or whose guest did not come brings nothing.
+WORTH = ~Q(status__in=['CANCELLED', 'NO_SHOW'])
+
+
 # ===== Daily Statistics =====
 
 class DailyStatisticsListCreateView(FinancialRedactionMixin, generics.ListCreateAPIView):
@@ -290,7 +294,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
             report_data['summary'] = {
                 'total_reservations': reservations.count(),
                 'total_revenue': reservations.aggregate(
-                    total=Sum('total_amount')
+                    total=Sum('total_amount', filter=WORTH)
                 )['total'],
             }
 
@@ -302,13 +306,13 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
             report_data['data'] = list(
                 reservations.values('source').annotate(
                     count=Count('id'),
-                    revenue=Sum('total_amount')
+                    revenue=Sum('total_amount', filter=WORTH)
                 ).order_by('-revenue')
             )
             report_data['summary'] = {
                 'total_reservations': reservations.count(),
                 'total_revenue': reservations.aggregate(
-                    total=Sum('total_amount')
+                    total=Sum('total_amount', filter=WORTH)
                 )['total'],
             }
 

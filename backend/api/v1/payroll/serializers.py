@@ -4,9 +4,11 @@ from decimal import Decimal
 from django.core.validators import RegexValidator
 from rest_framework import serializers
 
+from api.v1.billing.exchange_views import RateSerializer
+from apps.billing.exchange import known_currency, unit_of
 from apps.core.business_date import property_today
 from apps.payroll.models import (
-    Employee, PayItem, PayrollSettings, PayRun, PayRunEvent, Payslip, RateSet, RunInput, SalaryChange, StaffLoan,
+    CURRENCY, Employee, PayItem, PayrollSettings, PayRun, PayRunEvent, Payslip, RateSet, RunInput, SalaryChange, StaffLoan,
 )
 from apps.payroll.services import first_day, month_name
 
@@ -79,12 +81,38 @@ class RateSetSerializer(serializers.ModelSerializer):
         return [{'over': f"{b['over']:f}", 'rate': f"{b['rate'].normalize():f}"} for b in bands]
 
 
-class SalarySerializer(serializers.ModelSerializer):
-    amount = shillings(minimum=1)
+class AgreedSerializer(serializers.Serializer):
+    """An amount with the currency it is agreed in: whole shillings, or with cents where the currency has them."""
+    currency = serializers.CharField(max_length=3, required=False, default=CURRENCY)
+
+    def validate_currency(self, value):
+        value = value.strip().upper() or CURRENCY
+        if not known_currency(value):
+            raise serializers.ValidationError('Choose a currency from the list.')
+        return value
+
+    def validate(self, attrs):
+        now = {f: attrs.get(f, getattr(self.instance, f, None)) for f in ('amount', 'currency')}
+        if now['amount'] % unit_of(now['currency']):
+            raise serializers.ValidationError({'amount': 'Enter a whole amount, without cents.'})
+        return attrs
+
+    def to_representation(self, row):
+        data = super().to_representation(row)
+        data['amount'] = f'{row.amount:.{-unit_of(row.currency).as_tuple().exponent}f}'
+        return data
+
+
+def agreed(minimum):
+    return serializers.DecimalField(max_digits=12, decimal_places=2, min_value=minimum, max_value=MAX)
+
+
+class SalarySerializer(AgreedSerializer, serializers.ModelSerializer):
+    amount = agreed(Decimal('0.01'))
 
     class Meta:
         model = SalaryChange
-        fields = ['id', 'basis', 'amount', 'valid_from', 'reason', 'by_name', 'at']
+        fields = ['id', 'basis', 'amount', 'currency', 'valid_from', 'reason', 'by_name', 'at']
         read_only_fields = ['by_name', 'at']
 
 
@@ -163,15 +191,15 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return f'{n:03d}'
 
 
-class ItemSerializer(serializers.ModelSerializer):
-    amount = serializers.DecimalField(max_digits=12, decimal_places=0, min_value=-MAX, max_value=MAX)
+class ItemSerializer(AgreedSerializer, serializers.ModelSerializer):
+    amount = agreed(-MAX)
     first_month = MonthField()
     last_month = MonthField(allow_null=True, required=False)
     employee_name = serializers.CharField(source='employee.name', read_only=True)
 
     class Meta:
         model = PayItem
-        fields = ['id', 'employee', 'employee_name', 'kind', 'name', 'amount', 'taxable', 'pensionable', 'first_month',
+        fields = ['id', 'employee', 'employee_name', 'kind', 'name', 'amount', 'currency', 'taxable', 'pensionable', 'first_month',
                   'last_month', 'reason', 'by_name', 'at']
         read_only_fields = ['by_name', 'at']
 
@@ -183,6 +211,8 @@ class ItemSerializer(serializers.ModelSerializer):
         return employee
 
     def validate(self, attrs):
+        attrs = super().validate(attrs)
+
         def now(field):
             return attrs.get(field, getattr(self.instance, field, None))
         if now('last_month') and now('last_month') < now('first_month'):
@@ -252,6 +282,13 @@ class RunInputSerializer(serializers.Serializer):
 
 class NewRunSerializer(serializers.Serializer):
     month = MonthField()
+
+
+class MonthRateSerializer(RateSerializer):
+    """{"currency": "USD", "unit_currency": "USD", "rate": "2600"}: 1 USD = 2,600 TZS."""
+    def to_internal_value(self, data):
+        return super().to_internal_value({'second_currency': data.get('currency') or 'USD', 'unit_currency': data.get('unit_currency'),
+                                          'rate': data.get('rate')})
 
 
 class TotalSerializer(serializers.Serializer):

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { BanknotesIcon, CalculatorIcon, CheckIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, PrinterIcon } from '@heroicons/react/24/outline';
+import RunExchange from '@/components/payroll/RunExchange';
 import RunInputs, { Key, Typed, rowsOf, typedOf } from '@/components/payroll/RunInputs';
 import { FormPanel, FormSpec, Notice, PayrollPage, StatusBadge, download, useToast } from '@/components/payroll/parts';
 import {
@@ -23,6 +24,7 @@ import { Figures, PAYROLL, Payment, RunFile, monthName, warning, sumOf } from '@
 
 const DID: Record<string, string> = {
   CREATED: msg('Started'), CALCULATED: msg('Calculated'), APPROVED: msg('Approved'), PAID: msg('Marked as paid'), REOPENED: msg('Reopened'),
+  RATE: msg('Exchange rate'),
 };
 const when = (value: string) => showDate(hotelTime(value), true);
 const COLUMNS: { key: keyof Figures; label: string; from?: string }[] = [
@@ -131,7 +133,8 @@ export default function PayRunPage() {
 
   const shareService = () => setForm({
     title: t('Share the service charge'), subtitle: title, saveLabel: t('Share'),
-    intro: <p className="text-sm text-slate-600">{t('The amount is split over everybody in this pay run by the days employed this month. It replaces the service charge typed before; you can change each person afterwards.')}</p>,
+    intro: <p className="text-sm text-slate-600">{t('The amount is split over everybody in this pay run by the days employed this month. It replaces the service charge typed before; you can change each person afterwards.')}
+      {run.hotel_currency && run.hotel_currency !== run.currency && ` ${t('Your bills are in {currency}: turn the service charge into {own} first.', { currency: run.hotel_currency, own: run.currency })}`}</p>,
     sections: [{ title: t('Service charge'), fields: [{ name: 'total', label: t('Amount to share, in {currency}', { currency: run.currency }), type: 'amount', required: true }] }],
     initial: { total: '' },
     save: async (v) => {
@@ -227,6 +230,11 @@ export default function PayRunPage() {
             action={<Link href="/payroll/employees" className={btnPrimary}>{t('Open the employees')}</Link>} />
         </TableCard>
       )}
+      <RunExchange run={run} edit={can('payroll.run') && !working} onSaved={(data) => {
+        // (hours typed and not saved yet stay in the boxes)
+        if (dirty) setRun(data); else use(data);
+        show(t('Exchange rate saved. Calculate to see the pay.'));
+      }} />
       {run.people.length > 0 && (
         <Card title={t('This month')} text={t('Type only what applies. Salaries, allowances and advances are added by themselves.')}
           actions={can('payroll.run') && <>
@@ -334,7 +342,10 @@ export default function PayRunPage() {
       </SlideOver>
       {form && <FormPanel spec={form} onClose={() => setForm(null)} />}
       <ConfirmDialog open={asking === 'approve'} danger={false} title={t('Approve {month}?', { month: title })} confirmLabel={t('Approve')} busy={working}
-        message={t('{employees}, net pay {amount}. After the approval the figures are fixed.', { employees, amount: money(run.totals.net) })}
+        message={<>
+          <p>{t('{employees}, net pay {amount}. After the approval the figures are fixed.', { employees, amount: money(run.totals.net) })}</p>
+          {!!run.exchange?.length && <p className="mt-2 font-semibold">{t('Exchange rate')}: {run.exchange.map((x) => x.text).join('; ')}</p>}
+        </>}
         onConfirm={approve} onCancel={() => setAsking(null)} />
       <ConfirmDialog open={asking === 'delete'} title={t('Delete the pay run of {month}?', { month: title })} busy={working}
         message={t('What was typed and calculated for this month is lost. Employees and salaries stay.')} onConfirm={remove} onCancel={() => setAsking(null)} />

@@ -118,11 +118,12 @@ class TestCurrency:
             limit = [e for e in r.data['examples'] if e['kind'] == 'limit']
             assert limit == [{'kind': 'limit', 'name': '', 'before': 'TZS 50,000', 'after': 'USD 50,000.00'}]
 
-    def test_refused_with_payslips(self):
+    def test_payslips_are_no_reason_to_refuse(self):
+        """They are in shillings and stay so, whatever the hotel counts in (tests/test_payroll_currencies.py)."""
         h = hotel_in('TZS')
         PayRun.objects.create(property=h['hotel'], month='2026-10-01', currency='TZS')
         r = boss(h).patch(url(h), {'currency': 'USD', 'confirm_currency': 'USD'}, format='json')
-        assert r.status_code == 409 and r.data['code'] == 'currency_in_use'
+        assert r.status_code == 200 and PayRun.objects.get().currency == 'TZS'
 
     def test_refused_while_a_shift_is_open(self):
         h = hotel_in('USD')

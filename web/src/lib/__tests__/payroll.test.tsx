@@ -145,13 +145,13 @@ it('adds an employee with the first salary', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Add employee' }));
   fireEvent.change(screen.getByLabelText('Full name *'), { target: { value: 'Asha' } });
   fireEvent.change(screen.getByLabelText('Department'), { target: { value: '3' } });
-  fireEvent.change(screen.getByLabelText('Amount in TZS *'), { target: { value: '600000' } });
+  fireEvent.change(screen.getByLabelText('Amount *'), { target: { value: '600000' } });
   fireEvent.click(screen.getByLabelText(/Not a tax resident/));
   fireEvent.submit(document.getElementById('slideover-form')!);
   await waitFor(() => expect(api.post).toHaveBeenCalled());
   const [url, sent] = api.post.mock.calls[0];
   expect(url).toBe('/api/v1/payroll/employees/');
-  expect(sent).toMatchObject({ name: 'Asha', department: '3', user: null, end_date: null, is_resident: false, first_salary: { basis: 'MONTHLY', amount: '600000' } });
+  expect(sent).toMatchObject({ name: 'Asha', department: '3', user: null, end_date: null, is_resident: false, first_salary: { basis: 'MONTHLY', currency: 'TZS', amount: '600000' } });
   expect(sent).not.toHaveProperty('nonresident');
 });
 
@@ -232,4 +232,81 @@ it('prints the payslip in the chosen language', () => {
     expect(body()).toContain(word);
   }
   expect(body()).not.toContain('Net pay');
+});
+
+// ── salaries in another currency ──
+
+const usd = (extra = {}) => ({ currency: 'USD', unit: 'USD', rate: null, text: null, by_name: null, at: null, suggestion: null, ...extra });
+const old = { rate: '2500', unit: 'USD', text: '1 USD = 2,500 TZS', at: '2026-10-28T08:00:00Z', pay_run: 'October 2026' };
+
+it('asks for the rate of the month, offers the last one with its date and repeats an odd one', async () => {
+  serveRun(run({ status: 'DRAFT', slips: [], exchange: [usd({ suggestion: old })] }));
+  render(<RunPage />);
+  await screen.findByText('Exchange rate of November 2026');
+  expect(body()).toContain('Last used: 1 USD = 2,500 TZS, in the pay run of October 2026 (28 Oct 2026).');
+  const box = screen.getByLabelText('1 USD is worth, in TZS *') as HTMLInputElement;
+  expect(box.value).toBe('');   // offered, never filled in by itself
+  fireEvent.click(button('Use this rate')!);
+  expect(box.value).toBe('2500');
+  fireEvent.change(box, { target: { value: '26000' } });
+  api.post.mockRejectedValueOnce({ response: { status: 409, data: {
+    code: 'confirm_rate', error: 'x', last: old.text, usual: null, new: '1 USD = 26,000 TZS', examples: [{ agreed: 'USD 1,000.00', paid: 'TZS 26,000,000' }] } } });
+  fireEvent.click(button('Save Rate')!);
+  await screen.findByText('USD 1,000.00 agreed is paid as TZS 26,000,000');
+  const url = '/api/v1/payroll/runs/7/exchange-rate/';
+  expect(api.post).toHaveBeenLastCalledWith(url, { currency: 'USD', unit_currency: 'USD', rate: '26000' });
+  api.post.mockResolvedValueOnce({ data: run({ status: 'DRAFT', exchange: [usd({ rate: '26000', text: '1 USD = 26,000 TZS', at: old.at, by_name: 'Neema' })] }) });
+  fireEvent.click(button('Yes, save this rate')!);
+  await screen.findByText('1 USD = 26,000 TZS');
+  expect(api.post).toHaveBeenLastCalledWith(url, { currency: 'USD', unit_currency: 'USD', rate: '26000', confirm: true });
+});
+
+it('shows the fixed rate of an approved run without a way to change it, and nothing for a pay in shillings', async () => {
+  serveRun(run({ status: 'APPROVED', people: [], exchange: [usd({ rate: '2600', text: '1 USD = 2,600 TZS', at: old.at, by_name: 'Neema' })] }));
+  const { unmount } = render(<RunPage />);
+  await screen.findByText('1 USD = 2,600 TZS');
+  expect(button('Change')).toBeNull();
+  unmount();
+  serveRun(run({ exchange: [] }));
+  render(<RunPage />);
+  await screen.findByText('This month');
+  expect(body()).not.toContain('Exchange rate');
+});
+
+it('who may only look sees that the rate is missing', async () => {
+  mockCodes = ['payroll.view'];
+  serveRun(run({ status: 'DRAFT', slips: [], exchange: [usd()] }));
+  render(<RunPage />);
+  await screen.findByText('The rate for USD is not entered yet.');
+  expect(button('Save Rate')).toBeNull();
+});
+
+it('a salary may be agreed in another currency, with cents', async () => {
+  const salary = { id: 1, basis: 'MONTHLY', amount: '850.50', currency: 'USD', valid_from: '2026-01-01', reason: '', by_name: '', at: '' };
+  const person = { id: 3, number: '003', name: 'Claire', is_active: true, start_date: '2026-01-01', end_date: null, salary };
+  api.get.mockImplementation((url: string) => Promise.resolve({
+    data: url.endsWith('/options/') ? { departments: [], users: [] } : url.endsWith('/employees/') ? [person]
+      : { ...person, salaries: [salary], items: [], loans: [] } }));
+  render(<EmployeesPage />);
+  fireEvent.click(await screen.findByText('Claire'));
+  expect(body()).toContain('USD 850.50');
+  fireEvent.click(await screen.findByRole('button', { name: 'Change salary' }));
+  expect((screen.getByLabelText('Agreed in') as HTMLSelectElement).value).toBe('USD');
+  const amount = screen.getByLabelText('Amount *');
+  expect(amount).toHaveAttribute('step', '0.01');
+  fireEvent.change(screen.getByLabelText('Agreed in'), { target: { value: 'TZS' } });
+  expect(amount).toHaveAttribute('step', '1');
+});
+
+it('the payslip shows the agreed amount, the rate and the shillings', () => {
+  const doc = {
+    id: 1, run: 7, status: 'PAID', final: true, year: 2026, month: 'November', currency: 'TZS', hotel: { name: 'Kilima', address: [] },
+    employee: { name: 'Claire', number: '3', job_title: '', department: '', tin: '', nssf_number: '', student_loan_number: '' },
+    pay_method: 'Cash', account: '', deductions: [], employer: [], gross: '2600000', taxable: '0', total_deductions: '0', net: '2600000',
+    paid_on: '', reference: '', earnings: [{ label: 'Basic pay', name: '', note: '', values: {}, amount: '2600000' }],
+    agreed: [{ label: 'Basic pay', name: '', per: 'per month', note: '', values: {}, currency: 'USD', amount: '1000.00', shillings: '2600000' }],
+    rates: ['1 USD = 2,600 TZS'],
+  } as PayslipDoc;
+  render(<PayslipDocument doc={doc} lang="sw" />);
+  for (const words of ['Kiasi kilichokubaliwa kwa sarafu nyingine', 'kwa mwezi', 'USD 1,000.00 = TZS 2,600,000', '1 USD = 2,600 TZS']) expect(body()).toContain(words);
 });

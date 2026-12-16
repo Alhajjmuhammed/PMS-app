@@ -27,7 +27,7 @@ from .reports_serializers import (
     NightAuditSummarySerializer,
     GenerateReportSerializer
 )
-from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial
+from api.v1.reports.financial import FinancialRedactionMixin, may_see_financial, refuse_mixed
 from api.permissions import IsAdminOrManager, IsAccountantOrAbove
 from api.params import parse_date
 
@@ -196,6 +196,7 @@ class GenerateReportView(FinancialRedactionMixin, APIView):
 
         # money reports need reports.financial (other reports show amounts as null without it,
         # FinancialRedactionMixin); night audit reports need night_audit.view (and the module on)
+        refuse_mixed(request.user)
         from api.perms import require_perm
         if report_type == 'REVENUE':
             require_perm(request, 'reports.financial')

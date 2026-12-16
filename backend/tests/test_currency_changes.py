@@ -8,6 +8,7 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 from django.forms import modelform_factory
+from django.urls import get_resolver
 from django.utils import timezone
 
 from apps.accounts.models import ActivityLog, User
@@ -193,6 +194,16 @@ def test_list_of_currencies_changes_nothing():
 
 
 
+def lists(resolver, before='/'):
+    """Every address of the API without a number in it."""
+    for p in resolver.url_patterns:
+        path = before + str(p.pattern)
+        if hasattr(p, 'url_patterns'):
+            yield from lists(p, path)
+        elif path.startswith('/api/v1/') and not set(path) & set('<(^$'):
+            yield path
+
+
 def test_no_report_adds_two_currencies():
     """A system admin who has not chosen a hotel got the shillings and the dollars in one sum."""
     hotels = hotel_in('TZS', 'SMA'), hotel_in('USD', 'SMB')
@@ -211,6 +222,12 @@ def test_no_report_adds_two_currencies():
         if 'revenue' in path:
             assert r.status_code == 400 and r.data['error'] == 'Choose a property first.'
     assert root().get(urls[2]).data['period']['total_revenue'] is None
+    for kind in ('OCCUPANCY', 'REVENUE', 'RESERVATION', 'CUSTOM'):
+        r = root().post('/api/v1/reports/generate/', {
+            'report_type': kind, 'start_date': str(hotels[0]['today']), 'end_date': str(hotels[0]['today'])}, format='json')
+        assert r.status_code == 400 and r.data['error'] == 'Choose a property first.', kind
+    for path in lists(get_resolver()):     # and so does no other page
+        assert '300777' not in root().get(path).content.decode('utf-8', 'ignore'), path
     for h, amount in zip(hotels, (300000, 777)):
         r = root().get(urls[2], HTTP_X_PROPERTY_ID=str(h['hotel'].pk))
         assert float(r.data['period']['total_revenue']) == amount

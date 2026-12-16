@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from api.audit import audit
 from api.params import parse_date
 from api.perms import HasPerm
+from api.v1.reports.financial import refuse_mixed
 from apps.billing.documents import current_invoice
 from apps.billing.models import FiscalReceipt, FiscalReceiptChange
 from apps.core.business_date import property_now, property_today, property_tz
@@ -224,6 +225,7 @@ class MissingFiscalReceiptsView(generics.ListAPIView):
             'invoices', 'reservation__rooms__room').order_by('last_payment', 'pk')
 
     def list(self, request, *args, **kwargs):
+        refuse_mixed(request.user)   # the answer has one total
         response = super().list(request, *args, **kwargs)
         start, end = self.dates()
         # over the plain table: the list itself is grouped by folio

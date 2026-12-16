@@ -321,7 +321,9 @@ def booking_data(booking, user):
     group = next((r.group for r in rooms if r.group_id), None)
 
     def bill_sum(key):
-        return f'{sum((Decimal(bill[key]) for bill in bills.values()), Decimal(0)):.2f}'
+        # money paid in advance on one bill does not pay another: that is not taken off here
+        amounts = (Decimal(bill[key]) for bill in bills.values())
+        return f'{sum((max(x, Decimal(0)) if key == "balance" else x for x in amounts), Decimal(0)):.2f}'
     return {
         'id': booking.pk, 'code': booking.code, 'created_at': booking.created_at.isoformat(),
         'created_by_name': (booking.created_by.get_full_name() or booking.created_by.email) if booking.created_by else None,

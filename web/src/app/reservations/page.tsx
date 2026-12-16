@@ -15,6 +15,7 @@ import StayRoomCharges from '@/components/StayRoomCharges';
 import CheckOutPanel from '@/components/billing/CheckOutPanel';
 import { formatMoney } from '@/lib/format';
 import RoomLines, { EMPTY_ROOM, roomsBody, type RoomLine } from '@/components/reservations/RoomLines';
+import StatusBadge from '@/components/reservations/StatusBadge';
 import AddRoomsPanel from '@/components/reservations/AddRoomsPanel';
 import { bookingService, groupService, type Group } from '@/lib/bookings';
 import { sendError, sendOnce } from '@/lib/requestKey';
@@ -116,16 +117,6 @@ type Panel = 'none' | 'view' | 'create' | 'cancel' | 'checkin' | 'checkout' | 'm
 
 const STATUS_TABS = ['ALL', 'PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'];
 
-const STATUS_COLORS: Record<string, string> = {
-  PENDING:     'bg-yellow-100 text-yellow-800',
-  CONFIRMED:   'bg-blue-100   text-blue-800',
-  CHECKED_IN:  'bg-green-100  text-green-800',
-  CHECKED_OUT: 'bg-gray-100   text-gray-800',
-  CANCELLED:   'bg-red-100    text-red-800',
-  NO_SHOW:     'bg-orange-100 text-orange-800',
-  WAITLIST:    'bg-purple-100 text-purple-800',
-};
-
 const SOURCE_OPTIONS = [
   { value: 'DIRECT',       label: msg('Direct Booking') },
   { value: 'PHONE',        label: msg('Phone') },
@@ -152,19 +143,10 @@ function paginate<T>(items: T[], page: number): T[] {
   return items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 }
 
-/* ── Status badge ──────────────────────────────────────────── */
 /** "Room 12 · Standard · Vacant Clean" in the list of free rooms. */
 const roomLabel = (r: { room_number: string; room_type_name?: string; status: string }) => [
   t('Room {number}', { number: r.room_number }), r.room_type_name, r.status === 'VC' ? t('Vacant Clean') : t('Vacant Dirty'),
 ].filter(Boolean).join(' · ');
-
-function StatusBadge({ status }: { status: string }) {
-  return (
-    <span className={clsx('px-2 py-0.5 rounded-full text-xs font-semibold', STATUS_COLORS[status] ?? 'bg-gray-100 text-gray-700')}>
-      {tCode(status)}
-    </span>
-  );
-}
 
 /* ═══════════════════════════════════════════════════════════ */
 export default function ReservationsPage() {

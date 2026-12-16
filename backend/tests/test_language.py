@@ -130,6 +130,8 @@ def english(node):
     'apps/billing/loyalty.py', 'apps/billing/services.py', 'apps/frontdesk/services.py', 'api/v1/frontdesk/checkout.py',
     'api/v1/billing/cashier_shift_views.py', 'api/v1/billing/company_views.py', 'api/v1/billing/exchange_views.py',
     'api/v1/pos/pos_views.py', 'apps/notifications/guest_email.py',
+    'apps/reservations/bookings.py', 'apps/reservations/groups.py', 'apps/billing/booking_payments.py',
+    'api/v1/reservations/booking_views.py',
 ])
 def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
     """What staff read when a payment, a check-in or an order is refused."""

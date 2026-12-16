@@ -131,3 +131,12 @@ export const WHY_NOT_CANCELLED: Record<string, string> = {
   NO_SHOW: msg('Marked as no-show.'),
   CANCELLED: msg('Cancelled already.'),
 };
+
+/** What a group keeps now, in one line. */
+export const HOLD_TEXT: Record<HoldState, string> = {
+  NO_ROOMS: msg('Keeps no rooms yet: choose room types'),
+  HOLDING: msg('Keeps rooms'),
+  RELEASED: msg('The date has passed: rooms not booked are free for others'),
+  OVER: msg('The dates of the group are over'),
+  CANCELLED: msg('Cancelled: keeps no rooms'),
+};

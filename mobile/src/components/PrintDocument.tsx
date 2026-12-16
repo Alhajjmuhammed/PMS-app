@@ -9,7 +9,7 @@ import { C } from '../theme';
 
 export type Paper = 'a4' | '80mm' | '58mm';
 const PAPERS: { value: Paper; label: string }[] = [
-  { value: 'a4', label: msg('A4') }, { value: '80mm', label: msg('80 mm receipt') }, { value: '58mm', label: msg('58 mm receipt') },
+  { value: 'a4', label: 'A4' }, { value: '80mm', label: msg('Receipt, 80 mm') }, { value: '58mm', label: msg('Receipt, 58 mm') },
 ];
 /** The paper chosen last, until the app is closed. */
 let lastPaper: Paper = 'a4';

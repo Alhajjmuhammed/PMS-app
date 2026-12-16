@@ -40,6 +40,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { hotelTime, showDate } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { roleText } from '@/lib/roleText';
 import LoadFailed from './LoadFailed';
 import { tNodes } from '@/lib/i18nNodes';
 
@@ -159,7 +160,7 @@ export default function Layout({ children, title }: LayoutProps) {
     : '?';
   const roleLabel = isSuperAdmin
     ? t('System Admin')
-    : t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : user?.role?.replace(/_/g, ' ') ?? ''));
+    : roleText(user);
   const todayLabel = hotelTime().toLocaleDateString(dateLocale('en-GB'), {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });

@@ -32,6 +32,7 @@ import {
 } from '@/components/ui';
 import { hotelTime } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { roleText } from '@/lib/roleText';
 
 interface DashboardStats {
   total_rooms: number;
@@ -490,7 +491,7 @@ export default function DashboardPage() {
   const quickActions = systemOverview ? [] : QUICK_ACTIONS.filter((a) => isRouteAllowed(a.href, user, permissions));
   const roleLabel = isSystemAdmin
     ? t('System Admin')
-    : t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : (user?.role ?? '').replace(/_/g, ' ')));
+    : roleText(user);
   const nothing = !systemOverview && !showFrontOffice && !showHousekeeping && !showMaintenance && !showFinance
     && quickActions.length === 0;
 

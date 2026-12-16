@@ -17,6 +17,7 @@ import {
 } from '@/components/ui';
 import LanguageSelect from '@/components/LanguageSelect';
 import { msg, t } from '@/lib/i18n';
+import { roleText } from '@/lib/roleText';
 
 export default function SettingsPage() {
   const { user, refreshUser, permissions, isSystemAdmin, actingProperty } = useAuth();
@@ -115,7 +116,7 @@ export default function SettingsPage() {
                 ★ {t('System Admin')}
               </span>
             ) : (
-              t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : user?.role?.replace(/_/g, ' ') ?? ''))
+              roleText(user)
             )],
             [t('Property'), isSystemAdmin
               ? <span className="text-purple-700 font-medium">{actingProperty ? t('{name} (chosen)', { name: actingProperty.name }) : t('All Properties (Platform)')}</span>

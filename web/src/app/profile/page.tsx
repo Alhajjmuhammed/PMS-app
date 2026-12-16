@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import api from '@/lib/api';
@@ -23,6 +23,7 @@ import {
 } from '@/components/ui';
 import { hotelTime } from '@/lib/dates';
 import { dateLocale, msg, t } from '@/lib/i18n';
+import { roleText } from '@/lib/roleText';
 import LanguageSelect from '@/components/LanguageSelect';
 
 const ROLE_COLORS: Record<string, string> = {
@@ -70,21 +71,25 @@ export default function ProfilePage() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  useEffect(() => {
-    if (user) {
-      setProfileForm({
-        first_name: user.first_name ?? '',
-        last_name: user.last_name ?? '',
-        phone: (user as any).phone ?? '',
-      });
-    }
-  }, [user]);
+  // Filled when it is opened, not while somebody types (the account is read again every few minutes)
+  const openEdit = () => {
+    setProfileForm({
+      first_name: user?.first_name ?? '',
+      last_name: user?.last_name ?? '',
+      phone: (user as any)?.phone ?? '',
+    });
+    setEditMode(true);
+  };
+  const openPassword = () => {
+    setPwForm({ old_password: '', new_password: '', confirm_password: '' });
+    setShowPwSection(true);
+  };
 
   const avatarColor = AVATAR_COLORS[(user?.id ?? 0) % AVATAR_COLORS.length];
   const initials = `${user?.first_name?.[0] ?? ''}${user?.last_name?.[0] ?? ''}`.toUpperCase() || '?';
   const roleLabel = user?.is_superuser
     ? t('System Admin')
-    : t(user?.custom_role?.name ?? (user?.role === 'ADMIN' ? msg('Owner (Admin)') : (user?.role ?? '').replace(/_/g, ' ')));
+    : roleText(user);
   const roleColor = user?.is_superuser
     ? 'bg-amber-100 text-amber-800'
     : (ROLE_COLORS[user?.role ?? ''] ?? 'bg-slate-100 text-slate-600');
@@ -143,10 +148,10 @@ export default function ProfilePage() {
           title={t('My Profile')}
           subtitle={t('Manage your account information and password')}
           actions={<>
-            <button onClick={() => setShowPwSection(true)} className={btnSecondary}>
+            <button onClick={openPassword} className={btnSecondary}>
               <LockClosedIcon className="w-4 h-4" />{' '}{t('Change Password')}
             </button>
-            <button onClick={() => setEditMode(true)} className={btnPrimary}>
+            <button onClick={openEdit} className={btnPrimary}>
               <PencilSquareIcon className="w-4 h-4" />{' '}{t('Edit Profile')}
             </button>
           </>}
@@ -186,7 +191,7 @@ export default function ProfilePage() {
               <div className="flex items-center justify-between mb-4">
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{t('Account Details')}</p>
                 <button
-                  onClick={() => setEditMode(true)}
+                  onClick={openEdit}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700 px-3 py-1.5 rounded-lg hover:bg-brand-50 transition-colors"
                 >
                   <PencilSquareIcon className="w-4 h-4" />
@@ -235,7 +240,7 @@ export default function ProfilePage() {
                 <p className="text-xs text-slate-500">{t('Update your account password')}</p>
               </div>
             </div>
-            <button onClick={() => setShowPwSection(true)} className={clsx(btnSecondary, 'w-full')}>
+            <button onClick={openPassword} className={clsx(btnSecondary, 'w-full')}>
               {t('Change')}
             </button>
           </div>

@@ -17,7 +17,7 @@ it('the last question wins, whatever answer comes first', async () => {
   const from = (n: number) => (api.get as jest.Mock).mock.calls[n][1].params.check_in_date__gte;
   const stay = (n: number, id: number) => ({ id, status: 'CONFIRMED', check_in_date: from(n), check_out_date: `${from(n).slice(0, 8)}03`, guest: { first_name: 'A' }, rooms: [] });
   await act(async () => { answers[1]({ data: { results: [stay(1, 2)] } }); });
-  expect(screen.getByText(/: 1 reservations/)).toBeTruthy();
+  expect(screen.getByText(/: 1 reservation$/)).toBeTruthy();
   await act(async () => { answers[0]({ data: { results: [stay(0, 1), stay(0, 3)] } }); });
-  expect(screen.getByText(/: 1 reservations/)).toBeTruthy();
+  expect(screen.getByText(/: 1 reservation$/)).toBeTruthy();
 });

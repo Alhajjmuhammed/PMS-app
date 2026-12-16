@@ -28,7 +28,8 @@ export default function ReservationListScreen({ navigation }: any) {
 
   const filteredReservations = reservations?.data?.filter((res: any) =>
     guestName(res).toLowerCase().includes(searchQuery.toLowerCase()) ||
-    res.confirmation_number?.toLowerCase().includes(searchQuery.toLowerCase())
+    res.confirmation_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    res.booking?.code.toLowerCase().includes(searchQuery.trim().toLowerCase())
   ) || [];
 
 
@@ -49,6 +50,11 @@ export default function ReservationListScreen({ navigation }: any) {
         <Text variant="bodyMedium" style={styles.confirmationNumber}>
           #{item.confirmation_number}
         </Text>
+        {!!item.booking && (
+          <Text variant="bodySmall" style={styles.booking}>
+            {t('Booking {code}, {count} rooms', { code: item.booking.code, count: item.booking.rooms })}
+          </Text>
+        )}
         
         <View style={styles.dateRow}>
           <Text variant="bodySmall" style={styles.dateText}>
@@ -139,6 +145,10 @@ const styles = StyleSheet.create({
   },
   confirmationNumber: {
     color: C.muted,
+    marginBottom: 8,
+  },
+  booking: {
+    color: C.brand,
     marginBottom: 8,
   },
   dateRow: {

@@ -139,7 +139,7 @@ def _whole_booking(reservation, kind, title, by):
     booking = reservation.booking
     rooms = list(booking.reservations.order_by('pk'))
     dates = f'{min(r.check_in_date for r in rooms):%d %b %Y} - {max(r.check_out_date for r in rooms):%d %b %Y}'
-    return notify(reservation.hotel, kind, title=title, message=f'{booking.code}: {dates}, {len(rooms)} rooms.',
+    return notify(reservation.hotel, kind, title=title, message=f'Booking {booking.code}: {dates}, {len(rooms)} rooms.',
                   link=f'/reservations/bookings/{booking.pk}', key=f'booking {booking.pk}', exclude=[by])
 
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
 import { Text, Card, Button, Divider } from 'react-native-paper';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reservationsApi } from '../../services/apiServices';
@@ -10,6 +10,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { t, tCode } from '../../i18n';
 import { displayDate } from '../../utils/dates';
 import { C } from '../../theme';
+import type { Booking } from '../../types/api';
 
 export default function ReservationDetailScreen({ route, navigation }: any) {
   const { id } = route.params;
@@ -19,6 +20,14 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
   const { data: reservation, isLoading, error, refetch } = useQuery({
     queryKey: ['reservations', id],
     queryFn: () => reservationsApi.get(id),
+  });
+
+  // the other rooms that were booked with this one
+  const bookingId = reservation?.data?.booking?.id;
+  const { data: booking } = useQuery({
+    queryKey: ['reservations', 'booking', bookingId],
+    queryFn: () => reservationsApi.booking(bookingId),
+    enabled: !!bookingId,
   });
 
   const cancelMutation = useMutation({
@@ -48,6 +57,7 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
   if (error || !reservation?.data) return <ErrorMessage error={error} message={t('Failed to load reservation')} onRetry={refetch} />;
 
   const res = reservation.data;
+  const otherRooms = ((booking?.data as Booking | undefined)?.rooms ?? []).filter((r) => r.id !== res.id);
 
   return (
     <ScrollView style={styles.container}>
@@ -63,6 +73,25 @@ export default function ReservationDetailScreen({ route, navigation }: any) {
           </Text>
         </Card.Content>
       </Card>
+
+      {!!res.booking && (
+        <Card style={styles.card}>
+          <Card.Title title={t('Booking {code}, {count} rooms', { code: res.booking.code, count: res.booking.rooms })} subtitle={t('The other rooms of this booking')} />
+          <Card.Content>
+            {otherRooms.map((r) => (
+              <Pressable key={r.id} accessibilityRole="button" style={styles.row} onPress={() => navigation.push('ReservationDetail', { id: r.id })}>
+                <View style={styles.other}>
+                  <Text variant="bodyMedium" style={styles.value}>
+                    {[r.room_number && t('Room {number}', { number: r.room_number }), r.room_type_name].filter(Boolean).join(' · ')}
+                  </Text>
+                  <Text variant="bodySmall">{r.guest.name}</Text>
+                </View>
+                <StatusBadge code={r.status}>{tCode(r.status)}</StatusBadge>
+              </Pressable>
+            ))}
+          </Card.Content>
+        </Card>
+      )}
 
       <Card style={styles.card}>
         <Card.Title title={t('Stay Details')} />
@@ -231,6 +260,10 @@ const styles = StyleSheet.create({
   },
   value: {
     fontWeight: 'bold',
+  },
+  other: {
+    flex: 1,
+    marginRight: 12,
   },
   divider: {
     marginVertical: 8,

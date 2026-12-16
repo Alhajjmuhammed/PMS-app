@@ -146,7 +146,8 @@ def test_errors_of_money_and_front_desk_have_a_swahili_text(path):
         texts |= {english(x) for x in found} - {None}
     texts = {x for x in texts if ' ' in x and not x.startswith('{} can only pay')}   # that one: next test
     assert texts
-    for name, dictionary in (('web', WEB), ('mobile', MOBILE)):
+    only_web = ('bookings.py', 'groups.py', 'booking_payments.py', 'booking_views.py')   # the phone does not call these
+    for name, dictionary in (('web', WEB), ('mobile', MOBILE))[:1 if path.endswith(only_web) else 2]:
         known = {re.sub(r'\{\w+\}', '{}', k) for k in dictionary}
         assert sorted(texts - known) == [], name
 

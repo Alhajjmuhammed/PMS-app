@@ -47,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const lastLoad = useRef(0);
   const userJson = useRef('');
+  /** The sign-in this page was left with (see onPageShow). */
+  const tokenSeen = useRef<string | null>(null);
 
   /**
    * Read /auth/me. A failed background refresh keeps the user signed in (a 401
@@ -124,6 +126,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!token) window.location.href = '/login';
       else if (window.location.pathname !== '/login') window.location.reload();
     };
+    // Back button after signing out: the browser may bring a whole page back from its memory, with the
+    // guests and bills on it. Hide it and go to sign in; another account signed in since: load again.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const token = localStorage.getItem('access_token');
+      const open = window.location.pathname.startsWith('/login');
+      if (open ? !token : token && token === tokenSeen.current) return;
+      document.documentElement.style.visibility = 'hidden';
+      if (token) window.location.reload();
+      else window.location.replace('/login');
+    };
+    const onPageHide = () => { tokenSeen.current = localStorage.getItem('access_token') ?? tokenSeen.current; };
     const onActing = () => setActing(getActingProperty());
     const interval = setInterval(() => {
       if (document.visibilityState !== 'hidden') loadUser(true);
@@ -132,6 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener(PERMISSIONS_STALE_EVENT, onStale);
     window.addEventListener('storage', onStorage);
     window.addEventListener(ACTING_PROPERTY_EVENT, onActing);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('pagehide', onPageHide);
     return () => {
       clearInterval(interval);
       if (staleTimer) clearTimeout(staleTimer);
@@ -139,6 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(PERMISSIONS_STALE_EVENT, onStale);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener(ACTING_PROPERTY_EVENT, onActing);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('pagehide', onPageHide);
     };
   }, [loadUser]);
 
